@@ -3415,7 +3415,8 @@ describe("changes that always wait for a press", () => {
     expect(states(none)).toEqual([["applied", []]]);
     // What the web said is given also when the message only may be about it, and not when it has nothing to do with it.
     expect(texts(await answer("The pool is where the dentist is", {}, { history: said({ outside: true, web: true }) }))).toContain(found);
-    expect(texts(await answer("New tires in spring", {}, { history: said({ outside: true, web: true }) }))).not.toContain(found);
+    for (const text of ["New tires in spring", "Es fehlt noch Salz", "Die Lampe im zweiten Stock flackert, schreib das auf", "Note that room four needs a bed"])
+      expect(texts(await answer(text, {}, { history: said({ outside: true, web: true }) })), text).not.toContain(found);
     // The mark counts whatever else is said of the answer, and for the answers after it in the conversation.
     expect(states(await answer("Write that down as the place of the dentist", place("Elsewhere"), { history: said({ outside: false, web: true }) }))).toEqual([["open", ["outside"]]]);
     const later = [...said({ outside: true, web: true }), { role: "user" as const, content: "Thanks" }, { role: "assistant" as const, content: "You're welcome.", outside: true }];

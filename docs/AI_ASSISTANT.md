@@ -1842,7 +1842,8 @@ could, not by guessing at authors:
   a note can be added to it unread, and doesn't wait for what stands there. `{"read":"open"}` reads it.
 - **Earlier answers that rest on such texts** are given to a question. To a request, only when
   - the last answer is one of them and the message points back at it in one of a closed list of phrases in the app's languages
-    ("write that down", `ai-back-words.ts`); a phrase that goes on with words of its own is a note and no such phrase;
+    ("write that down", `ai-back-words.ts`); a phrase that goes on with words of its own is a note and no such phrase, and so is one
+    that ends a message which says something new ("the electrician comes at nine, write that down");
   - each change waits for a press anyway, and the message speaks of something said before ("it", "the second one"); or the answer
     had looked something up on the web, and the message does so or shares a word with it;
   - or the new answer is given something from outside anyway.

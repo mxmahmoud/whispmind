@@ -18,7 +18,7 @@ const ENGLISH = (() => {
   const end = ended("please|thanks|thank you|anyway|too|as well|also|for me|for us|now|then|again|somewhere|there|here|down", "in|into|on|onto|to|under|below|as|at|for|with");
   return [
     `(?:write|jot|take|put|get|note) ${it} down${end}`,
-    `(?:add|save|keep|store|record|enter|copy|put|log|write|include) ${it}${end}`,
+    `(?:add|save|keep|store|record|remember|enter|copy|put|log|write|include) ${it}${end}`,
     // "Note that the car needs new tires" says something new.
     `note (?!that (?:in|on|at|for|to|with) )${it}${end}`,
     `(?:make|create|write)(?: me)? (?:a|an|one)(?: new)? (?:page|note|list|entry|row|task|table|summary) (?:of|from|out of|about|for|with) ${it}${end}`,
@@ -40,6 +40,7 @@ const GERMAN = (() => {
   const last = "aufschreiben|notieren|eintragen|festhalten|speichern|hinzufugen|merken|ubernehmen|reinschreiben|dazuschreiben|ablegen|erganzen";
   return [
     `(?:${verb}|(?:schreibst|notierst|tragst|setzt|fugst|speicherst|ubernimmst) du|(?:schreiben|notieren|tragen|setzen|fugen|speichern|ubernehmen) sie)${soft} ${it}${end}`,
+    `(?:schreib|notier|merk|halt|trag|setz|speicher|pack|leg)['’]?s${end}`,
     `(?:^|du |sie |bitte )${it}${soft}(?: (?:${at})${UP_TO(5)})? (?:${last})[ .!?]*$`,
     `(?:mache?|erstelle?|schreibe?|lege?)${soft} (?:daraus|davon|daruber|damit)${UP_TO(6)}[ .!?]*$`,
     `erinnere?${soft} (?:mich|uns)${UP_TO(5)} daran${UP_TO(4)}[ .!?]*$`,
@@ -54,6 +55,7 @@ const FRENCH = (() => {
   return [
     `(?:${verb})(?:[- ]moi)? ${it}${end}`,
     `(?:${verb})-l(?:e|a|es)(?:-moi)?${end}`,
+    `(?:prends|prenez|prendre)(?:-en)? note(?: de (?:ca|cela))?${end}`,
     `(?:l['’]|le |la |les )(?:noter|ecrire|ajouter|mettre|enregistrer|garder|inscrire|copier|sauvegarder)${end}`,
     `(?:fais|faites)[- ](?:moi )?en une? (?:page|note|liste|tache|resume)${UP_TO(6)}[ .!?]*$`,
     `rappelle(?:z)?[- ](?:moi ca|moi cela|le[- ]moi)${UP_TO(5)}[ .!?]*$`,
@@ -72,6 +74,7 @@ const SPANISH = (() => {
   return [
     `(?:${verb}) ${it}${end}`,
     `${SPANISH_IT}${end}`,
+    `tom[ae](?:me)? nota(?: de (?:esto|eso|ello))?${end}`,
     `l[oa]s? (?:puedes|podrias|puede|podria) (?:apuntar|anotar|escribir|guardar|anadir|agregar|poner)${end}`,
     `haz(?:me)? una? (?:pagina|nota|lista|tarea|resumen) (?:con|de|sobre) ${it}${end}`,
     `recuerda(?:me|nos)lo${UP_TO(5)}[ .!?]*$`,
@@ -86,6 +89,7 @@ const ITALIAN = (() => {
   return [
     `(?:${verb}) ${it}${end}`,
     `${ITALIAN_IT}${end}`,
+    `prend[ia](?:ne)? nota(?: di (?:questo|quello|cio))?${end}`,
     `l[oaie] (?:puoi|potresti|puo|potrebbe) (?:scrivere|segnare|annotare|aggiungere|salvare|mettere|inserire)${end}`,
     `fanne una? (?:pagina|nota|lista|attivita|riassunto)${UP_TO(6)}[ .!?]*$`,
     `ricorda(?:me|ce)lo${UP_TO(5)}[ .!?]*$`,
@@ -109,26 +113,57 @@ const ARABIC = (() => {
 
 const BACK = [ENGLISH, GERMAN, FRENCH, SPANISH, ITALIAN, TURKISH, ARABIC].map((phrases) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${phrases.join("|")})`, "u"));
 
+/** What may stand before such a phrase and says nothing new: a yes, thanks, who is asked. */
+const LEADS = new Set(
+  (
+    "ok okay yes yeah yep sure great good fine perfect nice cool super thanks thank you please and then so well now can could would will " +
+    "ja jo gut genau prima toll klasse perfekt danke schon bitte und dann also kannst konntest wurdest konnen konnten wurden du sie mal " +
+    "oui merci parfait tres bien bon d accord et puis alors tu vous peux pourrais pouvez pourriez " +
+    "si gracias perfecto vale muy y entonces luego bueno genial claro puedes podrias puede podria me lo la " +
+    "grazie perfetto bene e poi allora va ottimo certo puoi potresti puo potrebbe mi " +
+    "evet tamam tesekkurler tesekkur ederim guzel lutfen ve peki harika o zaman " +
+    "نعم حسنا شكرا تمام ثم طيب ممتاز رائع هل يمكنك ان من فضلك لو سمحت"
+  ).split(" "),
+);
+/** So many other words before it are news of their own, and the phrase means those: "the electrician comes at nine, write that down". */
+const NEWS = 4;
+
+/** Where such a phrase stands in a message (folded): what is before it, and whether that is what it speaks of. Null where there is none. */
+function phraseIn(text: string): { before: string; ofItself: boolean } | null {
+  const at = Math.min(...BACK.map((phrases) => phrases.exec(text)?.index ?? Infinity));
+  if (at === Infinity) return null;
+  const before = text.slice(0, at);
+  return { before, ofItself: (before.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !LEADS.has(word)).length >= NEWS };
+}
+
 /** Whether a message asks in one of these whole phrases for something to be done with what was just answered. */
 export const pointsBack = (message: string): boolean => {
   const text = fold(message);
-  return text.length <= 200 && BACK.some((phrases) => phrases.test(text));
+  return text.length <= 200 && phraseIn(text)?.ofItself === false;
 };
 
-/** Words that speak of something named before them, or of one among several. The German "das" is one only where no noun follows it. */
+/** What follows a word that stands for something by itself. Before a noun the same word is mostly an article or a number: "the second floor", "questa settimana". */
+const ALONE =
+  "(?= *(?:$|[.,;:!?،؛؟]|(?:down|up|to|into|in|on|onto|as|at|for|of|too|again|please|and|or|with|from|is|was|are|were|sounds?|looks?|also|instead|now|then|there|would|should|will|can|" +
+  "a|au|aux|dans|sur|pour|en|et|ou|est|comme|aussi|avec|de|al|para|como|con|y|o|es|por|tambien|nel|nella|alla|su|sul|sulla|come|per|e|di|anche|va|في|الي|علي|من|مع)(?![\\p{L}\\p{N}])))";
+/** Words that speak of something named before them, or of one among several. Those of German that may be articles are looked at as they are written (THE_GERMAN). */
 const POINTING = new RegExp(
   "(?<![\\p{L}\\p{N}])(?:" +
-    "that|this|these|those|it|them|ones?|both|first|second|third|above|" +
-    "dies(?:e[rnms]?)?|es|ihn|davon|daraus|damit|dazu|daruber|darin|daran|beide[ns]?|(?:erste|zweite|dritte|letzte)[rnms]?|" +
-    "ca|cela|ceci|celui|celles?|ceux|(?:premier|dernier)(?:e?s?)|deuxiemes?|" +
-    "esto|eso|aquello|(?:primer|segund|tercer|ultim)[oa]s?|" +
-    "quest[oaie]|quell[oaie]|cio|(?:prim|second|terz|ultim)[oaie]|" +
-    "bunu?|sunu?|onu|bunlar\\p{L}*|sunlar\\p{L}*|onlar\\p{L}*|birinci\\p{L}*|ikinci\\p{L}*|ucuncu\\p{L}*|sonuncu\\p{L}*|" +
-    `هذا|هذه|ذلك|تلك|الاول|الثاني|الثالث|الاخير|${SPANISH_IT}|${ITALIAN_IT}` +
+    // Not the "it" of "it smells in room four" and "when it rains", nor the German one of "es fehlt noch Salz".
+    "(?<!^|(?:^| )(?:when|if|as|because|that|and|but|so|is|was|does|then|while|until|before|after|where|since) )it|them|(?:the|that|this|which|other|another|first|second|third|last|next|\\p{L}{2,}(?:er|est)) ones?|" +
+    `(?:that|this|these|those|both|first|second|third)${ALONE}|` +
+    "(?:trage?|schreibe?|notiere?|mache?|nimm|setze?|stelle?|lege?|packe?|fuge?|speichere?|speicher|buche?|bestelle?|verschiebe?|andere?|losche?|(?:kannst|konntest|wurdest) du) es|" +
+    "ihn|davon|daraus|dazu|daruber|darin|damit(?! (?:der|die|das|den|dem|ich|du|er|sie|es|wir|ihr|man|alle|niemand|(?:k?ein|mein|unser)\\p{L}*)(?!\\p{L}))|daran(?!,? (?:dass|zu|der|die|das|den|dem)(?!\\p{L}))|" +
+    `ca|cela|ceci|celui|celles?|ceux|(?:premier|dernier)(?:e?s?)${ALONE}|deuxiemes?${ALONE}|` +
+    `esto|eso|aquello|(?:primer|segund|tercer|ultim)[oa]s?${ALONE}|` +
+    `(?:quest|quell)[oaie]${ALONE}|cio|(?:prim|second|terz|ultim)[oaie]${ALONE}|` +
+    "bunu?|sunu?|onu|bunlar\\p{L}*|sunlar\\p{L}*|onlar\\p{L}*|(?:birinci|ikinci|ucuncu|sonuncu)(?:y[iu]|s[iu]|l[ae]r)\\p{L}*|" +
+    `(?:هذا|هذه|ذلك|تلك|(?<!ال\\p{L}+ )(?:الاول|الثاني|الثالث|الاخير))${ALONE}|${SPANISH_IT}|${ITALIAN_IT}` +
     ")(?![\\p{L}\\p{N}])|\\p{L}-l(?:e|a|es)(?!\\p{L})",
   "u",
 );
-const THE_GERMAN = /(?<![\p{L}\p{N}])[Dd]as(?![\p{L}\p{N}])(?!\s+\p{Lu})/u;
+/** "Das", "diese" and "zweite" stand for something where no noun follows, which German writes with a capital: not in "das neue Bett", "im zweiten Stock". */
+const THE_GERMAN = /(?<![\p{L}\p{N}])(?:[Dd](?:as|ies(?:e[rnms]?)?)|[Bb]eide[ns]?|(?:[Ee]rste|[Zz]weite|[Dd]ritte|[Ll]etzte)[rnms]?)(?![\p{L}\p{N}])(?!\s+(?:\p{Ll}+e[nrms]?\s+){0,2}\p{Lu})/u;
 /** Whether a message holds such a word. */
 export const speaksOfSomething = (message: string): boolean => POINTING.test(fold(message)) || THE_GERMAN.test(message.normalize("NFC"));
 
@@ -136,8 +171,10 @@ export const speaksOfSomething = (message: string): boolean => POINTING.test(fol
 const TELLING = 4;
 /** Whether a message may be about a text: it speaks of something named before, or both hold a word that says something. In doubt it is. */
 export function mayBeAbout(message: string, text: string): boolean {
-  if (speaksOfSomething(message)) return true;
-  const asked = wordsOf(message).filter((word) => word.length >= TELLING);
+  const phrase = phraseIn(fold(message));
+  // The "that" at its end is what the message says itself: what stands before it tells.
+  if (!phrase?.ofItself && speaksOfSomething(message)) return true;
+  const asked = wordsOf(phrase?.ofItself ? phrase.before : message).filter((word) => word.length >= TELLING);
   const said = new Set((fold(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => word.length >= TELLING));
   return asked.some((word) => said.has(word) || [...said].some((other) => other.startsWith(word) || word.startsWith(other)));
 }
