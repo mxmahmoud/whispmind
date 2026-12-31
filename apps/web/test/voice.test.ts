@@ -2066,6 +2066,26 @@ describe("the answer that is followed", () => {
     expect(again.of([asks, written])).toEqual({ message: written, part: 1 });
   });
 
+  it("is the one that goes on with it below, when its question is asked again after it had changed something and failed", () => {
+    const follow = createFollower<VoiceMessage>();
+    follow.asked([]);
+    const failed = answer("a1", { error: "The service is down.", answer: "c1" });
+    expect(follow.of([asks, failed])).toEqual({ message: failed, part: 0 });
+    // Another question, typed: that one isn't read.
+    expect(follow.of([asks, failed, user("What is on today?"), answer("a5", { pending: true })])).toEqual({ message: failed, part: 0 });
+    const second = answer("a2", { answerOf: "a1", pending: true });
+    expect(follow.of([asks, failed, asks, second])).toEqual({ message: second, part: 1 });
+    // It fails as well, and is asked once more: all of them name the first one.
+    const down = answer("a2", { answerOf: "a1", error: "The service is down." });
+    expect(follow.of([asks, failed, asks, down])).toEqual({ message: down, part: 1 });
+    const third = answer("a3", { answerOf: "a1", pending: true });
+    expect(follow.of([asks, failed, asks, down, asks, third])).toEqual({ message: third, part: 2 });
+    const end = answer("a3", { answerOf: "a1", content: "At nine." });
+    expect(follow.of([asks, failed, asks, down, asks, end])).toEqual({ message: end, part: 2 });
+    // An answer that is whole isn't left for one that goes on with it.
+    expect(follow.of([asks, failed, asks, down, asks, end, asks, answer("a4", { answerOf: "a1", pending: true })])).toEqual({ message: end, part: 2 });
+  });
+
   it("is that of a typed question from when its card is pressed, and not one that is left for another question", () => {
     const waits = answer("a1", { consent });
     const on = answer("a9", { pending: true });

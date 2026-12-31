@@ -11,6 +11,8 @@ export interface Followed {
   content: string;
   /** Of an answer: the id of the question it answers, given by the chat that asked. */
   askId?: string;
+  /** The question whose answer this one goes on with, asked again under an id of its own as that one had changed something. */
+  answerOf?: string;
   pending?: boolean;
   error?: string | null;
   /** It stopped to ask whether it may look something up on the web, and waits for a yes or a no. */
@@ -115,8 +117,16 @@ export function createFollower<M extends Followed>() {
         part++;
       }
       if (!found) return null;
-      const message = at(messages, found);
+      let message = at(messages, found);
       if (!message) return null;
+      // Asked again after it had failed and changed something, the question has an answer of its own below.
+      const last = messages[newest(messages)]!;
+      if (message.error && !message.pending && last !== message && last.pending && last.answerOf && last.answerOf === (message.answerOf ?? message.askId)) {
+        found = { id: last.askId ?? null, at: newest(messages) };
+        message = last;
+        waited = false;
+        failed = true;
+      }
       const waits = !!message.consent;
       // The question was asked again after it had failed: it is written anew in its place.
       if ((waited && !waits && goesOn(message)) || (failed && message.pending)) part++;
