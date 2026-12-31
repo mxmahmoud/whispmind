@@ -781,7 +781,8 @@ describe("AI assistant: an answer that looks things up", () => {
     const asked = async (body: object, client = boris) => {
       received = [];
       const chatId = await newChat({ scope: "all", ...("effort" in body ? { effort: body.effort } : {}) }, client);
-      const got = await quick({ chatId, question: "What is on the list?", ...("spoken" in body ? { spoken: true } : {}) }, "/ask", client);
+      const said = Object.fromEntries(Object.entries(body).filter(([key]) => key !== "effort"));
+      const got = await quick({ chatId, question: "What is on the list?", ...said }, "/ask", client);
       expect(got).toMatchObject({ text: "So it is.", error: null });
       return [received.length, ...new Set(received.map((call) => call.body.reasoning_effort))];
     };
@@ -791,9 +792,14 @@ describe("AI assistant: an answer that looks things up", () => {
     expect(await asked({ effort: "fast" })).toEqual([3, "low"]);
     expect(await asked({ effort: "thorough" })).toEqual([8, "high"]);
     expect(await asked({ effort: "max" })).toEqual([8, "high"]);
-    // Who speaks waits for the answer: fast, unless they chose otherwise for the conversation.
+    // Who speaks waits for the answer: fast, unless they chose otherwise in this very conversation. The effort alone says nothing of that,
+    // as the browser takes the one chosen last over into each new conversation.
     expect(await asked({ spoken: true })).toEqual([3, "low"]);
-    expect(await asked({ spoken: true, effort: "thorough" })).toEqual([8, "high"]);
+    expect(await asked({ spoken: true, effort: "thorough" })).toEqual([3, "low"]);
+    expect(await asked({ spoken: true, effort: "thorough", effortChosen: "yes" })).toEqual([3, "low"]);
+    expect(await asked({ spoken: true, effort: "thorough", effortChosen: true })).toEqual([8, "high"]);
+    expect(await asked({ spoken: true, effortChosen: true })).toEqual([3, "low"]);
+    expect(await asked({ effort: "thorough", effortChosen: false })).toEqual([8, "high"]);
     // A guest makes no choice.
     const page = await boris.createPage(await boris.personalWorkspace(), "Shared");
     const invited = ok(await boris.post(`/api/pages/${page}/guests`, { email: "gina@example.org", role: "viewer" })).json().url.split("/invite/")[1];

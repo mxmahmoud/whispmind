@@ -941,13 +941,10 @@ export function activate(whispmind) {
   /** The effort of a request: the administrator's for the use, or what the person chose (`effort` of the body). */
   const levelOf = (user, use, body) => chosenLevel(efforts, use, body?.effort, { guest: user.role === "guest" });
   /**
-   * The effort of an answer to a spoken question: the one the person chose for the conversation, else the fast one, or none
-   * at all where administrators turned thinking off for the chat. Who speaks waits for every second of it.
+   * The effort of an answer to a spoken question: the one the person chose (`chose`), else the fast one, or none at all where
+   * administrators turned thinking off for the chat. Who speaks waits for every second of it.
    */
-  const quickLevel = (user, body) => {
-    const chosen = user.role !== "guest" && Object.hasOwn(PRESETS, body?.effort) && PRESETS[body.effort];
-    return chosen ? levelOf(user, "chat", body) : efforts.chat === "off" ? "off" : PRESETS.fast;
-  };
+  const quickLevel = (user, body, chose) => (chose ? levelOf(user, "chat", body) : efforts.chat === "off" ? "off" : PRESETS.fast);
 
   /**
    * The effort fields and larger limits a service refused (HTTP 400), for its address and model: they are left out
@@ -1840,9 +1837,10 @@ export function activate(whispmind) {
     const spoken = b.spoken === true;
     const effort = b.effort ?? chat?.data.effort;
     // A typed question is answered at the effort of the conversation, as any answer of the chat is: the administrators' for
-    // the chat, or what the person chose. A spoken one is answered fast unless the person chose.
-    const chose = user.role !== "guest" && Object.hasOwn(PRESETS, effort) && !!PRESETS[effort];
-    const level = spoken ? quickLevel(user, { effort }) : levelOf(user, "chat", { effort });
+    // the chat, or what the person chose. A spoken one is answered fast unless the person chose in this very conversation, which the
+    // browser says (`effortChosen`): it takes the effort chosen last over into every new one, where nobody thinks of it when speaking.
+    const chose = user.role !== "guest" && Object.hasOwn(PRESETS, effort) && !!PRESETS[effort] && (!spoken || b.effortChosen === true);
+    const level = spoken ? quickLevel(user, { effort }, chose) : levelOf(user, "chat", { effort });
     // How often the model may be asked for one answer, and how long its lookups may take: more at a higher effort.
     const preset = chose ? effort : spoken ? "fast" : "default";
     const { turns, lookMs } = whispmind.ai.lookLimits;

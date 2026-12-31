@@ -471,9 +471,9 @@ Keywords: conversation, conversations, chat, chats, effort, thinking, thorough, 
   them, "New conversation" starts afresh. One holds 200 messages at most, and an administrator may have old ones deleted.
 - The thinking effort is chosen in the header of the chat: Standard (the administrator's), Fast, Thorough or Maximum, as
   far as the service offers them. It counts for every answer of the chat; a spoken question uses Fast unless you chose
-  one. More effort gives better answers to hard questions, more slowly, and more rounds of looking up: the model is
-  asked up to 3 times with Fast, 5 with Standard, 8 with Thorough or Maximum. Each time, and each web search, counts as
-  one request. Guests always get the administrator's.
+  one in that very conversation. More effort gives better answers to hard questions, more slowly, and more rounds of
+  looking up: the model is asked up to 3 times with Fast, 5 with Standard, 8 with Thorough or Maximum. Each time, and each
+  web search, counts as one request. Guests always get the administrator's.
 - The chat can be made wider or fill the window. An answer goes on when you close the chat or the app or lock the phone,
   and is in the conversation when you come back. A dot on the ✨ button says so, and a notification in browsers where
   "Get notifications on this device" is on.

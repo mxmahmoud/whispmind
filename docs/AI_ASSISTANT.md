@@ -28,7 +28,7 @@ In **Administration › Plugins › AI assistant**:
 | Context window (tokens) | For a model on a server of your own (Ollama, or an address of the model): how much it reads and writes at once. 0 (the default): nothing is said of it. See [How much context a model of your own has](#how-much-context-a-model-of-your-own-has). |
 | Longest time for an answer (seconds) | 300 by default, between 10 and 3,600, from the request to the last word: past it, the answer stops where it is, and says so. Raise it for a slow model on your network. A higher effort gets more: 1.5 times at Medium, twice at High, 4 times at Maximum, an hour at most. |
 | Thinking effort: selection menu | How much the model thinks before it answers an entry of the menu of a selection. **Service default** (the default) sends nothing: the service decides. **Off** turns thinking off where the service has such a value, else asks for the least (with Claude, the effort Low: thinking is never turned off in so many words, as some models refuse it). Then **Low**, **Medium**, **High**, **Maximum**. With Claude, choose **Low** to keep the speed of earlier versions. See [Thinking effort](#thinking-effort). |
-| Thinking effort: chat | The same, for the answers of the chat, about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. A spoken question is answered at Fast unless a level was chosen. A person's choice also sets how many rounds of looking up an answer may take. |
+| Thinking effort: chat | The same, for the answers of the chat, about a page or about everything. In a conversation, people may choose another level (see below); guests always get this one. A spoken question is answered at Fast unless a level was chosen in that very conversation. A person's choice also sets how many rounds of looking up an answer may take. |
 | Thinking effort: AI runs | The same, for AI runs, which work on a task in several steps: those of routines. A run started at another effort is lowered to the highest effort a person may choose, or to this setting when it is higher. |
 | Highest effort a person may choose | High by default. A choice above it is lowered to it. |
 | How a compatible server is told the effort | For "OpenAI, or a compatible server". **Automatic** (the default): OpenAI's own reasoning models and `api.deepseek.com` get their own words, other servers nothing. **OpenAI** sends `reasoning_effort` (low, medium, high), **DeepSeek** sends `thinking` and `reasoning_effort`, **Nothing** sends nothing, even to OpenAI. |
@@ -123,10 +123,11 @@ always get the administrator's level. Whatever the effort, a request counts as o
 
 The chat's setting, or what a person chose for the conversation, counts for every answer of the chat. Earlier versions
 answered quick questions at **Fast** unless something else was chosen: that is gone. Only a spoken question is still
-answered at **Fast**, unless an effort was chosen for the conversation. A person's choice also sets how often the model
-may be asked for one answer, and so how many rounds of looking up it has: 3 times with **Fast**, 5 with **Standard**, 8
-with **Thorough** or **Maximum**, and 20 seconds for all its lookups together, 45 with **Thorough** or **Maximum**. A
-spoken question for which no effort was chosen has the bounds of **Fast**. Each of these requests counts as one.
+answered at **Fast**, unless an effort was chosen in that very conversation: a new one takes the effort chosen last over
+for what you type, not for what you say. A person's choice also sets how often the model may be asked for one answer, and
+so how many rounds of looking up it has: 3 times with **Fast**, 5 with **Standard**, 8 with **Thorough** or **Maximum**,
+and 20 seconds for all its lookups together, 45 with **Thorough** or **Maximum**. A spoken question for which no effort
+was chosen has the bounds of **Fast**. Each of these requests counts as one.
 
 When a service or model refuses the effort (HTTP 400 naming it), or the larger limit of the highest effort, the
 request is sent once more without it and the refusal is remembered for that address and model until the settings
@@ -1185,7 +1186,8 @@ are not reachable with API tokens):
   `chat_busy`, `chat_full`, `chat_storage_full`; 404 `not_enabled` when conversations aren't kept.
 - With `way: "quick"`, both give an answer as [How the chat answers](#how-the-chat-answers) describes, also without a
   `chatId`. They then take `v: 2` (the browser reads the stream of version 2: `askId` is then required), `spoken` (asked
-  by voice: a short answer without lists), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
+  by voice: a short answer without lists), `effortChosen` (`true` when the `effort` was chosen in this very conversation:
+  for a spoken question it counts only then), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
   `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"; the same again as
   `newestAnswer` when no answer came after it, for "add it anyway") and, with `v: 2`,
   `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which
