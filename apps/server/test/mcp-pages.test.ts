@@ -46,7 +46,7 @@ describe("whoami", () => {
   it("tells whose connection it is and what it reaches, without the address", async () => {
     const tool = await agent([personal], { readOnly: true });
     const me = await tool("whoami");
-    expect(me).toEqual({ id: borisId, name: "Boris", role: "admin", connection: { name: "Agent", readOnly: true, spaces: [{ id: personal, name: "Personal space", role: "viewer" }] } });
+    expect(me).toEqual({ id: borisId, name: "Boris", role: "admin", places: {}, connection: { name: "Agent", readOnly: true, spaces: [{ id: personal, name: "Personal space", role: "viewer" }] } });
     expect(JSON.stringify(me)).not.toContain("@");
     const page = await boris.createPage(personal, "Mine");
     expect((await tool("search", { author_id: me.id })).map((found: { id: string }) => found.id)).toEqual([page]);

@@ -50,7 +50,7 @@ describe("MCP server", () => {
   it("refuses requests without a valid token, pointing to OAuth discovery", async () => {
     const res = await fetch(`${base}/mcp`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     expect(res.status).toBe(401);
-    expect(res.headers.get("www-authenticate")).toBe('Bearer resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource/mcp"');
+    expect(res.headers.get("www-authenticate")).toBe('Bearer resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource/mcp", scope="read"');
     const bad = await fetch(`${base}/mcp`, { method: "POST", headers: { authorization: "Bearer nt_nope" }, body: "{}" });
     expect(bad.headers.get("www-authenticate")).toContain('error="invalid_token"');
   });
@@ -114,6 +114,19 @@ describe("MCP server", () => {
       const broken = await post(bearer, "{");
       expect(broken.statusCode).toBe(400);
       expect(broken.json().error).toBe("request_error");
+    });
+
+    it("answers a token no more than so many requests a minute", async () => {
+      const bearer = await token([personal], true);
+      const statuses = new Set<number>();
+      for (let i = 0; i < 300; i++) statuses.add((await post(bearer, "{")).statusCode);
+      expect([...statuses]).toEqual([400]);
+      const late = await post(bearer, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+      expect(late.statusCode).toBe(429);
+      expect(Number(late.headers["retry-after"])).toBeGreaterThan(0);
+      expect(late.json()).toMatchObject({ jsonrpc: "2.0", id: null, error: { data: { error: "too_many_requests" } } });
+      // Another connection has its own.
+      expect((await post(await token([personal], true), "{")).statusCode).toBe(400);
     });
 
     it("doesn't read a request without a valid token", async () => {
@@ -3106,7 +3119,7 @@ describe("MCP server", () => {
       const blank = await boris.createPage(personal, "Blank");
       const filled = await call(writer, "use_template", { templateId: mine, pageId: blank });
       expect(filled.error, filled.text).toBe(false);
-      expect(filled.json()).toEqual({ pageId: blank, created: false, automations: { added: 0, paused: 0, left: 0 } });
+      expect(filled.json()).toEqual({ pageId: blank, created: false, url: `http://localhost:3000/page/${blank}`, automations: { added: 0, paused: 0, left: 0 } });
 
       // A page with content is refused, text or not: nothing is overwritten.
       const written = await boris.createPage(personal, "Written");
@@ -3241,10 +3254,13 @@ describe("MCP server", () => {
     const written = JSON.stringify(create.inputSchema.properties!.steps);
     for (const type of ["notify", "webhook", "append_page"]) expect(written).not.toContain(`"${type}"`);
 
-    // Sent anyway, it is not taken.
+    // Sent anyway, it is refused, and nothing is made.
     const databaseId = (await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Ideas" })).json().database.id as string;
     const asked = { edit: "owner", ask: true };
-    const made = await call(client, "create_database_automation", { databaseId, trigger: { type: "row_added" }, steps: [{ type: "add_row", databaseId, values: {} }], access: asked });
+    const automation = { databaseId, trigger: { type: "row_added" }, steps: [{ type: "add_row", databaseId, values: {} }] };
+    expect(await call(client, "create_database_automation", { ...automation, access: asked })).toMatchObject({ error: true, text: expect.stringContaining("Unknown argument access") });
+    expect((await call(client, "list_database_automations", { databaseId })).json().automations).toEqual([]);
+    const made = await call(client, "create_database_automation", automation);
     expect(made.error, made.text).toBe(false);
     // As every new one, it is its owner's to change alone.
     expect(made.json().automation.access).toEqual({ edit: "owner", ask: false });
@@ -3307,6 +3323,7 @@ describe("OAuth", () => {
     const url = new URL(res.json().redirectUrl);
     expect(url.origin + url.pathname).toBe(redirect);
     expect(url.searchParams.get("state")).toBe("xyz");
+    expect(url.searchParams.get("iss")).toBe("http://localhost:3000");
     return { clientId, code: url.searchParams.get("code")! };
   }
 
@@ -3320,28 +3337,11 @@ describe("OAuth", () => {
       token_endpoint: "http://localhost:3000/api/oauth/token",
       registration_endpoint: "http://localhost:3000/api/oauth/register",
       code_challenge_methods_supported: ["S256"],
+      authorization_response_iss_parameter_supported: true,
+      scopes_supported: ["read", "write", "offline_access"],
     });
   });
 
-    expect(url.searchParams.get("iss")).toBe("http://localhost:3000");
-  it("refuses redirect addresses that are not https or local", async () => {
-    const res = await app.inject({ method: "POST", url: "/api/oauth/register", payload: { redirect_uris: ["http://evil.example.com/cb"] } });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error).toBe("invalid_redirect_uri");
-  });
-
-  it("exchanges a code (with PKCE) for tokens limited as the user chose, then renews them", async () => {
-    const { clientId, code } = await authorize(true);
-    expect(
-      (await form({ grant_type: "authorization_code", code, redirect_uri: redirect, client_id: clientId, code_verifier: "x".repeat(43) })).json().error,
-    ).toBe("invalid_grant");
-    // The code was spent by the failed attempt.
-    const again = await authorize(true);
-      authorization_response_iss_parameter_supported: true,
-      scopes_supported: ["read", "write", "offline_access"],
-    const res = await form({ grant_type: "authorization_code", code: again.code, redirect_uri: redirect, client_id: again.clientId, code_verifier: verifier });
-    expect(res.statusCode, res.body).toBe(200);
-    const tokens = res.json();
   it("lets an app on the person's own computer come back on another port, and nothing else", async () => {
     const register = async (uri: string) => (await app.inject({ method: "POST", url: "/api/oauth/register", payload: { client_name: "Agent", redirect_uris: [uri] } })).json().client_id as string;
     const known = async (clientId: string, uri: string) => (await boris.get(`/api/oauth/clients/${clientId}?redirect_uri=${encodeURIComponent(uri)}`)).statusCode === 200;
@@ -3368,6 +3368,22 @@ describe("OAuth", () => {
     expect((await boris.post("/api/oauth/authorize", { clientId: local, redirectUri: "http://localhost:60000/other", codeChallenge: challenge, workspaceIds: [personal], readOnly: true })).statusCode).toBe(404);
   });
 
+  it("refuses redirect addresses that are not https or local", async () => {
+    const res = await app.inject({ method: "POST", url: "/api/oauth/register", payload: { redirect_uris: ["http://evil.example.com/cb"] } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe("invalid_redirect_uri");
+  });
+
+  it("exchanges a code (with PKCE) for tokens limited as the user chose, then renews them", async () => {
+    const { clientId, code } = await authorize(true);
+    expect(
+      (await form({ grant_type: "authorization_code", code, redirect_uri: redirect, client_id: clientId, code_verifier: "x".repeat(43) })).json().error,
+    ).toBe("invalid_grant");
+    // The code was spent by the failed attempt.
+    const again = await authorize(true);
+    const res = await form({ grant_type: "authorization_code", code: again.code, redirect_uri: redirect, client_id: again.clientId, code_verifier: verifier });
+    expect(res.statusCode, res.body).toBe(200);
+    const tokens = res.json();
     expect(tokens).toMatchObject({ token_type: "Bearer", expires_in: 3600, scope: "read" });
     expect(
       (await form({ grant_type: "authorization_code", code: again.code, redirect_uri: redirect, client_id: again.clientId, code_verifier: verifier }))

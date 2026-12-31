@@ -99,6 +99,7 @@ import { aiAdminRoutes, aiRoutes } from "./routes/ai.js";
 import { aiProposalRoutes } from "./routes/ai-proposals.js";
 import { oauthDiscoveryRoutes, oauthRoutes } from "./routes/oauth.js";
 import { mcpRoutes } from "./mcp.js";
+import { rateLimiter } from "./rate-limiter.js";
 import { pageSectionRoutes } from "./routes/page-sections.js";
 import { pageBlockRoutes } from "./routes/page-blocks.js";
 import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET, isInternal, withAgent } from "./internal.js";
@@ -151,9 +152,9 @@ declare module "fastify" {
     afterReply: (() => void)[] | null;
     /** Set by a route as soon as it has made pages go: everybody's editors are closed after its answer, also if that is an error. */
     pagesGone: boolean;
-  }
     /** The page or database that the request changed, for the activity of an app or agent, where neither its address nor its answer names it. */
     changedPage: string | null;
+  }
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -203,24 +204,6 @@ const assistantName = (req: FastifyRequest): string | null =>
 /** Requests a personal token can make per minute. */
 const TOKEN_REQUESTS_PER_MINUTE = Number(process.env.API_RATE_LIMIT ?? 300);
 
-/** Counts requests per key over a sliding minute; once the limit is reached, the seconds until a request is counted again. */
-function rateLimiter(perMinute: number) {
-  const hits = new Map<string, number[]>();
-  return (key: string, now = Date.now()): true | number => {
-    const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000);
-    if (recent.length >= perMinute) {
-      hits.set(key, recent);
-      if (perMinute <= 0) return 60;
-      return Math.max(1, Math.ceil((recent[recent.length - perMinute]! + 60_000 - now) / 1000));
-    }
-    recent.push(now);
-    hits.set(key, recent);
-    // Keys that went quiet are forgotten now and then.
-    if (hits.size > 1000) for (const [k, times] of hits) if (now - times[times.length - 1]! >= 60_000) hits.delete(k);
-    return true;
-  };
-}
-
 export async function buildApp(opts: {
   db: Db;
   config: Config;
@@ -268,7 +251,6 @@ export async function buildApp(opts: {
   loadAppName(opts.db);
   app.decorate("config", opts.config);
   // Attached files: the data folder, or a bucket when FILES_S3_BUCKET is set.
-  app.decorateRequest("changedPage", null);
   configureFileStore(opts.config.dataDir, opts.config.files ?? null);
   const collab = createCollab(opts.db, app.log);
   app.decorate("collab", collab);
@@ -286,6 +268,7 @@ export async function buildApp(opts: {
   app.decorateRequest("sessionToken", null);
   app.decorateRequest("afterReply", null);
   app.decorateRequest("pagesGone", false);
+  app.decorateRequest("changedPage", null);
   const tokenLimiter = rateLimiter(TOKEN_REQUESTS_PER_MINUTE);
   // Reads the text of attached files in the background, for search.
   const extractor = createExtractor(opts.db, opts.config.dataDir, app.log);
@@ -663,7 +646,7 @@ export async function buildApp(opts: {
   await app.register(galleryRoutes, { prefix: "/api" });
   await app.register(oauthRoutes, { prefix: "/api/oauth" });
   await app.register(oauthDiscoveryRoutes);
-  await app.register(mcpRoutes);
+  await app.register(mcpRoutes, { limiter: rateLimiter(TOKEN_REQUESTS_PER_MINUTE) });
   await app.register(userRoutes, { prefix: "/api/users" });
   await app.register(publicRoutes, { prefix: "/api/public" });
   await app.register(attachmentRoutes, { prefix: "/api" });
