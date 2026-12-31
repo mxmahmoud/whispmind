@@ -27,13 +27,15 @@ What to know before upgrading: make a backup of the data folder, as before every
 nobody has to sign in again. After the update, reload all open tabs. The apps of 6.4.3 go on working with the new
 server; the Android app's own voice takes the speed you choose from version 6.5.0 of the app on. A page that was marked
 as from outside before the update keeps its mark, and changes that rest on it go on waiting for you: if the words are
-your own, take the mark off with **No longer count as from outside…** in the page's **⋯** menu. An older conversation
-keeps its thinking effort: where that is "Maximum", choose "Standard" there for quick spoken answers. A question to the
-assistant that names no table and no day may take one lookup more, which counts as a request.
+your own, take the mark off with **No longer count as from outside…** in the page's **⋯** menu. In conversations from
+before the update, spoken questions are answered at the thinking effort "Fast" until you choose another one there
+again. A question to the assistant that names no table and no day may take one lookup more, which counts as a request.
 
-If you write scripts or plugins: a spoken question sent to the assistant is answered at the effort "Fast" unless
-`effortChosen: true` goes with its `effort`. `POST /api/ai/runs/:id/apply` and `/dismiss` decide on several suggested
-changes at once, for the person signed in and not with an API token (docs/AI_ASSISTANT.md).
+If you write scripts or plugins: a question to the assistant of more than 8,000 characters, or 2,000 when it is about a
+selected passage, is refused (400 `too_long`), where its end was cut off before. A spoken one is answered at the effort
+"Fast" unless `effortChosen: true` goes with its `effort` or is kept with the conversation. `POST
+/api/ai/runs/:id/apply` and `/dismiss` decide on several suggested changes at once, for the person signed in and not
+with an API token (docs/AI_ASSISTANT.md).
 
 Going back to 6.4.3 works, and you don't need that backup for it. Links to pages in the trash then say "No access to
 this page" again. Reload all open tabs then.
@@ -59,6 +61,8 @@ this page" again. Reload all open tabs then.
   10** when you take a tick away. What only adds something is ticked at first. What replaces a value, goes to the trash
   or rests on something from outside you tick yourself. When you ask only to delete, all of it is ticked, and the
   button says how many go (docs/AI_ASSISTANT.md, [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistant: a change that moves a page to the trash says how many pages below go with it, and so does the button for
+  several (docs/AI_ASSISTANT.md, [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
 - Assistant: a line above the changes says whether they are made or wait for you, whatever the answer says
   ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
 - Assistant: every change that waits says why, and names what was read from outside. Once you have applied it, you can
@@ -120,15 +124,15 @@ this page" again. Reload all open tabs then.
   had read was marked since. Only what the answer itself was given counts now
   ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
 - Assistant: the card of a change no longer links to a page that is in the trash or no longer shared with you.
-- Assistant: a question of more than 8,000 characters lost its end without a word. It stays in the field now, and the
-  chat says why ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Assistant: a question of more than 8,000 characters lost its end without a word. It is no longer sent: it stays in
+  the field, and the chat says why ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
 - Assistant: **Stop**, pressed while a new conversation was still being created, was ignored, and the question was
   answered all the same.
 - Voice chat: an answer that failed without a word ended the listening. The voice says so now, and listens again
   ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
 - Voice chat: a "yes" said before the assistant asked whether it may look something up on the web is never taken for
   the answer to that ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
-- Voice chat: **Try again** under a spoken question asks it as a spoken one again.
+- Voice chat: **Try again** under a spoken question asks it as a spoken one again, and the answer is read aloud.
 - Voice command: what you had said was lost when the tab was hidden while a speech service still had to understand it
   ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
 - Trash: when something can't be restored or deleted, it says why; before, nothing happened
