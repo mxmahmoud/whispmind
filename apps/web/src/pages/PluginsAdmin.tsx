@@ -451,8 +451,13 @@ export function SettingField({
   // Emptied (null): shown empty until it is saved, when the default comes back; only one not touched shows what is saved.
   const shown = value === undefined ? (typeof current === "object" ? "" : (current ?? "")) : (value ?? "");
   const passwordSet = s.type === "password" && typeof current === "object" && current?.set && !droppedBy;
-  // The label is around the field, or around the name alone where the help sign follows: that must not be in a label.
+  // The label is around the field, or around the name alone where the help sign follows: that must not be in a label. Either way the field
+  // is called by its name alone, and the text below it is its description.
   const Around = more ? "div" : "label";
+  const said = {
+    "aria-labelledby": more ? undefined : `${id}-name`,
+    "aria-describedby": [droppedBy && `${id}-dropped`, help && `${id}-help`].filter(Boolean).join(" ") || undefined,
+  };
   return (
     <Around className="block text-sm">
       {more ? (
@@ -462,10 +467,10 @@ export function SettingField({
           </label>
         </WithHelp>
       ) : (
-        <span dir={dirFor(s.label)} className="mb-1 block font-medium">{s.label}</span>
+        <span id={`${id}-name`} dir={dirFor(s.label)} className="mb-1 block font-medium">{s.label}</span>
       )}
       {s.type === "select" ? (
-        <select id={id} aria-describedby={more && `${id}-help`} className={input} value={String(shown)} onChange={(e) => onChange(e.target.value)}>
+        <select id={id} {...said} className={input} value={String(shown)} onChange={(e) => onChange(e.target.value)}>
           {s.options?.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -475,7 +480,7 @@ export function SettingField({
       ) : (
         <input
           id={id}
-          aria-describedby={more && `${id}-help`}
+          {...said}
           className={input}
           type={s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}
           min={s.min}
@@ -489,12 +494,12 @@ export function SettingField({
         />
       )}
       {droppedBy && (
-        <span className="mt-1 block text-xs text-amber-700 dark:text-amber-400" data-secret-dropped>
+        <span id={`${id}-dropped`} className="mt-1 block text-xs text-amber-700 dark:text-amber-400" data-secret-dropped>
           {t("plugins.passwordDropped", { setting: droppedBy, secret: s.label })}
         </span>
       )}
       {help && (
-        <span id={more && `${id}-help`} className="mt-1 block text-xs text-neutral-500 [overflow-wrap:anywhere]">
+        <span id={`${id}-help`} className="mt-1 block text-xs text-neutral-500 [overflow-wrap:anywhere]">
           {help}
         </span>
       )}
