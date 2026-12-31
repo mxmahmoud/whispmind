@@ -155,8 +155,11 @@ const NAMES_NOTHING = new RegExp(
 );
 /** The words of a question whether something was done that name what: "the milk" of "did you note the milk?". */
 export const thingsAsked = (question: string): string[] => wordsOf(question).filter((word) => !NAMES_NOTHING.test(word));
+/** The characters of a sentence that are looked at: the time these lists take grows with its length three times over, and a model may write on without a full stop. */
+const LONGEST_SENTENCE = 400;
 /** The sentences of a folded text, each with the mark that ends it. */
-const sentencesOf = (text: string): string[] => (text.match(/[^.!?…\u061F]+[.!?…\u061F]*/gu) ?? []).map((one) => one.trim()).filter(Boolean);
+const sentencesOf = (text: string): string[] =>
+  (text.match(/[^.!?…\u061F]+[.!?…\u061F]*/gu) ?? []).map((one) => one.trim()).flatMap((one) => (one.length > LONGEST_SENTENCE ? [one.slice(0, LONGEST_SENTENCE - 1) + one.at(-1)!] : one ? [one] : []));
 /**
  * Whether a reply says in so many words that something is changed already: that the assistant did it (`itself`) or, else, also that it is done.
  * `whoever`: also where nobody is named who did it, which may as well be told of something else. A question says nothing of the kind ("shall I say

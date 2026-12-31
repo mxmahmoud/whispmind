@@ -157,6 +157,16 @@ it("takes the notes that are made out of a text that waits, and nothing else", (
   expect(left("Room 4:\n- Milk", "milk")).toBe("Room 4:\n- Milk");
 });
 
+it("is read in no time, also with a heading of very many spaces", () => {
+  const start = performance.now();
+  const heading = `## Room${" ".repeat(60_000)}4`;
+  expect(text("- Milk", `${heading}\n- Towels`, { message: "towels" })).toBe("- Towels");
+  expect(withoutNotes(`${heading}\n- Towels\n- Soap`, new Set(["soap"]), isDay)).toBe(`${heading}\n\n- Towels`);
+  expect(performance.now() - start).toBeLessThan(1500);
+  // The marks that close a heading are none of its words.
+  expect(text("## Room 4\n- Milk", "## Room 4 ##\n- Towels")).toBe("- Towels");
+});
+
 it("tells the lines of a text apart from its headings", () => {
   expect(linesOf("## List\n- Milk\n  - 2 l\n\n**Bread**")).toEqual(["milk", "2 l", "bread"]);
 });

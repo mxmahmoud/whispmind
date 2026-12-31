@@ -59,6 +59,15 @@ describe("what a reply says of its own work", () => {
     for (const question of ["What is on tomorrow?", "Hast mich verstanden", "Is the milk on the list?", "Note the milk", "Hallo"]) expect(asksIfDone(question), question).toBe(false);
   });
 
+  it("is found in no time, however long it goes on without a full stop", () => {
+    const start = performance.now();
+    for (const words of ["ich habe von ", "ich habe in die ", "ich habe seite "]) saysItDid(words.repeat(20_000 / words.length));
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(saysItDid(`${"Ein langer Text. ".repeat(100)}Ich habe es notiert.`)).toBe(true);
+    // A question is one also when it is long.
+    expect(saysItDid(`I have added ${"milk and ".repeat(60)}bread?`)).toBe(false);
+  });
+
   it("is that it goes and looks something up, where nothing stands behind it", () => {
     for (const reply of [
       "Let me check your notes first.", "I'll look at the note first.", "Okay, let me take a quick look.", "One moment.", "One moment, I'm looking.", "The note is long. I'll go through it now.", "Let me see what is on tomorrow.", "I'm checking your calendar…",

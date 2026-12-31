@@ -89,7 +89,10 @@ interface Note {
   apart: boolean;
 }
 
-const HEADING = /^#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?$/;
+const HEADING = /^#{1,6}[ \t]+(\S.*)$/;
+/** The marks that may close it, and the colon that may end it: looked for only where the spaces before them begin, as a line may hold very many. */
+const CLOSED = /(?<=\S)[ \t]+#+$/;
+const COLON = /(?<!\s)\s*:$/;
 const ITEM = /^([-*+]|\d{1,9}[.)])[ \t]+(?:(\[[ xX]\])[ \t]+)?(\S.*)$/;
 /** Code, a quote, a table, a tag, a formula, a picture, a rule or the definition of a link. */
 const ELSE = /^(?:`{3}|~{3}|>|\||<|\$\$|!\[|:::|=+$|(?:[-*_][ \t]*){3,}$|[-: \t]+\|[-:| \t]*$|\[[^\]]+\]:)/;
@@ -108,7 +111,7 @@ function notesOf(markdown: string, isDay: (text: string) => boolean): { heading:
     const text = line.trimStart();
     if (ELSE.test(text)) return null;
     const last = notes.at(-1);
-    const title = HEADING.exec(text)?.[1];
+    const title = HEADING.exec(text)?.[1]?.replace(CLOSED, "");
     if (title !== undefined) {
       if (heading !== null || last) return null;
       heading = title;
@@ -198,7 +201,7 @@ export function fitNote(markdown: string, context: NoteContext): FittedNote {
   // "Notes:" above the items is a heading in other clothes.
   const [first] = notes;
   if (heading === null && first && !first.mark && first.led.length + notes.length > 1 && leadsOn(first.text, isDay) && wordsOf(first.text).length && wordsOf(first.text).every(namesPlace)) {
-    heading = plain(first.text).replace(/\s*:$/, "");
+    heading = plain(first.text).replace(COLON, "");
     notes = [...first.led, ...notes.slice(1)];
   }
   if (heading !== null) {
@@ -278,7 +281,7 @@ function underneath(heading: string, notes: Note[], { message, namesPlace, isDay
     (namesDays && isDay(fold(plain(heading)))) ||
     tellingWords(heading).some((word) => asked.some((one) => areKin(word, one)) && !below.some((one) => areKin(word, one) || areKin(word, one, true)) && !namesPlace(word)) ||
     (heading.match(/(?<![\p{L}\p{N}])(?:\p{Lu}{2}|\d{1,3})(?![\p{L}\p{N}])/gu) ?? []).some((name) => allWords(message).includes(fold(name)) && !allWords(under).includes(fold(name)));
-  return says ? [{ ...line, text: `${heading.replace(/\s*:$/, "")}:`, led: notes.map((note) => ({ ...note, mark: note.mark ?? "-" })) }] : notes;
+  return says ? [{ ...line, text: `${heading.replace(COLON, "")}:`, led: notes.map((note) => ({ ...note, mark: note.mark ?? "-" })) }] : notes;
 }
 
 /** A note as an item of the list that the page ends in. A box or a number that nobody asked for would turn the page into another kind of list. */
