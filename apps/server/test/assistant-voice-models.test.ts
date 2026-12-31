@@ -532,8 +532,7 @@ describe("what administrators see", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     later(31 * SECOND);
     const own = (await read("Mine.")).json().message as string;
-    for (const model of [HEYGEN, FISH, FISH_3]) expect(own).toContain(`${model}: `);
-    expect(own).toContain('cannot read "Mine."');
+    expect(own).toContain([HEYGEN, FISH, FISH_3].map((model) => `${model}: cannot read "Mine." (HTTP 503)`).join("; "));
   });
 
   it("are OpenRouter's own speech models for each use, those that cost nothing first, with their voices", async () => {

@@ -2300,7 +2300,7 @@ export function activate(whispmind) {
       const raw = res.stream ? await readAll(res.stream, 64 * 1024) : res.body.toString("utf8");
       const detail = errorDetail(raw, res.status, [service.key]);
       const kind = errorKind(res.status, raw, res.headers);
-      const failure = res.ok ? { why: "down" } : refusalOf(res.status, raw, kind, { model, headers: res.headers });
+      const failure = { ...(res.ok ? { why: "down" } : refusalOf(res.status, raw, kind, { model, headers: res.headers })), detail };
       if (!kind) throw failing(typed(502, "provider_error", text("refused", { detail: user.role === "admin" ? detail : `HTTP ${res.status}` }), "refused"), failure);
       throw failing(typed(502, kind.code, detailed(text(kind.text, { model }), detail), kind.kind, kind.retryAfterMs), failure);
     } catch (e) {
@@ -2327,7 +2327,8 @@ export function activate(whispmind) {
       if (e.same) throw e.failures[0].error;
       const ended = several ? e.failures.find(({ error }) => error.failure.stops) : e.failures[0];
       if (ended) throw Object.assign(ended.error, { details: { ...ended.error.details, ...device } });
-      const each = e.failures.map(({ model, error }) => `${model}: ${error.message}`).join(" ");
+      // The service's own words for each of them, for whoever may see them (`detailed`).
+      const each = e.failures.map(({ model, error }) => `${model}: ${error.failure.detail ?? error.message}`).join("; ");
       if (e.limited) throw typed(502, "provider_rate_limited", detailed(text("rateLimited"), each), "rate_limited", e.waitMs, device);
       throw typed(502, "provider_down", detailed(text("voiceNone"), each), "down", e.waitMs, device);
     }
