@@ -1,4 +1,5 @@
 import { foldText } from "./fold.js";
+import { phrases, phrasesIn, type SpokenIn } from "./phrases.js";
 import { MORE_CONSENT, moreAsks, moreDoubt, moreLanguageOf, moreRefuses, surelyMeant } from "./web-consent-tr-ar.js";
 
 /**
@@ -39,40 +40,53 @@ const FILLER = new Set(
 );
 
 /** Agrees where nothing but these, filler and what goes with a yes is said. Many of them also begin other sentences ("ok, forget it"). */
-const YES = new Set([
-  ...list(
-    // German
-    "ja, jaja, jo, joa, jap, jep, jup, jawohl, klar, klar doch, na klar, logo, gern, gerne, sehr gern, sehr gerne, sicher, na sicher, sicherlich, naturlich, selbstverstandlich, unbedingt, definitiv, absolut, doch, gut, na gut, in ordnung, einverstanden, passt, genau, perfekt, alles klar, immer",
-    "aber ja, aber klar, aber sicher, aber gern, aber gerne, auf jeden fall, von mir aus, meinetwegen, gute idee, klingt gut, das klingt gut, ich bitte darum",
-    "mach, mach das, mach es, machs, mach mal, mach das mal, mach ruhig, mach nur, mach weiter, machen sie das, tu das, tu es, nur zu, leg los, los, such, suche, such mal, such das, such es, such danach, such mal danach, suche danach, suchen sie, schlag nach, schlag es nach, schlag das nach, schau nach, sieh nach",
-    "ja google, google das, google es, google mal, googel das, googel es, googel mal, google danach, recherchier das, recherchiere, finde es heraus, finde das heraus, mach eine suche, mach eine websuche, mach eine internetsuche",
-    // English
-    "yes, yeah, yea, yep, yup, aye, sure, sure thing, ok, okay, okey, alright, all right, fine, of course, certainly, absolutely, definitely, perfect, indeed, agreed, i agree, by all means, always",
-    "good idea, great idea, sounds good, sounds great, that sounds good, that sounds great, that would help, works for me, that works for me",
-    "yes go, yeah go, ok go, go ahead, just go ahead, go right ahead, go on, go on then, go for it, do it, just do it, lets do it, do that, just do that, lets do that, do so, please do, feel free, be my guest",
-    "search, just search, search it, search for it, search for that, search the web, search the internet, look it up, just look it up, look that up, look this up, have a look, take a look, check, check it, check that, check the web, check the internet, find it, find out, google it, google that, yes google, use the web, use the internet, try the web",
-    // French
-    "oui, ouais, ouaip, mais oui, si, daccord, d accord, je suis daccord, cest daccord, bien, tres bien, bien sur, mais bien sur, bien sur que oui, evidemment, naturellement, certainement, absolument, tout a fait, carrement, volontiers, avec plaisir, avec grand plaisir, je veux bien, bonne idee, cest une bonne idee, entendu, parfait, ca marche, ca me va, toujours",
-    "vas y, allez y, fais le, faites le, fais ca, faites ca, cherche, cherche le, cherche la, cherche ca, cherchez, cherchez le, cherchez ca, recherche, regarde, regarde ca, regardez, recherche le, verifie, verifiez, trouve le, va voir, renseigne toi, fais une recherche, faites une recherche, lance la recherche, lance une recherche, va sur internet, utilise internet",
-    // Spanish
-    "vale, claro, claro que si, pero claro, de acuerdo, estoy de acuerdo, por supuesto, desde luego, sin duda, seguro, bueno, esta bien, muy bien, me parece bien, buena idea, es buena idea, me parece buena idea, perfecto, exacto, correcto, asi es, con gusto, con mucho gusto, como no, siempre",
-    "adelante, hazlo, hazlo ya, hagalo, haz eso, venga, dale, busca, busca eso, buscalo, buscala, busque, busquelo, miralo, consultalo, investiga, investigalo, averigualo, compruebalo, googlealo, haz la busqueda, haz una busqueda, usa internet",
-    // Italian
-    "va bene, va benissimo, mi va bene, per me va bene, certo, certo che si, certo che puoi, ma certo, ma si, certamente, sicuro, sicuramente, ovvio, ovviamente, naturalmente, daccordo, d accordo, sono daccordo, volentieri, molto volentieri, con piacere, bene, molto bene, benissimo, buona idea, ottima idea, e una buona idea, perfetto, esatto, assolutamente si, sempre",
-    "fallo, fallo pure, vai, vai pure, fai pure, faccia pure, vai avanti, avanti, procedi, procedi pure, cerca, cerca pure, cercalo, cercalo pure, cercala, cerchi, cerchi pure, controlla, controllalo, verifica, trovalo, googlalo, fai una ricerca, faccia una ricerca, usa internet, usa il web",
-  ),
-  ...each("das ware", "toll, super, nett, gut, schon, prima, klasse, lieb, hilfreich, perfekt"),
-  ...each("that would be, thatd be", "great, nice, good, lovely, wonderful, helpful, perfect"),
-  ...each("ce serait, ca serait", "bien, tres bien, super, genial, gentil, sympa, parfait, utile"),
-  ...each("seria, estaria, eso seria, eso estaria", "bien, bueno, genial, estupendo, perfecto, util"),
-  ...each("sarebbe", "bello, utile, perfetto, ottimo, fantastico, gentile"),
-  // That there is nothing against it, right behind a yes. Alone, or behind an "ok", it may mean that there is no need: "ok, it's fine".
-  ...each("ja, klar, gern, gerne", "kein problem, das passt, geht klar, geht in ordnung, das geht in ordnung, ist ok, das ist ok, ist okay, das ist okay, ist in ordnung, das ist in ordnung"),
-  ...each("yes, yeah, yep, sure", ["no problem", ...each("thats, that is, its, it is", "fine, ok, okay, alright, all right")]),
-  ...each("oui, ouais, bien sur", "pas de probleme, aucun probleme, cest ok"),
-  ...each("si, claro", "sin problema, ningun problema, no hay problema"),
-  ...each("si, certo", "nessun problema, non ce problema"),
-]);
+const YES = phrases({
+  de: [
+    ...list(
+      "ja, jaja, jo, joa, jap, jep, jup, jawohl, klar, klar doch, na klar, logo, gern, gerne, sehr gern, sehr gerne, sicher, na sicher, sicherlich, naturlich, selbstverstandlich, unbedingt, definitiv, absolut, doch, gut, na gut, in ordnung, einverstanden, passt, genau, perfekt, alles klar, immer",
+      "aber ja, aber klar, aber sicher, aber gern, aber gerne, auf jeden fall, von mir aus, meinetwegen, gute idee, klingt gut, das klingt gut, ich bitte darum",
+      "mach, mach das, mach es, machs, mach mal, mach das mal, mach ruhig, mach nur, mach weiter, machen sie das, tu das, tu es, nur zu, leg los, los, such, suche, such mal, such das, such es, such danach, such mal danach, suche danach, suchen sie, schlag nach, schlag es nach, schlag das nach, schau nach, sieh nach",
+      "ja google, google das, google es, google mal, googel das, googel es, googel mal, google danach, recherchier das, recherchiere, finde es heraus, finde das heraus, mach eine suche, mach eine websuche, mach eine internetsuche",
+    ),
+    ...each("das ware", "toll, super, nett, gut, schon, prima, klasse, lieb, hilfreich, perfekt"),
+    // That there is nothing against it, right behind a yes. Alone, or behind an "ok", it may mean that there is no need: "ok, it's fine".
+    ...each("ja, klar, gern, gerne", "kein problem, das passt, geht klar, geht in ordnung, das geht in ordnung, ist ok, das ist ok, ist okay, das ist okay, ist in ordnung, das ist in ordnung"),
+  ],
+  en: [
+    ...list(
+      "yes, yeah, yea, yep, yup, aye, sure, sure thing, ok, okay, okey, alright, all right, fine, of course, certainly, absolutely, definitely, perfect, indeed, agreed, i agree, by all means, always",
+      "good idea, great idea, sounds good, sounds great, that sounds good, that sounds great, that would help, works for me, that works for me",
+      "yes go, yeah go, ok go, go ahead, just go ahead, go right ahead, go on, go on then, go for it, do it, just do it, lets do it, do that, just do that, lets do that, do so, please do, feel free, be my guest",
+      "search, just search, search it, search for it, search for that, search the web, search the internet, look it up, just look it up, look that up, look this up, have a look, take a look, check, check it, check that, check the web, check the internet, find it, find out, google it, google that, yes google, use the web, use the internet, try the web",
+    ),
+    ...each("that would be, thatd be", "great, nice, good, lovely, wonderful, helpful, perfect"),
+    ...each("yes, yeah, yep, sure", ["no problem", ...each("thats, that is, its, it is", "fine, ok, okay, alright, all right")]),
+  ],
+  fr: [
+    ...list(
+      "oui, ouais, ouaip, mais oui, si, daccord, d accord, je suis daccord, cest daccord, bien, tres bien, bien sur, mais bien sur, bien sur que oui, evidemment, naturellement, certainement, absolument, tout a fait, carrement, volontiers, avec plaisir, avec grand plaisir, je veux bien, bonne idee, cest une bonne idee, entendu, parfait, ca marche, ca me va, toujours",
+      "vas y, allez y, fais le, faites le, fais ca, faites ca, cherche, cherche le, cherche la, cherche ca, cherchez, cherchez le, cherchez ca, recherche, regarde, regarde ca, regardez, recherche le, verifie, verifiez, trouve le, va voir, renseigne toi, fais une recherche, faites une recherche, lance la recherche, lance une recherche, va sur internet, utilise internet",
+    ),
+    ...each("ce serait, ca serait", "bien, tres bien, super, genial, gentil, sympa, parfait, utile"),
+    ...each("oui, ouais, bien sur", "pas de probleme, aucun probleme, cest ok"),
+  ],
+  es: [
+    ...list(
+      "si, bien, vale, claro, claro que si, naturalmente, pero claro, de acuerdo, estoy de acuerdo, por supuesto, desde luego, sin duda, seguro, bueno, esta bien, muy bien, me parece bien, buena idea, es buena idea, me parece buena idea, perfecto, exacto, correcto, asi es, con gusto, con mucho gusto, como no, siempre",
+      "adelante, hazlo, hazlo ya, hagalo, haz eso, venga, dale, busca, busca eso, buscalo, buscala, busque, busquelo, miralo, consultalo, investiga, investigalo, averigualo, compruebalo, googlealo, haz la busqueda, haz una busqueda, usa internet",
+    ),
+    ...each("seria, estaria, eso seria, eso estaria", "bien, bueno, genial, estupendo, perfecto, util"),
+    ...each("si, claro", "sin problema, ningun problema, no hay problema"),
+  ],
+  it: [
+    ...list(
+      "si, va bene, va benissimo, mi va bene, per me va bene, certo, certo che si, certo che puoi, ma certo, ma si, certamente, sicuro, sicuramente, ovvio, ovviamente, naturalmente, daccordo, d accordo, sono daccordo, volentieri, molto volentieri, con piacere, bene, molto bene, benissimo, buona idea, ottima idea, e una buona idea, perfetto, esatto, assolutamente si, sempre",
+      "fallo, fallo pure, vai, vai pure, fai pure, faccia pure, vai avanti, avanti, procedi, procedi pure, cerca, cerca pure, cercalo, cercalo pure, cercala, cerchi, cerchi pure, controlla, controllalo, verifica, trovalo, googlalo, fai una ricerca, faccia una ricerca, usa internet, usa il web",
+    ),
+    ...each("sarebbe", "bello, utile, perfetto, ottimo, fantastico, gentile"),
+    ...each("si, certo", "nessun problema, non ce problema"),
+  ],
+});
 
 /**
  * What goes with a yes and says nothing against it, language by language: that it may be done, that it is welcome, now, and where to
@@ -80,33 +94,51 @@ const YES = new Set([
  * mean the person's own pages, and nothing could list all of that: "ja, in meinen Notizen", "yes, stay offline", "oui, si c'est
  * gratuit". Nor is a word here that does so beside another: "ich" ("ich schau nach"), "for" ("for now"), "danach" ("ja, danach").
  */
-const WITH_YES = [
-  list(
-    "mal, doch, ruhig, einfach, jetzt, sofort, schnell, das, es, dort, nach, schau, schaue, guck, gucke, sieh, schlag, schlage, schauen sie, sehen sie, suchen, danach suchen, nachsehen, nachschauen, nachgucken, nachschlagen, googeln, recherchieren, fur mich",
-    "im internet, im web, im netz, online, im internet danach, im web danach, bei google, mit google, eine suche, eine websuche, eine internetsuche, dann such, dann mach, dann mach das",
-    "kannst du, du kannst, darfst du, du darfst, konnen sie, sie konnen, durfen sie, sie durfen, machen, tun, das finde ich gut, das ist eine gute idee, warum nicht, super, prima, klasse, richtig, sehr gut",
-  ),
-  list(
-    "now, right now, right away, immediately, quickly, for me, with me, look, online, on the web, on the internet, on google, see what you can find, give it a try",
-    "you can, you may, youre allowed, can you, could you, would you, why not, lets, correct, exactly, that works, im fine with that, im ok with that, im okay with that",
-    "great, good, very good, nice, cool, super, excellent, wonderful, id like that, i would like that, id love that, i want that, i want you to, id like you to, i would like you to, ok then, okay then, alright then, i do",
-  ),
-  list(
-    "maintenant, tout de suite, vite, pour moi, sur internet, sur le web, sur le net, sur google, en ligne, allez, donc, fais, faites, lance, jette un oeil, peux tu chercher",
-    "je tautorise, tu peux, vous pouvez, pourquoi pas, je ten prie, je vous en prie, super, genial, excellent",
-    "jaimerais bien, je voudrais bien, je voudrais, jaimerais, que tu cherches, que tu regardes, que vous cherchiez, que vous regardiez",
-  ).concat(each("tu peux, vous pouvez", "y aller, le faire, faire ca, chercher, regarder, verifier")),
-  list(
-    "ahora, ahora mismo, enseguida, rapido, para mi, mira, en internet, en la web, en la red, en linea, en google, por internet, echale un vistazo",
-    "te doy permiso, tienes permiso, te lo permito, lo autorizo, por que no, por mi",
-    "genial, estupendo, excelente, todo bien, me gustaria, me encantaria, quiero, eso quiero, que lo busques, que lo mires, puedes, puede",
-  ).concat(each("puedes, puede", "hacerlo, buscar, buscarlo, mirar, mirarlo")),
-  list(
-    "adesso, ora, subito, per me, guarda, su internet, in internet, sul web, in rete, online, su google, fai, dai, dai unocchiata",
-    "te lo permetto, hai il permesso, assolutamente, perche no, giusto, puoi, puo",
-    "ottimo, fantastico, mi piacerebbe, mi farebbe piacere, vorrei, lo vorrei, lo voglio",
-  ).concat(each("puoi, puo", "farlo, cercare, cercarlo, guardare, controllare")),
-].map((words) => new Set([...FILLER, ...words]));
+const WITH_YES = phrases({
+  de: [
+    ...FILLER,
+    ...list(
+      "mal, doch, ruhig, einfach, jetzt, sofort, schnell, das, es, dort, nach, schau, schaue, guck, gucke, sieh, schlag, schlage, schauen sie, sehen sie, suchen, danach suchen, nachsehen, nachschauen, nachgucken, nachschlagen, googeln, recherchieren, fur mich",
+      "im internet, im web, im netz, online, im internet danach, im web danach, bei google, mit google, eine suche, eine websuche, eine internetsuche, dann such, dann mach, dann mach das",
+      "kannst du, du kannst, darfst du, du darfst, konnen sie, sie konnen, durfen sie, sie durfen, machen, tun, das finde ich gut, das ist eine gute idee, warum nicht, super, prima, klasse, richtig, sehr gut",
+    ),
+  ],
+  en: [
+    ...FILLER,
+    ...list(
+      "now, right now, right away, immediately, quickly, for me, with me, look, online, on the web, on the internet, on google, see what you can find, give it a try",
+      "you can, you may, youre allowed, can you, could you, would you, why not, lets, correct, exactly, that works, im fine with that, im ok with that, im okay with that",
+      "great, good, very good, nice, cool, super, excellent, wonderful, id like that, i would like that, id love that, i want that, i want you to, id like you to, i would like you to, ok then, okay then, alright then, i do",
+    ),
+  ],
+  fr: [
+    ...FILLER,
+    ...list(
+      "maintenant, tout de suite, vite, pour moi, sur internet, sur le web, sur le net, sur google, en ligne, allez, donc, fais, faites, lance, jette un oeil, peux tu chercher",
+      "je tautorise, tu peux, vous pouvez, pourquoi pas, je ten prie, je vous en prie, super, genial, excellent",
+      "jaimerais bien, je voudrais bien, je voudrais, jaimerais, que tu cherches, que tu regardes, que vous cherchiez, que vous regardiez",
+    ),
+    ...each("tu peux, vous pouvez", "y aller, le faire, faire ca, chercher, regarder, verifier"),
+  ],
+  es: [
+    ...FILLER,
+    ...list(
+      "ahora, ahora mismo, enseguida, rapido, para mi, mira, en internet, en la web, en la red, en linea, en google, por internet, echale un vistazo",
+      "te doy permiso, tienes permiso, te lo permito, lo autorizo, por que no, por mi",
+      "genial, estupendo, excelente, todo bien, me gustaria, me encantaria, quiero, eso quiero, que lo busques, que lo mires, puedes, puede",
+    ),
+    ...each("puedes, puede", "hacerlo, buscar, buscarlo, mirar, mirarlo"),
+  ],
+  it: [
+    ...FILLER,
+    ...list(
+      "adesso, ora, subito, per me, guarda, su internet, in internet, sul web, in rete, online, su google, fai, dai, dai unocchiata",
+      "te lo permetto, hai il permesso, assolutamente, perche no, giusto, puoi, puo",
+      "ottimo, fantastico, mi piacerebbe, mi farebbe piacere, vorrei, lo vorrei, lo voglio",
+    ),
+    ...each("puoi, puo", "farlo, cercare, cercarlo, guardare, controllare"),
+  ],
+});
 
 /** What says no more than that all is well: with a "thanks" it may just as well turn an offer down ("fine, thanks", "super, passt, danke"). */
 const ALL_WELL = new Set([
@@ -119,23 +151,21 @@ const ALL_WELL = new Set([
 const THANKS = new Set([...FILLER].filter((words) => /dank|thank|thx|merci|gracias|grazie/.test(words)));
 
 /** Turns the question down where nothing but these and filler is said: "no, undo that" asks for something else. */
-const NO = new Set(
-  list(
-    "nein, nee, ne, aber nein, lieber nicht, bitte nicht, besser nicht, bloss nicht, jetzt nicht, nicht jetzt, auf keinen fall, keinesfalls, nie, niemals, lass es, lass das, lass mal, vergiss es, stopp, abbrechen, kein internet, ohne internet",
-    "no, nope, nah, never, no way, not now, rather not, better not, dont, dont do it, dont do that, do not, do not do it, do not do that, never mind, nevermind, forget it, stop, cancel, no internet",
-    "non, mais non, surtout pas, plutot pas, pas maintenant, jamais, laisse tomber, oublie, annule, pas dinternet",
-    "mejor no, ahora no, nunca, jamas, dejalo, olvidalo, cancela, sin internet",
-    "meglio di no, ma no, non ora, non adesso, mai, lascia stare, lascia perdere, annulla, senza internet",
-  ),
-);
+const NO = phrases({
+  de: list("nein, nee, ne, aber nein, lieber nicht, bitte nicht, besser nicht, bloss nicht, jetzt nicht, nicht jetzt, auf keinen fall, keinesfalls, nie, niemals, lass es, lass das, lass mal, vergiss es, stopp, abbrechen, kein internet, ohne internet"),
+  en: list("no, nope, nah, never, no way, not now, rather not, better not, dont, dont do it, dont do that, do not, do not do it, do not do that, never mind, nevermind, forget it, stop, cancel, no internet"),
+  fr: list("non, mais non, surtout pas, plutot pas, pas maintenant, jamais, laisse tomber, oublie, annule, pas dinternet"),
+  es: list("mejor no, ahora no, nunca, jamas, dejalo, olvidalo, cancela, sin internet"),
+  it: list("meglio di no, ma no, non ora, non adesso, mai, lascia stare, lascia perdere, annulla, senza internet"),
+});
 
 /** The most words in one entry of the lists above, and of those for Turkish and Arabic. */
-const LONGEST_PHRASE = [FILLER, YES, NO, ...WITH_YES, ...Object.values(MORE_CONSENT).flatMap((said) => Object.values(said))]
-  .flatMap((phrases) => [...phrases])
+const LONGEST_PHRASE = [FILLER, YES.all, NO.all, WITH_YES.all, ...Object.values(MORE_CONSENT).flatMap((said) => Object.values(said))]
+  .flatMap((some) => [...some])
   .reduce((most, phrase) => Math.max(most, phrase.split(" ").length), 1);
 
 /** Whether words are made only of the phrases asked for and of filler, with one of those phrases at least. */
-function madeOf(words: string[], phrases: Set<string>, filler = FILLER): boolean {
+function madeOf(words: string[], wanted: ReadonlySet<string>, filler: ReadonlySet<string> = FILLER): boolean {
   // For each place between two words: how it can be reached, 1 by filler alone and 2 with one of the phrases.
   const reached = new Array<number>(words.length + 1).fill(0);
   reached[0] = 1;
@@ -143,7 +173,7 @@ function madeOf(words: string[], phrases: Set<string>, filler = FILLER): boolean
     if (!reached[at]) continue;
     for (let end = at + 1; end <= Math.min(words.length, at + LONGEST_PHRASE); end++) {
       const phrase = words.slice(at, end).join(" ");
-      if (phrases.has(phrase)) reached[end]! |= 2;
+      if (wanted.has(phrase)) reached[end]! |= 2;
       if (filler.has(phrase)) reached[end]! |= reached[at]!;
     }
   }
@@ -175,27 +205,28 @@ const MEANS_ELSE =
   /(?<!\p{L})(?:si\s+(?:(?:puedes?|pu[oò]i?|quier[oe]s?|est[aá]|estoy|estar[ií]a|ser[ií]a|es|me|mi|lo|eso|te|tienes|no|as[ií]|[cç]a|ce|je|tu|vous)(?!\p{L})|[cj]['’])|schon(?!\p{L})|gut jetzt(?!\p{L})|mach(?:['’]?s| es)(?: mal)? gut)/iu;
 
 /** The yes or no of a message in Turkish or Arabic, made only of the few words that are one. */
-function onlyMoreWords(message: string): "yes" | "no" | null {
+function onlyMoreWords(message: string, language?: SpokenIn): "yes" | "no" | null {
   const written = spelled(message);
   if (!surelyMeant(written)) return null;
   const words = written.map(foldText);
-  const said = Object.values(MORE_CONSENT);
+  const said = Object.entries(MORE_CONSENT).flatMap(([one, those]) => (!language || language === one ? [those] : []));
   return said.some(({ yes, filler }) => madeOf(words, yes, filler)) ? "yes" : said.some(({ no, filler }) => madeOf(words, no, filler)) ? "no" : null;
 }
 
 /** Whether a message in the five other languages is a yes, and holds nothing beside it that isn't known to go with one. */
-const agrees = (message: string, words: string[]): boolean =>
-  WITH_YES.some((beside) => madeOf(words, YES, beside)) && !madeOf(words, THANKS, ALL_WELL) && !MEANS_ELSE.test(message.normalize("NFC"));
+const agrees = (message: string, words: string[], language?: SpokenIn): boolean =>
+  (language ? [phrasesIn(WITH_YES, language)] : Object.values(WITH_YES.in)).some((beside) => madeOf(words, phrasesIn(YES, language), beside)) && !madeOf(words, THANKS, ALL_WELL) && !MEANS_ELSE.test(message.normalize("NFC"));
 
 /**
  * Whether a message says yes or no to "Look this up on the web?". Both are messages made wholly of words that say so: a yes with
  * what is known to go with one ("yes, look it up online please"), a no with politeness. Anything else is null: a new question,
  * after which the assistant asks again. Only the person allows the web, so what could be a doubt, a limit or a condition is no yes.
+ * `language`: the one it was heard in, where that was found out. A word of another one that merely looks like a yes is none then.
  */
-export function consentWords(message: string): "yes" | "no" | null {
+export function consentWords(message: string, language?: SpokenIn): "yes" | "no" | null {
   if (message.length > LONGEST || ASKS.test(message)) return null;
   const words = UNREAD.test(message) ? [] : spelled(message).map(plain);
-  const said = agrees(message, words) ? "yes" : madeOf(words, NO) ? "no" : onlyMoreWords(message);
+  const said = agrees(message, words, language) ? "yes" : madeOf(words, phrasesIn(NO, language)) ? "no" : onlyMoreWords(message, language);
   return said === "yes" && DOUBTS.test(message) ? null : said;
 }
 

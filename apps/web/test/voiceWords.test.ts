@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actsOnAnswer, agreeWords, applyWords, cancelWords, CATALOGUES, consentWords, echoes, LOCALES, tIn, type MessageKey } from "@whispmind/shared";
+import { actsOnAnswer, agreeWords, applyWords, cancelWords, CATALOGUES, consentWords, echoes, LOCALES, tIn, type Locale, type MessageKey } from "@whispmind/shared";
 
 /** What is said to the voice chat itself while the assistant works or reads aloud: whole messages of a closed list. */
 
@@ -112,7 +112,7 @@ describe("words that apply what the assistant suggested", () => {
       for (const [key, text] of said)
         for (const form of typeof text === "string" ? [text] : Object.values(text as Record<string, string>)) {
           const words = small(form);
-          const held = words.flatMap((_, from) => words.slice(from, from + 6).map((_, i) => words.slice(from, from + i + 1).join(" "))).filter(applyWords);
+          const held = words.flatMap((_, from) => words.slice(from, from + 6).map((_, i) => words.slice(from, from + i + 1).join(" "))).filter((some) => applyWords(some));
           expect([language, key, held]).toEqual([language, key, []]);
         }
       const question = small(tIn(language, "ai.voice.shallI"));
@@ -127,5 +127,38 @@ describe("words that apply what the assistant suggested", () => {
     expect(echoes("nehmen", "Soll ich das übernehmen?")).toBe(false);
     expect(echoes("Ja, übernehmen", "Soll ich das übernehmen?")).toBe(false);
     for (const [heard, said] of [["", "Apply"], ["Apply", ""], ["?", "?"]] as const) expect(echoes(heard, said)).toBe(false);
+  });
+
+  describe("heard in a language that was found out", () => {
+    it("count in that language as before", () => {
+      for (const language of LOCALES)
+        for (const words of APPLIES[language]) {
+          expect([words, applyWords(words, language), agreeWords(words, language), actsOnAnswer(words, language)]).toEqual([words, true, true, true]);
+          expect([words, applyWords(words, "other"), agreeWords(words, "other"), actsOnAnswer(words, "other")]).toEqual([words, false, false, false]);
+        }
+      const plain = { en: ["Yes", "Sure, go ahead", "Okay", "No", "Cancel", "Undo"], de: ["Ja, mach das", "Passt", "Okay", "Nein", "Abbrechen", "Mach das rückgängig"], fr: ["Oui, vas-y", "D'accord", "Ok", "Non", "Annule", "Annule ça"], es: ["Sí, hazlo", "Vale", "Ok", "No", "Cancela", "Deshacer"], it: ["Sì, fallo", "Va bene", "Ok", "No", "Interrompi", "Annulla"], tr: ["Evet, yap", "Tamam", "Ok", "Hayır", "Vazgeç", "Geri al"], ar: ["نعم", "طيب", "Ok", "لا", "إلغاء", "تراجع"] };
+      for (const language of LOCALES) {
+        const [yes, fine, okay, no, cancel, undo] = plain[language] as [string, string, string, string, string, string];
+        for (const words of [yes, fine, okay]) expect([language, words, agreeWords(words, language)]).toEqual([language, words, true]);
+        expect([language, consentWords(yes, language), consentWords(no, language), cancelWords(cancel, language), actsOnAnswer(undo, language)]).toEqual([language, "yes", "no", "cancel", true]);
+      }
+      expect(cancelWords("Stop", "tr")).toBe("stop");
+    });
+
+    it("are none where another language only writes them alike", () => {
+      // "A while", "the end", "money", "hard", "tall" and "what": a yes, a stop or a no elsewhere.
+      const alike = [["Süre", "tr", "Sure"], ["Fine", "it", "Fine"], ["Para", "tr", "Para"], ["Dur", "fr", "Dur"], ["Alto", "it", "Alto"], ["Ne", "tr", "Ne"]] as const;
+      const says = (words: string, language?: Locale | "other") => [agreeWords(words, language), consentWords(words, language), cancelWords(words, language)];
+      const nothing = [false, null, null];
+      for (const [words, language, theirs] of alike) {
+        // It counts as long as nobody knows in which language it was said.
+        expect([theirs, says(theirs)]).not.toEqual([theirs, nothing]);
+        expect([words, language, says(words, language)]).toEqual([words, language, nothing]);
+      }
+      // Dutch, Portuguese: the app knows no yes of them.
+      for (const words of ["Ja", "Ja, doe maar", "Sim", "Ok", "Stop", "Nee"]) expect([words, says(words, "other"), actsOnAnswer(words, "other")]).toEqual([words, nothing, false]);
+      // Words of two languages are a yes in neither.
+      expect(agreeWords("Ja, do it", "de")).toBe(false);
+    });
   });
 });
