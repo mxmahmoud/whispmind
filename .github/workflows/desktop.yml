@@ -429,8 +429,8 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           bash scripts/check-android-apk.sh "$RUNNER_TEMP/android/"*.apk "$tools" \
             "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-      # Kept as long as GitHub lets android-sign wait for its approval (30 days), which may come long after this
-      # build. The unsigned .apk holds no secret.
+      # Kept for a week, as the other installers are: android-sign has to be approved within that time, though GitHub
+      # lets it wait for 30 days. The unsigned .apk holds no secret.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: whispmind-android-unsigned

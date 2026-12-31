@@ -414,14 +414,15 @@ says): `minimumSystemVersion` in `tauri.conf.json` follows it, so that macOS ref
 "On this computer" and Sync without a server. `apps/server/test/node-version.test.ts` holds them, and the download
 pages in `site/`, together. The apps for phones ship no Node and have no local server.
 
-"Run workflow" on the Actions tab builds them too, without a release: they are kept as the run's artifacts. On a
-public repository, GitHub Actions runners (macOS included) cost nothing.
+"Run workflow" on the Actions tab builds them too, without a release: they are kept as the run's artifacts, for a
+week. On a public repository, GitHub Actions runners (macOS included) cost nothing.
 
 The Android app asks for a second approval: its .apk is built without the release environment, then a job of its own
 in that environment signs it, so the build gets no key (see [Android](#android)). The draft release waits for that
-job: approve it, or reject it to publish the other installers without the Android app. The unsigned .apk is kept for
-30 days, as long as GitHub lets the job wait. A failed Android build or signing leaves the .apk out too, with a
-warning in the run, and the other installers are published all the same. The same goes for the app for iPhone and iPad.
+job: approve it, or reject it to publish the other installers without the Android app. Do so within a week: GitHub lets
+the job wait for 30 days, but the unsigned .apk and the installers of the run are kept for 7 only. After that, run the
+workflow again. A failed Android build or signing leaves the .apk out too, with a warning in the run, and the other
+installers are published all the same. The same goes for the app for iPhone and iPad.
 
 ## Signing
 
