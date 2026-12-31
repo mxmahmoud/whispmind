@@ -609,7 +609,8 @@ export async function applyAnswer(
   const { db } = app;
   const left: AiChangeLeft[] = [];
   for (const proposal of chosenOf(db, run.id, asked)) {
-    if (proposal.status !== "open") continue;
+    // Those before it took their time: it may have been decided in another tab meanwhile.
+    if (!isStillOpen(db, proposal.id)) continue;
     // As things are now: a change before it may have changed them.
     const now = currentChange(app, user.id, proposalRun(run.result), proposal);
     const reason = now.problem ?? (asked.find((one) => one.id === proposal.id)!.revision === now.revision ? null : t("error.aiProposalChanged"));
@@ -626,6 +627,8 @@ export async function applyAnswer(
   }
   return { changes: changesOf(app, user.id, run.id, run.result), left };
 }
+
+const isStillOpen = (db: Db, id: string): boolean => db.select({ status: aiRunProposals.status }).from(aiRunProposals).where(eq(aiRunProposals.id, id)).get()?.status === "open";
 
 /** Dismisses those of one run or quick answer for its owner that are still open. */
 export function dismissAnswer(app: FastifyInstance, userId: string, run: { id: string; result: unknown }, ids: readonly string[]): AiProposalPreview[] {

@@ -708,6 +708,30 @@ describe("several suggestions at one press", () => {
     expect(titlesNow()).toEqual(["Room 1", "Room 4"]);
   });
 
+  it("are made once each, and what another tab decided meanwhile isn't said to have changed", async () => {
+    const tasks = await database("Tasks", [["Note", "text"]]);
+    const row = await newRow(tasks.id, { [tasks.ids.title!]: "Dig" });
+    const rows = Array.from({ length: 20 }, (_, i) => ({ values: { [tasks.ids.title!]: `Bed ${i + 1}` } }));
+    const { runId, ids } = suggestAll([
+      ["add_database_row", { databaseId: tasks.id, rows }],
+      ["update_database_row", { databaseId: tasks.id, rowId: row, values: { [tasks.ids.Note!]: "Soon" } }],
+      ["create_page", { spaceId: team, title: "Room 1" }],
+    ]);
+    const statuses = async () => (await changesOf(runId)).map((c) => c.proposal.status);
+    const pressed = press(runId);
+    // While the rows of the first one are being added, the other two are decided elsewhere.
+    while ((await statuses())[0] === "open") await new Promise((next) => setImmediate(next));
+    expect((await boris.post(`/api/ai/runs/${runId}/proposals/${ids[1]}/apply`)).statusCode).toBe(200);
+    expect((await boris.post(`/api/ai/runs/${runId}/dismiss`, { ids: [ids[2]] })).statusCode).toBe(200);
+    expect(await statuses()).toEqual(["applying", "applied", "dismissed"]);
+    expect((await pressed).json().left).toEqual([]);
+    expect(await statuses()).toEqual(["applied", "applied", "dismissed"]);
+    // Two presses at the same moment make each of them once.
+    const rooms = suggestAll([1, 2, 3, 4].map((n) => ["create_page", { spaceId: team, title: `Hall ${n}` }]));
+    for (const res of await Promise.all([press(rooms.runId), press(rooms.runId)])) expect(res.json().left).toEqual([]);
+    expect(titlesNow().filter((title) => /^(Room|Hall) /.test(title))).toEqual(["Hall 1", "Hall 2", "Hall 3", "Hall 4"]);
+  });
+
   it("are the owner's alone, in the app, and only as they were shown", async () => {
     const { runId, ids } = suggestAll([1, 2].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
     const proposals = (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision }));
