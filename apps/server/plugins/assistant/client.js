@@ -132,6 +132,7 @@ export const TEXTS = {
     notKept: "This conversation is not saved: it is lost when the app is closed.",
     readOnly: "Conversations are not saved on this server any more: you can read this one, but not continue it.",
     chatFull: "This conversation is full ({max} messages). Start a new conversation to go on.",
+    questionLong: "A question holds at most {max} characters. Shorten it, or send it in parts.",
     busyNote: "An answer is still being written in this conversation…",
     helpFrom: "From the help of the app: {titles}",
     gone: "No longer available to you",
@@ -347,6 +348,7 @@ export const TEXTS = {
     notKept: "Cette conversation n'est pas enregistrée : elle est perdue à la fermeture de l'application.",
     readOnly: "Les conversations ne sont plus enregistrées sur ce serveur : vous pouvez lire celle-ci, mais pas la poursuivre.",
     chatFull: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
+    questionLong: "Une question compte au plus {max} caractères. Raccourcissez-la ou envoyez-la en plusieurs fois.",
     busyNote: "Une réponse est encore en cours d'écriture dans cette conversation…",
     helpFrom: "Tiré de l'aide de l'application : {titles}",
     gone: "Vous n'y avez plus accès",
@@ -562,6 +564,7 @@ export const TEXTS = {
     notKept: "Dieser Chat wird nicht gespeichert: Er geht verloren, wenn du die App schließt.",
     readOnly: "Chats werden auf diesem Server nicht mehr gespeichert: Du kannst diesen lesen, aber nicht fortsetzen.",
     chatFull: "Dieser Chat ist voll ({max} Nachrichten). Beginne einen neuen, um weiterzumachen.",
+    questionLong: "Eine Frage hat höchstens {max} Zeichen. Kürze sie oder sende sie in Teilen.",
     busyNote: "In diesem Chat wird noch eine Antwort geschrieben…",
     helpFrom: "Aus der Hilfe der App: {titles}",
     gone: "Für dich nicht mehr verfügbar",
@@ -777,6 +780,7 @@ export const TEXTS = {
     notKept: "Esta conversación no se guarda: se pierde al cerrar la aplicación.",
     readOnly: "Las conversaciones ya no se guardan en este servidor: puedes leer esta, pero no continuarla.",
     chatFull: "Esta conversación está llena ({max} mensajes). Empieza una conversación nueva para continuar.",
+    questionLong: "Una pregunta tiene como máximo {max} caracteres. Acórtala o envíala por partes.",
     busyNote: "Todavía se está escribiendo una respuesta en esta conversación…",
     helpFrom: "De la ayuda de la aplicación: {titles}",
     gone: "Ya no está disponible para ti",
@@ -992,6 +996,7 @@ export const TEXTS = {
     notKept: "Questa conversazione non viene salvata: va persa alla chiusura dell'app.",
     readOnly: "Le conversazioni non vengono più salvate su questo server: puoi leggere questa, ma non continuarla.",
     chatFull: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
+    questionLong: "Una domanda può avere al massimo {max} caratteri. Accorciala o inviala in più parti.",
     busyNote: "In questa conversazione si sta ancora scrivendo una risposta…",
     helpFrom: "Dalla guida dell'app: {titles}",
     gone: "Non più disponibile per te",
@@ -1207,6 +1212,7 @@ export const TEXTS = {
     notKept: "Bu sohbet kaydedilmiyor: Uygulama kapanınca silinir.",
     readOnly: "Bu sunucuda sohbetler artık kaydedilmiyor: Bu sohbeti okuyabilir ama sürdüremezsiniz.",
     chatFull: "Bu sohbet doldu ({max} ileti). Devam etmek için yeni bir sohbet başlatın.",
+    questionLong: "Bir soru en fazla {max} karakter olabilir. Kısaltın veya parça parça gönderin.",
     busyNote: "Bu sohbette hâlâ bir yanıt yazılıyor…",
     helpFrom: "Uygulamanın yardımından: {titles}",
     gone: "Artık erişiminiz yok",
@@ -1422,6 +1428,7 @@ export const TEXTS = {
     notKept: "هذه المحادثة لا تُحفظ: تضيع عند إغلاق التطبيق.",
     readOnly: "لم تعد المحادثات تُحفظ على هذا الخادم: يمكنك قراءة هذه المحادثة، لكن لا يمكنك متابعتها.",
     chatFull: "هذه المحادثة ممتلئة (الحد {max} رسالة). ابدأ محادثة جديدة للمتابعة.",
+    questionLong: "لا يزيد السؤال على {max} حرف. اختصره أو أرسله على أجزاء.",
     busyNote: "لا تزال إجابة قيد الكتابة في هذه المحادثة…",
     helpFrom: "من دليل التطبيق: {titles}",
     gone: "لم يعد متاحًا لك",
@@ -1898,6 +1905,8 @@ const refusePage = (res) => {
 /** An id for a question, by which the server works it once, however often it is sent. (Only pages over HTTPS have randomUUID.) */
 const newAskId = () =>
   typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** The longest question (characters): the server leaves out what comes after that (server.js, MAX_MESSAGE). */
+const MAX_QUESTION = 8000;
 /** Characters of what was said with a yes or a no that the server takes. */
 const MAX_WORDS = 300;
 /** Failures after which nothing of the question is kept on the server. */
@@ -4396,7 +4405,11 @@ export async function activate(whispmind) {
     const looks = quickOn && !!info.loop;
     const withWeb = looks && !!info.loop.web;
     const withSettings = withAtOnce || withWeb || !!ai?.AboutMeLink;
-    const toSend = !!draft.trim() && (!blocked || !!answerIn(draft));
+    // A long voice command may get there. Nothing of it is left out unsaid.
+    const long = draft.trim().length > MAX_QUESTION;
+    const toSend = !!draft.trim() && !long && (!blocked || !!answerIn(draft));
+    /** What is in the field, unless it is too long, or more words are on their way to it. */
+    const sendDraft = () => void (command === "off" && !long && submit(draft));
 
     const started = S.messages.length > 0 || S.loading;
     const newest = S.messages[S.messages.length - 1];
@@ -4550,6 +4563,7 @@ export async function activate(whispmind) {
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
         voiceProblem && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-voice-problem": "" }, h("span", null, voiceProblem)),
+        long && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-long": "" }, h("span", null, fill(T.questionLong, { max: MAX_QUESTION.toLocaleString(whispmind.locale) }))),
         // Everything said is sent the way a typed question is, and everything answered is a message above. A yes or a no
         // to the assistant's own question, whether it may look something up on the web, is taken from what is said. Nothing
         // else that is said presses a button: a suggested change waits for the hand of the person.
@@ -4584,7 +4598,7 @@ export async function activate(whispmind) {
             className: `ai-chat-form${command === "off" ? "" : " ai-spoken"}`,
             onSubmit: (e) => {
               e.preventDefault();
-              if (command === "off") void submit(draft);
+              sendDraft();
             },
           },
           folded &&
@@ -4620,7 +4634,7 @@ export async function activate(whispmind) {
             onKeyDown: (e) => {
               if (e.key === "Enter" && !e.shiftKey && !forInputMethod(e)) {
                 e.preventDefault();
-                if (command === "off") void submit(draft);
+                sendDraft();
               }
             },
           }),

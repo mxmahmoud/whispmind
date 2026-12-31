@@ -1177,6 +1177,25 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("sends no question that is longer than the server takes, as a long voice command may be, and says so", async () => {
+    try {
+      const p = await drawnPanel();
+      const says = () => p.box.querySelector("[data-assistant-long]")?.textContent;
+      await act(async () => p.drawn.dictate.onChange("a".repeat(8001)));
+      expect([says(), p.sendButton()!.isOff]).toEqual(["A question holds at most 8,000 characters. Shorten it, or send it in parts.", true]);
+      await p.send();
+      await act(async () => propsOf(p.field()).onKeyDown({ key: "Enter", preventDefault: () => {}, nativeEvent: {} }));
+      expect(p.sent).toEqual([]);
+      await p.type(` ${"a".repeat(8000)} `);
+      expect([says(), p.sendButton()!.isOff]).toEqual([undefined, false]);
+      await p.send();
+      expect(p.sent).toHaveLength(1);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("offers to read every answer aloud where something can, but not while the microphone is open", async () => {
     try {
       const p = await drawnPanel();

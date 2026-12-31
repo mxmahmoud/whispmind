@@ -577,7 +577,9 @@ words appear in the field while you speak. With a speech service they come part 
 or at the next breath when a part is half a minute long. No silence is sent. A part that can't be turned into text is
 tried once more; then "…" stands in its place, and a line says why. A command lasts 15 minutes at most, and the screen
 stays on meanwhile, where the browser can keep it on. When the tab is hidden or the connection is lost, it ends, and what
-was understood of it stands in the field. Escape ends it at once: words that weren't in the field yet are forgotten.
+was understood of it stands in the field. Escape ends it at once: words that weren't in the field yet are forgotten. A
+question holds 8,000 characters, about ten minutes of speech: a longer one stays in the field, for you to shorten it or to
+send it in parts.
 
 The voice chat always says what it is doing: **Listening**, **Thinking**, **Speaking**, **Paused** or **Microphone
 off**. Its large button does the next thing:
