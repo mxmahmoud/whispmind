@@ -161,7 +161,10 @@ export interface InTrash {
   /** Those of the page a synced block lives in, for one of these. */
   title: string;
   icon: string | null;
-  /** What to restore for the page to be there again: itself, or the page above it that was moved to the trash. */
+  /**
+   * What to restore for the page to be there again: itself, or the page above it that was moved to the trash. Where that one isn't shared
+   * with whoever asks, the page furthest up that is; they can't restore it then.
+   */
   restoreId: string;
   mayRestore: boolean;
 }

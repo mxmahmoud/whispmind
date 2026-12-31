@@ -102,6 +102,35 @@ describe("live events", () => {
     expect(asked).toBe(1);
   });
 
+  it("names to somebody whom only a page is shared with that page and those below it, and no other of the space", async () => {
+    const eveId = await eve.id();
+    const [house, other] = [await boris.createPage(space, "House"), await boris.createPage(space, "Plans")];
+    const room = await boris.createPage(space, "Room", house);
+    const bed = await boris.createPage(space, "Bed", room);
+    await boris.put(`/api/pages/${room}/shares`, { userId: eveId, role: "viewer" });
+    app.liveEvents.flush();
+    const [aliceTab, eveTab] = [tab(await alice.id()), tab(eveId)];
+    const heard = (events: unknown[]) => events.splice(0).filter((event) => (event as { type: string }).type !== "pages");
+    for (const id of [other, room, bed]) await boris.patch(`/api/pages/${id}`, { title: "New name" });
+    app.liveEvents.flush();
+    expect(heard(aliceTab)).toHaveLength(3);
+    expect(heard(eveTab)).toEqual([room, bed].map((pageId) => ({ type: "page", pageId })));
+    const goes = async (...ids: string[]) => {
+      for (const id of ids) expect((await boris.delete(`/api/pages/${id}`)).statusCode).toBe(200);
+      app.liveEvents.flush();
+      return [heard(aliceTab), heard(eveTab)];
+    };
+    expect(await goes(other)).toEqual([[{ type: "trash", pageIds: [other] }], []]);
+    expect(await goes(bed)).toEqual([[{ type: "trash", pageIds: [bed] }], [{ type: "trash", pageIds: [bed] }]]);
+    // Gone for good, it can't be asked for any more, but the page it was in can.
+    expect((await boris.delete(`/api/pages/${bed}/permanent`)).statusCode).toBe(200);
+    app.liveEvents.flush();
+    expect(heard(eveTab)).toEqual([{ type: "trash", pageIds: [bed] }]);
+    heard(aliceTab);
+    // The page above theirs goes, and theirs with it: they hear of theirs.
+    expect(await goes(house)).toEqual([[{ type: "trash", pageIds: [house] }], [{ type: "trash", pageIds: [room] }]]);
+  });
+
   it("doesn't speak of database rows, and tells people of new access", async () => {
     const eveId = await eve.id();
     const eveTab = tab(eveId);

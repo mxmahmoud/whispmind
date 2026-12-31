@@ -61,10 +61,14 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   /** Whether the page is reachable through this link: the same test as for who reads what a step writes (readersOf). */
   const inScope = (link: typeof publicLinks.$inferSelect, pageId: string) => linkReaches(db, link, pageId);
 
-  /** Whether the link leads to a page but for the trash: its name was published, and may stay where it stands in a sentence. */
+  /**
+   * Whether the link led to a page until that went to the trash: its name was published, and may stay where it stands in a sentence. Not
+   * where it was there before the link was made: no visitor has ever seen its name.
+   */
   const inTrashOf = (link: typeof publicLinks.$inferSelect, pageId: string) => {
     const chain = getChain(db, pageId);
-    return isTrashed(chain) && linkReaches(db, link, pageId, chain.map((c) => ({ ...c, deletedAt: null })));
+    const since = link.createdAt.getTime();
+    return isTrashed(chain) && chain.every((c) => c.deletedAt === null || c.deletedAt >= since) && linkReaches(db, link, pageId, chain.map((c) => ({ ...c, deletedAt: null })));
   };
 
   /** What the visitors of a link get of stored content (see sanitize), without the lines that only lead to a page that is gone. */

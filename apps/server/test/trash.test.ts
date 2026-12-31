@@ -95,6 +95,21 @@ describe("what leads to a page in the trash", () => {
     ok(await boris.get(`/api/pages/${page}`));
   });
 
+  it("names no page above that isn't shared with whoever asks", async () => {
+    const top = await boris.createPage(team, "House");
+    const middle = await boris.createPage(team, "Floor", top);
+    const page = await boris.createPage(team, "Room", middle);
+    ok(await boris.put(`/api/pages/${middle}/shares`, { userId: await eve.id(), role: "full" }));
+    await trash(top);
+    const res = await eve.get(`/api/pages/${page}`);
+    expect(res.json().details).toEqual({ kind: "page", title: "Room", icon: null, restoreId: middle, mayRestore: false });
+    expect(res.body).not.toContain(top);
+    // What is shared with them they can bring back by themselves.
+    ok(await boris.post(`/api/pages/${top}/restore`));
+    await trash(middle);
+    expect(await told(eve, page)).toMatchObject({ restoreId: middle, mayRestore: true });
+  });
+
   it("says it of a database and of a synced block, which goes by the page it lives in", async () => {
     const database = ok(await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Tasks" })).json().database.id as string;
     const host = await boris.createPage(team, "Notices");
@@ -426,6 +441,19 @@ describe("for those who only read", () => {
     expect(left).toHaveLength(5);
     expect((await many(boris, "restore", [pool, staff, database])).done).toBe(3);
     expect(JSON.stringify(await shown())).toBe(live);
+  });
+
+  it("a public page doesn't name a page that was in the trash already when the link was made", async () => {
+    const site = await boris.createPage(team, "Hotel");
+    const [before, after] = [await boris.createPage(team, "Closing down", site), await boris.createPage(team, "Pool", site)];
+    await write(site, p(text("See "), link(before, "Closing down"), text(" and "), link(after, "Pool")));
+    await trash(before);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const { token } = ok(await boris.put(`/api/pages/${site}/public-link`, { includeSubpages: true })).json().link as { token: string };
+    await trash(after);
+    const { body } = ok(await new Client(app).get(`/api/public/${token}/pages/${site}`));
+    expect(body).not.toContain("Closing down");
+    expect(body).toContain('{"type":"text","text":"Pool"}');
   });
 
   it("an export leaves such a line out, and keeps the name in a sentence without a link", async () => {

@@ -416,7 +416,10 @@ export function noSuchPage(db: Db, req: Pick<FastifyRequest, "tokenScope" | "hea
   if (at < 0 || !roleFromChain(db, userId, chain)) return notFound();
   // The hidden page of a synced block has no name of its own.
   const { kind, title, icon } = page.kind === "block" ? (chain[1] ?? page) : page;
-  const details: InTrash = { kind, title, icon, restoreId: chain[at]!.id, mayRestore: roleFromChain(db, userId, chain.slice(at)) === "full" };
+  // That one may not be shared with them: then they are told of the page furthest up that is, and never of another one above it.
+  let known = at;
+  while (!roleFromChain(db, userId, chain.slice(known))) known--;
+  const details: InTrash = { kind, title, icon, restoreId: chain[known]!.id, mayRestore: roleFromChain(db, userId, chain.slice(at)) === "full" };
   return new HttpError(404, IN_TRASH, t("error.notFound"), details);
 }
 
