@@ -4730,6 +4730,34 @@ describe("a newer change", () => {
     expect(await now(second)).toEqual([["applied"]]);
   });
 
+  it("takes the cells that it writes out of an older card, which would bring their older values back later", async () => {
+    const [friday, saturday, sunday] = [3, 4, 5].map((n) => shiftDate(today(), n)) as [string, string, string];
+    const cellsOf = async (got: Answered) =>
+      ((await boris.get(`/api/ai/runs/${got.answer}/changes`)).json().changes as AiProposalPreview[]).flatMap(({ changes }) => changes.flatMap((one) => (one.kind === "cells" ? one.cells.map((cell) => cell.property.name) : [])));
+    const press = (got: Answered, revision?: string) => boris.post(`/api/ai/runs/${got.answer}/proposals/${got.changes[0]!.proposal.id}/apply`, revision ? { revision } : {});
+    const first = await answer("The dentist is on Friday in the main street", set({ When: friday, Place: "Main street" }), chat);
+    const second = await answer("The dentist is on Saturday", set({ When: saturday }), chat);
+    expect([states(second), await now(first), await cellsOf(first), await cellsOf(second)]).toEqual([[["open", ["off"]]], [["open"]], ["Place"], ["When"]]);
+    // As it stood on the screen before, it is asked for once more; and whichever is pressed first, the newer day stays.
+    ok(await press(second));
+    expect((await press(first, first.changes[0]!.revision)).statusCode).toBe(409);
+    ok(await press(first));
+    const cells = async () => {
+      const { values } = (await rowsOf(base)).find((row) => row.title === "Dentist")!;
+      return [(values[base.ids.When!] as { start: string }).start, values[base.ids.Place!]];
+    };
+    expect(await cells()).toEqual([saturday, "Main street"]);
+    // So it is with one that is made at once, also when the row says so already.
+    const third = await answer("The dentist is on Friday in the low street", set({ When: friday, Place: "Low street" }), chat);
+    await atOnce(true);
+    expect(states(await answer("The dentist is on Sunday", set({ When: sunday }), chat))).toEqual([["applied", []]]);
+    // It replaces the street alone, and says so on its card.
+    const [card] = (await boris.get(`/api/ai/runs/${third.answer}/changes`)).json().changes as AiProposalPreview[];
+    expect(card!.overwrites).toBe(1);
+    ok(await press(third, card!.revision));
+    expect(await cells()).toEqual([sunday, "Low street"]);
+  });
+
   it("is made by a word also further up, once an answer has said that it waits there, and taken back by one", async () => {
     const name = await titleColumn(base);
     const add = (...titles: string[]) => (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref("Appointments"), rows: titles.map((one) => ({ values: { [name]: one } })) })] });

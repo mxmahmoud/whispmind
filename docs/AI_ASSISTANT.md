@@ -484,7 +484,9 @@ only when the new change is really there, waiting for you or made at once. The a
 of it: the same cells of a row, a page with the same title at the same place (not one that only says less), a text with
 every line of the older one, or rows with the same titles and days. Two times on one day are two appointments, unless you
 begin with a "no" ("No, at three"). So a page that is made at once is no longer on the list that waited for it. Of a list of
-rows or a text of which only a part is made at once, the card keeps the rest, so that a press adds nothing twice. Where the
+rows or a text of which only a part is made at once, the card keeps the rest, so that a press adds nothing twice. Of the cells of
+a row it keeps those that the newer change doesn't write: "on Saturday" takes the Friday out of the card that also has the
+place, and a press there brings no Friday back. Where the
 title or the day is what you put right ("a day later"), the assistant says which card it means; the app closes that only when
 the new one is for the same place and holds as much, so that nothing of a list or of a page's text is lost when you correct
 one line of it. What was applied is never touched, and what you want otherwise can be asked for again.
@@ -1943,7 +1945,8 @@ result, the lines around the texts included:
   doesn't begin with a no. A row with `"again": true` covers none. For what the person wants
   otherwise the model writes `"instead": "C1"` beside `tool`: that counts for a change of the same tool at the same place
   that holds at least as many rows, cells or lines. A name that it wasn't given counts for nothing. Rows and lines of an open
-  change that are made without a press by a newer one are taken out of it (`takeOut`): its revision is another one then.
+  change that are made without a press by a newer one are taken out of it (`takeOut`), and so are the cells that a newer one
+  writes, made or waiting: its revision is another one then.
 - **An answer without changes that says that something waits** names those changes (`speaksOf`), and the results of their
   answers hold which these are and when that was (`spokenOf`). By `byWords` these can be applied from then on although there is a newer answer
   with changes, until the next one comes; "undo that" is about them once they were applied since.

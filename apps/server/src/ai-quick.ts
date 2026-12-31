@@ -1900,18 +1900,23 @@ function rowsLeft(db: Db, userId: string, zone: string, held: NewRows, written: 
 
 /**
  * Takes out of open changes what is made now without a press, some rows of a list or some lines of a text: a press on the rest would add them a
- * second time. What waits itself is left out of the newer change instead (withoutWaiting).
+ * second time. What waits itself is left out of the newer change instead (withoutWaiting). So go the cells of a row that a newer change writes, made
+ * or waiting: pressed for later, the older card would bring an older value back.
  */
 function takeOut(app: FastifyInstance, userId: string, zone: string, open: readonly EarlierChange[], made: readonly ChangeDraft[]) {
   const { db } = app;
   for (const old of open) {
     const alike = made.filter((one) => one.tool === old.tool && one.targetId === old.targetId && !one.again);
     const held = newRowsOf(old);
-    if (!alike.length || (!held && old.tool !== "append_to_page")) continue;
+    const cells = old.tool === "update_database_row" ? Object.entries(old.arguments.values as object) : null;
+    if (!alike.length || (!held && !cells && old.tool !== "append_to_page")) continue;
     let left: Record<string, unknown> | null = null;
     if (held) {
       const rows = rowsLeft(db, userId, zone, held, alike);
       if (rows.length && rows.length < held.rows.length) left = { ...old.arguments, rows };
+    } else if (cells) {
+      const values = cells.filter(([id]) => !alike.some((one) => id in (one.arguments.values as object)));
+      if (values.length && values.length < cells.length) left = { ...old.arguments, values: Object.fromEntries(values) };
     } else {
       const before = String(old.arguments.markdown);
       const markdown = withoutNotes(before, new Set(alike.flatMap((one) => notesIn(String(one.arguments.markdown), isOnlyDay))), isOnlyDay);
@@ -2165,7 +2170,8 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     const rows = newRowsOf(draft)?.rows.filter((row) => !wanted.has(row));
     return [rows ? { ...draft, arguments: { ...draft.arguments, rows } } : draft];
   });
-  if (atOnce.length) takeOut(app, userId, zone, waiting.filter((old) => !goes.includes(old) && !made.includes(old)), atOnce);
+  const newer = [...atOnce, ...drafts.filter((draft, i) => draft.tool === "update_database_row" && isKept(i))];
+  if (newer.length) takeOut(app, userId, zone, waiting.filter((old) => !goes.includes(old) && !made.includes(old)), newer);
   return { answer, changes, ...noteUnder(result), became, ...leftOf };
 }
 
