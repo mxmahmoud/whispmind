@@ -389,12 +389,18 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     pageTitle: r.data?.scope === "page" ? (r.data.pageTitle ?? "") : null,
     title: r.title,
     effort: CHAT_EFFORTS.includes(r.data?.effort) ? r.data.effort : "default",
+    ...(r.data?.effortChosen === true ? { effortChosen: true } : {}),
     count: Number(r.data?.count) || 0,
     createdAt: r.createdAt,
     updatedAt: Number(r.data?.lastAt) || r.createdAt,
     busy: busy.has(lock(userId, r.id)),
     web: can.web ? chatWeb(r.data, can.searchHost) : null,
   });
+  /**
+   * The effort of a conversation as it is kept, and that it was chosen in this very one (`chosen`): only then is a spoken question answered at
+   * it. Up to 6.4.3 each new conversation took the effort chosen last over, and nothing kept says which of those was meant.
+   */
+  const effortData = (effort, chosen) => ({ effort, effortChosen: chosen && effort !== "default" });
   const aboutPage = (r) => r.data?.scope === "page" && typeof r.data.pageId === "string";
   const pageOf = (r) => (aboutPage(r) ? r.data.pageId : null);
   /**
@@ -842,7 +848,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     const effort = CHAT_EFFORTS.includes(b.effort) ? b.effort : "default";
     const title = typeof b.title === "string" ? b.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : "";
     const pageTitle = typeof b.pageTitle === "string" ? b.pageTitle.trim().slice(0, TITLE_MAX) : "";
-    const data = { scope: b.scope, ...(b.scope === "page" ? { pageId, pageTitle } : {}), effort, count: 0, lastAt: Date.now() };
+    const data = { scope: b.scope, ...(b.scope === "page" ? { pageId, pageTitle } : {}), ...effortData(effort, b.effortChosen === true), count: 0, lastAt: Date.now() };
     return { chat: view(user.id, records.put(user.id, "chat", randomUUID(), data, { title, parent: null })) };
   });
 
@@ -875,7 +881,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
     const kept = change(
       user.id,
       r.id,
-      ({ web, ...data }) => ({ ...data, ...(b.web === false || web === undefined ? {} : { web }), ...(b.effort === undefined ? {} : { effort: b.effort }) }),
+      ({ web, ...data }) => ({ ...data, ...(b.web === false || web === undefined ? {} : { web }), ...(b.effort === undefined ? {} : effortData(b.effort, true)) }),
       title,
     );
     return { chat: view(user.id, kept ?? r) };

@@ -452,7 +452,7 @@ describe("a conversation kept on the server", () => {
     await engine.setEffort(S, "thorough");
     const result = await engine.send(S, "  When?  ", page);
     expect(result).toEqual({ ok: true });
-    expect(calls[0]).toEqual({ path: "/chats", init: { method: "POST", body: { scope: "page", effort: "thorough", pageId: "p1", pageTitle: "Notes" } } });
+    expect(calls[0]).toEqual({ path: "/chats", init: { method: "POST", body: { scope: "page", effort: "thorough", effortChosen: true, pageId: "p1", pageTitle: "Notes" } } });
     expect(streams).toEqual([
       { path: "/chat", init: { method: "POST", body: { chatId: "c1", question: "When?", askId: expect.stringMatching(ASK_ID), effort: "thorough", effortChosen: true, title: "Notes", text: "Launch on March 12." }, signal: expect.anything() } },
     ]);
@@ -1960,10 +1960,10 @@ describe("the conversations opened, changed and deleted", () => {
   });
 
   it("starts a new conversation in place of the old at the standard effort, and says of a question whether another was chosen there", async () => {
-    const chats: Record<string, string> = { c1: "max", c2: "default" };
+    const chats: Record<string, object> = { c1: { effort: "max", effortChosen: true }, c2: { effort: "default" }, c3: { effort: "max" } };
     const { engine, calls, streams } = engineWith({
       info: { ...KEPT_INFO, efforts: ["default", "fast", "thorough", "max"] },
-      api: (path) => (path === "/chats" ? { chat: { id: "c9", title: "" } } : { chat: { id: path.slice(7), title: "Plan", effort: chats[path.slice(7)], busy: false }, messages: [] }),
+      api: (path) => (path === "/chats" ? { chat: { id: "c9", title: "" } } : { chat: { id: path.slice(7), title: "Plan", ...chats[path.slice(7)], busy: false }, messages: [] }),
       stream: () => answer(head({ chat: { id: "c9", title: "Q" }, sources: [], help: [] }), "A"),
     });
     const spoken = { way: "quick", spoken: true };
@@ -1987,6 +1987,17 @@ describe("the conversations opened, changed and deleted", () => {
     const opened = await engine.open("page:p2", "page", "p2", "c1");
     await engine.send(opened, "Q", spoken);
     expect(sent()).toMatchObject({ effort: "max", effortChosen: true });
+    // Of one that an earlier version made nobody knows whether it was chosen there: until somebody does, it counts for what is typed alone.
+    const old = await engine.open("page:p4", "page", "p4", "c3");
+    await engine.send(old, "Q", spoken);
+    expect(sent()).toMatchObject({ effort: "max", spoken: true });
+    expect(sent()).not.toHaveProperty("effortChosen");
+    await engine.setEffort(old, "thorough");
+    await engine.send(old, "Q", spoken);
+    expect(sent()).toMatchObject({ effort: "thorough", effortChosen: true });
+    await engine.setEffort(old, "default");
+    await engine.send(old, "Q", spoken);
+    expect(sent()).not.toHaveProperty("effortChosen");
     // The effort of a conversation kept on the server is kept there; one that is not known is refused here.
     const other = await engine.open("page:p3", "page", "p3", "c2");
     calls.length = 0;

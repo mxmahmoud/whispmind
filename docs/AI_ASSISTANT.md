@@ -636,6 +636,8 @@ talks about, and end it in the panel. An answer being written goes on in the cha
 Everything you say is an ordinary question of the conversation, and counts as one. The answer is kept short, one to
 three sentences, and offers to go on when there is more to say. It is worked out at the effort **Fast**, unless you
 chose an effort in this very conversation, as each new one begins at **Standard**; the window says which one is used.
+Versions before 6.5.0 took the effort chosen last over into each new conversation. Which of theirs was chosen on purpose
+isn't known, so in an old conversation spoken questions are answered at **Fast** until you choose an effort there again.
 What you ask for is changed as it would be if you had typed it: the voice says "Done." as soon as the change is made, and
 how to take it back, "Say “undo” to take it back.", once the answer is over. It also reads the line under the cards that
 says when some changes were left out, and names what is there already: say "add it anyway" if you want it twice. "Undo
@@ -1246,8 +1248,10 @@ are not reachable with API tokens):
   updatedAt, busy, web, run? }], keep, max, maxMessages }`, newest first. `web` is `{ host }` while the conversation has
   the person's yes to the web and that can be used, else null. `run` is `"working"` or `"unseen"` while the latest run
   of the conversation is at work or not looked at (looked up for the 20 most recent conversations with one).
-- `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort? }` → `{ chat }`. A page conversation needs
-  read access to the page; "all" needs questions on everything turned on.
+- `POST /chats { scope: "page"|"all", pageId?, pageTitle?, title?, effort?, effortChosen? }` → `{ chat }`. A page
+  conversation needs read access to the page; "all" needs questions on everything turned on. `effortChosen: true` says
+  that somebody chose the effort for this very conversation; a later change of it (`PATCH`) always says so. `chat` has it
+  only when it is so.
 - `GET /chats/:id` → `{ chat, messages: [{ id, role, content, at, sources?, help?, error?, stopped?, runId?, way?,
   answer?, made?, cut?, note?, steps?, asks?, outside?, others?, v?, activity?, ms?, web?, consent?, asked?, answerOf?,
   spoken?, openPageId? }] }`. An answer of the chat has `way` (`quick`, the name it has had on the wire since it was the quick
@@ -1287,7 +1291,7 @@ are not reachable with API tokens):
 - With `way: "quick"`, both give an answer as [How the chat answers](#how-the-chat-answers) describes, also without a
   `chatId`. They then take `v: 2` (the browser reads the stream of version 2: `askId` is then required), `spoken` (asked
   by voice: a short answer without lists), `effortChosen` (`true` when the `effort` was chosen in this very conversation:
-  for a spoken question it counts only then), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
+  for a spoken question it counts only then; left out, what is kept with the conversation holds), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
   `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"; the same again as
   `newestAnswer` when no answer came after it, for "add it anyway") and, with `v: 2`,
   `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which

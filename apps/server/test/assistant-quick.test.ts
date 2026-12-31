@@ -822,6 +822,12 @@ describe("AI assistant: an answer that looks things up", () => {
     expect(await asked({ spoken: true, effort: "thorough", effortChosen: true })).toEqual([8, "high"]);
     expect(await asked({ spoken: true, effortChosen: true })).toEqual([3, "low"]);
     expect(await asked({ effort: "thorough", effortChosen: false })).toEqual([8, "high"]);
+    // Or the conversation keeps that it was chosen there, for a request that says nothing of it.
+    const chosen = await newChat({ scope: "all" });
+    ok(await boris.patch(`${A}/chats/${chosen}`, { effort: "thorough" }));
+    received = [];
+    await quick({ chatId: chosen, question: "What is on the list?", spoken: true });
+    expect([received.length, received[0]!.body.reasoning_effort]).toEqual([8, "high"]);
     // A guest makes no choice.
     const page = await boris.createPage(await boris.personalWorkspace(), "Shared");
     const invited = ok(await boris.post(`/api/pages/${page}/guests`, { email: "gina@example.org", role: "viewer" })).json().url.split("/invite/")[1];

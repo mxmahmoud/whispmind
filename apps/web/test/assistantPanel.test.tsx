@@ -1623,6 +1623,16 @@ describe("the assistant's chat panel", () => {
       await act(async () => void (await p.drawn.chat.onAsk("And eggs", false)));
       expect(p.sent[1]!.body).toMatchObject({ effort: "max", effortChosen: true, spoken: true });
       await p.leave();
+      // An old conversation that was given "Maximum" without anybody choosing it there, and one in which it was chosen.
+      for (const [chat, level] of [[{ effort: "max" }, "Fast"], [{ effort: "max", effortChosen: true }, "Maximum"]] as const) {
+        const old = await drawnPanel({ ...LOOP, thinking: true, efforts: ["default", "fast", "max"], effort: { chat: "default" } });
+        old.keeps([{ id: "m1", role: "user", content: "Milk?" }, { id: "m2", role: "assistant", content: "On the list." }], chat);
+        await old.opens();
+        expect(propsOf(old.box.querySelector(".ai-bar-effort")!.querySelector("select")!).value).toBe("max");
+        await act(async () => old.drawn.start.onStart());
+        expect(old.drawn.chat.effort).toBe(`Effort: ${level}`);
+        await old.leave();
+      }
     } finally {
       vi.unstubAllGlobals();
     }

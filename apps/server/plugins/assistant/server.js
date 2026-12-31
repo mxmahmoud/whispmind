@@ -1857,8 +1857,9 @@ export function activate(whispmind) {
     const effort = b.effort ?? chat?.data.effort;
     // A typed question is answered at the effort of the conversation, as any answer of the chat is: the administrators' for
     // the chat, or what the person chose. A spoken one is answered fast unless the person chose in this very conversation, which the
-    // browser says (`effortChosen`): one of an earlier version takes the effort chosen last over into every new conversation.
-    const chose = user.role !== "guest" && Object.hasOwn(PRESETS, effort) && !!PRESETS[effort] && (!spoken || b.effortChosen === true);
+    // browser says (`effortChosen`) or the conversation: earlier versions took the effort chosen last over into every new one.
+    const chosenHere = (b.effortChosen ?? chat?.data.effortChosen) === true;
+    const chose = user.role !== "guest" && Object.hasOwn(PRESETS, effort) && !!PRESETS[effort] && (!spoken || chosenHere);
     const level = spoken ? quickLevel(user, { effort }, chose) : levelOf(user, "chat", { effort });
     // How often the model may be asked for one answer, and how long its lookups may take: more at a higher effort.
     const preset = chose ? effort : spoken ? "fast" : "default";

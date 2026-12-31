@@ -2125,8 +2125,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     pageId: scope === "page" ? pageId : null,
     chatId: null,
     title: "",
-    // Each conversation has its own: another one than this was chosen in it.
+    // Each conversation has its own. `effortChosen`: the person chose it in this very one, so that it counts for spoken questions too.
     effort: "default",
+    effortChosen: false,
     messages: [],
     running: false,
     loading: false,
@@ -2208,6 +2209,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.chatId = r.chat.id;
       S.title = r.chat.title || "";
       S.effort = effortValue(info()?.efforts, r.chat.effort);
+      S.effortChosen = S.effort !== "default" && r.chat.effortChosen === true;
       S.messages = mapMessages(r.messages, texts);
       hearWeb(S, r.chat);
       S.busy = !!r.chat.busy;
@@ -2337,7 +2339,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
 
   /** Makes the conversation a session asks in, on the server. */
   async function create(S, data) {
-    const body = { scope: S.scope, effort: S.effort, ...(S.scope === "page" ? { pageId: S.pageId, pageTitle: data.title ?? "" } : {}) };
+    const body = { scope: S.scope, effort: S.effort, ...(S.effortChosen ? { effortChosen: true } : {}), ...(S.scope === "page" ? { pageId: S.pageId, pageTitle: data.title ?? "" } : {}) };
     const { chat } = await api("/chats", { method: "POST", body });
     S.chatId = chat.id;
     S.title = chat.title || "";
@@ -2521,7 +2523,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   /** What a request for this session carries, in a kept conversation or not. */
   function bodyOf(S, question, askId, data, history, kept) {
     // A spoken question is answered at the fast effort, unless the person chose another one in this very conversation.
-    const more = { askId, effort: S.effort, ...(S.effort === "default" ? {} : { effortChosen: true }), ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
+    const more = { askId, effort: S.effort, ...(S.effortChosen ? { effortChosen: true } : {}), ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
     if (kept) {
       return { chatId: S.chatId, question, ...more, ...(S.scope === "page" ? { title: data.title ?? "", text: data.text ?? "" } : {}) };
     }
@@ -2940,6 +2942,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     async setEffort(S, value) {
       if (!KNOWN_EFFORTS.includes(value)) return;
       S.effort = value;
+      S.effortChosen = value !== "default";
       bump();
       if (!S.chatId) return;
       try {
@@ -4349,7 +4352,7 @@ export async function activate(whispmind) {
     // An answer that looks things up is given the effort of the chat; the quick answer of an older server had one of its own.
     const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[quickOn && !info.loop ? info.effort?.fast : info?.effort?.chat] ?? T.effortDefault;
     // A spoken question is answered fast, unless another effort was chosen here, or thinking is turned off for the chat.
-    const spokenLevel = S.effort !== "default" ? EFFORT_NAMES[S.effort] : info?.effort?.chat === "off" ? T.levelOff : T.effortFast;
+    const spokenLevel = S.effortChosen ? EFFORT_NAMES[S.effort] : info?.effort?.chat === "off" ? T.levelOff : T.effortFast;
     /** Words that were said and not taken: in the text field, as typed ones stay there, to be sent again. */
     const toField = (words) => setDraft((now) => (now.includes(words) ? now : [now, words].filter(Boolean).join("\n")));
     const ws = info?.workspace;
