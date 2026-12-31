@@ -461,13 +461,13 @@ as a model easily writes it all again when you say "go ahead": the first list is
 ["apply"](#apply-by-a-word).
 
 **A newer suggestion takes the place of an older one.** "Two breads, I meant" makes a new card, and the one for the single
-bread is closed by itself: you needn't dismiss it. This holds within one conversation, for a card that is still open, and only
-when the new change is really there, waiting for you or made at once. The app closes a card when the new one covers all of
-it: the same cells of a row, a page with the same title at the same place (not one that only says less), a text with every
-line of the older one, or rows with the same titles and days. So a page that is made at once is no longer on the list that waited for it. Where the title
-or the day is what you put right ("a day later"), the assistant says which card it means; the app closes that only when the
-new one is for the same place and holds as much, so that nothing of a list is lost when you correct one line of it.
-What was applied is never touched, and what you want otherwise can be asked for again.
+bread is closed by itself: you needn't dismiss it. This holds within one conversation, for a card that is still open, and
+only when the new change is really there, waiting for you or made at once. The app closes a card when the new one covers all
+of it: the same cells of a row, a page with the same title at the same place (not one that only says less), a text with
+every line of the older one, or rows with the same titles and days. So a page that is made at once is no longer on the list
+that waited for it. Where the title or the day is what you put right ("a day later"), the assistant says which card it
+means; the app closes that only when the new one is for the same place and holds as much, so that nothing of a list is lost
+when you correct one line of it. What was applied is never touched, and what you want otherwise can be asked for again.
 
 When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
 the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
