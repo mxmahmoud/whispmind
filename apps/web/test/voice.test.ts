@@ -740,6 +740,23 @@ describe("the voice chat", () => {
       s.chat.end();
     });
 
+    it("says that half a sentence is gone where a speech service has no words of it yet, and nothing where nobody spoke", async () => {
+      const s = scene();
+      await s.chat.start();
+      s.chat.mute();
+      expect(s.chat.shown()).toMatchObject({ state: "muted", note: null, held: "" });
+      s.chat.mute();
+      await settle();
+      s.begins();
+      s.clear();
+      s.chat.mute();
+      expect([s.log, s.chat.shown()]).toEqual([["drop", "rest"], expect.objectContaining({ state: "muted", held: "", note: tIn("en", "ai.voice.cutOff") })]);
+      s.chat.mute();
+      await settle();
+      expect(s.chat.shown()).toMatchObject({ state: "listening", note: null });
+      s.chat.end();
+    });
+
     it("keeps the half sentence in sight until the person sends or discards it, whatever is sent meanwhile", async () => {
       const left: string[] = [];
       const s = scene({ onLeft: (words) => left.push(words) });

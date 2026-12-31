@@ -656,6 +656,7 @@ export const tr: Catalogue = {
   "ai.voice.consentOk": "Devam et",
   "ai.voice.consentPhone":
     "Söylediklerinizi cihazınız metne dönüştürür. Konuşma tanımanın sağlayıcısı (çoğu zaman Google) söylediklerinizi kendi sunucularında işleyebilir.",
+  "ai.voice.cutOff": "Az önce söylediğiniz gönderilmedi.",
   "ai.voice.dictate": "Sesli komut",
   "ai.voice.dictateHow": "Sesli komut: konuşmak için basın, bitirmek için yeniden basın veya konuşurken basılı tutun",
   "ai.voice.dictateStop": "Bitti",

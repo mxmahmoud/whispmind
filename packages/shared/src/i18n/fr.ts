@@ -632,6 +632,7 @@ export const fr: Messages = {
   "ai.voice.consent": "Votre navigateur transforme en texte ce que vous dites. Son éditeur peut traiter ce que vous dites sur ses propres serveurs, comme Chrome le fait avec Google.",
   "ai.voice.consentOk": "Continuer",
   "ai.voice.consentPhone": "Votre appareil transforme en texte ce que vous dites. L'éditeur de sa reconnaissance vocale, souvent Google, peut traiter ce que vous dites sur ses propres serveurs.",
+  "ai.voice.cutOff": "Ce que vous étiez en train de dire n'a pas été envoyé.",
   "ai.voice.dictate": "Commande vocale",
   "ai.voice.dictateHow": "Commande vocale : appuyez pour parler et appuyez encore pour arrêter, ou maintenez enfoncé pendant que vous parlez",
   "ai.voice.dictateStop": "Terminé",

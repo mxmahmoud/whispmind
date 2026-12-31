@@ -10,7 +10,7 @@
  *
  * The microphone and the voice never have the room both at once: `hear` alone opens the one, and `say` closes it for the other.
  */
-import { actsOnAnswer, cancelWords, consentWords, tIn, type Locale, type MessageKey } from "@whispmind/shared";
+import { actsOnAnswer, cancelWords, consentWords, t, tIn, type Locale, type MessageKey } from "@whispmind/shared";
 import { EarError, type Ear, type Turn } from "./ear";
 import { voiceLanguage } from "./language";
 import { failedText, silentText, type Mouth, type MouthOptions } from "./mouth";
@@ -914,7 +914,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
         // Also who was about to be listened to isn't any more.
         if (!turn || !finished) deaf();
         letGo();
-        show({ muted: true, note: null, ...(hearing ? { heard: "", held: [held, heard].filter(Boolean).join(" ") } : {}), ...(waits ? { state: work || untold ? "thinking" : "muted" } : {}) });
+        // A speech service has no words of it yet, and gets none: it is said that they are gone.
+        const note = hearing && spoke && !heard ? t("ai.voice.cutOff") : null;
+        show({ muted: true, note, ...(hearing ? { heard: "", held: [held, heard].filter(Boolean).join(" ") } : {}), ...(waits ? { state: work || untold ? "thinking" : "muted" } : {}) });
         if (untold && hearing) tell(latest!);
         else goesOn();
         return;

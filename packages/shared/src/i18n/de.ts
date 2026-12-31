@@ -653,6 +653,7 @@ export const de: Catalogue = {
   "ai.voice.consentOk": "Weiter",
   "ai.voice.consentPhone":
     "Dein Gerät wandelt in Text um, was du sagst. Dabei kann der Anbieter der Spracherkennung, oft Google, das Gesagte auf eigenen Servern verarbeiten.",
+  "ai.voice.cutOff": "Was du gerade gesagt hast, wurde nicht gesendet.",
   "ai.voice.dictate": "Sprachbefehl",
   "ai.voice.dictateHow": "Sprachbefehl: zum Sprechen antippen, zum Beenden noch einmal antippen. Oder gedrückt halten, solange du sprichst",
   "ai.voice.dictateStop": "Fertig",

@@ -786,6 +786,7 @@ export const ar: Catalogue = {
   "ai.voice.consent": "يحوّل متصفحك ما تقوله إلى نص. وقد تعالج الشركة المصنعة له كلامك على خوادمها، كما يفعل Chrome مع Google.",
   "ai.voice.consentOk": "متابعة",
   "ai.voice.consentPhone": "يحوّل جهازك ما تقوله إلى نص. وقد تعالج الشركة المصنعة لميزة التعرّف على الكلام فيه، وغالبًا Google، كلامك على خوادمها.",
+  "ai.voice.cutOff": "لم يُرسل ما كنت تقوله للتو.",
   "ai.voice.dictate": "أمر صوتي",
   "ai.voice.dictateHow": "أمر صوتي: اضغط للتحدث واضغط مرة أخرى للإيقاف، أو استمر في الضغط أثناء التحدث",
   "ai.voice.dictateStop": "تم",

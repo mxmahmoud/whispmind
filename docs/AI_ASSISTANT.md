@@ -618,7 +618,7 @@ chance word. It is let go of at once, so that the sign of the browser or of the 
 **Microphone off**. The assistant goes on reading and working, and what waits is still dealt with; a press while it reads
 makes it silent. Nothing but this button turns the microphone on again. Half a sentence that was heard isn't sent: it
 stays in the window until you press **Send** or **Discard** beside it. (A speech service only understands whole turns: there, it is
-forgotten.) What you had said to its end is sent as usual. **M** on the keyboard does the same while the voice window has
+forgotten, and the window says so.) What you had said to its end is sent as usual. **M** on the keyboard does the same while the voice window has
 the focus. Each voice chat begins with the microphone on.
 
 With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you

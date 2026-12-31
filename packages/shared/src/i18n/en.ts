@@ -608,6 +608,7 @@ export const en = {
   "ai.voice.consent": "Your browser turns what you say into text. Its maker may process what you say on its own servers, as Chrome does with Google.",
   "ai.voice.consentOk": "Go on",
   "ai.voice.consentPhone": "Your device turns what you say into text. The maker of its speech recognition, often Google, may process what you say on its own servers.",
+  "ai.voice.cutOff": "What you were just saying wasn't sent.",
   "ai.voice.dictate": "Voice command",
   "ai.voice.dictateHow": "Voice command: press to speak and press again to stop, or hold it down while you speak",
   "ai.voice.dictateStop": "Done",

@@ -619,6 +619,7 @@ export const it: Catalogue = {
   "ai.voice.consent": "Il tuo browser trasforma in testo ciò che dici. Il suo produttore può elaborare ciò che dici sui propri server, come fa Chrome con Google.",
   "ai.voice.consentOk": "Continua",
   "ai.voice.consentPhone": "Il tuo dispositivo trasforma in testo ciò che dici. Il produttore del suo riconoscimento vocale, spesso Google, può elaborare ciò che dici sui propri server.",
+  "ai.voice.cutOff": "Quello che stavi dicendo non è stato inviato.",
   "ai.voice.dictate": "Comando vocale",
   "ai.voice.dictateHow": "Comando vocale: premi per parlare e premi di nuovo per terminare, oppure tieni premuto mentre parli",
   "ai.voice.dictateStop": "Fatto",
