@@ -194,14 +194,16 @@ export function turns(messages) {
 /**
  * The same turns, each answer with what is known of what it was given to read: whether that held something from outside (`outside`) or
  * of spaces that others write in (`others`). Of one worked out in steps, its run; of one kept before that was noted, the pages it cites,
- * the page of the conversation (`pageId`) among them. A quick answer also says whether it looked something up on the web (`web`), and
- * one of an earlier version whether it said that it couldn't look things up without work in steps (`steps`).
+ * the page of the conversation (`pageId`) among them. A quick answer also says whether it looked something up on the web (`web`), the id
+ * its changes are kept under (`answer`), and one of an earlier version whether it said that it couldn't look things up without work in
+ * steps (`steps`). `outsideFrom`: the pages that something from outside came of, which the core tells the person, and no model.
  */
 export function turnsRead(messages, pageId = null) {
   const read = (m, turn) => {
     if (m.way === "quick" || typeof m.outside === "boolean") {
-      const said = m.way === "quick" ? { ...(m.web === true ? { web: true } : {}), ...(m.steps ? { steps: true } : {}) } : {};
-      return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}), ...said };
+      const said = m.way === "quick" ? { ...(m.web === true ? { web: true } : {}), ...(m.steps ? { steps: true } : {}), ...(typeof m.answer === "string" ? { answer: m.answer } : {}) } : {};
+      const from = Array.isArray(m.outsideFrom) ? { outsideFrom: m.outsideFrom } : {};
+      return { ...turn, outside: m.outside !== false, ...(Array.isArray(m.others) ? { others: m.others } : {}), ...from, ...said };
     }
     if (typeof m.runId === "string") return { ...turn, runId: m.runId };
     return { ...turn, sources: [...(Array.isArray(m.sources) ? m.sources.map((s) => ({ id: s?.id })) : []), ...(pageId ? [{ id: pageId }] : [])] };
@@ -330,6 +332,8 @@ export function answerData(answer, at = Date.now()) {
     ...(quick || typeof answer?.outside === "boolean" ? { outside: answer.outside !== false } : {}),
     // The spaces that others write in and that it was given texts of: whether they are trusted is asked when it is read again.
     ...(Array.isArray(answer?.others) && answer.others.length ? { others: answer.others } : {}),
+    // The pages that what came from outside stands in, by their ids: a change that is made of this answer later can name them.
+    ...(Array.isArray(answer?.outsideFrom) && answer.outsideFrom.length ? { outsideFrom: answer.outsideFrom.slice(0, 3) } : {}),
   };
 }
 

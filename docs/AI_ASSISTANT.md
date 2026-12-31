@@ -450,6 +450,13 @@ something from outside was read (the web, a calendar, the answers to a form, a g
 that came from a calendar you had stopped following before the update to 6.2.3 count as your own, as nothing tells any
 more where they came from.
 
+Such texts are read only when your message is about them. "What can you see?" or "note that the car needs new tires" isn't
+given the rows that a routine brought from the web this morning, and "What is on tomorrow?" is. So your notes don't wait
+because of something that merely stands beside them. A message is about such a text when it names its table, holds the
+title of the row or page, asks about a day, a time, your reminders or what is coming up, or is about the page you have
+open. The assistant is told that something was left out, and looks it up when it needs it. An answer that rests on such a
+text is passed over when you go on with something else; say "write that down" and it counts, and the change waits.
+
 <a id="texts-of-your-own-that-count-as-from-outside"></a>
 
 **What you wrote yourself, elsewhere.** An imported file may be anybody's, so its pages count as from outside, also when
@@ -1001,7 +1008,9 @@ text can be read without your having chosen it. This is what stands between it a
   is made without a look only when all the texts the model was given for that answer, up to the moment it wrote the
   change, are your own or stand in a space you trust. One text of somebody else among them, and every change written
   after it waits. Anything read on the web counts as from outside: no change written after it is made by itself, the
-  answer is marked, and later answers that are given it again treat their changes the same way. And whatever it was
+  answer is marked, and later answers that are given it again treat their changes the same way. They are given it when you
+  ask something, and when what you ask for may be about it. A text from outside is given to the model only when your
+  message is about it, whoever presses for the changes: what isn't given can't steer anything. And whatever it was
   given, a change is made without a look only where nobody but you can read it, or in a space you trust: a text that
   has your notes copied to a place its writer reads gets nowhere.
 - What counts as somebody else's goes by the place, not by who wrote a line: whatever stands in a space, or below a
@@ -1178,7 +1187,8 @@ are not reachable with API tokens):
   that of the answer it went on with; an error that is kept as an answer has it too. A new question may name it to go on
   from there (see `answerOf` below). `spoken: true` is on an answer to a spoken question, whose text names no sources.
   `outside` and `others` say whether an answer was given something from outside, and which spaces that others write in
-  it was given texts of, the conversation before it included. `runId` is on an answer that an earlier version worked out
+  it was given texts of, the conversation before it included. `outsideFrom` holds the ids of up to three pages, rows or
+  databases that the first came of. `runId` is on an answer that an earlier version worked out
   in steps, whose `content` is empty: its result says the same. `steps` is on an answer of an earlier version that said
   it would take work in steps. `chat.web` (`{ host }`) is there while the conversation has the person's yes to the web.
 - `PATCH /chats/:id { title?, effort?, web? }` → `{ chat }`. Effort is one of `default`, `fast`, `thorough`, `max`.
@@ -1765,8 +1775,8 @@ cells of a row, a new page, and text at the end of a page. A change waits for a 
 - somebody else can read what it writes, in a space the person doesn't trust (`untrusted`);
 - the model was given a text that others may have written, in a space the person doesn't trust (`untrusted` too), or one from
   outside (`outside`), at any time of the answer up to the reply that writes the change. What is looked up afterwards doesn't
-  count for it. Whatever was read on the web is from outside, and so is an earlier answer of the conversation that read
-  something there;
+  count for it. Whatever was read on the web is from outside, and so is an earlier answer that rests on such a text and is
+  given again;
 - it can't be made as things are.
 
 `waits` of the change says which of these hold, and `trust` which spaces the person could trust. With `untrusted`, `onlyRead` says
@@ -1814,10 +1824,33 @@ could, not by guessing at authors:
   sync, so nothing there can count as `outside` for these reasons, nor the title or name that a page there shows of a page or an
   account that isn't on the computer. The space is in the list to trust, with `people: 0`. It stays there, and what stands in it
   goes on counting as before, once the link is removed.
-- When the message asks for something to be done, the texts of others are left out of the first call as long as something of the
-  person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place of others. Rows
-  of calendars and forms are always left out at first. The model is told that something was left out and can look it up. So a
-  calendar somebody follows, or a busy space, doesn't hold up "add milk to the shopping list".
+- When the message asks for something to be done, the texts of others (`untrusted`) are left out of the first call as long as
+  something of the person's own fits it (a database it names, a row or a page whose title holds its words) and it names no place
+  of others. Who presses for each change anyway is given them. The model is told that something was left out and can look it up. So
+  a busy space doesn't hold up "add milk to the shopping list".
+- **Texts from outside (`outside`) are given in the first call only when the message is about them**, whether it asks or orders,
+  and whether changes are made at once or not. It is when it
+  - names their database (of a request, only the rows that fit it as well), or links to the page;
+  - holds the whole title of the row or page, or nearly all of its words: one word that both have isn't enough;
+  - asks about a day, about reminders, or for what is ahead ("what is coming up?"), and by "when", about the rows that fit it;
+  - is about the open page: the question was asked about that page, is asked while it is open, or says "here" or "this page".
+
+  Rows of calendars and forms are given to no request at all while changes are made at once. Everything else is counted in a note of
+  the server's ("Left out here, as it came from outside …: 12 rows"), and a lookup brings it. To a question the note says that the
+  list isn't whole without it; to a request, that what is only to be written down needs none of it, and that a change waits after
+  such a lookup. Of a page that is open and was left out, only the ref is given, under the server's own words in place of its title:
+  a note can be added to it unread, and doesn't wait for what stands there. `{"read":"open"}` reads it.
+- **Earlier answers that rest on such texts** are given to a question. To a request, only when
+  - the last answer is one of them and the message points back at it in one of a closed list of phrases in the app's languages
+    ("write that down", `ai-back-words.ts`); a phrase that goes on with words of its own is a note and no such phrase;
+  - each change waits for a press anyway, and the message speaks of something said before ("it", "the second one"); or the answer
+    had looked something up on the web, and the message does so or shares a word with it;
+  - or the new answer is given something from outside anyway.
+
+  In place of one that is left out stands a sentence of the server's, with what became of its changes in numbers.
+- **Where it came from**: `outsideFrom` of an answer (in its result in `ai_runs`, and in the message of the conversation) names up
+  to three pages, rows or databases that `outside` came of, by the id of what is noted. It is for the person's card, and is in no
+  message to a model.
 - The name of a space is a text of whoever may write there, and counts like any other once it is given. When something is to be
   done, it is given only of a space that the message names, that holds the open page, or of which something else is given: the
   spaces of others are else left out of the list of places, also where nothing of the person's own fits the message, and the

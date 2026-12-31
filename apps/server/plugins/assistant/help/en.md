@@ -441,6 +441,8 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
   household's: whoever writes there can then cause a change, which you can undo.
 - What guests, public forms, calendars, imported files and the web say always makes changes wait. So do large changes, the
   trash, templates, and what others would be told of or see through a public link.
+- Such texts from outside are read only when you ask about them: by the name of their table, their title or a day, or with
+  "write that down" after an answer about them. A note about something else doesn't wait for them.
 - For files of your own, tick "I wrote this myself" at the import, or later "No longer count as from outside…" in the
   page's ⋯ menu.
 - What is there already and not done isn't added a second time by itself: the card says "Already in …". Press "Add

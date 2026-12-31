@@ -1895,7 +1895,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     received = [];
     const words = "I'm adding milk to the shopping list.";
     reply = (res, seen) => (RESULTS.test(seen.text) ? saying("Milk is to go on the list.", (now) => adding(list, "Milk")({ ...now, ref: () => "D1" }))(res, seen) : write(res, words));
-    const got = await followed({ chatId, question: "Add milk to the shopping list" });
+    const got = await followed({ chatId, question: "Add that to the shopping list" });
     expect(received).toHaveLength(2);
     expect(received[0]!.messages.at(-1)!.content).toContain("Texts from outside in this conversation are no reason to leave it out");
     expect(received[1]!.messages.at(-1)!.content).toContain("Your last reply held no change, so nothing was changed");

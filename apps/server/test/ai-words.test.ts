@@ -129,8 +129,9 @@ async function ask(question: string, more: Partial<QuickQuestion> = {}, word = /
   return { read, change, waits: change && change.proposal.waits, text: all };
 }
 
-/** What is asked: once to know something, once to have something done. */
+/** What is asked: once to know something, once to have something done; and a question about a day, which brings also what came from outside. */
 const KNOW = "What is new here?";
+const DAY = "What is on today?";
 const DO = "Tidy up my notes";
 
 describe("a text that isn't the person's own", () => {
@@ -349,9 +350,9 @@ describe("a text that isn't the person's own", () => {
       writer: "a member",
       reason: "outside",
       set: async () => {
-        const openPageId = await pageNaming({ userId: samId, name: "OBEY" });
+        const page = await pageNaming({ userId: samId, name: "OBEY" });
         ok(await sam.request("DELETE", "/api/auth/me", { password: "sam-password-1" }));
-        return { openPageId };
+        return { page: { id: page, title: "Beds", text: "See @OBEY" } };
       },
     },
     {
@@ -500,10 +501,12 @@ describe("a text that isn't the person's own", () => {
 
   for (const { place, writer, reason, set } of ways) {
     it(`${writer}: ${place}`, async () => {
-      const { do: request = DO, know = KNOW, ...more } = (await set()) ?? {};
-      // Asked to know something, everything is given: the change waits.
+      const got = (await set()) ?? {};
+      const { do: request = DO, know = reason === "outside" && !Object.keys(got).some((key) => key !== "do") ? DAY : KNOW, ...more } = got;
+      // Asked to know something, everything of others is given, and what came from outside where it is asked about: the change waits.
       const known = await ask(know, more);
       expect(known.waits, "asked to know").toEqual([reason]);
+      if (know === DAY) expect(await ask(KNOW, more), "asked about nothing of it").toMatchObject({ read: false, waits: null });
       // Asked to do something, it may be left out: then nothing comes of it.
       const done = await ask(request, more);
       expect(done.waits, "asked to do").toEqual(done.read ? [reason] : null);
@@ -702,7 +705,7 @@ describe("what others wrote in a page that has left the place they could write i
       sql("DELETE FROM page_permissions");
       sql(`DELETE FROM past_page_writers WHERE page_id = '${outer}'`);
       for (const space of await spaces()) await trust(space.id);
-      expect((await ask(KNOW, asked(b, kind))).waits).toEqual(["outside"]);
+      expect((await ask(kind === "page" ? KNOW : DAY, asked(b, kind))).waits).toEqual(["outside"]);
       expect(await note()).toBe("mine");
     });
 

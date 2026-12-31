@@ -836,9 +836,13 @@ export async function find(ctx: LookContext, words: string): Promise<LookResult>
   return text ? gave(text, shown) : failed("limit", SAID.noRoom);
 }
 
+/** What the model names the page by that is open, where that was left out of its material and so has no ref ({"read":"open"}). */
+export const OPEN_PAGE = "open";
+const isOpenPage = (ctx: LookContext, ref: string): boolean => !!ctx.open && ref.toLowerCase() === OPEN_PAGE;
+
 /**
  * Reads one page or row in full, as it is at this moment: by the ref it has in this answer, or by the number of the source it was
- * given as. A database is read as its table. A page of the web is never read here: its number names an address, and the reader of
+ * given as, or the one that is open by that word (OPEN_PAGE). A database is read as its table. A page of the web is never read here: its number names an address, and the reader of
  * the web takes only the handles that the server made.
  */
 export function read(ctx: LookContext, asked: { ref: string } | { n: number }): LookResult {
@@ -851,7 +855,8 @@ export function read(ctx: LookContext, asked: { ref: string } | { n: number }): 
     if (source.type === "web") return failed("refused", SAID.byHandle);
     if (source.type !== "page" || !source.id) return failed("refused", SAID.ofHelp);
     id = source.id;
-  } else {
+  } else if (isOpenPage(ctx, asked.ref)) id = ctx.open!;
+  else {
     const target = state.targets.of(asked.ref);
     if (!target || target.kind === "space" || target.kind === "template") return failed("unknown", SAID.noSuch);
     id = target.id;
@@ -1509,7 +1514,7 @@ export function lookLabel(ctx: LookContext, asked: QuickLookup): string {
       case "days":
         return asked.from === asked.to ? asked.from : `${asked.from} – ${asked.to}`;
       case "read": {
-        if (!("n" in asked)) return titled(targets.of(asked.ref)?.id, asked.ref);
+        if (!("n" in asked)) return titled(isOpenPage(ctx, asked.ref) ? ctx.open! : targets.of(asked.ref)?.id, asked.ref);
         const source = sources.of(asked.n);
         return source?.type === "page" ? titled(source.id, `[${asked.n}]`) : (source?.title ?? `[${asked.n}]`);
       }

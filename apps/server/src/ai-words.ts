@@ -37,6 +37,8 @@ export interface Words {
   strangers: boolean;
   /** The spaces whose others may have written it, or NO_SPACE for one this person couldn't trust; none for the person's own words. */
   others: readonly string[];
+  /** Of a page from outside: what is noted so, that page or the nearest one above it; the page itself where a guest writes in its whole space. */
+  from?: string;
 }
 
 /** Stands for a space nobody could trust: of the name of somebody the person shares no space with. */
@@ -110,10 +112,13 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     // With more above it than is looked at, the worst is assumed.
     if (chain.some((one) => one.cut)) return FROM_OUTSIDE;
     const above = space(first.workspaceId);
-    const strangers = chain.some((one) => (rows || one !== first) && facts.strangers(one));
+    const isFilled = (one: (typeof chain)[number]) => (rows || one !== first) && facts.strangers(one);
+    const marked = chain.find((one) => own(one.id).outside || isFilled(one));
+    const outside = above.outside || !!marked;
     return {
-      outside: above.outside || strangers || chain.some((one) => own(one.id).outside),
-      strangers,
+      outside,
+      strangers: chain.some(isFilled),
+      ...(outside ? { from: (marked ?? first).id } : {}),
       others: [...new Set([...above.others, ...(chain.some((one) => own(one.id).shared) ? [first.workspaceId] : []), ...chain.flatMap((one) => own(one.id).carried)])],
     };
   };
@@ -149,18 +154,29 @@ export interface GivenWords {
   outside: boolean;
   /** The spaces whose others may have written some of it, trusted or not: what is trusted is asked again before a change is made. */
   others: Set<string>;
+  /** The first few pages, rows or databases that something from outside came of (Words.from). For the person to be told, and never for a model. */
+  from?: Set<string>;
 }
+
+/** How many of those are kept. */
+const FROM_KEPT = 3;
 
 export const nothingGiven = (): GivenWords => ({ outside: false, others: new Set() });
 
-export function giveWords(given: GivenWords, words: Pick<Words, "outside" | "others">) {
+function noteFrom(given: GivenWords, ids: Iterable<string>) {
+  for (const id of ids) if ((given.from ??= new Set()).size < FROM_KEPT) given.from.add(id);
+}
+
+export function giveWords(given: GivenWords, words: Pick<Words, "outside" | "others" | "from">) {
   if (words.outside) given.outside = true;
+  if (words.outside && words.from) noteFrom(given, [words.from]);
   for (const id of words.others) given.others.add(id);
 }
 
 /** Adds what one answer was given to what another was. */
-export function giveAll(given: GivenWords, more: { outside?: boolean; others?: Iterable<string> }) {
+export function giveAll(given: GivenWords, more: { outside?: boolean; others?: Iterable<string>; from?: Iterable<string> }) {
   given.outside ||= !!more.outside;
+  if (more.outside) noteFrom(given, more.from ?? []);
   for (const id of more.others ?? []) given.others.add(id);
 }
 
