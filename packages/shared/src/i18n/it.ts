@@ -331,7 +331,7 @@ export const it: Catalogue = {
   "ai.admin.voiceTrySkipped": "Non provato, perché non c'era nessun audio.",
   "ai.admin.voiceTryStop": "Ferma",
   "ai.admin.voiceTryText": "«{text}»",
-  "ai.admin.voiceTryUnsure": "non è sicuro",
+  "ai.admin.voiceTryUnsure": "incerta",
   "ai.admin.voiceWhy.away": "il servizio non era raggiungibile",
   "ai.admin.voiceWhy.down": "era sovraccarico o non disponibile",
   "ai.admin.voiceWhy.free_day": "per oggi era stato raggiunto il limite condiviso da tutti i modelli gratuiti",

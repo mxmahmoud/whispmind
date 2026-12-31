@@ -346,7 +346,7 @@ export const tr: Catalogue = {
   "ai.admin.voiceTrySkipped": "Ses olmadığı için denenmedi.",
   "ai.admin.voiceTryStop": "Durdur",
   "ai.admin.voiceTryText": "“{text}”",
-  "ai.admin.voiceTryUnsure": "emin değil",
+  "ai.admin.voiceTryUnsure": "belirsiz",
   "ai.admin.voiceWhy.away": "Hizmete ulaşılamadı",
   "ai.admin.voiceWhy.down": "Aşırı yüklüydü veya kullanılamıyordu",
   "ai.admin.voiceWhy.free_day": "Tüm ücretsiz modellerin ortak sınırına bugün için ulaşıldı",
