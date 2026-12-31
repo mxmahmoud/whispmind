@@ -163,7 +163,7 @@ export const en = {
     "Pages may show the weather of a place. The server then asks Open-Meteo (open-meteo.com) for the forecasts of the places pages show, and for place names when someone looks for one; browsers never contact it. Off, the widget says the weather is off.",
   "admin.updateCheck": "Tell administrators when a new version is out",
   "admin.updateCheckHelp":
-    "The server asks {address} for the newest version, now and then twice a day, and sends nothing about itself. A notice here says when there is one. Nothing is installed by itself: you update when you like.",
+    "The server asks {address} for the newest version, at once and then twice a day, and sends nothing about itself. A notice here says when there is one. Nothing is installed by itself: you update when you like.",
   "admin.updateCheckOn": "This is on because UPDATE_CHECK_URL is set on the server.",
   "admin.updateCheckOff": "This is off because UPDATE_CHECK=false is set on the server.",
   "admin.imageImports": "Let editors and agents import images from addresses",
@@ -4556,7 +4556,7 @@ export const en = {
   "update.checkedAt": "checked {date}",
   "update.current": "You are running version {version}.",
   "update.dismiss": "Don't show again for this version",
-  "update.failed": "The last look for a new version failed. Does the server reach {address}?",
+  "update.failed": "The last check for a new version failed. Can the server reach {address}?",
   "update.how": "How to update",
   "update.off": "Nobody is told here when a new version is out.",
   "update.showAgain": "Show the warning again",
