@@ -39,13 +39,22 @@
       "type": "boolean",
       "default": false,
       "help": {
-        "en": "Lets the server read pages at local addresses (192.168.x.x, nas.local…) to show their preview. Never for guests. Leave it off if people outside your home or team use your Whispmind.",
-        "fr": "Autorise le serveur à lire les pages d'adresses locales (192.168.x.x, nas.local…) pour en afficher l'aperçu. Jamais pour les invités. Laissez désactivé si des personnes extérieures utilisent votre Whispmind.",
-        "de": "Der Server darf Seiten unter lokalen Adressen (192.168.x.x, nas.local…) lesen, um ihre Vorschau zu zeigen. Nie für Gäste. Lass es ausgeschaltet, wenn Personen von außerhalb deines Zuhauses oder Teams dein Whispmind nutzen.",
-        "es": "Permite que el servidor lea páginas en direcciones locales (192.168.x.x, nas.local…) para mostrar su vista previa. Nunca para los invitados. Déjalo desactivado si usan tu Whispmind personas de fuera de tu casa o de tu equipo.",
-        "it": "Permette al server di leggere pagine a indirizzi locali (192.168.x.x, nas.local…) per mostrarne l'anteprima. Mai per gli ospiti. Lascialo disattivato se il tuo Whispmind è usato da persone esterne alla tua casa o al tuo team.",
-        "tr": "Sunucunun, önizlemelerini göstermek için yerel adreslerdeki (192.168.x.x, nas.local…) sayfaları okumasına izin verir. Misafirler için hiçbir zaman geçerli değildir. Whispmind'ınızı evinizin veya ekibinizin dışından kişiler kullanıyorsa kapalı bırakın.",
-        "ar": "يسمح للخادم بقراءة صفحات في عناوين محلية (\u200e192.168.x.x أو nas.local…) لعرض معاينتها. لا يشمل ذلك الضيوف أبدًا. أبقِه معطّلًا إن كان أشخاص من خارج منزلك أو فريقك يستخدمون Whispmind لديك."
+        "en": "Lets the server read pages at local addresses (192.168.x.x, nas.local…) to show their preview.",
+        "fr": "Autorise le serveur à lire les pages d'adresses locales (192.168.x.x, nas.local…) pour en afficher l'aperçu.",
+        "de": "Der Server darf Seiten unter lokalen Adressen (192.168.x.x, nas.local…) lesen, um ihre Vorschau zu zeigen.",
+        "es": "Permite que el servidor lea páginas en direcciones locales (192.168.x.x, nas.local…) para mostrar su vista previa.",
+        "it": "Permette al server di leggere pagine a indirizzi locali (192.168.x.x, nas.local…) per mostrarne l'anteprima.",
+        "tr": "Sunucunun, önizlemelerini göstermek için yerel adreslerdeki (192.168.x.x, nas.local…) sayfaları okumasına izin verir.",
+        "ar": "يسمح للخادم بقراءة صفحات في عناوين محلية (\u200e192.168.x.x أو nas.local…) لعرض معاينتها."
+      },
+      "notice": {
+        "en": "Never for guests. Leave it off if people outside your home or team use your Whispmind.",
+        "fr": "Jamais pour les invités. Laissez désactivé si des personnes extérieures utilisent votre Whispmind.",
+        "de": "Nie für Gäste. Lass es ausgeschaltet, wenn Personen von außerhalb deines Zuhauses oder Teams dein Whispmind nutzen.",
+        "es": "Nunca para los invitados. Déjalo desactivado si usan tu Whispmind personas de fuera de tu casa o de tu equipo.",
+        "it": "Mai per gli ospiti. Lascialo disattivato se il tuo Whispmind è usato da persone esterne alla tua casa o al tuo team.",
+        "tr": "Misafirler için hiçbir zaman geçerli değildir. Whispmind'ınızı evinizin veya ekibinizin dışından kişiler kullanıyorsa kapalı bırakın.",
+        "ar": "لا يشمل ذلك الضيوف أبدًا. أبقِه معطّلًا إن كان أشخاص من خارج منزلك أو فريقك يستخدمون Whispmind لديك."
       }
     }
   ]

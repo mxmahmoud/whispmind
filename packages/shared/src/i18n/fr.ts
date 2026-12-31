@@ -3256,7 +3256,8 @@ export const fr: Messages = {
   "plugins.folder": "Dossier des plugins : {folder}",
   "plugins.folderDesktop": "Le menu Whispmind › Ouvrir le dossier des plugins l'ouvre.",
   "plugins.help":
-    "Les plugins ajoutent des blocs, des fonctions de formule ou des connexions à d'autres services. Pour en installer un, envoyez son .zip ci-dessous, ou copiez son dossier dans le dossier des plugins. N'installez que des plugins de confiance : leur code s'exécute sur votre serveur.",
+    "Les plugins ajoutent des blocs, des fonctions de formule ou des connexions à d'autres services. N'installez que des plugins de confiance : leur code s'exécute sur votre serveur.",
+  "plugins.helpMore": "Pour en installer un, envoyez son .zip ci-dessous, ou copiez son dossier dans le dossier des plugins.",
   "plugins.install": "Installer un plugin (.zip)",
   "plugins.installError.builtin": "« {id} » est livré avec Whispmind : une archive ne peut pas le remplacer.",
   "plugins.installError.builtinUninstall": "Les plugins livrés avec Whispmind ne se désinstallent pas : désactivez-les plutôt.",

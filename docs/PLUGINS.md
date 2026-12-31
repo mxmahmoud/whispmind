@@ -91,6 +91,12 @@ my_plugin/
   brings a new one: a key is never sent to an address it wasn't typed for. The settings form says so before saving.
   Each key named must be another setting of the plugin, not a password. Name every setting that can decide where the
   secret goes, also those that only do in some cases (an address used when another one is empty, for instance).
+- `help` (up to 500 characters): what the setting does. Of a text longer than 140 characters the settings form shows the
+  first sentence, and the rest behind the help sign (ⓘ) after the label, with its web addresses as links. So let the first
+  sentence say what the setting is.
+- `notice` (up to 300 characters, optional): shown after that sentence and never behind the sign, whatever its length. Write
+  here what an administrator must not overlook: what goes to another service, what it costs, who can see it, what can't be
+  undone. It came with version 6.7.0: an older server ignores it and shows `help` alone.
 - `guests`: `true` lets guests (people invited from outside on a page) call the plugin's routes. Without it, Whispmind
   refuses them (`403`, `guest_forbidden`) every route that isn't `{ public: true }`. With it, the plugin's own checks
   still decide (`pages.role`, `user.role === "guest"`, a setting…). Either way, guests load the list of plugins, their
@@ -102,7 +108,7 @@ my_plugin/
 ### Translations
 
 Every text of the manifest (`name`, `description`, block `title`, `description` and `keywords`, setting `label`,
-`help` and option `label`) can be a plain string or one string per language:
+`help`, `notice` and option `label`) can be a plain string or one string per language:
 
 ```json
 { "name": { "en": "My plugin", "fr": "Mon plugin" } }

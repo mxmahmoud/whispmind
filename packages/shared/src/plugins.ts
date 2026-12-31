@@ -15,7 +15,10 @@ export const pluginSettingSchema = z.object({
   key: settingKey,
   label: localizedText(100),
   type: z.enum(PLUGIN_SETTING_TYPES),
+  /** The form shows a long one's first sentence, and the rest behind a help sign. */
   help: localizedText(500).optional(),
+  /** What the form always shows, after the first sentence of `help`: what goes to another service, what it costs, who can see it, what can't be undone. */
+  notice: localizedText(300).optional(),
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
   /** number: the smallest and the largest value it takes, both included. The form and the server refuse the others. */
   min: z.number().optional(),
@@ -34,9 +37,10 @@ type PluginSettingManifest = z.infer<typeof pluginSettingSchema>;
 export const inRange = (s: Pick<PluginSettingManifest, "min" | "max">, value: number) => value >= (s.min ?? -Infinity) && value <= (s.max ?? Infinity);
 
 /** A setting, with its texts in the reader's language. */
-export interface PluginSetting extends Omit<PluginSettingManifest, "label" | "help" | "options"> {
+export interface PluginSetting extends Omit<PluginSettingManifest, "label" | "help" | "notice" | "options"> {
   label: string;
   help?: string;
+  notice?: string;
   options?: { value: string; label: string }[];
 }
 
@@ -202,6 +206,7 @@ export function localizeSetting(s: PluginSettingManifest): PluginSetting {
     ...s,
     label: localized(s.label),
     help: s.help === undefined ? undefined : localized(s.help),
+    notice: s.notice === undefined ? undefined : localized(s.notice),
     options: s.options?.map((o) => ({ value: o.value, label: localized(o.label) })),
   };
 }

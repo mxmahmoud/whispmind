@@ -3298,7 +3298,8 @@ export const de: Catalogue = {
   "plugins.folder": "Plugin-Ordner: {folder}",
   "plugins.folderDesktop": "Du öffnest ihn im Menü „Whispmind“ › „Plugin-Ordner öffnen“.",
   "plugins.help":
-    "Plugins fügen Blöcke, Formelfunktionen oder Verbindungen zu anderen Diensten hinzu. Um eines zu installieren, lade unten seine ZIP-Datei hoch oder kopiere seinen Ordner in den Plugin-Ordner. Installiere nur Plugins, denen du vertraust: Ihr Code läuft auf deinem Server.",
+    "Plugins fügen Blöcke, Formelfunktionen oder Verbindungen zu anderen Diensten hinzu. Installiere nur Plugins, denen du vertraust: Ihr Code läuft auf deinem Server.",
+  "plugins.helpMore": "Um eines zu installieren, lade unten seine ZIP-Datei hoch oder kopiere seinen Ordner in den Plugin-Ordner.",
   "plugins.install": "Plugin installieren (.zip)",
   "plugins.installError.builtin": "„{id}“ gehört zu Whispmind und kann nicht durch ein Archiv ersetzt werden.",
   "plugins.installError.builtinUninstall": "Plugins, die zu Whispmind gehören, lassen sich nicht deinstallieren. Du kannst sie aber ausschalten.",

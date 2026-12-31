@@ -364,7 +364,7 @@ describe("a try of the speech services", () => {
     answers["/api/plugins/assistant/voice/text"] = () => new Promise((resolve) => (come = resolve));
     const page = await draw();
     const state = () => page.attempt()!.getAttribute("data-voice-try");
-    const row = () => does(() => press(page.box.querySelector("[aria-expanded]")!));
+    const row = () => does(() => press(page.box.querySelector("[aria-controls]")!));
     await row();
     await page.press("Try the speech service");
     expect([state(), page.attempt()!.textContent.includes("Speaking")]).toEqual(["speaking", true]);

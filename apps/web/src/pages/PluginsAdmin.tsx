@@ -5,6 +5,7 @@ import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, Refres
 import { changedTies, foldText, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pickFiles } from "../editor/upload";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
@@ -15,6 +16,7 @@ import { VoiceExtras } from "../ai/voice/VoiceExtras";
 import { VoiceStatus } from "../ai/voice/VoiceStatus";
 import { wasPutBack } from "../lib/scrollMemory";
 import { dirFor } from "../lib/direction";
+import { linked, splitHelp } from "../lib/helpText";
 
 interface AdminPluginList {
   plugins: AdminPluginInfo[];
@@ -111,7 +113,9 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
 
   return (
     <section>
-      <h2 className="mb-1 text-lg font-semibold">{t("admin.plugins")}</h2>
+      <WithHelp about={t("admin.plugins")} more={t("plugins.helpMore")} className="mb-1">
+        <h2 className="text-lg font-semibold">{t("admin.plugins")}</h2>
+      </WithHelp>
       <p className="mb-3 text-sm text-neutral-500">
         <Rich text={t("plugins.help")} />
       </p>
@@ -354,7 +358,15 @@ function PluginRow({
           >
             {p.settings.map((s) => (
               <Fragment key={s.key}>
-                <SettingField setting={s} current={p.values[s.key]} value={values[s.key]} droppedBy={dropping(s)} onChange={(v) => change(s.key, v)} />
+                <SettingField
+                  setting={s}
+                  current={p.values[s.key]}
+                  value={values[s.key]}
+                  droppedBy={dropping(s)}
+                  // The assistant's say all over their help what goes to which service and what counts: whole, until that is their `notice`.
+                  whole={p.id === "assistant"}
+                  onChange={(v) => change(s.key, v)}
+                />
                 {below?.({ at: s.key, label: s.label, shown: open, typed: values, onChoose: (v, key = s.key) => change(key, v) })}
               </Fragment>
             ))}
@@ -404,6 +416,7 @@ export function SettingField({
   current,
   value,
   droppedBy,
+  whole,
   onChange,
 }: {
   setting: PluginSetting;
@@ -411,29 +424,43 @@ export function SettingField({
   value: string | number | boolean | null | undefined;
   /** A saved password the save would delete: the label of the setting it is tied to that changed. */
   droppedBy?: string | null;
+  /** Shows the help as it is: nothing of it goes behind the help sign. */
+  whole?: boolean;
   onChange: (v: string | number | boolean | null) => void;
 }) {
-  const help = s.help && <span className="mt-1 block text-xs text-neutral-500 [overflow-wrap:anywhere]">{s.help}</span>;
-  if (s.type === "boolean") {
-    const checked = (value ?? current) === true;
+  const id = useId();
+  const { line, more }: ReturnType<typeof splitHelp> = whole ? { line: s.help ?? "" } : splitHelp(s.help ?? "");
+  const help = [line, s.notice].filter(Boolean).join(" ");
+  if (s.type === "boolean")
     return (
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span>
-          <span dir={dirFor(s.label)} className="font-medium">{s.label}</span>
-          {help}
-        </span>
-      </label>
+      <CheckSetting
+        small
+        className="[overflow-wrap:anywhere]"
+        label={s.label}
+        help={help}
+        more={more && linked(more)}
+        checked={(value ?? current) === true}
+        onChange={(e) => onChange(e.target.checked)}
+      />
     );
-  }
   // Emptied (null): shown empty until it is saved, when the default comes back; only one not touched shows what is saved.
   const shown = value === undefined ? (typeof current === "object" ? "" : (current ?? "")) : (value ?? "");
   const passwordSet = s.type === "password" && typeof current === "object" && current?.set && !droppedBy;
+  // The label is around the field, or around the name alone where the help sign follows: that must not be in a label.
+  const Around = more ? "div" : "label";
   return (
-    <label className="block text-sm">
-      <span dir={dirFor(s.label)} className="mb-1 block font-medium">{s.label}</span>
+    <Around className="block text-sm">
+      {more ? (
+        <WithHelp about={s.label} more={linked(more)} className="mb-1">
+          <label htmlFor={id} dir={dirFor(s.label)} className="font-medium">
+            {s.label}
+          </label>
+        </WithHelp>
+      ) : (
+        <span dir={dirFor(s.label)} className="mb-1 block font-medium">{s.label}</span>
+      )}
       {s.type === "select" ? (
-        <select className={input} value={String(shown)} onChange={(e) => onChange(e.target.value)}>
+        <select id={id} aria-describedby={more && `${id}-help`} className={input} value={String(shown)} onChange={(e) => onChange(e.target.value)}>
           {s.options?.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -442,6 +469,8 @@ export function SettingField({
         </select>
       ) : (
         <input
+          id={id}
+          aria-describedby={more && `${id}-help`}
           className={input}
           type={s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}
           min={s.min}
@@ -459,7 +488,11 @@ export function SettingField({
           {t("plugins.passwordDropped", { setting: droppedBy, secret: s.label })}
         </span>
       )}
-      {help}
-    </label>
+      {help && (
+        <span id={more && `${id}-help`} className="mt-1 block text-xs text-neutral-500 [overflow-wrap:anywhere]">
+          {help}
+        </span>
+      )}
+    </Around>
   );
 }

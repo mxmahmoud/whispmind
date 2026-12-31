@@ -3154,8 +3154,8 @@ export const en = {
   "plugins.error": "Error: {error}",
   "plugins.folder": "Plugins folder: {folder}",
   "plugins.folderDesktop": "The Whispmind menu › Open plugins folder opens it.",
-  "plugins.help":
-    "Plugins add blocks, formula functions or connections to other services. To install one, send its .zip below, or copy its folder into the plugins folder. Only install plugins you trust: their code runs on your server.",
+  "plugins.help": "Plugins add blocks, formula functions or connections to other services. Only install plugins you trust: their code runs on your server.",
+  "plugins.helpMore": "To install one, send its .zip below, or copy its folder into the plugins folder.",
   "plugins.install": "Install a plugin (.zip)",
   "plugins.installError.builtin": "“{id}” ships with Whispmind: an archive can't replace it.",
   "plugins.installError.builtinUninstall": "Plugins that ship with Whispmind can't be uninstalled: turn them off instead.",

@@ -3217,7 +3217,8 @@ export const it: Catalogue = {
   "plugins.folder": "Cartella dei plugin: {folder}",
   "plugins.folderDesktop": "Per aprirla: menu Whispmind › Apri la cartella dei plugin.",
   "plugins.help":
-    "I plugin aggiungono blocchi, funzioni per le formule o collegamenti ad altri servizi. Per installarne uno, carica il suo .zip qui sotto o copia la sua cartella nella cartella dei plugin. Installa solo plugin di cui ti fidi: il loro codice gira sul tuo server.",
+    "I plugin aggiungono blocchi, funzioni per le formule o collegamenti ad altri servizi. Installa solo plugin di cui ti fidi: il loro codice gira sul tuo server.",
+  "plugins.helpMore": "Per installarne uno, carica il suo .zip qui sotto o copia la sua cartella nella cartella dei plugin.",
   "plugins.install": "Installa un plugin (.zip)",
   "plugins.installError.builtin": "«{id}» è incluso in Whispmind: un archivio non può sostituirlo.",
   "plugins.installError.builtinUninstall": "I plugin inclusi in Whispmind non si possono disinstallare: disattivali invece.",

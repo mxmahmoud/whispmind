@@ -3291,7 +3291,8 @@ export const tr: Catalogue = {
   "plugins.folder": "Eklenti klasörü: {folder}",
   "plugins.folderDesktop": "Klasörü Whispmind menüsü › Eklenti klasörünü aç ile açabilirsiniz.",
   "plugins.help":
-    "Eklentiler bloklar, formül işlevleri veya başka hizmetlerle bağlantılar ekler. Bir eklenti kurmak için aşağıdan .zip dosyasını gönderin veya klasörünü eklenti klasörüne kopyalayın. Yalnızca güvendiğiniz eklentileri kurun: kodları sunucunuzda çalışır.",
+    "Eklentiler bloklar, formül işlevleri veya başka hizmetlerle bağlantılar ekler. Yalnızca güvendiğiniz eklentileri kurun: kodları sunucunuzda çalışır.",
+  "plugins.helpMore": "Bir eklenti kurmak için aşağıdan .zip dosyasını gönderin veya klasörünü eklenti klasörüne kopyalayın.",
   "plugins.install": "Eklenti kur (.zip)",
   "plugins.installError.builtin": "“{id}” Whispmind ile birlikte gelir: bir arşiv onun yerine geçemez.",
   "plugins.installError.builtinUninstall": "Whispmind ile birlikte gelen eklentiler kaldırılamaz: bunun yerine onları kapatın.",
