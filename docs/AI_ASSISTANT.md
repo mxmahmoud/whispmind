@@ -663,7 +663,7 @@ The line above the field says **Speak now** and shows how loud you are; the brow
 After 20 seconds without a word it says **Ends in 10 s** and counts down, until you speak again or the command ends. The
 words appear in the field while you speak. With a speech service they come part by part: once you pause for three seconds,
 or at the next breath when a part is half a minute long. No silence is sent. A part that can't be turned into text is
-tried once more; then "…" stands in its place, and a line says why. A command lasts 15 minutes at most, and the screen
+tried once more, or after the time that the service names, up to a minute; then "…" stands in its place, and a line says why. A command lasts 15 minutes at most, and the screen
 stays on meanwhile, where the browser can keep it on. When the tab is hidden or the connection is lost, it ends, and what
 was understood of it stands in the field. Escape ends it at once: words that weren't in the field yet are forgotten. A
 question holds 8,000 characters, about ten minutes of speech: a longer one stays in the field, for you to shorten it or to
@@ -773,14 +773,27 @@ with each recording to the speech service. The same line stands above the field 
 text waits to be looked over. For Arabic, a browser is asked for the region of your device ("ar-LB"), else for that of
 Egypt; the phone does the same, and a speech service is only told that it is Arabic.
 
+**Automatic**, the first entry of that list, leaves the language to the speech service, so that you can speak German, Arabic or
+Turkish by turns. It is there only where a speech service listens: a browser and a phone hear in one language only. It is a
+choice like the others, and nobody gets it unasked.
+
+- The voice's own sentences, and a voice of the device, go on in the language you have just spoken. An answer goes to its end in
+  the one it was asked in, also after a "yes" in another one.
+- "Yes", "no", "apply it", "undo" and "cancel" count in the language that was heard, and "okay" and "stop" in each. A word of another
+  language that only looks like one of them does nothing: "süre" is Turkish for a while, and no "sure". When you speak a language that
+  the app doesn't, all of it is a question.
+- Which language it was, the service says, else the text shows it. A word or two may leave that open: then it is the language of
+  before.
+
 #### Answers read aloud
 
 The button with the loudspeaker beside **Copy** reads an answer aloud, also an old one. While it reads, it is the button
 that stops it. One answer is read at a time. Escape, closing the chat, hiding the tab and signing out stop it as well.
 It needs no microphone and no HTTPS, so it is also there where nothing can be spoken; without a voice for the language
 it would read in, it isn't shown. That is the language chosen under "Listening in", or the one you use the app in while
-none is chosen there, whatever language the device has. In the voice chat, answers are read in the language that is
-listened in.
+none is chosen there, whatever language the device has; with **Automatic**, the one heard last. In the voice chat, answers are
+read in the language that is listened in. That is about a voice of the device: a speech service finds the language in the
+text by itself.
 
 Answers are read as plain sentences: without formatting signs or the numbers of sources, a table as "a table with 5
 rows", code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device does it, in
@@ -803,15 +816,16 @@ today](DESKTOP.md#what-it-does-today).
 
 | | With a speech service | With the browser's recognition | With the device's, in the Android app |
 |---|---|---|---|
-| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language that is listened in and the names and words that administrators typed for it. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. The names and words that administrators typed go along. Whispmind only gets the text. |
+| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language that is listened in, unless that is **Automatic**, and the names and words that administrators typed for it. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. The names and words that administrators typed go along. Whispmind only gets the text. |
 | The answer read aloud | Its sentences go to the speech service if a model that reads aloud is set, and the sound comes back the same way. Else nothing leaves the device. | Nothing leaves the device, unless a service for reading aloud is set up. | Nothing leaves the device, unless a service for reading aloud is set up. |
 
 An administrator may have one service understand what you say and another one read aloud. The first then gets your
 recording and never the answers, the second the sentences to read and never your recording. The voice chat and the note
 behind the **i** button name both.
 
-The order is: the speech service, then the device's recognition in the Android app, then the browser's. The question
-itself, as text, then goes to the model as a typed one does.
+The order is: the speech service, then the device's recognition in the Android app, then the browser's. Where a speech service
+is set up, the other two only stand in for it (see [When no model answers](#when-no-model-answers)). The question itself, as text,
+then goes to the model as a typed one does.
 
 **Limits.** The rights are those of the chat, guests included. Each recording counts as one request of the day, besides
 the question it becomes, and so does each 4,000 characters read by the speech service. A long voice command is several
@@ -837,7 +851,9 @@ aloud, can be changed apart from each other. A change holds from the moment it i
   and shows what was understood of it. Beside each step stand the model that answered, its voice, the service and the
   time in seconds, from the browser's question to the whole answer. When it wasn't the first one, that is said. Where no
   service reads aloud, say a sentence yourself; the browser gives the microphone for that only over HTTPS or on the very
-  computer. Where none understands speech, the sentence is only read. A try ends a voice chat or a voice command under
+  computer. Where none understands speech, the sentence is only read. With **Automatic** chosen under it, the language that was
+  found stands below the text, or that it isn't sure. That choice is your own, for speaking on this device, and no setting for
+  everybody. A try ends a voice chat or a voice command under
   way, and closing the plugin's settings ends the try.
 - To compare two services, try one, save the settings of the other and try again: the last five tries stay below the
   button until you leave the page. They are kept nowhere else.
@@ -870,10 +886,29 @@ request of the person.
   models refuse as such: then it is the recording, and no other one is sent it.
 - **An answer keeps its voice** as long as it can: once another model has read a piece of it, that one is asked first for the
   rest.
-- **When none answers**, a voice of the person's device reads.
+- **An answer is read in few pieces**, as each one is a request: a short one at first, so that the reading begins soon, then
+  longer ones of up to 1,000 characters, as long as there is something to play. An answer of 100 characters takes one or two, of 400
+  two or three and of 1,000 two to four: more where it is still being written while it is read.
 
 Sound is asked for as MP3. A model that makes only bare samples (PCM) is asked for those, and the browser gets them as a WAV
 file; what a model takes is remembered until the settings change.
+
+#### When no model answers
+
+This holds with a single model, too. That the device has taken over is said once, in a line of the window.
+
+- **Reading:** a voice of the device goes on with the sentence that is missing, and reads the answer to its end. The next answers are
+  read by the device at once, until the time is over that the service names (else five minutes). A piece of text that the
+  service refuses as such is read by the device alone, and the service goes on after it.
+- **Understanding, for up to a minute:** what you said is kept in the browser and sent again as soon as the service takes it. The
+  window says in how many seconds. A press on the large button begins anew instead.
+- **Understanding, for longer:** the browser's or the device's recognition listens, where administrators allow it (**Use the
+  browser's or the device's speech recognition**) and it is there. The window says so, and in which language, as these hear in one
+  only. They take no recording, so you are asked to say the last thing once more. Before the browser's maker may hear you for the
+  first time, you are asked; if you decline, you aren't asked again until the page is loaded anew. The service listens again once
+  its time is over.
+- **Where nothing stands in**, the voice chat is paused and says why. What you said last is still there: **Send again** or
+  **Discard**. The same goes for a connection that breaks.
 
 #### An example: OpenRouter
 
@@ -892,11 +927,13 @@ needed all the same.
   Fish Audio's models take the ID of a voice from [fish.audio](https://fish.audio), 32 digits and letters. Without one (`-`),
   they read each piece in another voice.
 - The free models share one limit, whatever they are used for, the chat's model included: 20 requests a minute, and a number a
-  day that depends on the account. An answer read aloud takes several, each recording one. When the limit is reached, the
-  device takes over. A model that costs a little at the end of the row goes on instead, such as
+  day that depends on the account. An answer read aloud takes [one to four](#several-models-in-turn), each recording one. When the
+  limit is reached, [the device takes over](#when-no-model-answers). A model that costs a little at the end of the row goes on instead, such as
   `openai/whisper-large-v3-turbo` for understanding.
 - What is said goes to OpenRouter, and from there to the provider of the model; so does the text of the answers that are read
   aloud. Look up there what each of them does with it, before others use it.
+- All three voices find the language in the text by themselves. The model that understands speech does so with **Automatic** under
+  [Listening in](#talking-with-the-assistant).
 - A free model may be gone tomorrow, or cost something. Below the field stands when one fails.
 
 ### Limits of one answer, and of a person

@@ -440,13 +440,17 @@ Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictat
 - Tap its window to interrupt: the voice is silent, you are listened to, and the work goes on. What you say then is dealt
   with right after. "Cancel", pressed or said, ends the work.
 - The microphone button beside the large one turns the microphone off until you press it again, or M on the keyboard.
-- "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device.
+- "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device. With "Automatic", where a speech
+  service listens, you can speak the app's languages by turns; a browser or phone hears in one only. A speech service that
+  reads aloud finds the language in the text.
 - "Voice command" (the microphone beside the field) writes what you say in the field: press to speak and again when you are
   done, or hold it down. A pause for thought doesn't end it, only half a minute without a word; the cross discards it. Look
   the text over, then press "Send".
 - Escape stops both. They are there once an administrator sets up a service that understands speech, or allows the
   browser's or the device's speech recognition. They need HTTPS, but not in the Android app.
 - The loudspeaker beside "Copy" reads any answer aloud, and stops it.
+- When the speech service doesn't answer, a voice of the device reads, and the browser or the device listens if administrators
+  allow it. Else what you said is kept: "Send again".
 
 ## What the AI assistant changes at once
 
