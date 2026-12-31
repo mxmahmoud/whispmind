@@ -102,7 +102,7 @@ export const en = {
   "activity.recurrence.remove": "stopped the schedule of",
   "activity.recurrence.set": "set the schedule of",
   "activity.reminder.add": "set a reminder about",
-  "activity.reminder.done": "marked a reminder as done about",
+  "activity.reminder.done": "checked off a reminder about",
   "activity.row.create": "added the row",
   "activity.row.trash": "moved rows to the trash in",
   "activity.row.update": "changed the row",
