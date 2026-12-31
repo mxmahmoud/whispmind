@@ -331,14 +331,24 @@ describe("several entries of the trash at once", () => {
     ok(await eve.delete(`/api/pages/${own}`));
     await trash(page);
     const { done, failed } = await many(boris, "restore", [first, page, live, own, "no-such-page"]);
-    expect(done).toBe(1);
+    // The one that is there already is as it was asked for, whoever brought it back.
+    expect(done).toBe(2);
     expect(stored(page)!.deletedAt).toBeNull();
     const reasons = new Map(failed.map(({ id, reason }) => [id, reason]));
-    expect([...reasons.keys()].sort()).toEqual([first, live, own, "no-such-page"].sort());
+    expect([...reasons.keys()].sort()).toEqual([first, own, "no-such-page"].sort());
     expect(reasons.get(first)).toMatch(/12|Number/);
     // One of somebody else is like one that isn't there.
     expect(reasons.get(own)).toBe(reasons.get("no-such-page"));
     expect([stored(first)!.deletedAt, stored(own)!.deletedAt]).not.toContain(null);
+  });
+
+  it("is well with two people who bring the same ones back at the same moment", async () => {
+    await as("editor");
+    const pages = [await boris.createPage(team, "Pool"), await boris.createPage(team, "Bar"), await boris.createPage(team, "Attic")];
+    await trash(...pages);
+    const both = await Promise.all([many(boris, "restore", pages), many(alice, "restore", [...pages].reverse())]);
+    expect(both).toEqual([{ done: 3, failed: [] }, { done: 3, failed: [] }]);
+    expect(pages.map((id) => stored(id)!.deletedAt)).toEqual([null, null, null]);
   });
 
   it("asks for each of them whether the person may", async () => {

@@ -37,7 +37,8 @@ export const trashRoutes: FastifyPluginAsync = async (app) => {
     const { ids } = parseBody(trashEntriesInput, req.body);
     return each(req, ids, (id) => {
       const { page, chain } = requirePageRole(db, user.id, id, "full", { includeTrashed: true });
-      restoreFromTrash(app, req, user, page, chain);
+      // Somebody else brought it back a moment before: that is what was asked for.
+      if (page.deletedAt) restoreFromTrash(app, req, user, page, chain);
     });
   });
 
