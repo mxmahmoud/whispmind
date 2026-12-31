@@ -463,8 +463,8 @@ as a model easily writes it all again when you say "go ahead": the first list is
 **A newer suggestion takes the place of an older one.** "Two breads, I meant" makes a new card, and the one for the single
 bread is closed by itself: you needn't dismiss it. This holds within one conversation, for a card that is still open, and only
 when the new change is really there, waiting for you or made at once. The app closes a card when the new one covers all of
-it: the same cells of a row, a page with the same title at the same place, a text with every line of the older one, or rows
-with the same titles and days. So a page that is made at once is no longer on the list that waited for it. Where the title
+it: the same cells of a row, a page with the same title at the same place (not one that only says less), a text with every
+line of the older one, or rows with the same titles and days. So a page that is made at once is no longer on the list that waited for it. Where the title
 or the day is what you put right ("a day later"), the assistant says which card it means; the app closes that only when the
 new one is for the same place and holds as much, so that nothing of a list is lost when you correct one line of it.
 What was applied is never touched, and what you want otherwise can be asked for again.
@@ -479,8 +479,8 @@ pages and databases. It makes a page, a row or a heading of its own only when yo
 
 - **A note takes the form of the page.** Where the page ends in a list, each note becomes an item of it: a bullet, a box to tick
   or the next number. A heading that you didn't ask for goes; one that says what the notes are about ("Room 4") stays as an item
-  above them. A longer text, a table, code or a text with several headings is added as it was written, and so is everything on
-  a page that doesn't end in a list.
+  above them. A longer text, a table, code, a text with several headings or what you ask for as a paragraph is added as it was
+  written, and so is everything on a page that doesn't end in a list.
 - **No line twice.** A line that stands there already is left out, and the line under the change names it ("Order towels is on the page
   already"); by voice the answer says so. That counts for the list that the page ends in, whoever wrote it, and for what this
   conversation added since the last heading. Only the same words count, whatever their case and accents. What you have
@@ -1865,7 +1865,8 @@ result, the lines around the texts included:
 - **A newer change closes the open one that it covers** (`covered` in `ai-quick.ts`), once it is made or waits itself. The older one gets the
   status `dismissed`, and the result of its answer holds by which answer it was replaced (`replacedBy`: the id of the change and
   that of the answer). Covered is what the new changes of one answer hold all of: the cells of a row by their columns, a new page
-  by its place and title, a text by its lines, new rows by title and day. A row with `"again": true` covers none. For what the person wants
+  by its place and title (one that holds only a part of the older one's text covers nothing), a text by its lines, new rows by
+  title and day. A row with `"again": true` covers none. For what the person wants
   otherwise the model writes `"instead": "C1"` beside `tool`: that counts for a change of the same tool at the same place
   that holds at least as many rows, cells or lines. A name that it wasn't given counts for nothing.
 - **The last places of the conversation can always be written to**: the pages its texts went to, those its new pages are

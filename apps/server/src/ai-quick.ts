@@ -81,7 +81,7 @@ import {
   type LookResult,
   type LookSource,
 } from "./ai-look.js";
-import { applyProposal, changesOf, currentChange, dismissProposal, isSoAlready, previewOf, proposalCheck, remindsAt, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
+import { applyProposal, changesOf, currentChange, dismissProposal, isSoAlready, previewOf, proposalCheck, proposalView, remindsAt, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import type { AiMessage } from "./ai-types.js";
@@ -1565,12 +1565,20 @@ function changesBefore(app: FastifyInstance, userId: string, conversation: Conve
   return storedBefore(app.db, userId, conversation, answer, [status], null, status === "open" ? EARLIER_READ : MADE_READ)
     .reverse()
     .flatMap(({ proposal, result }) => {
-      const change = previewOf(app, userId, result, proposal);
+      // Of a text that was added, its page isn't read again: there may be many of them, all on one long page.
+      const change = status === "applied" && proposal.tool === "append_to_page" ? addedView(app, userId, proposal) : previewOf(app, userId, result, proposal);
       if (status === "open" ? change.problem || isSoAlready(change.changes) : isTakenBack(change.proposal.undo)) return [];
       return [
         { answer: proposal.runId, tool: proposal.tool, targetId: proposal.targetId, arguments: proposal.arguments as Record<string, unknown>, about: idsOf(proposal), change, read: (result ?? {}) as ReadResult },
       ];
     });
+}
+
+/** What a text that was added to a page looks like, by what is kept of it alone. */
+function addedView(app: FastifyInstance, userId: string, stored: typeof aiRunProposals.$inferSelect): AiProposalPreview {
+  const proposal = proposalView(app, userId, stored);
+  const changes = [{ kind: "append" as const, end: "", markdown: String((stored.arguments as { markdown?: unknown }).markdown) }];
+  return { proposal, place: proposal.place, changes, overwrites: 0, problem: null, revision: "", web: false };
 }
 
 /**
@@ -1745,7 +1753,7 @@ const sizeOf = (change: Pick<ChangeDraft, "tool" | "arguments">): number =>
 
 /**
  * Those of the open changes of the conversation that these ones take the place of (`written`, all of one answer): a page with the same title at the same
- * place, a text whose every line stands in the new one, cells of a row that all are written anew, and rows that all are among the new ones, by
+ * place that doesn't only say less, a text whose every line stands in the new one, cells of a row that all are written anew, and rows that all are among the new ones, by
  * title and day. What they want once more (`again`) takes no place: it is wanted beside the other. And the one that the model was told of and names
  * itself (`instead`, by `earlier`), as the person wants it otherwise: where it is a change of the same kind at the same place, and holds no
  * more than the new one, so that nothing is lost of a list of which only one entry was put right.
@@ -1754,7 +1762,8 @@ function covered(db: Db, userId: string, zone: string, open: readonly EarlierCha
   return open.filter((old) => {
     const alike = written.filter((one) => one.tool === old.tool && (one.targetId ?? null) === old.targetId && !one.again);
     if (alike.some((one) => !!one.instead && earlier.get(one.instead) === old.change.proposal.id && sizeOf(one) >= sizeOf(old))) return true;
-    if (old.tool === "create_page") return alike.some((one) => isSamePage(one, old));
+    // One that only says less is no newer one: what the older says would be lost.
+    if (old.tool === "create_page") return alike.some((one) => isSamePage(one, old) && (holdsLines(one, old) || !holdsLines(old, one)));
     if (old.tool === "append_to_page") return alike.some((one) => holdsLines(one, old));
     if (old.tool === "update_database_row") return alike.some((one) => Object.keys(old.arguments.values as object).every((id) => id in (one.arguments.values as object)));
     const held = newRowsOf(old);
@@ -2791,7 +2800,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // The refs of these places, the last one first, and how that one ends: the form that a note takes there is no text of it.
     const wentRefs = wentTo.flatMap((id) => (targets.some((target) => target.id === id && (target.kind === "row" || listed.listed.includes(target))) ? (refs.get(id) ?? []) : []));
     const lastPage = wentTo.find((id) => refs.get(id) === wentRefs[0] && readable.chain(id)[0]?.kind !== "database");
-    const lastEnd = lastPage ? endOf(app, lastPage) : null;
+    const ends = new Map(wentTo.flatMap((id) => (readable.chain(id)[0]?.kind === "database" ? [] : [[id, endOf(app, id)] as const])));
+    const lastEnd = lastPage ? ends.get(lastPage) : null;
     const wentSaid = wentRefs.length
       ? [
           `In this conversation their notes went to ${wentRefs[0]}${wentRefs.length > 1 ? `, and before that to ${wentRefs.slice(1).join(" and ")}` : ""}.` +
@@ -3058,7 +3068,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Where something like it waits, is set or is so already, nothing may come of what they ask for now.
     unsure =
       openBefore.length > 0 ||
-      wentTo.some((id) => readable.chain(id)[0]?.kind !== "database" && [...endOf(app, id).items].some((line) => wordsHit(line, words) * 2 > wordsOf(line).length)) ||
+      [...ends.values()].some(({ items }) => [...items].some((line) => words.some((word) => line.includes(word.slice(0, 4))) && wordsHit(line, words) * 2 > wordsOf(line).length)) ||
       (tools.includes("add_reminder") && (reminds || madeUntilNow.some((one) => one.tool === "add_reminder")) && remindersSet(db, userId).size > 0) ||
       (acts && rows.some((row) => row.done === true && holdsName(askedFor, fold(row.title))));
     // The conversation holds the texts of the answers alone. Left at that, a model takes them for whole replies, and writes one like
@@ -3307,7 +3317,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       closing = t("ai.quick.notHere");
       return { over: false, changed: line("could not be made (changes are turned off here)") };
     }
-    const made = await keepChanges(app, { person, answer: answerId, written, targets: state.targets.usable(), tools, zone, sources: state.sources.list(), given, rules, chatId, last, question, current, earlier: earlierNamed, spoken: input.spoken === true });
+    const made = await keepChanges(app, { person, answer: answerId, written, targets: state.targets.usable(), tools, zone, sources: state.sources.list(), given, rules, chatId, last, question, current, earlier: earlierNamed, spoken: input.spoken === true && input.v === 2 });
     if (!made) {
       closing = t("ai.quick.unclear");
       return { over: false, changed: line(`left out (${LEFT_OUT.unusable})`) };
@@ -3319,12 +3329,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       giveNamed(given, made.names ?? [], places);
       return { over: false, changed: changesSaid(made, written.length) };
     }
-    // Nobody hears the note under the changes.
+    // Nobody hears the note under the changes. An older browser takes no text after them.
     closing = made.told ?? "";
-    // All of it was so already: the cards say that of each. An older browser takes no text after them.
+    // All of it was so already: the cards say that of each.
     if (input.v === 2 && made.became && made.changes.length && made.changes.every((change) => change.proposal.status === "applied" && isSoAlready(change.changes) && change.proposal.undo === null)) {
       takeBack(emit);
-      closing = t("ai.quick.nothingChanged");
+      closing = [closing, t("ai.quick.nothingChanged")].filter(Boolean).join(" ");
     }
     answer = made.answer;
     under = made.note;

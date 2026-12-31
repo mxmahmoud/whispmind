@@ -4577,7 +4577,7 @@ describe("where the notes of a conversation go", () => {
   });
 
   it("says aloud what was left out of a spoken note, as nobody hears what stands under it", async () => {
-    const got = await answer("The towels and the light", add("Notes", "- Order towels\n- Light flickers"), { ...chat, openPageId: notes, spoken: true });
+    const got = await answer("The towels and the light", add("Notes", "- Order towels\n- Light flickers"), { ...chat, v: 2, openPageId: notes, spoken: true });
     expect([states(got), got.text, got.kept.note]).toEqual([[["applied", []]], stands(1, "Order towels"), undefined]);
   });
 
@@ -4662,6 +4662,10 @@ describe("a newer change", () => {
     expect([same.changes, same.text]).toEqual([[], tIn("en", "ai.quick.waiting", { count: 2, items: "pool, Garden" })]);
     const second = await answer("The pool opens at nine", pagesOf(["Pool", "Opens at nine"]), chat);
     expect([states(second), await now(first)]).toEqual([[["open", ["off"]]], [["dismissed", second.answer], ["open"]]]);
+    // Made at once without what the one that waits says, it leaves that one.
+    await atOnce(true);
+    expect([states(await answer("Make the page on the pool", pagesOf(["Pool"]), chat)), await now(second)]).toEqual([[["applied", []]], [["open"]]]);
+    await atOnce(false);
 
     await boris.createPage(space, "Notes");
     const add = (markdown: string) => (seen: Seen) => ({ changes: [change("append_to_page", { page: seen.ref("Notes"), markdown })] });

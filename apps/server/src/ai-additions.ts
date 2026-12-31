@@ -134,6 +134,9 @@ export const notesIn = (markdown: string): string[] => notesOf(markdown)?.notes.
 const HEADING_ASKED =
   /(?<!\p{L})(?:headings?|headlines?|titles?|sections?|(?:zwischen)?uberschrift(?:en)?|titel|abschnitte?|rubrik(?:en)?|(?:sous-)?titres?|rubriques?|en-tetes?|titulos?|encabezados?|secci(?:on|ones)|apartados?|titol[oi]|intestazion[ei]|sezion[ei]|basli[kg]\p{L}*|bolum\p{L}*|[وبل]?(?:ال)?(?:عنوان|عناوين|قسم|اقسام))(?!\p{L})/u;
 
+/** The same for a text that is to be no item of the list. */
+const TEXT_ASKED = /(?<!\p{L})(?:paragraphs?|absatz|absatze|fliesstext|flie\u00dftext|paragraphes?|parrafos?|paragraf[oi]|paragraf\p{L}*|[وبل]?(?:ال)?(?:فقره|فقرات))(?!\p{L})/u;
+
 /** What is known when a note is added. */
 export interface NoteContext {
   end: PageEnd;
@@ -182,7 +185,8 @@ export function fitNote(markdown: string, { end, message, namesPlace, isThere, i
   });
   if (!fresh.length) return { ...out, markdown: "" };
   // A long paragraph is a text of its own, with all that stands beside it.
-  const formed = end.list && !fresh.some((note) => !note.mark && note.text.length > LONGEST_NOTE) ? fresh.map((note, i) => asItem(note, i, end)) : fresh;
+  const isText = TEXT_ASKED.test(fold(message)) || fresh.some((note) => !note.mark && note.text.length > LONGEST_NOTE);
+  const formed = end.list && !isText ? fresh.map((note, i) => asItem(note, i, end)) : fresh;
   // As it was written, wherever nothing of it is another one now.
   if (formed.length === read.notes.length && formed.every((note, i) => note === read.notes[i]) && read.heading === null) return out;
   const text = formed.map((note, i) => (i ? (note.apart && !(note.mark && formed[i - 1]!.mark) ? "\n\n" : "\n") : "") + written(note)).join("");

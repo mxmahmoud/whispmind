@@ -70,6 +70,7 @@ describe("a note takes the form that the page ends in", () => {
     for (const other of ["```\ncode\n```", "| a | b |\n| - | - |\n| 1 | 2 |", "a | b\n--- | ---\n1 | 2", "> said", "# Plan\n\nText\n\n## Spring\n- Sow", "One\n\n---\n\nTwo", "<details>x</details>", "$$\nx\n$$", "![a](b)"]) expect(text("- One", other), other).toBe(other);
     const long = `A letter ${"that goes on ".repeat(30).trim()}.`;
     expect(text("- One", `${long}\n\nYours`)).toBe(`${long}\n\nYours`);
+    for (const asked of ["Add this as a paragraph", "Schreib das als Absatz darunter", "Ajoute-le dans un paragraphe", "Añádelo en un párrafo", "Aggiungilo in un paragrafo", "Bunu paragraf olarak ekle", "أضف ذلك في فقرة"]) expect(text("- One", "Two", { message: asked }), asked).toBe("Two");
     // Not a character of it changes where nothing has to.
     expect(text("- One", "* Two  \n\n* Three")).toBe("* Two  \n\n* Three");
   });
