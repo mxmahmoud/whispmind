@@ -5151,6 +5151,8 @@ describe("an answer that says what is true", () => {
       const got = await talk(question, [reply], more);
       expect([got.steps, got.end.text], question).toEqual([["end"], ""]);
     }
+    // What it changed is the draft that it writes, and not a page of theirs.
+    expect((await talk("Move the comma in that sentence", ["I've moved the comma: “First the lamp, then the key.”"], { ...more, spoken: false })).steps).toEqual(["end"]);
     // A number tells two rooms apart, whatever else is the same.
     expect((await talk("New lamp for room 7", ["I've noted it.", "Noted."], more)).end.text).toBe(say("ai.quick.nothingChanged"));
   });

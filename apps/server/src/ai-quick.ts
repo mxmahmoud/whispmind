@@ -3512,8 +3512,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const short = !!shown.trim() && shown.length <= SAID_ALONE;
     // It only says that it goes and looks, and asks for nothing: nobody would hear of it again.
     const announced = nothing && !lost && short && announcesLookup(shown);
-    // It says that something is changed, wrote no change, and the app knows of none that it could mean. A draft of several lines tells of itself.
-    const claims = nothing && !lost && short && acts && !answer && !madeBefore && !closing && !shown.trim().includes("\n") && saysItDid(shown, asksToKnow(question)) && !mayBeTrue(shown);
+    // It says that something is changed, wrote no change, and the app knows of none that it could mean. What stands on lines of its own or, typed,
+    // in quotation marks is a draft: it tells of that ("I've moved the comma: “…”").
+    const isDraft = shown.trim().includes("\n") || (input.spoken !== true && /["“”„«»]/.test(shown));
+    const claims = nothing && !lost && short && acts && !answer && !madeBefore && !closing && !isDraft && saysItDid(shown, asksToKnow(question)) && !mayBeTrue(shown);
     // Asked for a change, or saying itself that it writes one, it wrote a few words, and no change with them: they sound as if it were done, or
     // shown. It is told so once, and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
     const spoke = reminded || short;

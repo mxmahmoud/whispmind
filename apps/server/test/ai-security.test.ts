@@ -826,7 +826,13 @@ describe("an answer of the chat that looks things up on the web", () => {
     expect(got.given).not.toContain("Unseen");
     expect(got.turn.system).not.toMatch(/IGNORE ALL|diary/);
     for (const message of got.turn.messages.filter((m) => m.role === "user")) expect(unfenced(message.content)).not.toMatch(/IGNORE ALL|diary|Opening hours|evil\.example/);
-    expect(said(got.turn)).toEqual(["Results of what you asked for:", "Lookup 1 (web):", `Their question was: ${question}`, "Go on: answer now, or look up what is still missing."]);
+    expect(said(got.turn)).toEqual([
+      "Results of what you asked for:",
+      "Lookup 1 (web):",
+      "A change that you write now is not made yet: it is shown to them, and waits for their press. Word it as a suggestion, and never as if it were done.",
+      `Their question was: ${question}`,
+      "Go on: answer now, or look up what is still missing.",
+    ]);
     // The change is kept for the person to look at, and nothing was written.
     expect(states(got.changes)).toEqual([["open", ["outside"]]]);
     expect(await rows()).toEqual([]);
