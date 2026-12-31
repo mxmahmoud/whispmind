@@ -9,9 +9,20 @@ import { phoneRead, phoneSilence, phoneSpeech } from "./phone";
 import { onVoiceSpeed, voiceSpeed } from "./speed";
 import { atSpeed } from "./stretch";
 
-/** The first piece asked of the service is short, so that the reading begins soon; the next ones are longer (characters). */
+/**
+ * A piece asked of the service while nothing is heard is short, so that the reading begins soon. While something is, the next one is as
+ * long as can be there when that ends, up to the most the server takes (characters). Each piece is a request, and a service may take
+ * few of them: twenty a minute, for example, for reading and hearing together.
+ */
 const FIRST = 200;
-const NEXT = 600;
+const NEXT = 1000;
+/** How long a piece takes until it can be played: this in any case, and so much for each character, or more where the last piece took more (ms). */
+const BEGIN_MS = 1500;
+const PACE_MS = 8;
+/** The end of a text goes with the piece before it when that gets longer than it should by no more than this share. */
+const END_SHARE = 1.25;
+/** Of a piece shorter than this, what one character took says nothing. */
+const TELLING = 100;
 /** Some browsers know their voices, or play a sound, only a moment after they are asked (ms). */
 const MOMENT_MS = 1000;
 
@@ -30,6 +41,10 @@ export interface MouthOptions {
   context: () => AudioContext;
   /** The language a voice of the device reads in, in two letters; absent: the one listened in. */
   language?: string;
+  /** The service didn't answer just before: it is only asked where the device has no voice. */
+  away?: boolean;
+  /** Whether the service refused this one text, and may still read the next one. */
+  onlyThis?: (error: unknown) => boolean;
   /** A sound is heard: the first one, and the first one again after all that was given had been read. */
   onStart: () => void;
   /** All that was given is read, and more may come: nothing is heard until then. */
@@ -109,13 +124,13 @@ async function findReader(language: string): Promise<Reader | null> {
 }
 
 export function createMouth(options: MouthOptions): Mouth {
-  const queue: string[] = [];
+  /** What is still to be read, sentence by sentence; `device`: the service refused this one. */
+  const queue: { text: string; device?: boolean }[] = [];
   const asked = new AbortController();
   // As it is when the mouth is made: another language needs another mouth.
   const language = options.language ?? voiceLanguage();
-  let service = !!options.fetchSound;
+  let service = !!options.fetchSound && !options.away;
   let failed: unknown;
-  let started = false;
   let ended = false;
   let stopped = false;
   let busy = false;
@@ -123,33 +138,58 @@ export function createMouth(options: MouthOptions): Mouth {
   /** The one that reads, once it has begun. */
   let by: Reader | null = null;
   /** The piece asked of the service before it is needed, so that there is no gap between two. */
-  let ahead: { text: string; sound: Promise<AudioBuffer> } | null = null;
-  /** Ends the sound that is played now. */
+  let ahead: { sentences: string[]; sound: Promise<AudioBuffer> } | null = null;
+  /** Asks for it later: until then more sentences may come, which then go with it. */
+  let later: number | undefined;
+  /** Ends the sound that is played now, and how long that still goes on (ms). */
   let still: (() => void) | null = null;
+  let left = () => 0;
+  /** How long a piece takes for each character, as the last one did (ms). */
+  let pace = PACE_MS;
 
   /** Whether something is being read: `onStart` said so, and `onQuiet` hasn't since. */
   let aloud = false;
   const begin = () => {
-    started = true;
     if (aloud) return;
     aloud = true;
     options.onStart();
   };
-  /** The next sentences, as many as fit. */
-  const take = (): string => {
-    const most = started || ahead ? NEXT : FIRST;
-    let text = queue.shift()!;
-    // A heading or an entry of a list has no full stop: without one, a voice runs on into the next sentence.
-    while (queue.length && text.length + 2 + queue[0]!.length <= most) text += `${/[\p{L}\p{N}]$/u.test(text) ? "." : ""} ${queue.shift()!}`;
-    return text;
+  /** The next sentences, as many as fit, and at least one. */
+  const take = (most: number) => {
+    const sentences = [queue.shift()!.text];
+    let text = sentences[0]!;
+    while (queue.length && !queue[0]!.device && text.length + 2 + queue[0]!.text.length <= most) {
+      const { text: next } = queue.shift()!;
+      sentences.push(next);
+      // A heading or an entry of a list has no full stop: without one, a voice runs on into the next sentence.
+      text += `${/[\p{L}\p{N}]$/u.test(text) ? "." : ""} ${next}`;
+    }
+    return { text, sentences };
   };
   const prepare = () => {
-    if (ahead || stopped || !service || !queue.length) return;
-    const text = take();
-    const sound = options.fetchSound!(text, asked.signal).then((data) => readable(options.context().decodeAudioData(data)));
+    window.clearTimeout(later);
+    if (ahead || stopped || !service || !queue.length || queue[0]!.device) return;
+    const time = still ? left() - BEGIN_MS : 0;
+    const waiting = queue.reduce((sum, { text }) => sum + text.length + 2, 0);
+    const wait = time - waiting * pace;
+    // More may still come, and there is time: asked for now, it would be a piece of few words.
+    if (!ended && waiting < NEXT && wait > 0) {
+      later = window.setTimeout(prepare, wait);
+      return;
+    }
+    const most = Math.max(FIRST, time / pace);
+    const { text, sentences } = take(Math.min(NEXT, ended && waiting <= most * END_SHARE ? NEXT : most));
+    const from = Date.now();
+    const sound = options
+      .fetchSound!(text, asked.signal)
+      .then((data) => readable(options.context().decodeAudioData(data)))
+      .then((sound) => {
+        pace = Math.max(PACE_MS, (Date.now() - from - BEGIN_MS) / Math.max(TELLING, text.length));
+        return sound;
+      });
     // Told where it is waited for.
     sound.catch(() => {});
-    ahead = { text, sound };
+    ahead = { sentences, sound };
   };
   /** Whether the page can be heard: a sound begun without that would never end. */
   const heard = async () => {
@@ -175,6 +215,7 @@ export function createMouth(options: MouthOptions): Mouth {
           resolve();
         };
         playing.start();
+        left = () => ((sound.duration - heard) / speed - (context.currentTime - began)) * 1000 || 0;
         cut = () => {
           playing.onended = null;
           try {
@@ -189,6 +230,7 @@ export function createMouth(options: MouthOptions): Mouth {
       const unwatch = onVoiceSpeed(() => {
         cut();
         from();
+        prepare();
       });
       still = () => {
         unwatch();
@@ -201,8 +243,10 @@ export function createMouth(options: MouthOptions): Mouth {
   async function go() {
     if (busy) return;
     busy = true;
+    // Left alone for a while: where the device has no voice, it is asked all the same.
+    if (options.away && !device) service = !(await (device = findReader(language)));
     while (!stopped) {
-      if (service) {
+      if (service && !queue[0]?.device) {
         prepare();
         if (!ahead) break;
         const piece = ahead;
@@ -212,15 +256,16 @@ export function createMouth(options: MouthOptions): Mouth {
           if (stopped) return;
           ahead = null;
           begin();
+          const over = play(sound);
           prepare();
-          await play(sound);
+          await over;
         } catch (e) {
           if (stopped) return;
-          // What was asked for and not heard is read by the device instead.
-          service = false;
+          // What was asked for and not heard is read by the device instead, and so is all that follows, unless it was this very text.
+          service = !!options.onlyThis?.(e);
           failed = e;
           ahead = null;
-          queue.unshift(piece.text);
+          queue.unshift(...piece.sentences.map((text) => ({ text, device: true })));
           options.onFallback(e);
         }
         continue;
@@ -228,18 +273,16 @@ export function createMouth(options: MouthOptions): Mouth {
       if (!queue.length) break;
       const found = await (device ??= findReader(language));
       if (stopped) return;
-      if (!found) {
-        queue.length = 0;
-        options.onSilent(failed);
-        break;
+      if (found) {
+        begin();
+        by = found;
+        if ((await by.read(queue.shift()!.text)) || stopped) continue;
+        device = Promise.resolve(null);
       }
-      begin();
-      by = found;
-      if ((await by.read(queue.shift()!)) || stopped) continue;
-      device = Promise.resolve(null);
-      queue.length = 0;
+      // Without a voice of the device, it is only shown: all of it, or what the service refused.
+      if (service) while (queue[0]?.device) queue.shift();
+      else queue.length = 0;
       options.onSilent(failed);
-      break;
     }
     busy = false;
     if (ended && !stopped && !queue.length && !ahead) {
@@ -254,18 +297,20 @@ export function createMouth(options: MouthOptions): Mouth {
   return {
     add(sentences) {
       if (stopped || !sentences.length) return;
-      queue.push(...sentences);
+      queue.push(...sentences.map((text) => ({ text })));
       if (busy) prepare();
       else void go();
     },
     end() {
       ended = true;
-      if (!busy) void go();
+      if (busy) prepare();
+      else void go();
     },
     stop() {
       if (stopped) return;
       stopped = true;
       queue.length = 0;
+      window.clearTimeout(later);
       asked.abort();
       still?.();
       by?.stop();

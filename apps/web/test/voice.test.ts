@@ -4521,29 +4521,95 @@ describe("the voice", () => {
     expect(silent.log).toEqual(["silent", "done"]);
   });
 
-  it("of the service begins with the first sentence and asks for the next piece ahead", async () => {
-    device();
-    const { log, on } = told();
+  /** A service that takes so long for each piece, and a page that plays them, fifteen characters in a second: both in the time of the test. */
+  const service = (takes: (characters: number) => number) => {
     const asked: string[] = [];
-    const { context, nodes, next } = player();
-    const mouth = createMouth({ ...on, context, fetchSound: async (text) => (asked.push(text), new TextEncoder().encode(text).buffer as ArrayBuffer) });
-    const long = (n: number) => `${"word ".repeat(30)}${n}.`;
-    mouth.add([long(1), long(2)]);
-    await settle();
-    // The first piece is short, so that it begins soon.
-    expect(asked).toEqual([long(1), long(2)]);
-    expect(nodes).toHaveLength(1);
-    expect(log).toEqual(["start"]);
-    mouth.add([long(3), long(4), long(5), long(6)]);
-    await next();
-    expect(asked[2]).toBe([long(3), long(4), long(5)].join(" "));
-    await next();
-    await next();
-    mouth.end();
-    await next();
-    expect(asked).toHaveLength(4);
-    expect(log).toEqual(["start", "done"]);
-    expect(spoken).toEqual([]);
+    /** How long nothing was heard between two pieces (ms). */
+    let silence = 0;
+    let over = 0;
+    const seconds = (sound: ArrayBuffer) => sound.byteLength / 15;
+    const from = Date.now();
+    const context = {
+      state: "running",
+      destination: {},
+      get currentTime() {
+        return (Date.now() - from) / 1000;
+      },
+      decodeAudioData: async (data: ArrayBuffer) => ({ duration: seconds(data) }),
+      createBufferSource: () => {
+        const node = { onended: null as (() => void) | null, buffer: null as { duration: number } | null, connect: () => {}, stop: () => {}, start };
+        function start() {
+          if (over) silence += Date.now() - over;
+          setTimeout(() => ((over = Date.now()), node.onended?.()), node.buffer!.duration * 1000);
+        }
+        return node;
+      },
+    } as unknown as AudioContext;
+    const fetchSound = async (text: string) => {
+      asked.push(text);
+      await new Promise((resolve) => setTimeout(resolve, takes(text.length)));
+      return new ArrayBuffer(text.length);
+    };
+    return { asked, fetchSound, context: () => context, silence: () => silence };
+  };
+  /** Sentences that are so long together. */
+  const sentences = (length: number) => {
+    const all: string[] = [];
+    for (let left = length, i = 0; left > 0; i++) {
+      const next = Math.min(left, [70, 45, 95, 60, 80][i % 5]!);
+      all.push(`${"x".repeat(Math.max(1, next - 1))}.`);
+      left -= next + 1;
+    }
+    return all;
+  };
+
+  it("of the service begins with a short piece, and asks for few and long ones after it, without a silence between two", async () => {
+    device();
+    speaks(["en"]);
+    /** How many pieces an answer takes: one that is there, or (`written`) one of which so many characters are written each second. */
+    const pieces = async (length: number, written = 0, takes = (n: number) => 1200 + 6 * n) => {
+      const { log, on } = told();
+      const { asked, fetchSound, context, silence } = service(takes);
+      const mouth = createMouth({ ...on, context, fetchSound });
+      const all = sentences(length);
+      let at = 0;
+      for (const sentence of written ? all : []) setTimeout(() => mouth.add([sentence]), ((at += sentence.length) / written) * 1000);
+      if (written) setTimeout(mouth.end, (at / written) * 1000 + 100);
+      else (mouth.add(all), mouth.end());
+      while (log.at(-1) !== "done") await vi.advanceTimersByTimeAsync(100);
+      // All of it, in its order, and never more than the server takes.
+      expect(asked.join(" ")).toBe(all.join(" "));
+      expect(Math.max(...asked.map((text) => text.length))).toBeLessThanOrEqual(1000);
+      expect(asked[0]!.length).toBeLessThanOrEqual(200);
+      expect([length, written, log, silence()]).toEqual([length, written, ["start", "done"], 0]);
+      return asked.length;
+    };
+    expect([await pieces(100), await pieces(400), await pieces(1000)]).toEqual([1, 2, 2]);
+    expect([await pieces(100, 150), await pieces(400, 150), await pieces(1000, 150)]).toEqual([2, 3, 3]);
+    // One that takes long gets shorter pieces, for as long as there is little to play.
+    expect(await pieces(1000, 0, (n) => 2000 + 15 * n)).toBe(3);
+  });
+
+  it("of the service is asked for a few words only shortly before they are needed, as more may come, and for nothing once it is stopped", async () => {
+    device();
+    speaks(["en"]);
+    const { on } = told();
+    const { asked, fetchSound, context } = service(() => 1000);
+    const mouth = createMouth({ ...on, context, fetchSound });
+    mouth.add([`${"x".repeat(150)}.`]);
+    await vi.advanceTimersByTimeAsync(1500);
+    mouth.add(["Two."]);
+    // Ten seconds to play.
+    await vi.advanceTimersByTimeAsync(3000);
+    mouth.add(["Three."]);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(asked).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(asked[1]).toBe("Two. Three.");
+    mouth.add(["Four."]);
+    mouth.stop();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(asked).toHaveLength(2);
   });
 
   it("of the service goes on at another speed from where it is, in the pitch it has", async () => {
@@ -4622,9 +4688,50 @@ describe("the voice", () => {
     mouth.end();
     await settle();
     expect(log).toEqual(["fallback used up", "start"]);
-    expect(spoken).toEqual(["One. Two."]);
+    // Sentence by sentence: a voice of the device can only be stopped between two.
+    expect(spoken).toEqual(["One"]);
+    utterance!.onend!();
+    await settle();
+    expect(spoken).toEqual(["One", "Two."]);
     mouth.stop();
     expect(cancelled).toBe(1);
+  });
+
+  it("of the device reads only the piece that the service refuses as such, and the service goes on after it", async () => {
+    device();
+    speaks(["en"]);
+    const { log, on } = told();
+    const { asked, fetchSound, context } = service(() => 100);
+    const mouth = createMouth({ ...on, context, onlyThis: (e) => (e as Error).message === "not this", fetchSound: async (text) => (text.startsWith("Two") ? Promise.reject(new Error("not this")) : fetchSound(text)) });
+    const long = (word: string, length = 180) => `${word} ${"x".repeat(length)}.`;
+    mouth.add([long("One"), long("Two"), long("Three", 900)]);
+    mouth.end();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(spoken).toEqual([long("Two")]);
+    utterance!.onend!();
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect([spoken.length, asked, log]).toEqual([1, [long("One"), long("Three", 900)], ["start", "fallback not this", "done"]]);
+  });
+
+  it("of the device reads at once while the service is left alone, and the service where the device has none", async () => {
+    device();
+    speaks(["en"]);
+    const first = told();
+    const { asked, fetchSound, context } = service(() => 100);
+    const mouth = createMouth({ ...first.on, context, fetchSound, away: true });
+    mouth.add(["One."]);
+    mouth.end();
+    await settle();
+    // It was said before that the service doesn't answer.
+    expect([spoken, asked, first.log]).toEqual([["One."], [], ["start"]]);
+    mouth.stop();
+    device([]);
+    const second = told();
+    const other = createMouth({ ...second.on, context, fetchSound, away: true });
+    other.add(["One."]);
+    other.end();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect([spoken, asked, second.log]).toEqual([[], ["One."], ["start", "done"]]);
   });
 
   it("says that the service failed also where the device has no voice to go on with", async () => {
