@@ -192,7 +192,8 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
         </div>
       )}
       {shown.length > 0 && (
-        <ul className="divide-y divide-neutral-200 overflow-hidden rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        // Cut at its corners, but not a part that scrolls: the button that saves a form stays at the edge of the window.
+        <ul className="divide-y divide-neutral-200 overflow-clip rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {shown.map((p) => (
             <PluginRow
               key={p.id}
@@ -344,7 +345,9 @@ function PluginRow({
         {related && <p className="mt-2 text-sm">{related}</p>}
         {p.settings.length > 0 && (
           <form
-            className="mt-3 space-y-3 rounded-md bg-neutral-50 p-3 dark:bg-neutral-900"
+            className="mt-3 space-y-3 rounded-md bg-neutral-50 p-3 dark:bg-neutral-900 [&_:is(input,select,button)]:scroll-mb-16"
+            // What the keyboard goes to comes to stand above the bar with the button: for the browser, it was in sight behind that.
+            onFocus={(e) => (dirty || saved) && e.target.matches(":focus-visible") && e.target.scrollIntoView({ block: "nearest" })}
             onSubmit={async (e) => {
               e.preventDefault();
               // An empty password field keeps the saved password.
@@ -375,7 +378,11 @@ function PluginRow({
                 {below?.({ at: s.key, label: s.label, shown: open, typed: values, onChoose: (v, key = s.key) => change(key, v) })}
               </Fragment>
             ))}
-            <div className="flex items-center gap-3">
+            {/* A long form is saved from wherever one is in it: in sight while there is something to save, and to say that it was. */}
+            <div
+              className={`flex items-center gap-3 ${dirty || saved ? "sticky bottom-0 z-10 -mx-3 -mb-3 rounded-b-md border-t border-neutral-200 bg-neutral-50 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-neutral-800 dark:bg-neutral-900" : ""}`}
+              data-save-settings
+            >
               <Button type="submit" disabled={!dirty || pending}>
                 {t("plugins.saveSettings")}
               </Button>

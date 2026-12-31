@@ -194,6 +194,32 @@ describe("a field of a plugin's settings", () => {
   });
 });
 
+describe("the button that saves the settings", () => {
+  it("stays at the edge of the window while there is something to save, and says there that it was saved", async () => {
+    server.plugins = [{ id: "atlas", name: "Atlas", description: "", version: "1.0.0", builtin: true, enabled: true, values: {}, settings: [{ key: "url", label: "Address", type: "text" }] }];
+    const page = await draw("/admin/plugins");
+    await page.press("atlas");
+    const form = page.row("atlas")!.querySelector("form")!;
+    const bar = () => form.querySelector("[data-save-settings]")!;
+    const stays = () => /(^| )sticky( |$)/.test(bar().getAttribute("class")!);
+    const moved = vi.fn();
+    const focus = (visibly: boolean) => propsOf(form).onFocus({ target: { matches: (which: string) => which === ":focus-visible" && visibly, scrollIntoView: moved } });
+    focus(true);
+    expect([stays(), moved.mock.calls]).toEqual([false, []]);
+    await does(() => propsOf(form.querySelector("input")).onChange({ target: { value: "https://maps.example" } }));
+    expect(stays()).toBe(true);
+    // The keyboard never goes to something that lies behind it; under a press, nothing moves.
+    focus(false);
+    expect(moved).not.toHaveBeenCalled();
+    focus(true);
+    expect(moved.mock.calls).toEqual([[{ block: "nearest" }]]);
+    await does(() => void propsOf(form).onSubmit({ preventDefault: () => {} }));
+    expect([stays(), bar().textContent]).toEqual([true, `${t("plugins.saveSettings")}${t("common.saved")}`]);
+    // A box around it that hides what doesn't fit counts as one that scrolls: the button would stay at the end of that, out of sight.
+    for (let node = bar().parentNode as FakeNode | null; node?.getAttribute; node = node.parentNode as FakeNode | null) expect(node.getAttribute("class") ?? "").not.toMatch(/overflow-(hidden|auto|y-auto|scroll)/);
+  });
+});
+
 describe("the links between the plugins and Administration › AI", () => {
   it("links the assistant's row to Administration › AI", async () => {
     await draw("/admin/plugins");
