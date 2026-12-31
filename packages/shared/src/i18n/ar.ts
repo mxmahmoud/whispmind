@@ -821,7 +821,7 @@ export const ar: Catalogue = {
   },
   "ai.voice.mute": "إيقاف الميكروفون",
   "ai.voice.muted": "الميكروفون متوقف",
-  "ai.voice.mutedHint": "لن يُسمع شيء حتى تشغّل الميكروفون من جديد.",
+  "ai.voice.mutedHint": "لا أسمعك حتى تشغّل الميكروفون من جديد.",
   "ai.voice.next": "بعد هذا مباشرةً:",
   "ai.voice.notHeard": "لا يستطيع هذا المتصفح تشغيل الصوت هنا.",
   "ai.voice.notMade": "تعذّر تغيير شيء ما. السبب مذكور في المحادثة.",

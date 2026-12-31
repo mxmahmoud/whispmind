@@ -653,7 +653,7 @@ export const it: Catalogue = {
   "ai.voice.more": { one: "E un'altra.", other: "E altre {count}." },
   "ai.voice.mute": "Spegni il microfono",
   "ai.voice.muted": "Microfono spento",
-  "ai.voice.mutedHint": "Non si sente nulla finché non riaccendi il microfono.",
+  "ai.voice.mutedHint": "Non ti sento finché non riaccendi il microfono.",
   "ai.voice.next": "Subito dopo:",
   "ai.voice.notHeard": "Questo browser non può riprodurre l'audio qui.",
   "ai.voice.notMade": "Alcune modifiche non sono riuscite. Trovi il motivo nella chat.",

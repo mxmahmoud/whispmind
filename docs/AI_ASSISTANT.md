@@ -632,8 +632,8 @@ are.
 **While it works**, the voice says what it does, in sentences of its own that are read among those of the answer and
 never cut one off, each once for an answer: "I'm looking it up on the web." before the first search or web page; "I'm
 going through your pages." or "Still thinking." when nothing was said for six seconds; "I'm writing it down now." when
-what it changes takes longer than three. After 20 seconds it says "This is taking a little longer. You can go on talking,
-and I'll let you know." Then it listens, and says nothing more until the answer is there. With the recognition of the
+what it changes takes longer than three. After 20 seconds it says "This is taking a little longer. You can keep talking.
+I'll let you know when it's done." Then it listens, and says nothing more until the answer is there. With the recognition of the
 browser or of the phone, which hears in short sessions, it listens for one session, and then waits for a press.
 
 **How fast it speaks** is set under **Speed** in the voice window, from 0.75 to 1.75 times as fast. It is kept on the

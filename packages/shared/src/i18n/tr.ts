@@ -692,7 +692,7 @@ export const tr: Catalogue = {
   "ai.voice.more": { one: "Bir tane daha var.", other: "{count} tane daha var." },
   "ai.voice.mute": "Mikrofonu kapat",
   "ai.voice.muted": "Mikrofon kapalı",
-  "ai.voice.mutedHint": "Mikrofonu yeniden açana kadar hiçbir şey duyulmaz.",
+  "ai.voice.mutedHint": "Mikrofonu yeniden açana kadar sizi duymuyorum.",
   "ai.voice.next": "Bundan hemen sonra:",
   "ai.voice.notHeard": "Bu tarayıcı sesi burada çalamıyor.",
   "ai.voice.notMade": "Bir şey değiştirilemedi. Nedeni sohbette yazıyor.",

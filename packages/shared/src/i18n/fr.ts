@@ -668,7 +668,7 @@ export const fr: Messages = {
   "ai.voice.more": { one: "Et une autre.", other: "Et {count} autres." },
   "ai.voice.mute": "Couper le microphone",
   "ai.voice.muted": "Microphone coupé",
-  "ai.voice.mutedHint": "Rien n'est entendu tant que vous n'avez pas réactivé le microphone.",
+  "ai.voice.mutedHint": "Je ne vous entends pas tant que le microphone est coupé.",
   "ai.voice.next": "Juste après :",
   "ai.voice.notHeard": "Ce navigateur ne peut pas lire le son ici.",
   "ai.voice.notMade": "Quelque chose n'a pas pu être modifié. Le chat dit pourquoi.",

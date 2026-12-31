@@ -677,7 +677,7 @@ describe("the voice chat", () => {
     await s.say("And the tasks");
     s.clear();
     s.answer({ text: "The tasks can be tidied up.", done: true, changes: 1 });
-    expect(s.log).toEqual(["read The tasks can be tidied up.", "read One change waits for your press.", "end of text"]);
+    expect(s.log).toEqual(["read The tasks can be tidied up.", "read One change is waiting for you to press Apply.", "end of text"]);
     s.chat.end();
   });
 
@@ -1668,7 +1668,7 @@ describe("the voice chat", () => {
   });
 
   it("says once what it does, after a while without a word, and once that it takes longer: then it listens", async () => {
-    const longer = "read This is taking a little longer. You can go on talking, and I'll let you know.";
+    const longer = "read This is taking a little longer. You can keep talking. I'll let you know when it's done.";
     const s = scene();
     await s.chat.start();
     await s.say("What should we do on Saturday?");
@@ -2847,7 +2847,7 @@ describe("the microphone and the speech service", () => {
     await v.pass(LONG_MS / 2);
     expect(v.spoken).toHaveLength(1);
     await v.pass(LONG_MS / 2);
-    expect(v.spoken.slice(1)).toEqual(["This is taking a little longer. You can go on talking, and I'll let you know."]);
+    expect(v.spoken.slice(1)).toEqual(["This is taking a little longer. You can keep talking. I'll let you know when it's done."]);
     expect(v.state()).toBe("listening");
     const read = [{ kind: "find", state: "done" as const }, { kind: "web", state: "done" as const }, { kind: "page", state: "failed" as const }, { kind: "web", state: "done" as const }];
     await v.shows([asks, answer({ activity: read, content: "The pool opens at nine. It closes" })]);
@@ -3188,7 +3188,7 @@ describe("the microphone and the speech service", () => {
     expect(v.state()).toBe("speaking");
     marked = "";
     await tap(v.box.querySelector("[data-voice-heard]")!);
-    expect([v.state(), v.c.stopped, v.c.cancelled, v.box.querySelector("[data-voice-hint]")!.textContent]).toEqual(["listening", 0, 1, "Go on talking. I'll see to it right after this."]);
+    expect([v.state(), v.c.stopped, v.c.cancelled, v.box.querySelector("[data-voice-hint]")!.textContent]).toEqual(["listening", 0, 1, "Keep talking. I'll get to it right after this."]);
     // Listening, a press beside the buttons sends nothing.
     await tap(v.box.querySelector("[data-voice-heard]")!);
     expect([v.state(), v.c.asked.length]).toEqual(["listening", 1]);
