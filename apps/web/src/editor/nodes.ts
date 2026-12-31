@@ -189,7 +189,15 @@ export const PageLink = Node.create<{ live: boolean; hrefFor: (pageId: string) =
     return node.attrs.title || t("common.untitled");
   },
   addNodeView() {
-    return this.options.live ? ReactNodeViewRenderer(PageLinkView, { as: "span" }) : null;
+    if (!this.options.live) return null;
+    return ReactNodeViewRenderer(PageLinkView, {
+      as: "span",
+      // Also when only its decoration changes, which says how to draw a link to a page in the trash (trashedLines.ts).
+      update: ({ oldNode, newNode, oldDecorations, newDecorations, updateProps }) => {
+        if (newNode !== oldNode || oldDecorations.length || newDecorations.length) updateProps();
+        return true;
+      },
+    });
   },
   addCommands() {
     return {

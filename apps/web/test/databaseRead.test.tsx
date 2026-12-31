@@ -98,7 +98,7 @@ let blocks = 0;
 /** Where a database shows, and what it says there when it is gone. */
 const PLACES: [string, () => ReactNode, string][] = [
   ["on its own page", () => <DatabaseTable id="db1" />, NOT_FOUND],
-  ["in a page", () => block({}), NOT_FOUND],
+  ["in a page", () => block({}), t("page.noAccess")],
   // What a linked view asks for is kept by its block: each test has its own.
   ["in a linked view", () => block({ linked: true, linkId: `block${++blocks}` }), UNAVAILABLE],
 ];

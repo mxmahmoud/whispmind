@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, CloudSun, Flame, Grid3x3, ImagePlus, Images, MessageSquareQuote, Shuffle, Trash2, Upload } from "lucide-react";
 import { currentLocale, intlLocale, localDay, t, type WeatherForecast, type WeatherPlace } from "@whispmind/shared";
 import { api, ApiError } from "../../lib/api";
+import { GoneDatabase } from "../../components/InTrash";
+import { goneOf } from "../../lib/trash";
 import { pageTitle } from "../../lib/tree";
 import { pickFiles, uploadFile } from "../upload";
 import { Widget, empty, isPublic } from "../HomeWidgets";
@@ -260,7 +262,7 @@ export function QuoteView({ node, updateAttributes, editor, extension }: NodeVie
   useNow(60 * 60_000);
   const [shift, setShift] = useState(0);
   const fromDb = !!a.databaseId && !isPublic(extension);
-  const { data, rows, invalidView, identityUnavailable } = useViewRows(fromDb ? a.databaseId : null, a.viewId);
+  const { db, data, rows, invalidView, identityUnavailable } = useViewRows(fromDb ? a.databaseId : null, a.viewId);
   const authorProp = data?.properties.find((p) => p.id === a.authorProp);
   const locale = currentLocale();
   let text = "";
@@ -298,6 +300,8 @@ export function QuoteView({ node, updateAttributes, editor, extension }: NodeVie
     >
       {invalidView ? (
         <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</p>
+      ) : fromDb && goneOf(db.error) ? (
+        <GoneDatabase error={db.error} className={empty} />
       ) : !text ? (
         <p className={empty}>{t("widget.rowsEmpty")}</p>
       ) : (

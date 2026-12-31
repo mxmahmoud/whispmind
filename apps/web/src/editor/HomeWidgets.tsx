@@ -28,6 +28,8 @@ import { useFavorites } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { pageTitle } from "../lib/tree";
 import { CoverFill } from "../components/PageCover";
+import { GoneDatabase, GoneLine } from "../components/InTrash";
+import { goneOf } from "../lib/trash";
 import { SourcesPanel, useSourceDatabases } from "../database/CalendarBlockView";
 import { Cell } from "../database/Cell";
 import { OPTION_CLASSES } from "../database/format";
@@ -226,7 +228,7 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
   const sources = calendarSources(node.attrs.sources);
   const days = Number(node.attrs.days) || 14;
   const editable = editor.isEditable && !isPublic(extension);
-  const { loaded, hidden } = useSourceDatabases(isPublic(extension) ? [] : sources, null);
+  const { loaded, trashed, hidden } = useSourceDatabases(isPublic(extension) ? [] : sources, null);
   const [panel, setPanel] = useState<{ kind: "sources" | "days"; anchor: HTMLElement } | null>(null);
   const compact = useCompact();
   const [all, setAll] = useState(false);
@@ -334,6 +336,14 @@ export function UpcomingEventsView({ node, updateAttributes, editor, extension }
           )}
         </div>
       )}
+      {trashed.map(({ source, page }) => (
+        <GoneLine
+          key={source.databaseId}
+          gone={page}
+          onRemove={editable ? () => updateAttributes({ sources: sources.filter((s) => s !== source) }) : undefined}
+          className="mt-1"
+        />
+      ))}
       {hidden > 0 && <p className="mt-1 text-xs text-neutral-400 compact:text-[13px]">🔒 {t("calendarBlock.hidden", { count: hidden })}</p>}
       {panel?.kind === "sources" && (
         <SourcesPanel
@@ -435,7 +445,8 @@ function DatabaseRows({
   const db = useDatabase(id);
   const actions = useDatabaseActions(id);
   const me = useSession().user?.id ?? null;
-  const data = db.data;
+  // Its rows go with it, those read before too.
+  const data = goneOf(db.error) ? undefined : db.data;
   const view = viewId == null ? data?.views[0] : data?.views.find(v => v.id === viewId);
   const missingView = !!data && viewId != null && !view;
   const online = useOnline();
@@ -472,7 +483,7 @@ function DatabaseRows({
         )
       }
     >
-      {db.isError && <p className={empty}>🔒 {t("database.private")}</p>}
+      {db.isError && <GoneDatabase error={db.error} className={empty} />}
       {invalidView && <p role="alert" data-widget-invalid-view className={empty}>{evaluated === null ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</p>}
       {data && !invalidView && !rows.length && <p className={empty}>{t("widget.rowsEmpty")}</p>}
       {data && rows.length > 0 && (

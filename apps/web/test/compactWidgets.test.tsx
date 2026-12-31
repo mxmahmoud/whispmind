@@ -30,7 +30,7 @@ vi.mock("../src/database/hooks", async (original) => ({
 }));
 vi.mock("../src/lib/queries", async (original) => ({ ...(await original<object>()), useUserDirectory: () => ({ data: [] }) }));
 vi.mock("../src/tasks/queries", async (original) => ({ ...(await original<object>()), useCheckTask: () => () => {}, useTasks: () => ({ data: { tasks: [] } }) }));
-vi.mock("../src/database/CalendarBlockView", () => ({ SourcesPanel: () => null, useSourceDatabases: () => ({ loaded: shown.loaded, hidden: 0 }) }));
+vi.mock("../src/database/CalendarBlockView", () => ({ SourcesPanel: () => null, useSourceDatabases: () => ({ loaded: shown.loaded, trashed: [], hidden: 0 }) }));
 vi.mock("../src/database/Cell", () => ({ Cell: ({ prop, value }: { prop: { id: string }; value: unknown }) => <i>{`${prop.id}:${JSON.stringify(value)}`}</i> }));
 vi.mock("../src/editor/widgets/shared", async (original) => ({
   ...(await original<object>()),

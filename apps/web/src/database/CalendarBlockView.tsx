@@ -21,7 +21,10 @@ import {
   type OptionColor,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { GoneLine } from "../components/InTrash";
 import { sendOrQueue } from "../lib/offline";
+import { inTrash } from "../lib/queries";
+import { goneOf } from "../lib/trash";
 import { pageTitle } from "../lib/tree";
 import { CalendarGrid, moveDate, placeRow, type CalendarEntry, type CalendarMode } from "./Calendar";
 import { colorLabel, OPTION_CLASSES } from "./format";
@@ -38,7 +41,7 @@ export interface Loaded {
   data: DatabaseData;
 }
 
-/** Databases of calendar sources, as the reader sees them; `hidden` counts those they can't open. */
+/** Databases of calendar sources, as the reader sees them. `trashed`: those in the trash. `hidden` counts the others they can't open. */
 export function useSourceDatabases(sources: CalendarSource[], token: string | null) {
   const queries = useQueries({
     queries: sources.map((s) => ({
@@ -49,8 +52,13 @@ export function useSourceDatabases(sources: CalendarSource[], token: string | nu
       refetchInterval: () => (document.visibilityState === "visible" && !token ? 5000 : false),
     })),
   });
-  const loaded: Loaded[] = sources.flatMap((source, i) => (queries[i]?.data ? [{ source, data: queries[i].data }] : []));
-  return { loaded, hidden: queries.every((q) => !q.isLoading) ? sources.length - loaded.length : 0 };
+  const trashed = sources.flatMap((source, i) => {
+    const page = inTrash(queries[i]?.error);
+    return page ? [{ source, page }] : [];
+  });
+  // What was read of a database before it was gone goes with it.
+  const loaded: Loaded[] = sources.flatMap((source, i) => (queries[i]?.data && !goneOf(queries[i].error) ? [{ source, data: queries[i].data }] : []));
+  return { loaded, trashed, hidden: queries.every((q) => !q.isLoading) ? sources.length - loaded.length - trashed.length : 0 };
 }
 
 /** Calendar block: the dated rows of one or several databases, each in its colour, on one calendar. */
@@ -67,7 +75,7 @@ export function CalendarBlockView({ node, updateAttributes, editor, extension }:
 
   const openRow = useOpenRow();
   const qc = useQueryClient();
-  const { loaded, hidden } = useSourceDatabases(sources, token);
+  const { loaded, trashed, hidden } = useSourceDatabases(sources, token);
 
   const entries = (() => {
     const map = new Map<string, CalendarEntry[]>();
@@ -147,9 +155,10 @@ export function CalendarBlockView({ node, updateAttributes, editor, extension }:
               </Link>
             );
           })}
-          {hidden > 0 && (
-            <span className="text-neutral-400">🔒 {t("calendarBlock.hidden", { count: sources.length - loaded.length })}</span>
-          )}
+          {trashed.map(({ source, page }) => (
+            <GoneLine key={source.databaseId} gone={page} onRemove={editable ? () => setSources(sources.filter((s) => s !== source)) : undefined} />
+          ))}
+          {hidden > 0 && <span className="text-neutral-400">🔒 {t("calendarBlock.hidden", { count: hidden })}</span>}
         </div>
       )}
       {sources.length === 0 ? (

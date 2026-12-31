@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { READ_AGAIN_HEADER, t, type GroupSummary, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
-import { api, isOfflineError } from "./api";
+import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
+import { IN_TRASH, READ_AGAIN_HEADER, t, type GroupSummary, type InTrash, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
+import { api, ApiError, isOfflineError } from "./api";
 import { useOfflineQueue, withQueuedPage, withQueuedPages } from "./offline";
 
 export const keys = {
@@ -87,6 +87,31 @@ export async function pagesChanged(qc: QueryClient, id?: string) {
   for (const each of ids) readAgain.add(each);
   await qc.invalidateQueries({ queryKey });
   for (const each of ids) readAgain.delete(each);
+}
+
+/** What the server says of a page that can't be read as it is in the trash; null for any other answer. */
+export const inTrash = (error: unknown): InTrash | null => (error instanceof ApiError && error.code === IN_TRASH ? (error.details as InTrash) : null);
+
+/** Whether what a query reads comes and goes with a page: it is that page, one below it, or a block that lives in it. */
+function goesWith({ queryKey: [kind, id], state }: Query, pageId: string): boolean {
+  if (kind !== "page" && kind !== "database" && kind !== "database-row" && kind !== "synced-block") return false;
+  const { breadcrumb, host } = (state.data ?? {}) as { breadcrumb?: { id: string }[]; host?: { id: string } };
+  return id === pageId || inTrash(state.error)?.restoreId === pageId || host?.id === pageId || !!breadcrumb?.some((above) => above.id === pageId);
+}
+
+/**
+ * Reads again what a page takes along that went to the trash, came back or was deleted for good: everything that leads there then says so,
+ * or is a link again. Null: any page.
+ */
+export async function trashChanged(qc: QueryClient, pageId: string | null) {
+  const concerned = qc.getQueryCache().findAll({ type: "active", predicate: (query) => pageId === null || goesWith(query, pageId) });
+  const pages = new Set(concerned.flatMap(({ queryKey: [kind, id] }) => (kind === "page" ? [id as string] : [])));
+  await Promise.all([
+    ...[...pages].map((id) => pagesChanged(qc, id)),
+    qc.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "page" && (pageId === null ? !!inTrash(query.state.error) : goesWith(query, pageId)) }),
+    qc.invalidateQueries({ queryKey: ["trash"] }),
+    qc.invalidateQueries({ queryKey: ["recent"] }),
+  ]);
 }
 
 export function usePage(id: string, enabled = true) {
@@ -180,10 +205,13 @@ export const refreshPages = (qc: QueryClient) =>
     qc.invalidateQueries({ queryKey: keys.shared }),
     qc.invalidateQueries({ queryKey: ["page"] }),
     qc.invalidateQueries({ queryKey: ["trash"] }),
+    qc.invalidateQueries({ queryKey: ["recent"] }),
     qc.invalidateQueries({ queryKey: keys.favorites }),
     qc.invalidateQueries({ queryKey: ["library"] }),
     qc.invalidateQueries({ queryKey: ["graph"] }),
     qc.invalidateQueries({ queryKey: keys.home }),
+    // Databases and synced blocks that may be there again.
+    qc.invalidateQueries({ predicate: ({ state }) => !!inTrash(state.error) }),
   ]);
 
 export function useRefreshPages() {

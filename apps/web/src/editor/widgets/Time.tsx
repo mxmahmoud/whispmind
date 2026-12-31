@@ -3,7 +3,9 @@ import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { Clock3, Gauge, Hourglass, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Timer } from "lucide-react";
 import { formatMoment, intlLocale, isProgressCalculation, numberFormat, t, timeOptions, visualNumericProperty, visualProgress, visualRollupKind, type ProgressCalculation } from "@whispmind/shared";
+import { GoneDatabase } from "../../components/InTrash";
 import { hasNotifications } from "../../lib/reminders";
+import { goneOf } from "../../lib/trash";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, field, useNow, useSettings, useViewRows } from "./shared";
 
@@ -90,6 +92,8 @@ export function ProgressView({ node, updateAttributes, editor, extension }: Node
         <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</p>
       ) : a.mode === "database" && !a.databaseId ? (
         <p className={empty}>{t("widget.progressChoose")}</p>
+      ) : fromDb && goneOf(db.error) ? (
+        <GoneDatabase error={db.error} className={empty} />
       ) : calculated && (!data || (!calculationReady && db.isFetching)) && !db.isError ? (
         <p className={empty}>{t("common.loading")}</p>
       ) : calculated && computedShare === null ? (

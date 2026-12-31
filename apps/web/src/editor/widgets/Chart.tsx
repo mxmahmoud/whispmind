@@ -6,6 +6,7 @@ import { BarChart3 } from "lucide-react";
 import { chartFunctions, chartGroups, chartDisplayDefaults, METRIC_PERIODS, periodKey, type ChartFunction, type MetricPeriod, type MessageKey, chartEmptyValues, CHART_OTHERS_DEFAULT, CHART_OTHERS_LABEL_MAX, CHART_OTHERS_MAX, CHART_OTHERS_MIN, chartScale, chartColors, chartHeights, chartSorts, chartValueLabels, CHART_TEXT_AUTO, CHART_TEXT_MAX, CHART_TEXT_MIN, CHART_TITLE_MAX, hostRelationProperty, intlLocale, isComputedVisualProperty, nativeChartGroupTypes, orderedOptions, rowsLinkedToHost, t, visualGroupProperty, visualGroupIdentity, visualGroupValue, visualNumericProperty, visualRollupKind, type DatabaseProperty, type DatabaseRow, type DateValue, type ChartColor, type ChartEmptyValues, type ChartHeight, type ChartSort, type ChartValueLabels, type RelatedRow, type VisualRowKeys } from "@whispmind/shared";
 import { useUserDirectory } from "../../lib/queries";
 import { useCompact } from "../../lib/compact";
+import { GoneDatabase } from "../../components/InTrash";
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";
 import { formatCalc, formatNumber, formatValue, numberFormatOf } from "../../database/format";
@@ -195,7 +196,7 @@ export function ChartView({ node, updateAttributes, editor, extension }: NodeVie
           )}
         </div>
       ) : db.isError ? (
-        <p className={empty}>🔒 {t("database.private")}</p>
+        <GoneDatabase error={db.error} className={empty} />
       ) : invalidView ? (
         <p role="alert" data-widget-invalid-view className={empty}>{identityUnavailable ? t("filter.identityUnavailable") : t("common.labelled", { label: t("widget.view"), value: t("error.notFound") })}</p>
       ) : !data || (computed && !calculationReady && db.isFetching) ? (

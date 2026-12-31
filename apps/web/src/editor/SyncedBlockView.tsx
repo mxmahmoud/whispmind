@@ -16,6 +16,7 @@ import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { useIsTouch } from "../lib/mobile";
 import { usePlugins } from "../plugins/registry";
+import { GoneBlock } from "../components/InTrash";
 import { Popover } from "../database/Popover";
 import { baseExtensions } from "./extensions";
 import { createSuggestionExtension } from "./suggestion";
@@ -38,7 +39,7 @@ export const syncedKey = (id: string) => ["synced-block", id] as const;
 const box = "rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700";
 
 /** A synced block in a page: its content, edited in place, with the pages it is shown in. */
-export function SyncedBlockView({ node, extension, editor, updateAttributes, getPos }: NodeViewProps) {
+export function SyncedBlockView({ node, extension, editor, updateAttributes, deleteNode, getPos }: NodeViewProps) {
   const options = extension.options as SyncedBlockOptions;
   const sourceId = node.attrs.sourceId as string | null;
   const editable = editor.isEditable && !!options.pageId;
@@ -70,6 +71,7 @@ export function SyncedBlockView({ node, extension, editor, updateAttributes, get
           if (pos !== undefined) copySyncedBlock(editor, pos);
         }}
         onUnsync={() => void unsyncBlock(editor, node, getPos).catch((err: Error) => void showAlert(err.message))}
+        onRemove={deleteNode}
       />
     </NodeViewWrapper>
   );
@@ -82,6 +84,7 @@ function SyncedContent({
   outerEditable,
   onCopy,
   onUnsync,
+  onRemove,
 }: {
   id: string;
   ancestors: string[];
@@ -90,6 +93,7 @@ function SyncedContent({
   outerEditable: boolean;
   onCopy: () => void;
   onUnsync: () => void;
+  onRemove: () => void;
 }) {
   const info = useQuery({
     queryKey: syncedKey(id),
@@ -117,8 +121,8 @@ function SyncedContent({
   const [copied, setCopied] = useState(false);
   if (gone)
     return (
-      <div className={box} data-synced-block-missing="">
-        🔒 {t("synced.noAccess")}
+      <div data-synced-block-missing="">
+        <GoneBlock error={info.error} onRemove={outerEditable ? onRemove : undefined} />
       </div>
     );
   if (unread) return <div className={box}>{[failureText(info.error), t("editor.reconnecting")].filter(Boolean).join(" ")}</div>;

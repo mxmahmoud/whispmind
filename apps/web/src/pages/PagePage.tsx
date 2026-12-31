@@ -45,7 +45,7 @@ import { forInputMethod, showAlert } from "../lib/confirm";
 import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, textsSaved, usePageText } from "../lib/pageText";
-import { keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
+import { inTrash, keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
 import { useRegisterActions } from "../lib/actions";
 import { usePageActions } from "../lib/pageActions";
 import { CompactPage, pageBox } from "../lib/compact";
@@ -57,6 +57,7 @@ import { blockHostLocation, pageTitle } from "../lib/tree";
 import { Button } from "../components/ui";
 import { ShareDialog } from "../components/ShareDialog";
 import { EditedAt } from "../components/EditedAt";
+import { PageInTrash } from "../components/InTrash";
 import { HistoryDialog } from "../components/HistoryDialog";
 import { ReminderDialog } from "../components/ReminderDialog";
 import { PrintDialog } from "../components/PrintDialog";
@@ -98,6 +99,13 @@ export function PagePage({ id: given }: { id?: string }) {
   });
   if (page.isLoading) return <PageSkeleton />;
   if (unanswered && !page.data) return <NoPage why={failureText(page.error)} next={t("editor.reconnecting")} />;
+  const trashed = inTrash(page.error);
+  if (trashed)
+    return (
+      <div className="mx-auto max-w-3xl px-5 py-8 text-neutral-500 sm:px-8 sm:py-16">
+        <PageInTrash page={trashed} />
+      </div>
+    );
   if ((page.isError && !unanswered) || !page.data) return <NoPage why={t("page.notFound")} next={t("page.notFoundHelp")} />;
   // The content of a synced block (a link to it, a reminder in it): shown in the page where it lives, with the thread,
   // the PDF or the block the address asks for.
