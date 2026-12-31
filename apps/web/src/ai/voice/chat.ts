@@ -187,8 +187,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** The microphone was given, and hasn't been let go of since. */
   let given = false;
   let opening: Promise<void> | null = null;
-  /** Counts who wants the microphone: where something else came in between, it isn't listened to. */
+  /** Counts who wants the microphone, and the last one that asked for it: where something else came in between, it isn't listened to. */
   let wish = 0;
+  let asker = 0;
   /** It failed, in words: it is asked for again only at a press. */
   let broken: string | null = null;
 
@@ -257,6 +258,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
   let round = 0;
 
   const is = (state: VoiceState) => shown.state === state;
+  /** Whether the person has the word, or gets it as soon as the microphone is given. */
+  const listens = () => !!turn || (!!opening && asker === wish);
   const show = (now: Partial<VoiceShown>) => {
     if (is("over")) return;
     shown = { ...shown, ...now };
@@ -333,6 +336,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       // Nobody is asked to say what would be refused.
       if (!options.ready()) return pause({ problem: null, note: null });
       show({ state: work ? "thinking" : "starting", problem: null, note: null });
+      asker = mine;
       try {
         await (opening ??= ear.open().finally(() => (opening = null)));
       } catch (e) {
@@ -504,17 +508,17 @@ export function createVoiceChat(options: VoiceChatOptions) {
   }
 
   async function send(question: string, before: boolean) {
-    const listens = wants;
+    const goesOnListening = wants;
     toldBefore = asking ? toldMade : new Set();
     deaf();
     hush();
     anew();
-    wants = listens;
+    wants = goesOnListening;
     const mine = ++round;
     show({ state: "thinking", heard: question, note: null, held: "", since: Date.now() });
     goesOn();
     const asked = options.ask(question, before).catch(() => false);
-    if (listens) void hear();
+    if (goesOnListening) void hear();
     const taken = await asked;
     if (mine !== round || !work) return;
     if (taken !== true) return refused(question, before, taken || {});
@@ -560,7 +564,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
    */
   function goesOn() {
     clearTimeout(quiet);
-    if (!work || turn || opening || !still || silenced || cancelled || told.has("long")) return;
+    if (!work || listens() || !still || silenced || cancelled || told.has("long")) return;
     const does = latest?.changing ? "writes" : latest?.own && !latest.text ? "own" : !told.size && !sent ? "thinks" : null;
     const doesAt = does && !told.has(does) ? quietAt + (does === "writes" ? WRITES_MS : THINKS_MS) : Infinity;
     const longAt = Math.max((shown.since ?? quietAt) + LONG_MS, quietAt + APART_MS);
@@ -649,7 +653,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     seen = true;
     latest = a;
     const there = a.done || !!a.consent;
-    if (turn || opening) {
+    if (listens()) {
       // The person has the word: what it writes meanwhile stands in the conversation.
       if (!there) return;
       if (turn && (spoke || finished)) {
@@ -708,7 +712,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       say(short);
       return voice().end();
     }
-    if (a.lost) {
+    if (a.lost && !a.done) {
       // Said once, as one more sentence of what is read: the answer may still come, and is then read after it.
       if (!told.has("lost")) say([words("ai.voice.lost")]);
       told.add("lost");

@@ -801,6 +801,43 @@ describe("the voice chat", () => {
       s.chat.end();
     });
 
+    it("comes to rest when it is turned off just as it was asked for during the work, and nothing is left to say", async () => {
+      const s = scene();
+      await s.chat.start();
+      await s.say("Tell me all");
+      s.answer({ text: "This is long. And it" });
+      s.mouth().onStart();
+      // Off and on again while it reads: the next to listen has to ask for it anew.
+      s.chat.mute();
+      s.chat.mute();
+      s.ear.open.mockImplementationOnce(() => new Promise<undefined>(() => {}));
+      s.chat.press();
+      s.chat.mute();
+      s.answer({ text: "This is long. And it goes on.", done: true });
+      s.mouth().onDone();
+      expect(s.state()).toBe("muted");
+      s.chat.end();
+    });
+
+    it("listens after \"Cancel\" was pressed just as it was turned on again, though the answer is over before that is said", async () => {
+      const s = scene();
+      await s.chat.start();
+      await s.say("Tell me all");
+      s.chat.mute();
+      let allow = () => {};
+      s.ear.open.mockImplementationOnce(() => new Promise<undefined>((resolve) => (allow = () => resolve(undefined))));
+      s.chat.mute();
+      s.chat.cancel();
+      s.mouth().onStart();
+      s.answer({ done: true });
+      allow();
+      await settle();
+      expect(s.state()).toBe("speaking");
+      s.mouth().onDone();
+      expect(s.state()).toBe("listening");
+      s.chat.end();
+    });
+
     it("doesn't listen when it was turned off while the browser still asked for it", async () => {
       const s = scene();
       let allow = () => {};
