@@ -12,6 +12,8 @@ export interface Said {
   notes?: string;
   /** It answers with nothing at all at first, as services do now and then. */
   empty?: true;
+  /** What it answers in place of a note: made of the last message it was given, and the mark that its object stands behind. */
+  reply?(given: string, act: string): string;
 }
 
 export const PLACES = { notes: "Notizen", tasks: "Aufgaben", news: "Nachrichten" };
@@ -65,6 +67,7 @@ export async function standIn(script: readonly Said[]): Promise<{ address: strin
     const act = /<(act-[0-9a-f]{12})>/.exec(system)?.[1];
     const given = messages.at(-1)!.content;
     if (said.empty && calls.filter((call) => call.says === says).length === 1) return "";
+    if (said.reply) return said.reply(given, act!);
     if (said.notes === undefined) return `Ich sehe ${rowsIn(given).join(", ") || "nichts"}.`;
     // The page of the notes, by its title or as the page that is open.
     const ref = [...given.matchAll(/ ref="(\w+)"[^>]* title="([^"]*)"/g)].find((place) => place[2] === PLACES.notes || place[2] === "(the page they have open)")?.[1];
