@@ -418,6 +418,7 @@ export const es: Catalogue = {
   "ai.changes.status.applying": "Aplicando…",
   "ai.changes.status.dismissed": "Descartado",
   "ai.changes.status.failed": "No se pudo aplicar",
+  "ai.changes.status.replaced": "Sustituido por una sugerencia más reciente",
   "ai.changes.stays": "«{title}» se queda, porque otra persona ha cambiado o añadido algo desde entonces ({what}).",
   "ai.changes.stays.cells": "valores",
   "ai.changes.stays.comments": "comentarios",
@@ -538,6 +539,7 @@ export const es: Catalogue = {
     other: "Ya había recordatorios para esas horas: {items}. No se han vuelto a crear.",
   },
   "ai.quick.someLeft": { one: "Se omitió {count} cambio más: no se podía utilizar o eran demasiados. Pídelo otra vez.", other: "Se omitieron {count} cambios más: no se podían utilizar o eran demasiados. Pídelos otra vez." },
+  "ai.quick.stands": { one: "{items} ya está en la página, así que no se ha añadido otra vez.", other: "{items} ya están en la página, así que no se han añadido otra vez." },
   "ai.quick.there": {
     one: "{items} ya estaba ahí y no estaba marcado como hecho, así que no se ha añadido de nuevo sin preguntarte.",
     other: "{items} ya estaban ahí y no estaban marcados como hechos, así que no se han añadido de nuevo sin preguntarte.",

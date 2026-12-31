@@ -439,6 +439,7 @@ export const de: Catalogue = {
   "ai.changes.status.applying": "Wird übernommen…",
   "ai.changes.status.dismissed": "Verworfen",
   "ai.changes.status.failed": "Konnte nicht übernommen werden",
+  "ai.changes.status.replaced": "Durch einen neueren Vorschlag ersetzt",
   "ai.changes.stays": "„{title}“ bleibt, weil jemand anderes inzwischen etwas geändert oder hinzugefügt hat ({what}).",
   "ai.changes.stays.cells": "Werte",
   "ai.changes.stays.comments": "Kommentare",
@@ -563,6 +564,10 @@ export const de: Catalogue = {
   "ai.quick.someLeft": {
     one: "{count} weitere Änderung wurde weggelassen, weil sie nicht passte oder es zu viele waren. Bitte noch einmal darum.",
     other: "{count} weitere Änderungen wurden weggelassen, weil sie nicht passten oder es zu viele waren. Bitte noch einmal darum.",
+  },
+  "ai.quick.stands": {
+    one: "{items} steht schon auf der Seite. Ich habe es deshalb nicht noch einmal hinzugefügt.",
+    other: "{items} stehen schon auf der Seite. Ich habe sie deshalb nicht noch einmal hinzugefügt.",
   },
   "ai.quick.there": {
     one: "{items} steht schon da und ist noch nicht erledigt. Ich habe es deshalb nicht noch einmal hinzugefügt.",

@@ -441,6 +441,7 @@ export const tr: Catalogue = {
   "ai.changes.status.applying": "Uygulanıyor…",
   "ai.changes.status.dismissed": "Yok sayıldı",
   "ai.changes.status.failed": "Uygulanamadı",
+  "ai.changes.status.replaced": "Yerini daha yeni bir öneri aldı",
   "ai.changes.stays": "“{title}” sayfası kalıyor, çünkü o zamandan beri başka biri onda değişiklik veya ekleme yaptı ({what}).",
   "ai.changes.stays.cells": "değerler",
   "ai.changes.stays.comments": "yorumlar",
@@ -565,6 +566,7 @@ export const tr: Catalogue = {
     one: "{count} değişiklik daha atlandı: kullanılamıyordu veya çok fazla değişiklik vardı. Tekrar isteyin.",
     other: "{count} değişiklik daha atlandı: kullanılamıyorlardı veya sayıları çok fazlaydı. Tekrar isteyin.",
   },
+  "ai.quick.stands": { one: "{items} sayfada zaten var, bu yüzden ikinci kez eklenmedi.", other: "{items} sayfada zaten var, bu yüzden ikinci kez eklenmedi." },
   "ai.quick.there": {
     one: "{items} zaten vardı ve tamamlandı olarak işaretli değildi; bu yüzden size sormadan ikinci kez eklenmedi.",
     other: "{items} zaten vardı ve tamamlandı olarak işaretli değildi; bu yüzden size sormadan ikinci kez eklenmedi.",

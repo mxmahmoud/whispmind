@@ -547,6 +547,8 @@ export interface WrittenChange {
   tool: string;
   arguments: Record<string, unknown>;
   summary: string;
+  /** In the chat: the name of a change of an earlier answer that waits, and that this one is written in place of. */
+  instead?: string;
 }
 
 /** The keys of a new row that aren't columns, when a model wrote its cells beside them. */

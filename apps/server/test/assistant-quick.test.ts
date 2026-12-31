@@ -600,7 +600,7 @@ describe("AI assistant: quick answers", () => {
     reply = saying("Cheese goes on the list, too.", rows("Bread", "Tomatoes", "Cheese"));
     const second = await quick({ chatId, question: "And cheese, too" });
     expect([added(second), second.events.at(-1)!.note]).toEqual([["Cheese"], waits(2, "Bread, Tomatoes")]);
-    expect(received.at(-1)!.messages.at(-1)!.content).toContain('- new rows: "Bread", "Tomatoes" in "Shopping"');
+    expect(received.at(-1)!.messages.at(-1)!.content).toContain('C1: new rows: "Bread", "Tomatoes" in "Shopping"');
     reply = saying("Bread and cheese go on the list.", rows("Bread", "Cheese"));
     const third = await followed({ chatId, question: "Bread and cheese, please" });
     expect([named(third.parts), third.error, third.text]).toEqual([["Bread and cheese go on the list.", "changing", "unsaid", waits(2, "Bread, Cheese"), "final", "timing"], null, waits(2, "Bread, Cheese")]);

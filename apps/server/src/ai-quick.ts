@@ -8,6 +8,7 @@ import {
   AI_LOOK_LIMITS,
   AI_QUICK,
   AI_QUICK_LIMITS,
+  atLeast,
   dayIn,
   intlLocale,
   isTimeZone,
@@ -40,12 +41,14 @@ import {
   MAX_CHANGES,
   templatesOn,
   VALUES_HELP,
+  yesNo,
   type CellContext,
   type ChangeTarget,
   type ChatTool,
   type WrittenChange,
 } from "./ai-changes.js";
 import { aboutPrompt } from "./about-me.js";
+import { endOfPage, fitNote, linesOf, notesIn, type FittedNote, type PageEnd } from "./ai-additions.js";
 import { mayBeAbout, pointsBack, speaksOfSomething } from "./ai-back-words.js";
 import { databasesOn, openTitles, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, titleKeys } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
@@ -78,7 +81,7 @@ import {
   type LookResult,
   type LookSource,
 } from "./ai-look.js";
-import { applyProposal, changesOf, currentChange, isSoAlready, previewOf, proposalCheck, remindsAt, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
+import { applyProposal, changesOf, currentChange, dismissProposal, isSoAlready, previewOf, proposalCheck, remindsAt, undoAnswer, type AtOnce, type Change, type CurrentChange } from "./ai-proposals.js";
 import { scopeOfSources } from "./ai-recipes.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import type { AiMessage } from "./ai-types.js";
@@ -133,8 +136,15 @@ import { getInstanceSettings } from "./settings.js";
  * The same holds for what waits already: where each change waits for a press, a model that is asked for one thing more easily writes the
  * whole list anew. A new row that an open card of the conversation holds is left out of the next one, and so is a change of cells that is
  * the last one waiting for its row: applied one after the other, two such cards would add it twice. So is a new page, a text or a deletion
- * that is written once more just as it waits: "you may go ahead" is no order for a second list. And a reminder that is set already,
+ * that says no more than one that waits: "you may go ahead" is no order for a second list. And a reminder that is set already,
  * for the same moment and of the same, isn't set again: that is never what somebody means.
+ *
+ * The other way round, a change that is kept takes the place of an open one of the same conversation that it covers (`covers`): one that writes the
+ * same with something put right, or makes at once what waited. That one is closed, and its answer keeps by which other it was (`replacedBy`).
+ * Nothing that was applied is ever touched by this, and only the model may say that one with another title or day is meant (`instead`).
+ *
+ * Notes go where the earlier ones of the conversation went: its last places can always be written to, and a note takes the form that the page
+ * ends in, without the lines that stand there already (ai-additions.ts).
  *
  * When nothing at all came of the changes of a reply for these reasons, or as all was so already, the few words before them are taken back
  * (`unsaid`): "I tick off the apples, you can close the older card" would have the person dismiss the only card there is. What
@@ -193,9 +203,12 @@ function sized(sizes: typeof ROOM, room: number): typeof ROOM {
   const of = (size: number) => Math.floor(size * part);
   return { page: of(sizes.page), places: of(sizes.places), rows: of(sizes.rows), found: of(sizes.found) };
 }
-/** Turns of the conversation given again, and characters of each. */
-const TURNS = { most: 8, characters: 1_500 };
-const SMALL_TURNS = { most: 4, characters: 700 };
+/**
+ * Messages of the conversation given again, two for each exchange: so many at most, the newest of them (`whole`) with so many characters each,
+ * those before them cut to `older`, and `all` of them together. That is the real bound: what is said aloud is short.
+ */
+const TURNS = { most: 40, whole: 8, characters: 1_500, older: 400, all: 12_000 };
+const SMALL_TURNS = { most: 4, whole: 4, characters: 700, older: 700, all: 2_800 };
 /** Rows and pages found by the words of the question. */
 const FOUND = 12;
 /**
@@ -206,6 +219,8 @@ const FOLLOW_UP = { characters: 120, rows: 6 };
 /** Databases looked at for what is near, and listed as places. */
 const DATABASES = 40;
 const PLACES = 8;
+/** Pages and databases that the conversation wrote to last: they can always be written to again. */
+const LAST_PLACES = 3;
 /** Characters of a question: a longer one is refused. */
 const MAX_QUESTION = 8_000;
 
@@ -715,6 +730,7 @@ function changesIn(told: Record<string, unknown> | null): WrittenChange[] {
         tool: String(tool ?? ""),
         arguments: (args && typeof args === "object" && !Array.isArray(args) ? args : rest) as Record<string, unknown>,
         summary: typeof summary === "string" ? summary.slice(0, 300) : "",
+        ...(typeof rest.instead === "string" ? { instead: rest.instead.trim().toUpperCase() } : {}),
       },
     ];
   });
@@ -1031,6 +1047,12 @@ const DAYS_MEANT = new RegExp(
     ")(?![\\p{L}\\p{N}])",
   "u",
 );
+const DAYS_ALL = new RegExp(DAYS_MEANT, "gu");
+/** The short names of the weekdays: they may be other words, and count only beside a date. */
+const SHORT_WEEKDAYS = new RegExp(`(?<!\\p{L})(?:${namedIn({ weekday: "short" }, [0, 1, 2, 3, 4, 5, 6]).replaceAll(".", "")})(?!\\p{L})`, "gu");
+/** Whether a text, folded, names a day and nothing else, as the line above what was noted on it does: "tuesday, 12 january", "di 12.1.". */
+const isOnlyDay = (text: string): boolean =>
+  (DAYS_MEANT.test(text) || /\d[./]\d/.test(text)) && !/\p{L}/u.test(text.replace(DAYS_ALL, " ").replace(SHORT_WEEKDAYS, " "));
 /** Words that ask when something is: the rows that fit such a question are what it is about. */
 const WHEN_ASKED =
   /^(?:(?:und|and|et|y|e|ve) )?(?:when|what time|at what time|wann|(?:um )?wie ?viel uhr|quand|a quelle heure|cuando|a que hora|quando|a che ora|متي|امتي)(?![\p{L}\p{N}])|(?<!\p{L})(?:ne zaman|saat kacta)(?!\p{L})/u;
@@ -1088,8 +1110,11 @@ const TEMPLATE_WORDS = /template|vorlage|modele|plantilla|modello|sablon|قال�
 
 // --- What the model is told ----------------------------------------------------------------------------------------------------------
 
-/** Stands for the title of the page that is open, where that isn't given. */
+/** Stands for the title of the page that is open, or of one that the conversation wrote to, where that isn't given. */
 const OPEN_UNNAMED = "(the page they have open)";
+const LAST_UNNAMED = "(a page they noted in before)";
+/** The list that a page ends in, as the model is told of it. */
+const ENDS_IN = { bullet: "a list of bullets", task: "a list of boxes to tick", number: "a numbered list" };
 /** The word that the tags around the material of an answer begin with. */
 const MATERIAL = "material";
 /** How the message starts that brings the model what it asked to be looked up: the system text names it, as one that asks for nothing. */
@@ -1194,8 +1219,10 @@ function systemText(opts: {
             }\n` +
             `What a change can be ("tool"), and its arguments:\n${describeTools(tools)}\n` +
             "Name a space, page, row, database or template by its ref (S1, P1, R1, D1, T1), nothing else: a row without a ref can't be changed. " +
+            "To note something down, add it to the page they name, or else to the one that their notes went to before in this conversation, in the form that stands there: " +
+            "a bullet to bullets, a box to boxes, one for each note, without a heading. A page, a row or a heading for it only when they ask for one, by its name or its kind (a page, an appointment, a task, a list). " +
             "Put several new rows of one database into one change. A new row whose title a row of that database has already, not done, is not added a second time: the app asks the person first. " +
-            `Write "again":true beside "values" in a row only when they say they want one more of it ("another one", "add it anyway", "yine de ekle", "أضفها على أي حال"). ${VALUES_HELP} A date with an end is written {"start":"…","end":"…"}. To move a row to another day or time, write its new start alone: the row keeps its length. A day alone ("2027-01-08") keeps its time too; "2027-01-08T15:00" sets the time. ` +
+            `Write "again":true beside "values" in a row only when they say they want one more of it ("another one", "add it anyway", "yine de ekle", "أضفها على أي حال"); beside "markdown", it adds a line to a page that has the same one already. ${VALUES_HELP} A date with an end is written {"start":"…","end":"…"}. To move a row to another day or time, write its new start alone: the row keeps its length. A day alone ("2027-01-08") keeps its time too; "2027-01-08T15:00" sets the time. ` +
             'A date written with "end" is taken as it is: {"start":"…","end":null} drops the end, and {"start":"2027-01-08","end":null} is that day without a time and without an end. ' +
             "To tick something off, set its checkbox to true or its status to the option that means done. Choose the database by its name and columns. Texts are Markdown, ready to use, in the language of the message, without numbers of sources. summary: one short sentence that says what the change does.",
         ]
@@ -1234,11 +1261,12 @@ function touchedBy(db: Db, answer: string): string[] {
     .where(eq(aiRunProposals.runId, answer))
     .orderBy(aiRunProposals.seq)
     .all();
-  const ids = changes.flatMap(({ targetId, appliedRef, undo }) => {
-    const made = (undo as { made?: { ids?: unknown; rowId?: unknown } } | null)?.made;
-    return [targetId, appliedRef, made?.rowId, ...(Array.isArray(made?.ids) ? (made.ids as unknown[]) : [])];
-  });
-  return [...new Set(ids.filter((id): id is string => typeof id === "string" && !!id))];
+  return [...new Set(changes.flatMap(idsOf))];
+}
+/** What one change is about, and what it made. */
+function idsOf({ targetId, appliedRef, undo }: Pick<typeof aiRunProposals.$inferSelect, "targetId" | "appliedRef" | "undo">): string[] {
+  const made = (undo as { made?: { ids?: unknown; rowId?: unknown } } | null)?.made;
+  return [targetId, appliedRef, made?.rowId, ...(Array.isArray(made?.ids) ? (made.ids as unknown[]) : [])].filter((id): id is string => typeof id === "string" && !!id);
 }
 
 // --- What an answer read, in conversations that aren't kept ---------------------------------------------------------------------------
@@ -1272,23 +1300,25 @@ export type Person = { id: string; name: string; email: string };
 const canTurn = (db: Db, answer: string | null, way: "undo" | "redo"): answer is string =>
   !!answer && db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all().some((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"));
 const nothingTo = (way: "undo" | "redo") => t(way === "undo" ? "ai.quick.nothingToUndo" : "ai.quick.nothingToRedo");
-/** Rows and reminders named in the note under the changes of an answer, and the characters of each name. */
+/** Rows, lines and reminders named in the note under the changes of an answer, and the characters of each name. */
 const NAMED_UNDER = { most: 5, characters: 80 };
+const namesSaid = (key: "ai.quick.waiting" | "ai.quick.stands" | "ai.quick.set", names: readonly string[]): string[] => {
+  const more = names.length - NAMED_UNDER.most;
+  return names.length ? [t(key, { count: names.length, items: `${listText(names.slice(0, NAMED_UNDER.most))}${more > 0 ? ` +${more}` : ""}` })] : [];
+};
 const namesOf = (kept: unknown): string[] => (Array.isArray(kept) ? kept.filter((name): name is string => typeof name === "string") : []);
 /**
  * The note under the changes of an answer, from what is kept with them: which rows wait in the card of another answer and aren't in this
- * one (`waiting`, by their titles), which reminders were set already (`set`), and how many of the changes that the model wrote were left
- * out (`leftOut`: a number, and nothing of what they were). What a card says itself isn't in it: that a row is there already, say.
+ * one (`waiting`, by their titles), which lines stand on their page already (`stands`), which reminders were set already (`set`), and how many
+ * of the changes that the model wrote were left out (`leftOut`: a number, and nothing of what they were). What a card says itself isn't
+ * in it: that a row is there already, say. Nor is what the text of the answer says, as it was spoken (`told`).
  */
 function noteUnder(result: unknown): { note?: string } {
-  const { waiting, set, leftOut } = (result ?? {}) as { waiting?: unknown; set?: unknown; leftOut?: unknown };
-  const named = (key: "ai.quick.waiting" | "ai.quick.set", names: readonly string[]) => {
-    const more = names.length - NAMED_UNDER.most;
-    return names.length ? [t(key, { count: names.length, items: `${listText(names.slice(0, NAMED_UNDER.most))}${more > 0 ? ` +${more}` : ""}` })] : [];
-  };
+  const { waiting, stands, told, set, leftOut } = (result ?? {}) as { waiting?: unknown; stands?: unknown; told?: unknown; set?: unknown; leftOut?: unknown };
   const said = [
-    ...named("ai.quick.waiting", namesOf(waiting)),
-    ...named("ai.quick.set", namesOf(set)),
+    ...(told === true ? [] : namesSaid("ai.quick.stands", namesOf(stands))),
+    ...namesSaid("ai.quick.waiting", namesOf(waiting)),
+    ...namesSaid("ai.quick.set", namesOf(set)),
     ...(typeof leftOut === "number" && leftOut > 0 ? [t("ai.quick.someLeft", { count: leftOut })] : []),
   ];
   return said.length ? { note: said.join(" ") } : {};
@@ -1352,6 +1382,10 @@ export interface ChangesWritten {
   last?: string | null;
   question: string;
   current: string | null;
+  /** The changes that wait under earlier answers, by the names the model was told them by: one of these may be written in place of it. */
+  earlier?: ReadonlyMap<string, string>;
+  /** The answer is read aloud: which lines stand there already is said by it (`told`), as nobody hears a note. */
+  spoken?: boolean;
 }
 
 /** What came of the changes of an answer. */
@@ -1365,12 +1399,15 @@ export interface ChangesKept {
    * What became of each change as it was written, in that order: its place among `changes` (of its rows, those that are there already
    * may stand in a change of their own behind it), or why it isn't there ("double": the same as one before it; "unusable": a place
    * that isn't listed, or nothing in it that fits; "many": more than an answer may have; "waits": all of it waits under another answer;
-   * "set": the reminder is set already).
+   * "stands": all of its lines stand on the page already; "set": the reminder is set already).
    * Null where the changes were kept before under this id: what was written then isn't known any more.
    */
   became: ChangeWritten[] | null;
-  /** Of each change as it was written, how many of its rows were left out, as they wait under another answer; none where all of it does. */
+  /** Of each change as it was written, how many of its rows or lines were left out, as they wait under another answer; none where all of it does. */
   waiting?: number[];
+  /** The same for lines that stand on the page already; and what the answer has to say of them where it is read aloud. */
+  stands?: number[];
+  told?: string;
   /** Where all of it waits: the rows that the note names by their titles, which the model may not have been given. */
   names?: string[];
   /** Then: how many of those that were written now aren't among them, more than were left out before. */
@@ -1378,12 +1415,16 @@ export interface ChangesKept {
 }
 
 /** What a change that a model wrote is good for: its place among those that can be used, or why it has none (see ChangesKept). */
-type ChangeWritten = number | "double" | "unusable" | "many" | "waits" | "set";
+type ChangeWritten = number | "double" | "unusable" | "many" | "waits" | "stands" | "set";
 interface ChangeDraft {
   tool: string;
   targetId?: string | null;
   arguments: Record<string, unknown>;
   summary?: string;
+  /** Of a text for a page: its lines are wanted although they stand there. Of rows, the arguments hold it. */
+  again?: boolean;
+  /** The name of the waiting change that it is written in place of. */
+  instead?: string;
 }
 
 /** Reads the changes that a model wrote: those that can be used, each once and as many as an answer may have, and what became of each. */
@@ -1400,7 +1441,11 @@ async function draftsOf(app: FastifyInstance, opts: Pick<ChangesWritten, "writte
     const draft = changeOf(app.db, { userId, targets, tools }, change, cells);
     const kept = draft && (await check(userId, draft));
     if (!kept) became.push("unusable");
-    else became.push(drafts.some((d) => sameChange(d, kept)) ? "double" : drafts.push(kept) - 1);
+    else if (drafts.some((d) => sameChange(d, kept))) became.push("double");
+    else {
+      const more = { ...(kept.tool === "append_to_page" && yesNo(change.arguments.again) === true ? { again: true } : {}), ...(change.instead ? { instead: change.instead } : {}) };
+      became.push(drafts.push({ ...kept, ...more }) - 1);
+    }
   }
   // Those that weren't looked at any more.
   while (became.length < written.length) became.push("many");
@@ -1428,16 +1473,21 @@ const newRowsOf = (change: Pick<ChangeDraft, "tool" | "arguments">): NewRows | n
  * Which of the changes that a model wrote, by their places, an answer that has changes already doesn't hold: one that is written
  * once more is no other change. One that can't be used counts, as nobody knows what it was meant to be. New rows are looked for one by
  * one, as those of one change may have been kept in two (withoutThere), and some left out by their titles, as they wait under another
- * answer (withoutWaiting): the note says that of them.
+ * answer (withoutWaiting): the note says that of them. So are the lines of a text, which may have taken the form of the page.
  */
 function notAmong(db: Db, answer: string, { drafts, became }: Awaited<ReturnType<typeof draftsOf>>): number[] {
-  const kept = db.select({ result: aiRuns.result }).from(aiRuns).where(eq(aiRuns.id, answer)).get()?.result as { waiting?: unknown; set?: unknown } | null | undefined;
-  const elsewhere = new Set([...namesOf(kept?.waiting), ...namesOf(kept?.set)].map(fold));
+  const kept = db.select({ result: aiRuns.result }).from(aiRuns).where(eq(aiRuns.id, answer)).get()?.result as { waiting?: unknown; stands?: unknown; set?: unknown } | null | undefined;
+  const elsewhere = new Set([...namesOf(kept?.waiting), ...namesOf(kept?.stands), ...namesOf(kept?.set)].map(fold));
   const isElsewhere = (texts: readonly unknown[]) => texts.some((text) => typeof text === "string" && elsewhere.has(fold(cut(text, NAMED_UNDER.characters))));
   const had = db.select({ tool: aiRunProposals.tool, arguments: aiRunProposals.arguments }).from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all();
   const nameOf = (databaseId: string, row: NewRows["rows"][number]) => JSON.stringify([databaseId, row]);
   const rowsHad = new Set(had.flatMap((kept) => newRowsOf(kept)?.rows.map((row) => nameOf(newRowsOf(kept)!.databaseId, row)) ?? []));
+  const linesHad = (pageId: unknown) => new Set(had.flatMap((kept) => (kept.tool === "append_to_page" && kept.arguments.pageId === pageId ? linesOf(String(kept.arguments.markdown)) : [])));
   const isHad = (draft: ChangeDraft) => {
+    if (draft.tool === "append_to_page") {
+      const lines = linesHad(draft.arguments.pageId);
+      return linesOf(String(draft.arguments.markdown)).every((line) => lines.has(line) || isElsewhere([line]));
+    }
     const added = newRowsOf(draft);
     return added
       ? added.rows.every((row) => rowsHad.has(nameOf(added.databaseId, row)) || isElsewhere(Object.values(row.values)))
@@ -1448,9 +1498,13 @@ function notAmong(db: Db, answer: string, { drafts, became }: Awaited<ReturnType
 
 /** A change of another answer of the conversation: one that waits for a press and can be made by one, or one that is made. */
 interface EarlierChange {
+  /** The id its answer keeps its changes under. */
+  answer: string;
   tool: string;
   targetId: string | null;
   arguments: Record<string, unknown>;
+  /** The pages, rows and databases it is about, and those that it made. */
+  about: string[];
   /** As it is now, and what its answer was given to read. */
   change: AiProposalPreview;
   read: ReadResult;
@@ -1459,32 +1513,27 @@ interface EarlierChange {
 /** The most answers looked at of a conversation that isn't kept, and the most changes of any. */
 const ANSWERS_BACK = 20;
 const EARLIER_READ = 30;
-/** Those that a model is told of; and with them those that aren't written on a second card either, when they are the very same. */
-const TOLD_TOOLS = ["add_database_row", "update_database_row", "add_reminder"];
-const ONCE_TOOLS = [...TOLD_TOOLS, "create_page", "append_to_page", "trash_row"];
-/** Of those, how many a model is told of, the newest ones that wait and that are made, and the characters of each. */
-const EARLIER_TOLD = { open: 8, applied: 5 };
+/** Of those that are made, as many as a model is told of. */
+const MADE_READ = 15;
+/** The characters that a model is told of those that wait and of those that are made, the newest ones, and of each of them. */
+const EARLIER_TOLD = { open: 2_000, applied: 1_500 };
+const SMALL_EARLIER_TOLD = { open: 800, applied: 500 };
 const EARLIER_LINE = 400;
 
 /** Whether an applied change was undone, be it for good. */
 const isTakenBack = (undo: AiProposalPreview["proposal"]["undo"]): boolean => undo === "undone" || undo === "final";
 
+/** A conversation: by its id or, where it isn't kept, by its last answer that had changes. */
+interface Conversation {
+  chatId: string | null;
+  last?: string | null;
+}
+
 /**
- * The changes by these tools under the other answers of a conversation, the newest last: those that wait for a
- * press ("open"), or those that are made ("applied") and weren't undone. Only what is open and undecided waits: not what was applied,
- * dismissed or refused, nor what a press wouldn't make as things are, or what is so already. Where the conversation isn't kept, its
- * answers are found by the last one, each of which names the one before it.
+ * The changes under the other answers of a conversation, the newest first, as they are stored. Where the conversation isn't kept, its answers
+ * are found by the last one, each of which names the one before it.
  */
-function changesBefore(
-  app: FastifyInstance,
-  userId: string,
-  { chatId, last }: { chatId: string | null; last?: string | null },
-  answer: string,
-  status: "open" | "applied",
-  tools: readonly string[],
-  most = EARLIER_READ,
-): EarlierChange[] {
-  const { db } = app;
+function storedBefore(db: Db, userId: string, { chatId, last }: Conversation, answer: string, status: readonly ("open" | "applied")[], tools: readonly string[] | null = null, most = EARLIER_READ) {
   const back: string[] = [];
   if (!chatId) for (let id = last; id && !back.includes(id) && back.length < ANSWERS_BACK; id = resultOf(db, userId, id)?.after) back.push(id);
   if (!chatId && !back.length) return [];
@@ -1498,20 +1547,56 @@ function changesBefore(
         eq(aiRuns.origin, "chat"),
         chatId ? eq(aiRuns.originId, chatId) : inArray(aiRuns.id, back),
         ne(aiRuns.id, answer),
-        eq(aiRunProposals.status, status),
-        inArray(aiRunProposals.tool, [...tools]),
+        inArray(aiRunProposals.status, [...status]),
+        ...(tools ? [inArray(aiRunProposals.tool, [...tools])] : []),
       ),
     )
     .orderBy(desc(aiRuns.createdAt), desc(sql`${aiRuns}.rowid`), desc(aiRunProposals.seq))
     .limit(most)
-    .all()
+    .all();
+}
+
+/**
+ * The same as they are now, the newest last: those that wait for a press ("open"), or those that are made ("applied") and weren't undone.
+ * Only what is open and undecided waits: not what was applied, dismissed or refused, nor what a press wouldn't make as things are, or
+ * what is so already.
+ */
+function changesBefore(app: FastifyInstance, userId: string, conversation: Conversation, answer: string, status: "open" | "applied"): EarlierChange[] {
+  return storedBefore(app.db, userId, conversation, answer, [status], null, status === "open" ? EARLIER_READ : MADE_READ)
     .reverse()
     .flatMap(({ proposal, result }) => {
       const change = previewOf(app, userId, result, proposal);
       if (status === "open" ? change.problem || isSoAlready(change.changes) : isTakenBack(change.proposal.undo)) return [];
-      return [{ tool: proposal.tool, targetId: proposal.targetId, arguments: proposal.arguments as Record<string, unknown>, change, read: (result ?? {}) as ReadResult }];
+      return [
+        { answer: proposal.runId, tool: proposal.tool, targetId: proposal.targetId, arguments: proposal.arguments as Record<string, unknown>, about: idsOf(proposal), change, read: (result ?? {}) as ReadResult },
+      ];
     });
 }
+
+/**
+ * Where a conversation wrote to last: the pages its texts were added to, those its new pages are below, and the databases of its rows, the last one
+ * first. What waits for a press counts, as that is where it would go.
+ */
+function lastPlacesOf(db: Db, userId: string, conversation: Conversation, answer: string): string[] {
+  const written = storedBefore(db, userId, conversation, answer, ["open", "applied"], ["append_to_page", "create_page", "add_database_row"]);
+  const ids = written.flatMap(({ proposal }) => {
+    const { parentId } = proposal.arguments as { parentId?: unknown };
+    const place = proposal.tool === "create_page" ? parentId : proposal.targetId;
+    return typeof place === "string" && !isTakenBack(undoView(proposal).undo) ? [place] : [];
+  });
+  return [...new Set(ids)].slice(0, LAST_PLACES);
+}
+
+/** The notes that a conversation added to a page, as they are compared (notesIn), but for what was undone. */
+const notesMade = (db: Db, userId: string, conversation: Conversation, answer: string, pageId: string): ReadonlySet<string> =>
+  new Set(
+    storedBefore(db, userId, conversation, answer, ["applied"], ["append_to_page"]).flatMap(({ proposal }) =>
+      proposal.targetId === pageId && !isTakenBack(undoView(proposal).undo) ? notesIn(String((proposal.arguments as { markdown?: unknown }).markdown)) : [],
+    ),
+  );
+
+/** How a page ends, for a note that is added to it. */
+const endOf = (app: FastifyInstance, pageId: string): PageEnd => endOfPage(readContent(app.collab, app.db, pageId), isOnlyDay);
 
 /** Whether a cell that a model wrote holds nothing: an unticked box is what a new row has anyway. */
 const isBlank = (value: unknown): boolean => value === null || value === undefined || value === "" || value === false || (Array.isArray(value) && !value.length);
@@ -1524,15 +1609,17 @@ function saysNoMore(value: unknown, than: unknown): boolean {
   return typeof date?.start === "string" && typeof other?.start === "string" && other.start.startsWith(date.start) && (!date.end || date.end === other.end);
 }
 
-/** The changes of an answer without what waits under another one already, or is set (see withoutWaiting). */
+/** The changes of an answer without what waits under another one already, stands on its page or is set (see withoutWaiting). */
 interface Fresh {
   drafts: ChangeDraft[];
-  /** The place among them of each change as it was before, or why it has none: of a change of rows, nothing is left then. */
-  at: (number | "waits" | "set" | "double")[];
-  /** Of each change as it was before, how many of its rows were left out. */
+  /** The place among them of each change as it was before, or why it has none: of a change of rows or a text, nothing is left then. */
+  at: (number | "waits" | "stands" | "set" | "double")[];
+  /** Of each change as it was before, how many of its rows or lines were left out as they wait, and how many lines as they stand there. */
   rows: number[];
-  /** What was left out as it waits, and the reminders that are set, as the note names them. */
+  lines: number[];
+  /** What was left out as it waits, the lines that stand there, and the reminders that are set, as the note names them. */
   titles: string[];
+  stands: string[];
   set: string[];
 }
 
@@ -1547,9 +1634,12 @@ const remindersSet = (db: Db, userId: string): ReadonlySet<string> =>
  * Leaves out what waits under another answer already (`waiting`): a new row of the same database with the same title and day, compared as
  * in withoutThere, and a change of cells that the last one waiting for that row holds. Each row that waits stands for one: of three
  * coffees two may wait. What the person asked for once more (`again`) stays, and so does what says more than the one that waits, a
- * time or an amount: that is how a model puts right what it wrote. A new page, a text for a page and what goes to the trash are left out
- * when the very same waits: told "go ahead", a model writes all of it once more. Only what would wait for a press here as well is left out (`waits`):
- * where it is made at once, "add them" adds them. A row that stands in the database by now is asked about, unless a card asks that already.
+ * time or an amount: that is how a model puts right what it wrote. A new page with the title and the place of one that waits is left out when
+ * it says no more than that one, and so is what goes to the trash or comes of a template already: told "go ahead", a model writes all of it once
+ * more. Only what would wait for a press here as well is left out (`waits`): where it is made at once, "add them" adds them. A row that
+ * stands in the database by now is asked about, unless a card asks that already.
+ *
+ * A text for a page is left out line by line (`fitted`: ai-additions.ts), also when it is made at once, where the line stands on the page.
  *
  * A reminder is left out whenever the person has the same one for the same moment (`set`: by reminderKey), when it waits, and when it
  * stands twice in the answer: nobody wants to be told the same thing twice at once.
@@ -1562,6 +1652,7 @@ function withoutWaiting(
   waiting: readonly EarlierChange[],
   set: ReadonlySet<string>,
   waits: (draft: ChangeDraft) => boolean,
+  fitted: (draft: ChangeDraft, waits: boolean) => FittedNote,
 ): Fresh {
   const rowsWaiting = waiting.flatMap((one) => {
     const added = newRowsOf(one);
@@ -1569,11 +1660,19 @@ function withoutWaiting(
   });
   const out: ChangeDraft[] = [];
   const titles: string[] = [];
+  const stands: string[] = [];
   const setAlready: string[] = [];
   const remindersWaiting = new Set(waiting.flatMap((one) => (one.tool === "add_reminder" ? [keyOfDraft(one.arguments)] : [])));
   const reminded = new Set<string>();
-  const came = drafts.map((draft): { at: Fresh["at"][number]; rows: number } => {
+  const came = drafts.map((draft): { at: Fresh["at"][number]; rows: number; lines?: number } => {
     const stays = (one = draft, rows = 0) => ({ at: out.push(one) - 1, rows });
+    if (draft.tool === "append_to_page") {
+      const { markdown, there, waiting: held } = fitted(draft, waits(draft));
+      titles.push(...held.map((line) => cut(line, NAMED_UNDER.characters)));
+      stands.push(...there.map((line) => cut(line, NAMED_UNDER.characters)));
+      if (!markdown) return { at: held.length ? "waits" : there.length ? "stands" : "double", rows: held.length, lines: there.length };
+      return { ...stays({ ...draft, arguments: { ...draft.arguments, markdown } }, held.length), lines: there.length };
+    }
     if (draft.tool === "add_reminder") {
       const key = keyOfDraft(draft.arguments);
       if (reminded.has(key)) return { at: "double", rows: 0 };
@@ -1586,8 +1685,10 @@ function withoutWaiting(
     const added = newRowsOf(draft);
     if (!added) {
       if (draft.tool !== "update_database_row") {
-        if (!waiting.some((one) => sameChange(one, draft)) || !waits(draft)) return stays();
-        titles.push(nameOfChange(db, draft));
+        const held = waiting.find((one) => sameChange(one, draft) || (draft.tool === "create_page" && isSamePage(one, draft) && holdsLines(one, draft)));
+        if (!held || !waits(draft)) return stays();
+        const [made] = held.change.changes;
+        titles.push(made?.kind === "template" ? cut(made.name, NAMED_UNDER.characters) : nameOfChange(db, draft));
         return { at: "waits", rows: 0 };
       }
       const last = [...waiting].reverse().find((one) => one.tool === draft.tool && one.targetId === draft.targetId);
@@ -1627,7 +1728,64 @@ function withoutWaiting(
     const once = kept.flatMap((i, at) => (again.includes(i) ? [at] : []));
     return stays({ ...draft, arguments: { ...rest, rows: kept.map((i) => rows[i]!), ...(once.length ? { again: once } : {}) } }, rows.length - kept.length);
   });
-  return { drafts: out, at: came.map((one) => one.at), rows: came.map((one) => one.rows), titles, set: setAlready };
+  return { drafts: out, at: came.map((one) => one.at), rows: came.map((one) => one.rows), lines: came.map((one) => one.lines ?? 0), titles, stands, set: setAlready };
+}
+
+/** Whether two changes make a page with the same title at the same place. */
+const isSamePage = (a: Pick<ChangeDraft, "tool" | "arguments">, b: Pick<ChangeDraft, "tool" | "arguments">): boolean =>
+  a.tool === "create_page" && b.tool === "create_page" && a.arguments.spaceId === b.arguments.spaceId && a.arguments.parentId === b.arguments.parentId && fold(String(a.arguments.title)) === fold(String(b.arguments.title));
+/** Whether the text of a change holds every line of another one's. */
+function holdsLines(change: Pick<ChangeDraft, "arguments">, other: Pick<ChangeDraft, "arguments">): boolean {
+  const lines = new Set(linesOf(String(change.arguments.markdown ?? "")));
+  return linesOf(String(other.arguments.markdown ?? "")).every((line) => lines.has(line));
+}
+/** How much a change holds: its rows, its cells or its lines. */
+const sizeOf = (change: Pick<ChangeDraft, "tool" | "arguments">): number =>
+  newRowsOf(change)?.rows.length ?? (change.tool === "update_database_row" ? Object.keys(change.arguments.values as object).length : change.tool === "append_to_page" ? linesOf(String(change.arguments.markdown)).length : 1);
+
+/**
+ * Those of the open changes of the conversation that these ones take the place of (`written`, all of one answer): a page with the same title at the same
+ * place, a text whose every line stands in the new one, cells of a row that all are written anew, and rows that all are among the new ones, by
+ * title and day. What they want once more (`again`) takes no place: it is wanted beside the other. And the one that the model was told of and names
+ * itself (`instead`, by `earlier`), as the person wants it otherwise: where it is a change of the same kind at the same place, and holds no
+ * more than the new one, so that nothing is lost of a list of which only one entry was put right.
+ */
+function covered(db: Db, userId: string, zone: string, open: readonly EarlierChange[], written: readonly ChangeDraft[], earlier: ReadonlyMap<string, string> = new Map()): EarlierChange[] {
+  return open.filter((old) => {
+    const alike = written.filter((one) => one.tool === old.tool && (one.targetId ?? null) === old.targetId && !one.again);
+    if (alike.some((one) => !!one.instead && earlier.get(one.instead) === old.change.proposal.id && sizeOf(one) >= sizeOf(old))) return true;
+    if (old.tool === "create_page") return alike.some((one) => isSamePage(one, old));
+    if (old.tool === "append_to_page") return alike.some((one) => holdsLines(one, old));
+    if (old.tool === "update_database_row") return alike.some((one) => Object.keys(old.arguments.values as object).every((id) => id in (one.arguments.values as object)));
+    const held = newRowsOf(old);
+    if (!held || !alike.length) return false;
+    const { title, date, day } = titleKeys(db, userId, held.databaseId, zone);
+    const nameOf = ({ values }: NewRows["rows"][number]) => {
+      const start = date === null ? undefined : (values[date] as { start?: string } | null | undefined)?.start;
+      return { name: fold(String(values[title] ?? "")), day: start ? (onDevice(start, zone)?.day ?? null) : day };
+    };
+    const rows = alike.flatMap((one) => newRowsOf(one)!.rows.filter((_, i) => !newRowsOf(one)!.again?.includes(i)).map(nameOf));
+    // Each new row stands for one of the old ones: of two coffees that wait, one new one is only the first.
+    return held.rows.map(nameOf).every((row) => {
+      const at = rows.findIndex((one) => !!one.name && one.name === row.name && (one.day === null || row.day === null || one.day === row.day));
+      return at >= 0 && rows.splice(at, 1).length > 0;
+    });
+  });
+}
+
+/** Closes open changes that an answer has taken the place of. Their own answers keep by which one that was: to be shown, and nothing more. */
+function takePlace(app: FastifyInstance, userId: string, open: readonly EarlierChange[], answer: string) {
+  const { db } = app;
+  for (const old of open) {
+    const stored = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, old.change.proposal.id)).get();
+    // Decided in another tab at this very moment.
+    if (stored?.status !== "open") continue;
+    db.transaction(() => {
+      const result = resultOf(db, userId, old.answer) ?? {};
+      db.update(aiRuns).set({ result: { ...result, replacedBy: { ...result.replacedBy, [stored.id]: answer } } }).where(eq(aiRuns.id, old.answer)).run();
+      dismissProposal(app, userId, stored);
+    });
+  }
 }
 
 /** The changes of an answer with the rows that are there already set apart (see withoutThere). */
@@ -1698,7 +1856,7 @@ function withoutThere(db: Db, userId: string, zone: string, drafts: readonly Cha
  */
 export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): Promise<ChangesKept | null> {
   const { db } = app;
-  const { person, answer, written, targets, tools, sources, given, rules, chatId, last = null, question, current, zone = serverTimeZone() } = opts;
+  const { person, answer, written, targets, tools, sources, given, rules, chatId, last = null, question, current, zone = serverTimeZone(), earlier, spoken } = opts;
   const userId = person.id;
   const cited: AiRunSource[] = sources.map((s) => ({ ...s, cited: false }));
   const run = { sources: cited, web: cited.some((s) => s.type === "web") };
@@ -1717,7 +1875,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   const leftOut = read.became.filter((one) => one === "unusable" || one === "many").length;
   const settings = rules();
   const pressed = !settings.applies || given.outside || untrusted(given.others, settings.trusted).length > 0;
-  const waiting = changesBefore(app, userId, { chatId, last }, answer, "open", ONCE_TOOLS);
+  const waiting = changesBefore(app, userId, { chatId, last }, answer, "open");
   /** Whether a change would wait for a press as it was written, beside all the others. */
   let asWritten: AskedChange[] | undefined;
   const wouldWait = (draft: ChangeDraft): boolean => {
@@ -1726,18 +1884,29 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     return waitOf(db, { userId, ...settings, outside: given.outside, others: given.others, changes: asWritten }, asWritten[read.drafts.indexOf(draft)]!).why.length > 0;
   };
   const reminds = read.drafts.some((draft) => draft.tool === "add_reminder");
-  const fresh: Fresh | null = waiting.length || reminds ? withoutWaiting(db, userId, zone, read.drafts, waiting, reminds ? remindersSet(db, userId) : new Set(), wouldWait) : null;
+  // What says more than a card that waits, or something else of the same, comes whole, and takes its place once it is kept.
+  const replaces = covered(db, userId, zone, waiting, read.drafts, earlier);
+  const still = waiting.filter((old) => !replaces.includes(old) || saysAllOf(db, userId, zone, old, read.drafts));
+  const fresh: Fresh | null =
+    waiting.length || reminds || read.drafts.some((draft) => draft.tool === "append_to_page")
+      ? withoutWaiting(db, userId, zone, read.drafts, still, reminds ? remindersSet(db, userId) : new Set(), wouldWait, notesFitted(app, userId, { chatId, last }, answer, question, still))
+      : null;
   const { drafts, at: place, there } = withoutThere(db, userId, zone, fresh?.drafts ?? read.drafts, !pressed);
   const became = read.became.map((one): ChangeWritten => {
     const at = typeof one === "number" && fresh ? fresh.at[one]! : one;
     return typeof at === "number" ? place[at]! : at;
   });
-  const elsewhere = { ...(fresh?.titles.length ? { waiting: fresh.titles } : {}), ...(fresh?.set.length ? { set: fresh.set } : {}) };
-  const rowsWaiting = read.became.map((one) => (typeof one === "number" ? (fresh?.rows[one] ?? 0) : 0));
+  const elsewhere = {
+    ...(fresh?.titles.length ? { waiting: fresh.titles } : {}),
+    ...(fresh?.stands.length ? { stands: fresh.stands, ...(spoken ? { told: true } : {}) } : {}),
+    ...(fresh?.set.length ? { set: fresh.set } : {}),
+  };
+  const countOf = (of: readonly number[] | undefined) => read.became.map((one) => (typeof one === "number" ? (of?.[one] ?? 0) : 0));
+  const leftOf = { waiting: countOf(fresh?.rows), stands: countOf(fresh?.lines), ...(spoken && fresh?.stands.length ? { told: namesSaid("ai.quick.stands", fresh.stands).join(" ") } : {}) };
   // All of it waits or is set already: no card more, and nothing to keep.
   if (!drafts.length) {
     const names = read.drafts.flatMap((draft, i) => (fresh?.at[i] === "waits" && ["update_database_row", "trash_row"].includes(draft.tool) && draft.targetId ? [draft.targetId] : []));
-    return { answer, changes: [], ...noteUnder({ ...elsewhere, leftOut }), became, waiting: rowsWaiting, names };
+    return { answer, changes: [], ...noteUnder({ ...elsewhere, told: false, leftOut }), became, ...leftOf, names };
   }
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
@@ -1825,7 +1994,62 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     const row = db.select().from(aiRunProposals).where(eq(aiRunProposals.id, id)).get();
     if (row) changes.push(previewOf(app, userId, result, row));
   }
-  return { answer, changes, ...noteUnder(result), became, waiting: rowsWaiting };
+  // Only what is really there takes the place of another: made, so already, or to be made by a press.
+  const isKept = (at: number | undefined) => {
+    const change = at === undefined ? undefined : changes[at];
+    return change?.proposal.status === "applied" || (change?.proposal.status === "open" && !change.problem);
+  };
+  // As it was written, where the other one was to go: what was left out of it waits on a third card. Else as it is now, without what still waits there.
+  const whole = read.drafts.filter((_, i) => {
+    const at = fresh ? fresh.at[i]! : i;
+    return typeof at === "number" && isKept(place[at]);
+  });
+  const goes = covered(db, userId, zone, replaces.filter((old) => !still.includes(old)), whole, earlier);
+  const made = covered(db, userId, zone, replaces.filter((old) => still.includes(old)), drafts.filter((_, i) => isKept(i)), earlier);
+  takePlace(app, userId, [...goes, ...made], answer);
+  return { answer, changes, ...noteUnder(result), became, ...leftOf };
+}
+
+/** Whether changes say no more than one that waits, although they cover it: the same rows, and maybe others beside them. */
+function saysAllOf(db: Db, userId: string, zone: string, old: EarlierChange, written: readonly ChangeDraft[]): boolean {
+  const alike = written.filter((one) => one.tool === old.tool && (one.targetId ?? null) === old.targetId && !one.instead);
+  if (!alike.length) return false;
+  if (old.tool === "create_page") return alike.some((one) => isSamePage(one, old) && holdsLines(old, one));
+  if (old.tool === "append_to_page") return alike.some((one) => holdsLines(old, one));
+  if (old.tool === "update_database_row") {
+    const held = old.arguments.values as Record<string, unknown>;
+    return alike.some((one) => Object.entries(one.arguments.values as object).every(([id, value]) => id in held && saysNoMore(value, held[id])));
+  }
+  // Each row that waits is written once more as it is.
+  const rows = newRowsOf(old)!.rows;
+  return withoutWaiting(db, userId, zone, alike, [old], new Set(), () => true, (draft) => ({ markdown: String(draft.arguments.markdown), there: [], waiting: [] })).rows.reduce((n, one) => n + one, 0) >= rows.length;
+}
+
+/** Fits the notes of an answer to the pages they are added to (ai-additions.ts): the lines of the notes before count for those after them. */
+function notesFitted(app: FastifyInstance, userId: string, conversation: Conversation, answer: string, question: string, open: readonly EarlierChange[]): (draft: ChangeDraft, waits: boolean) => FittedNote {
+  const { db } = app;
+  const known = new Map<string, { end: PageEnd; made: ReadonlySet<string>; held: ReadonlySet<string>; now: Set<string>; title: string[] }>();
+  return ({ targetId, arguments: args, again = false }, waits) => {
+    const markdown = String(args.markdown);
+    const id = String(targetId);
+    let page = known.get(id);
+    if (!page) {
+      const held = new Set(open.flatMap((one) => (one.tool === "append_to_page" && one.targetId === id ? notesIn(String(one.arguments.markdown)) : [])));
+      page = { end: endOf(app, id), made: notesMade(db, userId, conversation, answer, id), held, now: new Set(), title: wordsOf(getChain(db, id)[0]?.title ?? "") };
+      known.set(id, page);
+    }
+    const { end, made, held, now, title } = page;
+    const fits = fitNote(markdown, {
+      end,
+      message: question,
+      namesPlace: (word) => title.includes(word) || PLACE_NAMED.test(word),
+      isThere: (note) => !again && (end.items.has(note) || (made.has(note) && end.lines.has(note))),
+      isWaiting: (note) => !again && waits && held.has(note),
+      isTwice: (note) => !again && now.has(note),
+    });
+    for (const note of notesIn(fits.markdown)) now.add(note);
+    return fits;
+  };
 }
 
 // --- A question ---------------------------------------------------------------------------------------------------------------------
@@ -1884,7 +2108,7 @@ const WAITS_SAID: Record<AiWaitReason, string> = {
   problem: "it can't be made as things are",
 };
 /** Why a change that the model wrote isn't among those of the answer. */
-const LEFT_OUT = { double: "the same as one before it", unusable: "it names nothing that can be changed, or nothing in it fits", many: "more than one answer may change", waits: "it waits for the person's press already, under another answer", set: "the same reminder is set already for that time" } as const;
+const LEFT_OUT = { double: "the same as one before it", unusable: "it names nothing that can be changed, or nothing in it fits", many: "more than one answer may change", waits: "it waits for the person's press already, under another answer", stands: "it stands on that page already", set: "the same reminder is set already for that time" } as const;
 
 /**
  * What became of each change that the model wrote, for it to be told, in the order it wrote them: numbers and the app's own
@@ -1905,7 +2129,10 @@ function changesSaid(made: ChangesKept, written: number): string[] {
     // Those of its rows that are there already stand in a change of their own behind it.
     const apart = became.includes(at + 1) ? undefined : made.changes[at + 1];
     const waiting = made.waiting?.[i];
-    return `Change ${i + 1}: ${changeState(made.changes[at])}${apart ? `; ${apart.changes.length} of its rows ${changeState(apart)}` : ""}${waiting ? `; ${waiting} of its rows left out, as they wait for the person's press already, under another answer` : ""}.`;
+    const stands = made.stands?.[i];
+    return `Change ${i + 1}: ${changeState(made.changes[at])}${apart ? `; ${apart.changes.length} of its rows ${changeState(apart)}` : ""}${waiting ? `; ${waiting} of its ${apart || made.changes[at]?.proposal.tool !== "append_to_page" ? "rows" : "lines"} left out, as they wait for the person's press already, under another answer` : ""}${
+      stands ? `; ${stands} of its lines left out, as they stand on that page already` : ""
+    }.`;
   });
 }
 
@@ -1923,9 +2150,15 @@ function changeState(change: AiProposalPreview | undefined): string {
   return `not made yet, it waits for the person's confirmation (${waits.length ? WAITS_SAID[waits[0]!] : "the person decides"})`;
 }
 
-/** What a change is about, by the titles that stand in it: text of anybody, for a model only between the tags of its answer. */
+/** What a change of an earlier answer is called when a model is told of it; not a reminder, nor one of cells. */
+const TOLD_AS: Record<string, string> = { add_database_row: "new rows:", create_page: "a new page:", append_to_page: "text added:", trash_row: "to the trash:", use_template: "a page from the template" };
+/** The first lines named of a text that is added. */
+const LINES_NAMED = 3;
+
+/** What a change is about, by the titles that stand in it, and by the first lines of a text: anybody's words, for a model only between the tags of its answer. */
 function changeTitles({ changes, place }: AiProposalPreview): string {
   const titles = changes.flatMap((one) => {
+    if (one.kind === "append") return prosemirrorToText(readSentMarkdown(one.markdown)).split("\n").filter((line) => line.trim()).slice(0, LINES_NAMED);
     if (one.kind === "page" || one.kind === "trash") return [one.title];
     if (one.kind === "template") return [one.name];
     if (one.kind === "reminder") return [one.text];
@@ -1935,8 +2168,8 @@ function changeTitles({ changes, place }: AiProposalPreview): string {
 }
 
 const CODE = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/;
-/** A ref of something that can be changed, or a handle of a page of the web, as a model is given them. */
-const REF = /[SPRDT]\d{1,3}|[wu]\d{1,3}/;
+/** A ref of something that can be changed, or of a change that waits (C), or a handle of a page of the web, as a model is given them. */
+const REF = /[SPRDTC]\d{1,3}|[wu]\d{1,3}/;
 /**
  * The word of the tags around the material, in whatever case, alone or with what follows it in a tag, written out or cut short: a
  * model that finds no number to refer to rows by makes a reference of it ("[Material]").
@@ -2100,6 +2333,10 @@ function objectWithin(told: Record<string, unknown>, most: number): string {
   return tries.map(([value, longest]) => written(value, longest)).find((object) => object.length <= most) ?? "{}";
 }
 
+/** A text that is too long without its middle: a page of notes grows at its end. */
+const cutMiddle = (text: string, most: number): string =>
+  text.length <= most ? text : `${cut(text, Math.floor(most / 2))}\n${text.slice(text.length - Math.ceil(most / 2) + 1).replace(/^[\uDC00-\uDFFF]/, "")}`;
+
 /** A bound that the caller gives, as a whole number within what it may be; `instead` when it gives none. */
 const bound = (value: unknown, instead: number, least: number, most: number): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(most, Math.max(least, Math.floor(value))) : instead;
@@ -2203,10 +2440,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const turns = input.small ? SMALL_TURNS : TURNS;
   const earlier = input.history ?? [];
   const wordsAt = wordsOfAnswers(db, userId, places, earlier);
-  const first = Math.max(0, earlier.length - turns.most);
+  const contents = earlier.map((turn, i) =>
+    turn.role === "assistant" && cameToNothing(turn.content) ? NO_ANSWER_BEFORE : cut(turn.content, i < earlier.length - turns.whole ? turns.older : turns.characters),
+  );
+  let first = earlier.length;
+  for (let left = turns.all; first > Math.max(0, earlier.length - turns.most) && (left -= contents[first - 1]!.length) >= 0; ) first--;
   const history = earlier.slice(first).map((turn, i) => ({
     role: turn.role,
-    content: turn.role === "assistant" && cameToNothing(turn.content) ? NO_ANSWER_BEFORE : cut(turn.content, turns.characters),
+    content: contents[first + i]!,
     words: wordsAt(first + i),
     web: turn.role === "assistant" && turn.web === true,
     answer: turn.answer ?? (first + i === earlier.length - 1 ? input.newestAnswer : null),
@@ -2296,6 +2537,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   let ms = 0;
   /** Where the results stand that were written last, in the messages. */
   let lastResults = -1;
+  /** The changes that wait under earlier answers, by the names the model is told them by (C1…). */
+  const earlierNamed = new Map<string, string>();
   /** The changes of the answer once some were kept: the id they are kept under, and the note under them. */
   let answer: string | undefined;
   let under: string | undefined;
@@ -2347,12 +2590,20 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
   /** What became of the changes of an earlier answer that a model isn't given, in the app's own words and numbers: none of what they hold. */
   const becameOf = (earlier: string | null | undefined): string => {
-    const all = typeof earlier === "string" ? answerChanges(app, userId, earlier).map(({ proposal }) => proposal) : [];
+    const run = typeof earlier === "string" ? resultOf(db, userId, earlier) : null;
+    const all = run ? db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, earlier!)).all() : [];
     if (!all.length) return "";
-    const made = all.filter(({ status, undo }) => status === "applied" && !isTakenBack(undo)).length;
+    const made = all.filter((one) => one.status === "applied" && !isTakenBack(undoView(one).undo)).length;
     const waiting = all.filter(({ status }) => status === "open").length;
-    const others = all.length - made - waiting;
-    const each = [...(made ? [`${made} made`] : []), ...(waiting ? [`${waiting} waiting for the person's press`] : []), ...(others ? [`${others} not made`] : [])];
+    const { replacedBy = {} } = run!;
+    const replaced = all.filter(({ id }) => id in replacedBy).length;
+    const others = all.length - made - waiting - replaced;
+    const each = [
+      ...(made ? [`${made} made`] : []),
+      ...(waiting ? [`${waiting} waiting for the person's press`] : []),
+      ...(replaced ? [`${replaced} replaced by a later one`] : []),
+      ...(others ? [`${others} not made`] : []),
+    ];
     return ` It suggested ${all.length} ${all.length === 1 ? "change" : "changes"}: ${each.join(", ")}.`;
   };
 
@@ -2474,6 +2725,20 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const matching = rowsFound(db, userId, inside, [...new Set([...fitting, ...earlierRows])], may);
     const rows = [...new Map([...matching, ...near.rows].map((row) => [row.id, row])).values()].slice(0, AI_QUICK_LIMITS.rowsRead);
 
+    // Where the conversation wrote to can be written to again, however long the message is. A place whose title may not be given is offered by its
+    // ref under the app's own words, as the page that is open is: nothing that stands there is read for a note.
+    const conversation = { chatId, last };
+    const wentTo = acts && everything ? lastPlacesOf(db, userId, conversation, answerId).filter((id) => atLeast(readable.role(id), "editor") && !places.lost(id)) : [];
+    const lastUnnamed = new Set(
+      wentTo.filter((id) => {
+        if (id === current || readable.chain(id)[0]?.kind === "database") return false;
+        const wasLeft = outsideLeft.has(id);
+        if (may(id)) return false;
+        if (!wasLeft) outsideLeft.delete(id);
+        return true;
+      }),
+    );
+
     const openIsGiven = !!current && (!!input.page || may(current));
     // Left out as it came from outside, the page they have open can still be written to: its ref is given under the app's own words. Nothing
     // that stands there is read for that, so a note that is added to it doesn't wait.
@@ -2490,14 +2755,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           // With the whole names of the databases that hold a word of it: "the shopping list" means "Shopping".
           request: [question, ...byName.flatMap((id) => known.get(id)?.title ?? [])].join("\n"),
           current,
-          pageIds: [...(openIsGiven || openByRef ? [current!] : []), ...rows.map((r) => r.id), ...matches.filter((p) => p.kind === "page").slice(0, 5).map((p) => p.id)],
+          pageIds: [...(openIsGiven || openByRef ? [current!] : []), ...wentTo.filter((id) => id !== current), ...rows.map((r) => r.id), ...matches.filter((p) => p.kind === "page").slice(0, 5).map((p) => p.id)],
           tools,
           templates: templatesOn(settings),
           // Kept to the open page, nothing is told of a database elsewhere that the question doesn't name.
           ...(everything ? {} : { others: databases.map((d) => d.id) }),
           most: { pages: AI_QUICK_LIMITS.rowsRead + 10, databases: PLACES },
           may: {
-            page: (id) => (id === current && (openIsGiven || openByRef)) || may(id),
+            page: (id) => (id === current && (openIsGiven || openByRef)) || lastUnnamed.has(id) || may(id),
             database: (id) => (openIsGiven && (id === current || id === openDatabase)) || rows.some((row) => row.databaseId === id) || give(places.names(id), id),
             // The name of a space is a text of whoever writes there. Where they neither name it nor are given anything else of it, it is
             // of no use to a request, and would make its changes wait: it isn't given, so it doesn't count.
@@ -2511,7 +2776,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         })
       : [];
     const targets = state.targets.add(
-      openByRef ? found.map((target) => (target.id !== current ? target : target.kind === "row" ? { ...target, title: OPEN_UNNAMED, cells: "" } : { ...target, title: OPEN_UNNAMED })) : found,
+      found.map((target) => {
+        const title = openByRef && target.id === current ? OPEN_UNNAMED : lastUnnamed.has(target.id) ? LAST_UNNAMED : null;
+        return title === null ? target : target.kind === "row" ? { ...target, title, cells: "" } : { ...target, title };
+      }),
     );
     // The rows are listed below, with their cells: here only where something can go.
     const listing = targets.filter((target) => target.kind !== "row");
@@ -2520,6 +2788,17 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // A place that found no room here keeps its ref, and can't be named in a change.
     state.targets.tell([...targets.filter((target) => target.kind === "row"), ...listed.listed]);
     for (const target of listed.listed) if (target.kind === "database") giveWords(given, places.names(target.id));
+    // The refs of these places, the last one first, and how that one ends: the form that a note takes there is no text of it.
+    const wentRefs = wentTo.flatMap((id) => (targets.some((target) => target.id === id && (target.kind === "row" || listed.listed.includes(target))) ? (refs.get(id) ?? []) : []));
+    const lastPage = wentTo.find((id) => refs.get(id) === wentRefs[0] && readable.chain(id)[0]?.kind !== "database");
+    const lastEnd = lastPage ? endOf(app, lastPage) : null;
+    const wentSaid = wentRefs.length
+      ? [
+          `In this conversation their notes went to ${wentRefs[0]}${wentRefs.length > 1 ? `, and before that to ${wentRefs.slice(1).join(" and ")}` : ""}.` +
+            (lastEnd?.list ? ` ${wentRefs[0]} ends in ${ENDS_IN[lastEnd.list]}.` : "") +
+            (lastEnd ? " What stands there already is left out by the app: it needn't be looked up for a note." : ""),
+        ]
+      : [];
 
     /** The parts of the material, in their order. Some speak of looking things up, where that can be done (`look`): that is known last. */
     const parts: (string | ((look: boolean) => string[]))[] = [];
@@ -2665,7 +2944,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const table = page?.kind === "database" ? readDatabaseRows(db, userId, current, { room: sizes.page / 2, now, today: span.today, within: current, only: mayHere, row: mayHere }) : null;
       const shown = content && withoutNames(content, mayHere);
       // In the text that the browser has of it, titles and names can't be told from the rest: with one that may not be given, the page's own is.
-      const text = table ? table.text : shown && (shown !== content || input.page?.text === undefined) ? cut(prosemirrorToText(shown), input.page ? sizes.page : sizes.page / 2) : (input.page?.text ?? "");
+      // So it is where that is longer, and one of them has to be cut: the browser cuts at the end, where a page of notes has its newest ones.
+      const most = Math.max(LEAST_ROOM, Math.floor(input.page ? sizes.page : sizes.page / 2) - (own?.length ?? 0) - 2);
+      const [held, sent] = [shown ? prosemirrorToText(shown) : "", input.page?.text];
+      const isWhole = !!shown && (shown !== content || sent === undefined || (sent.length > most && held.length >= sent.length));
+      const text = table ? table.text : cutMiddle(isWhole ? held : (sent ?? ""), most);
       const title = input.page?.title || page?.title || "Untitled";
       // The page is a source of the answer: a link to it may stay in what the answer writes.
       const n = state.sources.number({ type: "page", id: current, title });
@@ -2705,7 +2988,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const read = last && input.newestAnswer === last && !done.length && question.length < FOLLOW_UP.characters ? resultOf(db, userId, last) : null;
     const isGiven = !!read && (all || askEach || goesOn || (!read.outside && (wide || !untrusted(read.others ?? [], trusted).length)));
     const waiting = isGiven ? answerChanges(app, userId, last!).filter((change) => change.proposal.status === "open" && change.proposal.waits.includes("there")) : [];
-    if (waiting.length) giveAll(given, read!);
+    const stood = isGiven ? namesOf(read.stands) : [];
+    if (waiting.length || stood.length) giveAll(given, read!);
     for (const { proposal } of waiting) if (proposal.targetId && getChain(db, proposal.targetId).length) giveWords(given, places.page(proposal.targetId));
     const twice = waiting.length
       ? [
@@ -2714,43 +2998,68 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           aiFence.block(tag, waiting.map(changeTitles).join("\n"), { kind: "rows that are there already" }),
         ]
       : [];
+    if (stood.length)
+      twice.push(
+        "The last answer left out these lines of a text, as they stand on that page already. When they say now that they want them all the same, add these and no others, " +
+          'with "again":true beside "markdown".',
+        aiFence.block(tag, stood.map((line) => `"${line}"`).join("\n"), { kind: "lines that stand there already" }),
+      );
     // What waits under the answers before this one: a model that doesn't know it takes it for made, or writes it again beside what is new.
     // Only what makes nothing more wait: where it holds words of others that this answer isn't given anyway, it is left unsaid.
-    const conversation = { chatId, last };
-    const openBefore = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "open", ONCE_TOOLS) : [];
-    // What is made is of use only where something is to be done: told of it, a model doesn't write it once more beside what is new.
-    const appliedBefore = acts && !done.length && !toKnow ? changesBefore(app, userId, conversation, answerId, "applied", TOLD_TOOLS, EARLIER_TOLD.applied) : [];
-    const mayTell = ({ change, targetId, read }: EarlierChange): boolean => {
-      const place = targetId ?? change.proposal.appliedRef;
-      return isGivenAnyway({ outside: read.outside || read.web, others: read.others }) && (!place || isGivenAnyway(places.page(place)));
-    };
-    const lineOf = ({ change }: EarlierChange): string => {
+    const openBefore = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "open") : [];
+    const madeUntilNow = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "applied") : [];
+    const isLost = (id: string) => !spaces.some((space) => space.id === id) && places.lost(id);
+    const mayTell = ({ about, read }: EarlierChange): boolean =>
+      isGivenAnyway({ outside: read.outside || read.web, others: read.others }) && about.every((id) => (spaces.some((space) => space.id === id) ? isGivenAnyway(places.space(id)) : !isLost(id) && isGivenAnyway(places.page(id))));
+    const lineOf = ({ tool, change }: EarlierChange): string => {
       const cells = change.changes.flatMap((one) => (one.kind === "cells" ? one.cells.map((cell) => `"${cut(cell.property.name, 40)}"`) : []));
       const [first] = change.changes;
-      const what = first?.kind === "reminder" ? `the reminder for ${weekday(first.date.slice(0, 10), "short")} ${first.date.replace("T", " ")}:` : cells.length ? `the cells ${cells.join(", ")}` : "new rows:";
-      return cut(`- ${what} ${changeTitles(change)}`, EARLIER_LINE);
+      const what = first?.kind === "reminder" ? `the reminder for ${weekday(first.date.slice(0, 10), "short")} ${first.date.replace("T", " ")}:` : cells.length ? `the cells ${cells.join(", ")}` : (TOLD_AS[tool] ?? "a change:");
+      return cut(`${what} ${changeTitles(change)}`, EARLIER_LINE);
     };
-    const waitStill = openBefore.filter((one) => TOLD_TOOLS.includes(one.tool) && !waiting.some((other) => other.proposal.id === one.change.proposal.id) && mayTell(one)).slice(-EARLIER_TOLD.open);
-    const areMade = appliedBefore.filter(mayTell);
+    /** The newest of these that there is room for, in their order, each with its line. */
+    const told = (all: readonly EarlierChange[], room: number): [EarlierChange, string][] => {
+      const out: [EarlierChange, string][] = [];
+      for (const one of [...all].reverse().filter(mayTell)) {
+        const line = lineOf(one);
+        if ((room -= line.length + 5) < 0) break;
+        out.unshift([one, line]);
+      }
+      return out;
+    };
+    const most = input.small ? SMALL_EARLIER_TOLD : EARLIER_TOLD;
+    const waitStill = openBefore.filter((one) => !waiting.some((other) => other.proposal.id === one.change.proposal.id));
+    const waitTold = told(waitStill, most.open);
+    waitTold.forEach(([one], i) => earlierNamed.set(`C${i + 1}`, one.change.proposal.id));
+    // What went to the trash since, or by this conversation, is only counted: no title of it is said.
+    const trashed = madeUntilNow.filter((one) => one.tool === "trash_row").length;
+    const stillThere = madeUntilNow.filter((one) => one.tool !== "trash_row" && !one.about.some(isLost));
+    const madeTold = told(stillThere, most.applied);
+    const [waitMore, madeMore] = [waitStill.length - waitTold.length, stillThere.length - madeTold.length];
     const fromBefore = [
-      ...(waitStill.length
+      ...wentSaid,
+      ...(waitTold.length
         ? [
-            "These changes of your earlier answers wait for the person's press on their cards: none of them is made yet. When they ask for something more, write only that, and not these once more. " +
-              "When they want one of these otherwise, write it as they want it, and say that the card before it can be dismissed.",
-            aiFence.block(tag, waitStill.map(lineOf).join("\n"), { kind: "changes that wait for a press" }),
+            "These changes of your earlier answers wait for the person's press: none of them is made yet. When they ask for something more, write only that, and not these once more. " +
+              'When they want one of these otherwise, write it whole, as they want it now, with its name beside "tool" ({"tool":"…","instead":"C1","arguments":{…}}): the app then closes the one before. Never ask them to dismiss one.',
+            aiFence.block(tag, waitTold.map(([, line], i) => `C${i + 1}: ${line}`).join("\n"), { kind: "changes that wait for a press" }),
           ]
         : []),
-      ...(areMade.length
+      ...(waitMore ? [`${waitMore} ${waitTold.length ? "more " : ""}${waitMore === 1 ? "change of your earlier answers waits" : "changes of your earlier answers wait"} for the person's press, not described here: not made yet.`] : []),
+      ...(madeTold.length
         ? [
             "These changes of your earlier answers are made. When they ask for something more, write only that, and not these once more.",
-            aiFence.block(tag, areMade.map(lineOf).join("\n"), { kind: "changes that are made" }),
+            aiFence.block(tag, madeTold.map(([, line]) => `- ${line}`).join("\n"), { kind: "changes that are made" }),
           ]
         : []),
+      ...(madeMore ? [`${madeMore} ${madeTold.length ? "more " : ""}${madeMore === 1 ? "change of your earlier answers is" : "changes of your earlier answers are"} made, not described here.`] : []),
+      ...(trashed ? [`${trashed} ${trashed === 1 ? "page or row was" : "pages or rows were"} moved to the trash by your earlier answers.`] : []),
     ];
     // Where something like it waits, is set or is so already, nothing may come of what they ask for now.
     unsure =
       openBefore.length > 0 ||
-      (tools.includes("add_reminder") && (reminds || appliedBefore.some((one) => one.tool === "add_reminder")) && remindersSet(db, userId).size > 0) ||
+      wentTo.some((id) => readable.chain(id)[0]?.kind !== "database" && [...endOf(app, id).items].some((line) => wordsHit(line, words) * 2 > wordsOf(line).length)) ||
+      (tools.includes("add_reminder") && (reminds || madeUntilNow.some((one) => one.tool === "add_reminder")) && remindersSet(db, userId).size > 0) ||
       (acts && rows.some((row) => row.done === true && holdsName(askedFor, fold(row.title))));
     // The conversation holds the texts of the answers alone. Left at that, a model takes them for whole replies, and writes one like
     // them: that something is added now, without the change. And what was read on the web keeps nobody from asking for one.
@@ -2998,19 +3307,20 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       closing = t("ai.quick.notHere");
       return { over: false, changed: line("could not be made (changes are turned off here)") };
     }
-    const made = await keepChanges(app, { person, answer: answerId, written, targets: state.targets.usable(), tools, zone, sources: state.sources.list(), given, rules, chatId, last, question, current });
+    const made = await keepChanges(app, { person, answer: answerId, written, targets: state.targets.usable(), tools, zone, sources: state.sources.list(), given, rules, chatId, last, question, current, earlier: earlierNamed, spoken: input.spoken === true });
     if (!made) {
       closing = t("ai.quick.unclear");
       return { over: false, changed: line(`left out (${LEFT_OUT.unusable})`) };
     }
-    // All of it waits under another answer or is set already: this one has no card, and says so.
+    // All of it waits under another answer, stands there or is set already: this one has no card, and says so.
     if (!made.changes.length && made.note) {
       takeBack(emit);
       closing = made.note;
       giveNamed(given, made.names ?? [], places);
       return { over: false, changed: changesSaid(made, written.length) };
     }
-    closing = "";
+    // Nobody hears the note under the changes.
+    closing = made.told ?? "";
     // All of it was so already: the cards say that of each. An older browser takes no text after them.
     if (input.v === 2 && made.became && made.changes.length && made.changes.every((change) => change.proposal.status === "applied" && isSoAlready(change.changes) && change.proposal.undo === null)) {
       takeBack(emit);
@@ -3328,8 +3638,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
 // --- What the answers of a conversation were given ------------------------------------------------------------------------------------
 
-/** The most turns of the conversation before it that any answer is given (the plugin's MAX_TURNS). */
-const TURNS_GIVEN = 20;
+/** The most turns of the conversation before it that any answer is given: those worked out in steps get fewer (the plugin's MAX_TURNS). */
+const TURNS_GIVEN = TURNS.most;
 
 /**
  * What each answer among these turns was given that isn't the person's own. One that doesn't say so itself may repeat whatever the
@@ -3375,6 +3685,10 @@ type ReadResult = {
   outsideFrom?: string[];
   /** Where the conversation isn't kept: the answer before it that had changes. */
   after?: string;
+  /** The lines of a text that were left out, as they stood on its page. */
+  stands?: string[];
+  /** Of its changes that were closed for a newer one, by their ids: the answer that has that one. */
+  replacedBy?: Record<string, string>;
 };
 const resultOf = (db: Db, userId: string, runId: string) =>
   db.select({ result: aiRuns.result }).from(aiRuns).where(and(eq(aiRuns.id, runId), eq(aiRuns.userId, userId))).get()?.result as ReadResult | null | undefined;
