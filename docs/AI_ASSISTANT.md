@@ -438,7 +438,9 @@ was left out of it. When nothing else is left, there is no new card, and the ans
 press already. The app looks at the open cards of the same conversation, and compares as above: the database, the title
 and the day. A row that says more than the one that waits, a time or an amount, comes on a card of its own, as you may
 have put something right: dismiss the older one then. So does one you want once more ("another bread"), and one whose
-card you have dismissed. A change of cells is left out when the last card that waits for that row holds the same.
+card you have dismissed. A change of cells is left out when the last card that waits for that row holds the same. So is
+a new page, a text for a page or a deletion that is written once more just as it waits, as a model easily does when you
+say "go ahead": no word applies a change, and a press on the first list does.
 
 When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
 the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
@@ -1795,6 +1797,7 @@ result, the lines around the texts included:
   of the conversation, the newest 8, unless that would make this answer's changes wait for whose words they are. What it
   writes again all the same is compared by the server when the changes are kept, with every open change of the
   conversation that a press can still make (30 at most): one that was applied in part, refused or dismissed doesn't count.
+  A new page, a text for a page and a deletion are compared by all that they hold, and the model isn't told of them.
   It is left out only where the new one would wait for a press, too: with changes made at once by now, "add them" adds
   them. The titles are kept with the answer (`waiting` in its result) and named in its note. An answer of which nothing is
   left keeps no changes, and ends with that sentence. The last 5 changes that were made, and weren't undone, are told as
@@ -2009,7 +2012,7 @@ Only that a change was taken back is still known then (`final`), or it would pas
 | --- | --- |
 | New page, new rows, page from a template | They go to the trash, unless somebody else has worked on them since: also by a to-do ticked in **Tasks**, or a link made from the other side of a two-way relation. |
 | Cells of a row | Each gets its value from before, if it still holds what the change wrote and its column is of the same type. |
-| Text at the end of a page | The blocks that were added are taken out, if they are as they were added. |
+| Text at the end of a page (before the empty line that the editor keeps there) | The blocks that were added are taken out, if they are as they were added. |
 | Row or page moved to the trash | It comes out of the trash. |
 
 - What somebody changed since stays as it is, and is named. If all of it stays, nothing is changed, and it can be tried again.
