@@ -2357,7 +2357,9 @@ export const it: Catalogue = {
   "fileImport.failed": "L'importazione si è interrotta: {error}",
   "fileImport.filesPage": "File importati",
   "fileImport.intro":
-    "File Markdown (.md), HTML, Word (.docx), di testo e CSV, o uno .zip che li contiene: una cartella di note o un'esportazione da un altro strumento. Le cartelle diventano pagine con le loro sottopagine, un CSV diventa un database, immagini e file vengono copiati e i link tra i file collegano le pagine.",
+    "File Markdown (.md), HTML, Word (.docx), di testo e CSV, o uno .zip che li contiene: una cartella di note o un'esportazione da un altro strumento.",
+  "fileImport.introMore":
+    "Le cartelle diventano pagine con le loro sottopagine, un CSV diventa un database, immagini e file vengono copiati e i link tra i file collegano le pagine.",
   "fileImport.into": "Sotto «{title}»",
   "fileImport.limitHelp": "Gli amministratori possono aumentare questo limite in Amministrazione › Sicurezza.",
   "fileImport.limits": "I file oltre {max} MB vengono esclusi. Viste, commenti e cronologia di altri strumenti non vengono importati.",
@@ -2888,7 +2890,8 @@ export const it: Catalogue = {
   "notion.reason.multi_source": "Un database collegato non può mostrare più fonti di dati.",
   "notion.again": "Importa di nuovo",
   "notion.againHelp":
-    "Gli elementi nuovi vengono aggiunti; quelli esistenti vengono aggiornati solo quando è sicuro. Anche se sposti o rinomini gli elementi importati, o rimuovi il secret, restano collegati ai loro originali in Notion. Le modifiche fatte qui e i contenuti scritti insieme vengono conservati.",
+    "Gli elementi nuovi vengono aggiunti; quelli esistenti vengono aggiornati solo quando è sicuro. Le modifiche fatte qui e i contenuti scritti insieme vengono conservati.",
+  "notion.againMore": "Anche se sposti o rinomini gli elementi importati, o rimuovi il secret, restano collegati ai loro originali in Notion.",
   "notion.release": "Consenti di reimportare gli elementi eliminati",
   "notion.releaseHelp": {
     one: "{count} elemento importato è stato eliminato definitivamente qui. È ancora collegato al suo originale, quindi non viene importato di nuovo.",
@@ -2915,8 +2918,8 @@ export const it: Catalogue = {
   "notion.csv.link": "Link in Notion",
   "notion.csv.where": "Pagina o database",
   "notion.details.download": "Scarica l'elenco (CSV)",
-  "notion.details.help":
-    "Apri una categoria per vederne i dettagli. Solo alcune voci hanno un link a Notion. I totali comprendono anche i dettagli non elencati; controlla il rapporto prima di modificare qualcosa in Notion.",
+  "notion.details.help": "I totali comprendono anche i dettagli non elencati; controlla il rapporto prima di modificare qualcosa in Notion.",
+  "notion.details.helpMore": "Apri una categoria per vederne i dettagli. Solo alcune voci hanno un link a Notion.",
   "notion.details.more": { one: "…e {count} altro, non elencato", other: "…e altri {count}, non elencati" },
   "notion.details.open": "Apri in Notion",
   "notion.done": "Importazione completata.",
@@ -2926,11 +2929,12 @@ export const it: Catalogue = {
     "Whispmind non può calcolare queste formule. Quando è possibile, i loro risultati vengono conservati come numeri, caselle di controllo, date o testo.",
   "notion.formulasTitle": "Formule conservate come valori",
   "notion.howTo": "Dai a Whispmind l'accesso a Notion",
-  "notion.intro":
-    "Importa pagine, database, contenuti, righe, relazioni, calcoli, file e viste, anche collegate, con i filtri, gli ordinamenti e l'aspetto che Whispmind può riprodurre.",
+  "notion.intro": "Importa pagine, database e file con contenuti, righe, relazioni e calcoli.",
+  "notion.introMore": "Anche le viste, comprese quelle collegate, vengono importate con i filtri, gli ordinamenti e l'aspetto che Whispmind può riprodurre.",
   "notion.lastImport": "Ultima importazione: {date}.",
   "notion.limits":
-    "Pulsanti, commenti e cronologia non vengono importati. Le viste e le impostazioni non supportate vengono segnalate; la vista predefinita e l'ordine delle schede possono essere diversi. I filtri importati solo in parte possono mostrare più righe, ma sempre solo quelle a cui hai accesso.",
+    "Pulsanti, commenti e cronologia non vengono importati. I filtri importati solo in parte possono mostrare più righe, ma sempre solo quelle a cui hai accesso.",
+  "notion.limitsMore": "Le viste e le impostazioni non supportate vengono segnalate; la vista predefinita e l'ordine delle schede possono essere diversi.",
   "notion.noSpace": "Per importare in uno spazio devi esserne editor.",
   "notion.note.breadcrumb": "I percorsi di navigazione vengono esclusi",
   "notion.note.columns": "Disposizione delle colonne non conservata (rapporti precedenti)",
@@ -2962,8 +2966,8 @@ export const it: Catalogue = {
   "notion.phase.pages": "Creazione delle pagine…",
   "notion.phase.rows": "Compilazione delle righe…",
   "notion.refresh": "Importa di nuovo anche le pagine che non sono cambiate in Notion",
-  "notion.refreshHelp":
-    "Ricontrolla i dati importati senza sovrascrivere le modifiche fatte qui. I contenuti scritti insieme e quelli di cui non si conosce lo stato iniziale restano come sono; i conflitti vengono segnalati.",
+  "notion.refreshHelp": "Ricontrolla i dati importati senza sovrascrivere le modifiche fatte qui.",
+  "notion.refreshMore": "I contenuti scritti insieme e quelli di cui non si conosce lo stato iniziale restano come sono; i conflitti vengono segnalati.",
   "notion.running": "Importazione in corso. Puoi lasciare questa pagina, continua da sola.",
   "notion.space": "Nello spazio",
   "notion.start": "Importa",

@@ -2383,7 +2383,9 @@ export const es: Catalogue = {
   "fileImport.failed": "La importación se detuvo: {error}",
   "fileImport.filesPage": "Archivos importados",
   "fileImport.intro":
-    "Archivos Markdown (.md), HTML, Word (.docx), de texto y CSV, o un .zip que los contenga: una carpeta de notas o una exportación de otra herramienta. Las carpetas se convierten en páginas con sus subpáginas, un CSV se convierte en una base de datos, las imágenes y archivos se copian y los enlaces entre archivos enlazan las páginas.",
+    "Archivos Markdown (.md), HTML, Word (.docx), de texto y CSV, o un .zip que los contenga: una carpeta de notas o una exportación de otra herramienta.",
+  "fileImport.introMore":
+    "Las carpetas se convierten en páginas con sus subpáginas, un CSV se convierte en una base de datos, las imágenes y archivos se copian y los enlaces entre archivos enlazan las páginas.",
   "fileImport.into": "Dentro de «{title}»",
   "fileImport.limitHelp": "Los administradores pueden aumentar este límite en Administración › Seguridad.",
   "fileImport.limits": "Los archivos de más de {max} MB se omiten. Las vistas, los comentarios y el historial de otras herramientas no se importan.",
@@ -2914,7 +2916,8 @@ export const es: Catalogue = {
   "notion.reason.multi_source": "Una base de datos enlazada no puede reunir varias fuentes de datos.",
   "notion.again": "Importar de nuevo",
   "notion.againHelp":
-    "Se añade lo nuevo, y lo que ya existe solo se actualiza cuando es seguro. Aunque muevas o renombres lo importado, u olvides el secreto, se sigue recordando su origen en Notion. Se conservan los cambios hechos aquí y el contenido colaborativo existente.",
+    "Se añade lo nuevo, y lo que ya existe solo se actualiza cuando es seguro. Se conservan los cambios hechos aquí y el contenido colaborativo existente.",
+  "notion.againMore": "Aunque muevas o renombres lo importado, u olvides el secreto, se sigue recordando su origen en Notion.",
   "notion.release": "Permitir volver a importar lo eliminado",
   "notion.releaseHelp": {
     one: "{count} elemento importado se eliminó definitivamente aquí. No se vuelve a importar, porque se recuerda su origen en Notion.",
@@ -2940,7 +2943,8 @@ export const es: Catalogue = {
   "notion.csv.link": "Enlace en Notion",
   "notion.csv.where": "Página o base de datos",
   "notion.details.download": "Descargar la lista (CSV)",
-  "notion.details.help": "Abre una categoría para ver los detalles registrados. Solo algunas entradas tienen enlaces a Notion. Los totales incluyen detalles no listados; revisa el informe antes de cambiar nada en Notion.",
+  "notion.details.help": "Los totales incluyen detalles no listados; revisa el informe antes de cambiar nada en Notion.",
+  "notion.details.helpMore": "Abre una categoría para ver los detalles registrados. Solo algunas entradas tienen enlaces a Notion.",
   "notion.details.more": { one: "…y {count} más, sin listar", other: "…y {count} más, sin listar" },
   "notion.details.open": "Abrir en Notion",
   "notion.done": "Importación terminada.",
@@ -2949,11 +2953,14 @@ export const es: Catalogue = {
   "notion.formulasHelp": "Whispmind no puede calcular estas fórmulas. Cuando es posible representarlos, los resultados importados se guardan como números, casillas, fechas o texto.",
   "notion.formulasTitle": "Fórmulas conservadas como valores",
   "notion.howTo": "Cómo dar a Whispmind acceso a Notion",
-  "notion.intro":
-    "Importa páginas, bases de datos, contenido, filas, relaciones, cálculos, archivos y las vistas normales o enlazadas que se puedan reproducir, con los filtros, el orden y el aspecto que sean compatibles.",
+  "notion.intro": "Importa páginas, bases de datos y archivos con su contenido, sus filas, relaciones y cálculos.",
+  "notion.introMore":
+    "Las vistas, también las enlazadas, se importan con sus filtros, su orden y su aspecto, en la medida en que Whispmind puede reproducirlos.",
   "notion.lastImport": "Última importación: {date}.",
   "notion.limits":
-    "No se importan los botones, los comentarios ni el historial. Se avisa de las fuentes y los ajustes no compatibles. La vista activa o predeterminada y el orden exacto de las pestañas pueden no coincidir. Los filtros importados solo en parte pueden mostrar más filas (solo las que cada persona puede ver).",
+    "No se importan los botones, los comentarios ni el historial. Los filtros importados solo en parte pueden mostrar más filas (solo las que cada persona puede ver).",
+  "notion.limitsMore":
+    "Se avisa de las fuentes y los ajustes no compatibles. La vista activa o predeterminada y el orden exacto de las pestañas pueden no coincidir.",
   "notion.noSpace": "Tienes que ser editor de un espacio para importar en él.",
   "notion.note.breadcrumb": "Las rutas de navegación se omiten",
   "notion.note.columns": "Disposición de columnas no conservada (informes antiguos)",
@@ -2985,8 +2992,8 @@ export const es: Catalogue = {
   "notion.phase.pages": "Creando las páginas…",
   "notion.phase.rows": "Rellenando las filas…",
   "notion.refresh": "Importar de nuevo también las páginas que no cambiaron en Notion",
-  "notion.refreshHelp":
-    "Vuelve a revisar lo importado sin sobrescribir los cambios hechos aquí. Se conserva el contenido colaborativo existente y lo que no se sabe cómo estaba al importarlo; se avisa de los conflictos.",
+  "notion.refreshHelp": "Vuelve a revisar lo importado sin sobrescribir los cambios hechos aquí.",
+  "notion.refreshMore": "Se conserva el contenido colaborativo existente y lo que no se sabe cómo estaba al importarlo; se avisa de los conflictos.",
   "notion.running": "Importación en curso. Puedes salir de esta página, continúa sola.",
   "notion.space": "En el espacio",
   "notion.start": "Importar",

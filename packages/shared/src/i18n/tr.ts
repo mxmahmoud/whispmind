@@ -2433,7 +2433,9 @@ export const tr: Catalogue = {
   "fileImport.failed": "İçe aktarma durdu: {error}",
   "fileImport.filesPage": "İçe aktarılan dosyalar",
   "fileImport.intro":
-    "Markdown (.md), HTML, Word (.docx), metin ve CSV dosyaları ya da bunları içeren bir .zip: bir not klasörü veya başka bir araçtan dışa aktarım. Klasörler alt sayfaları olan sayfalara, CSV veritabanına dönüşür; görseller ve dosyalar kopyalanır, dosyalar arasındaki bağlantılar sayfaları birbirine bağlar.",
+    "Markdown (.md), HTML, Word (.docx), metin ve CSV dosyaları ya da bunları içeren bir .zip: bir not klasörü veya başka bir araçtan dışa aktarım.",
+  "fileImport.introMore":
+    "Klasörler alt sayfaları olan sayfalara, CSV veritabanına dönüşür; görseller ve dosyalar kopyalanır, dosyalar arasındaki bağlantılar sayfaları birbirine bağlar.",
   "fileImport.into": "“{title}” sayfasının altına",
   "fileImport.limitHelp": "Yöneticiler bu sınırı Yönetim › Güvenlik bölümünden yükseltebilir.",
   "fileImport.limits": "{max} MB üzerindeki dosyalar dışarıda bırakılır. Başka araçlardaki görünümler, yorumlar ve geçmiş içe aktarılmaz.",
@@ -2965,7 +2967,8 @@ export const tr: Catalogue = {
   "notion.reason.multi_source": "Birden fazla veri kaynağı tek bir yerleşik bağlı veritabanında gösterilemiyor.",
   "notion.again": "Yeniden içe aktar",
   "notion.againHelp":
-    "Yeni nesneler eklenir; mevcut veriler yalnızca güvenliyse güncellenir. İçe aktarılan nesneleri taşımak veya yeniden adlandırmak ya da gizli anahtarı unutturmak kaynak eşlemelerini sıfırlamaz. Buradaki değişiklikler ve ortak düzenlenen mevcut içerik korunur.",
+    "Yeni nesneler eklenir; mevcut veriler yalnızca güvenliyse güncellenir. Buradaki değişiklikler ve ortak düzenlenen mevcut içerik korunur.",
+  "notion.againMore": "İçe aktarılan nesneleri taşımak veya yeniden adlandırmak ya da gizli anahtarı unutturmak kaynak eşlemelerini sıfırlamaz.",
   "notion.release": "Silinen öğelerin eşlemesini kaldır",
   "notion.releaseHelp": {
     one: "İçe aktarılan {count} öğe burada kalıcı olarak silinmiş. Kaynak eşlemesi, öğenin yeniden içe aktarılmasını engelliyor.",
@@ -2991,8 +2994,8 @@ export const tr: Catalogue = {
   "notion.csv.link": "Notion'daki bağlantı",
   "notion.csv.where": "Sayfa veya veritabanı",
   "notion.details.download": "Listeyi indir (CSV)",
-  "notion.details.help":
-    "Kaydedilen ayrıntıları görmek için bir kategoriyi genişletin. Notion bağlantıları yalnızca bazı kayıtlarda bulunur. Toplamlar burada listelenmeyen ayrıntıları da içerir; Notion'da bir şey değiştirmeden önce raporu inceleyin.",
+  "notion.details.help": "Toplamlar burada listelenmeyen ayrıntıları da içerir; Notion'da bir şey değiştirmeden önce raporu inceleyin.",
+  "notion.details.helpMore": "Kaydedilen ayrıntıları görmek için bir kategoriyi genişletin. Notion bağlantıları yalnızca bazı kayıtlarda bulunur.",
   "notion.details.more": { one: "…ve listelenmeyen {count} ayrıntı daha", other: "…ve listelenmeyen {count} ayrıntı daha" },
   "notion.details.open": "Notion'da aç",
   "notion.done": "İçe aktarma tamamlandı.",
@@ -3002,11 +3005,12 @@ export const tr: Catalogue = {
     "Whispmind bu formülleri hesaplayamıyor. Mümkün olduğunda, içe aktarılan sonuçlar bunun yerine sayı, onay kutusu, tarih veya metin değeri olarak saklanır.",
   "notion.formulasTitle": "Değer olarak saklanan formüller",
   "notion.howTo": "Whispmind'a Notion erişimi verin",
-  "notion.intro":
-    "Sayfaları, veritabanlarını, içeriği, satırları, ilişkileri, hesaplamaları, dosyaları ve aktarılabilen normal ve bağlı görünümleri, uyumlu filtre, sıralama ve görünüş ayarlarıyla içe aktarır.",
+  "notion.intro": "Sayfaları, veritabanlarını ve dosyaları; içerikleri, satırları, ilişkileri ve hesaplamalarıyla birlikte içe aktarır.",
+  "notion.introMore": "Bağlı olanlar dahil görünümler de Whispmind'ın desteklediği ölçüde filtre, sıralama ve görünüş ayarlarıyla aktarılır.",
   "notion.lastImport": "Son içe aktarma: {date}.",
-  "notion.limits":
-    "Düğmeler, yorumlar ve sayfa geçmişi içe aktarılmaz. Desteklenmeyen görünüm ayarları veya kaynaklar raporda belirtilir; varsayılan ve etkin sekme ile sekmelerin tam sırası garanti edilmez. Kısıtlamalarla aktarılan filtreler, görme yetkiniz olan daha fazla satır gösterebilir.",
+  "notion.limits": "Düğmeler, yorumlar ve sayfa geçmişi içe aktarılmaz. Kısıtlamalarla aktarılan filtreler, görme yetkiniz olan daha fazla satır gösterebilir.",
+  "notion.limitsMore":
+    "Desteklenmeyen görünüm ayarları veya kaynaklar raporda belirtilir; varsayılan ve etkin sekme ile sekmelerin tam sırası garanti edilmez.",
   "notion.noSpace": "Bir alana içe aktarmak için o alanda düzenleyen rolünde olmanız gerekir.",
   "notion.note.breadcrumb": "Sayfa yolu blokları dışarıda bırakılır",
   "notion.note.columns": "Sütun düzeni korunmadı (eski raporlar)",
@@ -3038,8 +3042,8 @@ export const tr: Catalogue = {
   "notion.phase.pages": "Sayfalar oluşturuluyor…",
   "notion.phase.rows": "Satırlar dolduruluyor…",
   "notion.refresh": "Notion'da değişmeyen sayfaları da yeniden içe aktar",
-  "notion.refreshHelp":
-    "İçe aktarılan verileri, buradaki değişikliklerin üzerine yazmadan yeniden değerlendirir. Ortak düzenlenen mevcut içerik ve bilinmeyen eski başlangıç durumları korunur; çakışmalar bildirilir.",
+  "notion.refreshHelp": "İçe aktarılan verileri, buradaki değişikliklerin üzerine yazmadan yeniden değerlendirir.",
+  "notion.refreshMore": "Ortak düzenlenen mevcut içerik ve bilinmeyen eski başlangıç durumları korunur; çakışmalar bildirilir.",
   "notion.running": "İçe aktarma sürüyor. Bu sayfadan ayrılabilirsiniz, işlem devam eder.",
   "notion.space": "Hedef alan",
   "notion.start": "İçe aktar",

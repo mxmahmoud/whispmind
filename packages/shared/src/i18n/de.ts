@@ -2430,7 +2430,9 @@ export const de: Catalogue = {
   "fileImport.failed": "Der Import wurde abgebrochen: {error}",
   "fileImport.filesPage": "Importierte Dateien",
   "fileImport.intro":
-    "Markdown- (.md), HTML-, Word- (.docx), Text- und CSV-Dateien oder eine ZIP-Datei damit, zum Beispiel ein Ordner mit Notizen oder ein Export aus einer anderen App. Aus Ordnern werden Seiten mit Unterseiten, aus CSV-Dateien Datenbanken. Bilder und Dateien werden kopiert, und Links zwischen den Dateien werden zu Links zwischen den Seiten.",
+    "Markdown- (.md), HTML-, Word- (.docx), Text- und CSV-Dateien oder eine ZIP-Datei damit, zum Beispiel ein Ordner mit Notizen oder ein Export aus einer anderen App.",
+  "fileImport.introMore":
+    "Aus Ordnern werden Seiten mit Unterseiten, aus CSV-Dateien Datenbanken. Bilder und Dateien werden kopiert, und Links zwischen den Dateien werden zu Links zwischen den Seiten.",
   "fileImport.into": "Unter „{title}“",
   "fileImport.limitHelp": "Administratoren können diese Grenze unter Administration › Sicherheit erhöhen.",
   "fileImport.limits": "Dateien über {max} MB werden ausgelassen. Ansichten, Kommentare und Verlauf aus anderen Apps werden nicht importiert.",
@@ -2964,7 +2966,8 @@ export const de: Catalogue = {
   "notion.reason.multi_source": "Eine verknüpfte Datenbank kann hier nicht mehrere Datenquellen haben.",
   "notion.again": "Erneut importieren",
   "notion.againHelp":
-    "Neues wird hinzugefügt, Vorhandenes nur aktualisiert, wenn das sicher möglich ist. Was du hier geändert hast und was gemeinsam bearbeitet wird, bleibt erhalten. Auch wenn du importierte Elemente verschiebst oder umbenennst oder das Secret entfernst, bleiben sie mit Notion verbunden.",
+    "Neues wird hinzugefügt, Vorhandenes nur aktualisiert, wenn das sicher möglich ist. Was du hier geändert hast und was gemeinsam bearbeitet wird, bleibt erhalten.",
+  "notion.againMore": "Auch wenn du importierte Elemente verschiebst oder umbenennst oder das Secret entfernst, bleiben sie mit Notion verbunden.",
   "notion.release": "Gelöschtes wieder importieren lassen",
   "notion.releaseHelp": {
     one: "{count} importiertes Element wurde hier endgültig gelöscht und wird deshalb nicht noch einmal importiert.",
@@ -2991,7 +2994,8 @@ export const de: Catalogue = {
   "notion.csv.where": "Seite oder Datenbank",
   "notion.details.download": "Liste herunterladen (CSV)",
   "notion.details.help":
-    "Klappe eine Kategorie auf, um die Details zu sehen. Nicht alle Details sind hier aufgelistet, die Gesamtzahlen enthalten sie aber. Links zu Notion gibt es nur bei manchen Einträgen. Sieh dir den Bericht an, bevor du in Notion etwas änderst.",
+    "Nicht alle Details sind hier aufgelistet, die Gesamtzahlen enthalten sie aber. Sieh dir den Bericht an, bevor du in Notion etwas änderst.",
+  "notion.details.helpMore": "Klappe eine Kategorie auf, um die Details zu sehen. Links zu Notion gibt es nur bei manchen Einträgen.",
   "notion.details.more": { one: "…und {count} weiterer, nicht aufgeführt", other: "…und {count} weitere, nicht aufgeführt" },
   "notion.details.open": "In Notion öffnen",
   "notion.done": "Import abgeschlossen.",
@@ -3001,11 +3005,14 @@ export const de: Catalogue = {
     "Diese Formeln kann Whispmind nicht berechnen. Wenn möglich, werden stattdessen ihre Ergebnisse als Zahl, Kontrollkästchen, Datum oder Text gespeichert.",
   "notion.formulasTitle": "Formeln, die als Werte übernommen wurden",
   "notion.howTo": "Whispmind Zugriff auf Notion geben",
-  "notion.intro":
-    "Importiert Seiten, Datenbanken und Dateien mit Inhalt, Zeilen, Verknüpfungen und Berechnungen. Auch Ansichten und verknüpfte Ansichten werden mit ihren Filtern, Sortierungen und ihrer Darstellung übernommen, soweit Whispmind sie unterstützt.",
+  "notion.intro": "Importiert Seiten, Datenbanken und Dateien mit Inhalt, Zeilen, Verknüpfungen und Berechnungen.",
+  "notion.introMore":
+    "Auch Ansichten und verknüpfte Ansichten werden mit ihren Filtern, Sortierungen und ihrer Darstellung übernommen, soweit Whispmind sie unterstützt.",
   "notion.lastImport": "Letzter Import: {date}.",
   "notion.limits":
-    "Buttons, Kommentare und der Seitenverlauf werden nicht importiert. Quellen und Einstellungen, die nicht unterstützt werden, stehen im Bericht. Welche Ansicht zuerst geöffnet wird und die Reihenfolge der Tabs können abweichen. Bei nur teilweise übernommenen Filtern können mehr Zeilen zu sehen sein, aber nur solche, auf die man Zugriff hat.",
+    "Buttons, Kommentare und der Seitenverlauf werden nicht importiert. Bei nur teilweise übernommenen Filtern können mehr Zeilen zu sehen sein, aber nur solche, auf die man Zugriff hat.",
+  "notion.limitsMore":
+    "Quellen und Einstellungen, die nicht unterstützt werden, stehen im Bericht. Welche Ansicht zuerst geöffnet wird und die Reihenfolge der Tabs können abweichen.",
   "notion.noSpace": "Du kannst nur in Bereiche importieren, in denen du Bearbeiter bist.",
   "notion.note.breadcrumb": "Navigationspfade (Breadcrumbs), ausgelassen",
   "notion.note.columns": "Spaltenlayout nicht übernommen (ältere Berichte)",
@@ -3037,8 +3044,9 @@ export const de: Catalogue = {
   "notion.phase.pages": "Seiten werden erstellt…",
   "notion.phase.rows": "Zeilen werden ausgefüllt…",
   "notion.refresh": "Auch Seiten erneut importieren, die sich in Notion nicht geändert haben",
-  "notion.refreshHelp":
-    "Importierte Daten werden noch einmal geprüft. Was du hier geändert hast und was gemeinsam bearbeitet wird, bleibt erhalten, ebenso Daten, deren früherer Stand nicht bekannt ist. Konflikte stehen im Bericht.",
+  "notion.refreshHelp": "Importierte Daten werden noch einmal geprüft, ohne deine Änderungen zu überschreiben.",
+  "notion.refreshMore":
+    "Was du hier geändert hast und was gemeinsam bearbeitet wird, bleibt erhalten, ebenso Daten, deren früherer Stand nicht bekannt ist. Konflikte stehen im Bericht.",
   "notion.running": "Der Import läuft. Du kannst diese Seite verlassen, er läuft im Hintergrund weiter.",
   "notion.space": "In den Bereich",
   "notion.start": "Importieren",

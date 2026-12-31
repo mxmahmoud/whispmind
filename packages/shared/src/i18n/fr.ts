@@ -2398,7 +2398,9 @@ export const fr: Messages = {
   "fileImport.failed": "L'import s'est arrêté : {error}",
   "fileImport.filesPage": "Fichiers importés",
   "fileImport.intro":
-    "Des fichiers Markdown (.md), HTML, Word (.docx), texte et CSV, ou un .zip qui les contient : un dossier de notes, ou l'export d'un autre outil. Les dossiers deviennent des pages avec leurs sous-pages, un CSV devient une base, les images et fichiers sont copiés, et les liens entre fichiers relient les pages.",
+    "Des fichiers Markdown (.md), HTML, Word (.docx), texte et CSV, ou un .zip qui les contient : un dossier de notes, ou l'export d'un autre outil.",
+  "fileImport.introMore":
+    "Les dossiers deviennent des pages avec leurs sous-pages, un CSV devient une base, les images et fichiers sont copiés, et les liens entre fichiers relient les pages.",
   "fileImport.into": "Sous « {title} »",
   "fileImport.limitHelp": "Les administrateurs peuvent augmenter cette limite dans Administration › Sécurité.",
   "fileImport.limits": "Les fichiers de plus de {max} Mo sont ignorés. Les vues, commentaires et historiques des autres outils ne sont pas importés.",
@@ -2928,7 +2930,8 @@ export const fr: Messages = {
   "notion.reason.multi_source": "Une vue liée ne peut pas afficher plusieurs sources de données.",
   "notion.again": "Importer à nouveau",
   "notion.againHelp":
-    "Les nouveaux éléments sont ajoutés ; ceux qui existent déjà ne sont mis à jour que si c'est sans risque. Déplacer ou renommer des éléments importés, ou oublier le secret, ne rompt pas leur lien avec Notion. Vos modifications et les contenus déjà modifiés à plusieurs sont conservés.",
+    "Les nouveaux éléments sont ajoutés ; ceux qui existent déjà ne sont mis à jour que si c'est sans risque. Vos modifications et les contenus déjà modifiés à plusieurs sont conservés.",
+  "notion.againMore": "Déplacer ou renommer des éléments importés, ou oublier le secret, ne rompt pas leur lien avec Notion.",
   "notion.release": "Autoriser la réimportation des éléments supprimés",
   "notion.releaseHelp": {
     one: "{count} élément importé a été supprimé définitivement ici. Whispmind s'en souvient et ne le réimporte pas.",
@@ -2954,8 +2957,8 @@ export const fr: Messages = {
   "notion.csv.link": "Lien dans Notion",
   "notion.csv.where": "Page ou base",
   "notion.details.download": "Télécharger la liste (CSV)",
-  "notion.details.help":
-    "Dépliez une catégorie pour voir ses détails. Seuls certains éléments ont un lien vers Notion. Les totaux comptent aussi les détails non affichés ; consultez le rapport avant de modifier quoi que ce soit dans Notion.",
+  "notion.details.help": "Les totaux comptent aussi les détails non affichés ; consultez le rapport avant de modifier quoi que ce soit dans Notion.",
+  "notion.details.helpMore": "Dépliez une catégorie pour voir ses détails. Seuls certains éléments ont un lien vers Notion.",
   "notion.details.more": { one: "… et {count} autre, non listé", other: "… et {count} autres, non listés" },
   "notion.details.open": "Ouvrir dans Notion",
   "notion.done": "Import terminé.",
@@ -2965,11 +2968,14 @@ export const fr: Messages = {
     "Whispmind ne sait pas calculer ces formules. Quand c'est possible, leurs résultats sont importés sous forme de nombres, de cases à cocher, de dates ou de texte.",
   "notion.formulasTitle": "Formules remplacées par leur résultat",
   "notion.howTo": "Donner à Whispmind l'accès à Notion",
-  "notion.intro":
-    "Importe vos pages, bases, contenus, lignes, relations, calculs et fichiers, ainsi que les vues (y compris liées) que Whispmind peut reproduire, avec leurs filtres, tris et réglages d'affichage compatibles.",
+  "notion.intro": "Importe vos pages, vos bases et vos fichiers avec leur contenu, leurs lignes, leurs relations et leurs calculs.",
+  "notion.introMore":
+    "Les vues, y compris liées, sont reprises avec leurs filtres, tris et réglages d'affichage, dans la mesure où Whispmind peut les reproduire.",
   "notion.lastImport": "Dernier import : {date}.",
   "notion.limits":
-    "Les boutons, les commentaires et l'historique ne sont pas importés. Les sources et réglages de vue non pris en charge sont signalés ; l'onglet ouvert par défaut et l'ordre exact des onglets peuvent différer. Un filtre importé en partie peut afficher plus de lignes, parmi celles auxquelles vous avez accès.",
+    "Les boutons, les commentaires et l'historique ne sont pas importés. Un filtre importé en partie peut afficher plus de lignes, parmi celles auxquelles vous avez accès.",
+  "notion.limitsMore":
+    "Les sources et réglages de vue non pris en charge sont signalés ; l'onglet ouvert par défaut et l'ordre exact des onglets peuvent différer.",
   "notion.noSpace": "Il faut être éditeur d'un espace pour y importer.",
   "notion.note.breadcrumb": "Les fils d'Ariane sont ignorés",
   "notion.note.columns": "Mise en colonnes non conservée (anciens rapports)",
@@ -3001,8 +3007,8 @@ export const fr: Messages = {
   "notion.phase.pages": "Création des pages…",
   "notion.phase.rows": "Remplissage des lignes…",
   "notion.refresh": "Réimporter aussi les pages qui n'ont pas changé dans Notion",
-  "notion.refreshHelp":
-    "Vérifie à nouveau les données importées sans écraser vos modifications. Les contenus déjà modifiés à plusieurs et ceux dont la version d'origine est inconnue sont conservés ; les conflits sont signalés.",
+  "notion.refreshHelp": "Vérifie à nouveau les données importées sans écraser vos modifications.",
+  "notion.refreshMore": "Les contenus déjà modifiés à plusieurs et ceux dont la version d'origine est inconnue sont conservés ; les conflits sont signalés.",
   "notion.running": "Import en cours. Vous pouvez quitter cette page, il continue.",
   "notion.space": "Dans l'espace",
   "notion.start": "Importer",
