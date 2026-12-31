@@ -426,6 +426,8 @@ export interface AppliedChange {
   error: string | null;
   /** Nothing was made, as it has to wait for a look after all (AtOnce). */
   waits?: true;
+  /** Nothing was made, as the server is about to stop. */
+  stopped?: true;
   /** What it takes to take back what was made (ai-undo.ts); null for nothing. */
   undo: Record<string, unknown> | null;
   /** The pages and rows that hold a text it wrote now. */
@@ -477,11 +479,17 @@ const mustWait = (atOnce: AtOnce) => (written: readonly string[]) => {
 export const applyChange = (app: FastifyInstance, userId: string, change: Change, atOnce?: AtOnce): Promise<AppliedChange> =>
   withWriteCheck(atOnce && mustWait(atOnce), (headers) => makeCalls(app, userId, change, proposalTools(app, userId, headers).get(change.tool)!));
 
+/** Told to stop, the server takes no request any more, not even its own. */
+const isStopping = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === "FST_ERR_REOPENED_CLOSE_SERVER";
+/** The app takes this for a server that is away: once there is one again, it asks what became of the press. */
+const stopping = () => new HttpError(503, "stopping", t("offline.unavailable"));
+
 async function makeCalls(app: FastifyInstance, userId: string, change: Change, tool: CollectedTool): Promise<AppliedChange> {
   const calls = callsOf(change);
   const made: (string | null)[] = [];
   let error: string | null = null;
   let waits: true | undefined;
+  let stopped: true | undefined;
   const undoing = watchChange(app, userId, comingOf(change));
   /** The database a row was in, which is asked for before the row goes. */
   const from = change.tool === "trash_row" ? databaseOfRow(app.db, change.args.pageId) : null;
@@ -489,7 +497,8 @@ async function makeCalls(app: FastifyInstance, userId: string, change: Change, t
     try {
       made.push(madeId((await tool.run(args)).content));
     } catch (err) {
-      if (!(err instanceof ApiError)) app.log.error({ err, tool: change.tool }, "A suggested change couldn't be applied");
+      if (!made.length && isStopping(err)) stopped = true;
+      else if (!(err instanceof ApiError)) app.log.error({ err, tool: change.tool }, "A suggested change couldn't be applied");
       error = err instanceof ApiError ? err.message : t("error.internal");
       if (err instanceof ApiError && err.code === "change_waits") waits = true;
       break;
@@ -509,6 +518,7 @@ async function makeCalls(app: FastifyInstance, userId: string, change: Change, t
     ref,
     error,
     ...(waits && !made.length ? { waits } : {}),
+    ...(stopped ? { stopped } : {}),
     undo: made.length ? undoing(ids) : null,
     wrote: made.length ? writtenIn(app.db, change, ids) : [],
   };
@@ -542,7 +552,7 @@ const decided = () => new HttpError(409, "proposal_decided", t("error.aiProposal
 /**
  * Applies an open suggestion for its owner, `now` being what it comes to at this moment, and gives it as it is afterwards, also
  * when it was refused: its status is then "failed", and its error says why. `req`: for the log. `atOnce`: for one that nobody has looked at.
- * It is open again, and nothing is changed, when it has to wait after all.
+ * It is open again, and nothing is changed, when it has to wait after all, and when the server stops before anything was made.
  */
 export async function applyProposal(
   app: FastifyInstance,
@@ -559,8 +569,9 @@ export async function applyProposal(
   const applied: AppliedChange = now.change
     ? await applyChange(app, user.id, now.change, atOnce)
     : { done: 0, total: 1, ref: null, error: now.problem, undo: null, wrote: [] };
-  if (applied.waits) {
+  if (applied.waits || applied.stopped) {
     db.update(aiRunProposals).set({ status: "open" }).where(eq(aiRunProposals.id, proposal.id)).run();
+    if (applied.stopped) throw stopping();
     return proposal;
   }
   // What was read for it from outside, or of the words of others, may stand there now, also after a look or while their space was
@@ -609,7 +620,7 @@ export function dismissProposal(app: FastifyInstance, userId: string, proposal: 
  * Applies the suggestions of one run or quick answer that its owner looked at together, in their order (see lowestFirst), each with the
  * revision that was on their screen. One that has changed since, or can't be made any more, stays open and doesn't hold up the others:
  * `left` says why. So does one that would replace a value by now, as its revision is another one then. One that somebody has decided
- * meanwhile is passed over.
+ * meanwhile is passed over. When the server stops, those that aren't made yet stay open as well.
  */
 export async function applyAnswer(
   app: FastifyInstance,
@@ -637,7 +648,7 @@ export async function applyAnswer(
       await applyProposal(app, user, proposal, now, req);
     } catch (err) {
       // Decided in another tab at this very moment.
-      if (!(err instanceof HttpError)) throw err;
+      if (!(err instanceof HttpError && err.code === "proposal_decided")) throw err;
     }
   }
   return { changes: changesOf(app, user.id, run.id, run.result), left };
@@ -682,7 +693,9 @@ export async function undoProposal(
   way: "undo" | "redo",
   req: FastifyRequest | null = null,
 ): Promise<{ row: typeof aiRunProposals.$inferSelect; left: string[] }> {
-  const done = await undoChange(app, user.id, proposal.id, way, callerFor(app, user.id));
+  const done = await undoChange(app, user.id, proposal.id, way, callerFor(app, user.id)).catch((err: unknown) => {
+    throw isStopping(err) ? stopping() : err;
+  });
   // Made again, it is applied once more.
   const action = way === "undo" ? "ai.proposal_undone" : "ai.proposal_applied";
   audit(app.db, req, { action, actor: user, target: aiRunTarget({ id: proposal.runId }), details: { tool: proposal.tool } });
@@ -820,7 +833,7 @@ export async function undoAnswer(
       left.push(...(await undoProposal(app, user, proposal, way, req)).left);
       done++;
     } catch (err) {
-      if (!(err instanceof HttpError)) throw err;
+      if (!(err instanceof HttpError) || err.statusCode === 503) throw err;
       left.push(...((err.details as { left?: string[] } | undefined)?.left ?? []));
       refusal = err;
     }

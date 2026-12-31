@@ -785,6 +785,36 @@ describe("several suggestions at one press", () => {
     expect(titlesNow().filter((title) => /^(Room|Hall) /.test(title))).toEqual(["Hall 1", "Hall 2", "Hall 3", "Hall 4"]);
   });
 
+  /** Stops the server right before the `n`th request that it makes to itself from now on. */
+  const stopBefore = (n: number) => {
+    const inject = app.inject.bind(app) as (options: { headers?: Record<string, unknown> }) => Promise<unknown>;
+    app.inject = (async (options: { headers?: Record<string, unknown> }) => {
+      if (options.headers?.[INTERNAL_HEADER] && --n === 0) {
+        void app.close();
+        await new Promise((next) => setImmediate(next));
+      }
+      return inject(options);
+    }) as unknown as typeof app.inject;
+  };
+
+  it("stay open when the server is stopped before they are made", async () => {
+    const { runId } = suggestAll([1, 2, 3, 4].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
+    const proposals = (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision }));
+    stopBefore(3);
+    // The app takes it for a server that is away, and asks again what became of them.
+    expect(code(await press(runId, proposals))).toEqual([503, "stopping"]);
+    expect(app.db.select({ status: aiRunProposals.status }).from(aiRunProposals).orderBy(aiRunProposals.seq).all().map((p) => p.status)).toEqual(["applied", "applied", "open", "open"]);
+    expect(titlesNow()).toEqual(["Room 1", "Room 2"]);
+  });
+
+  it("can still be taken back, all that weren't yet, when the server is stopped meanwhile", async () => {
+    const { runId } = suggestAll([1, 2, 3, 4].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
+    await press(runId);
+    stopBefore(3);
+    expect(code(await boris.post(`/api/ai/runs/${runId}/undo`))).toEqual([503, "stopping"]);
+    expect(app.db.select({ undo: aiRunProposals.undo }).from(aiRunProposals).orderBy(aiRunProposals.seq).all().map((p) => p.undo!.state)).toEqual(["ready", "ready", "undone", "undone"]);
+  });
+
   it("are the owner's alone, in the app, and only as they were shown", async () => {
     const { runId, ids } = suggestAll([1, 2].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
     const proposals = (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision }));
