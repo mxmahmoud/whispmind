@@ -690,6 +690,12 @@ export interface AiRunProposalView {
   stays: AiStays[];
 }
 
+/** POST /api/ai/runs/:id/apply: a change that stayed open, and why, in its owner's language, to show as is. */
+export interface AiChangeLeft {
+  id: string;
+  reason: string;
+}
+
 /** GET /api/ai/changes: a change that was applied, in the list of its owner. */
 export interface AiChangeEntry {
   /** The run, or the quick answer, that it belongs to. */

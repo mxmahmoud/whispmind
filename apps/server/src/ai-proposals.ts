@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   AI_QUICK_LIMITS,
@@ -19,6 +19,7 @@ import {
   valueSchema,
   zonedInstant,
   type AiCellEffect,
+  type AiChangeLeft,
   type AiProposalCell,
   type AiProposalPlace,
   type AiProposalPreview,
@@ -45,7 +46,7 @@ import { aiRunProposals, aiRuns, pages, users, workspaces } from "./db/schema.js
 import { templateContents } from "./gallery.js";
 import { builtinTemplate, isBuiltinTemplate } from "./gallery-builtins.js";
 import { guestForbidden } from "./guests.js";
-import { HttpError } from "./http.js";
+import { HttpError, notFound } from "./http.js";
 import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET, withWriteCheck } from "./internal.js";
 import { findInbox } from "./inbox.js";
 import { lockedError } from "./locks.js";
@@ -590,6 +591,58 @@ export function dismissProposal(app: FastifyInstance, userId: string, proposal: 
   if (!row) throw decided();
   tell(app, userId, proposal.runId);
   return row;
+}
+
+/**
+ * Applies the suggestions of one run or quick answer that its owner looked at together, in their order, each with the revision that was
+ * on their screen. One that has changed since, or can't be made any more, stays open and doesn't hold up the others: `left` says why. So
+ * does one that would replace a value by now, as its revision is another one then. One that somebody has decided meanwhile is passed over.
+ */
+export async function applyAnswer(
+  app: FastifyInstance,
+  user: { id: string; name: string; email: string },
+  run: { id: string; result: unknown },
+  asked: readonly { id: string; revision: string }[],
+  req: FastifyRequest | null = null,
+): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }> {
+  const { db } = app;
+  const left: AiChangeLeft[] = [];
+  for (const proposal of chosenOf(db, run.id, asked)) {
+    if (proposal.status !== "open") continue;
+    // As things are now: a change before it may have changed them.
+    const now = currentChange(app, user.id, proposalRun(run.result), proposal);
+    const reason = now.problem ?? (asked.find((one) => one.id === proposal.id)!.revision === now.revision ? null : t("error.aiProposalChanged"));
+    if (reason !== null) {
+      left.push({ id: proposal.id, reason });
+      continue;
+    }
+    try {
+      await applyProposal(app, user, proposal, now, req);
+    } catch (err) {
+      // Decided in another tab at this very moment.
+      if (!(err instanceof HttpError)) throw err;
+    }
+  }
+  return { changes: changesOf(app, user.id, run.id, run.result), left };
+}
+
+/** Dismisses those of one run or quick answer for its owner that are still open. */
+export function dismissAnswer(app: FastifyInstance, userId: string, run: { id: string; result: unknown }, ids: readonly string[]): AiProposalPreview[] {
+  for (const proposal of chosenOf(app.db, run.id, ids.map((id) => ({ id })))) if (proposal.status === "open") dismissProposal(app, userId, proposal);
+  return changesOf(app, userId, run.id, run.result);
+}
+
+/** These suggestions of a run, in its order. One that isn't among them is answered as if it didn't exist, before anything is done. */
+function chosenOf(db: Db, runId: string, asked: readonly { id: string }[]): (typeof aiRunProposals.$inferSelect)[] {
+  const ids = new Set(asked.map((one) => one.id));
+  const chosen = db
+    .select()
+    .from(aiRunProposals)
+    .where(and(eq(aiRunProposals.runId, runId), inArray(aiRunProposals.id, [...ids])))
+    .orderBy(asc(aiRunProposals.seq))
+    .all();
+  if (chosen.length !== ids.size) throw notFound();
+  return chosen;
 }
 
 /** Takes an applied suggestion back for its owner, or makes it again (undoChange). */

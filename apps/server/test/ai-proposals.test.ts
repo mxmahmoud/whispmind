@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { CUSTOM_REMINDERS_MAX, tIn, type AiCellEffect, type AiProposalPreview, type AiRunProposalView, type AuditEvent, type DatabaseProperty, type PageVersion } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { applyChange, currentChange, failInterrupted, proposalCheck, proposalTools } from "../src/ai-proposals.js";
@@ -43,6 +43,14 @@ async function settings(changes: Record<string, unknown>) {
 }
 
 type Suggested = { id: string; runId: string; url: string };
+/** The same with several suggestions, in this order; gives the run and their ids. `result`: what else its result says, as that of a quick answer does. */
+function suggestAll(changes: [tool: string, args: Record<string, unknown>][], result: (ids: string[]) => object = () => ({}), userId = borisId): { runId: string; ids: string[] } {
+  const runId = randomUUID();
+  const ids = changes.map(() => randomUUID());
+  app.db.insert(aiRuns).values({ id: runId, userId, origin: "chat", originId: `chat-${runId}`, recipe: "quick", input: {}, status: "done", result: { sources: [], notices: [], web: false, outside: false, ...result(ids) } }).run();
+  app.db.insert(aiRunProposals).values(changes.map(([tool, args], seq) => ({ id: ids[seq]!, runId, seq, tool, targetId: (args.rowId ?? args.pageId ?? args.databaseId ?? args.spaceId) as string, arguments: args, summary: "" }))).run();
+  return { runId, ids };
+}
 /** A finished run of this person with one suggestion, as the engine stores them; gives its address. */
 function suggest(tool: string, args: Record<string, unknown>, more: { userId?: string; status?: "done" | "running"; result?: object | null } = {}): Suggested {
   const runId = randomUUID();
@@ -632,6 +640,98 @@ describe("deciding on a suggestion", () => {
     expect(stored(s)).toMatchObject({ status: "failed", error: fr("error.aiProposalInterrupted"), decidedAt: expect.any(Date) });
     expect(stored(open).status).toBe("open");
     expect(code(await apply(s))).toEqual([409, "proposal_decided"]);
+  });
+});
+
+describe("several suggestions at one press", () => {
+  const changesOf = async (runId: string, client = boris) => (await client.get(`/api/ai/runs/${runId}/changes`)).json().changes as AiProposalPreview[];
+  /** Applies them as they are shown, but for those that the test changes. */
+  const press = async (runId: string, shown?: { id: string; revision: string }[]) => {
+    const proposals = shown ?? (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision }));
+    return boris.post(`/api/ai/runs/${runId}/apply`, { proposals });
+  };
+  const titlesNow = () => app.db.select({ title: pages.title }).from(pages).where(eq(pages.workspaceId, team)).orderBy(pages.createdAt, sql`rowid`).all().map((p) => p.title);
+
+  it("are applied by one request in the order of the answer, and one that has changed since holds up none of the others", async () => {
+    const { runId, ids } = suggestAll(Array.from({ length: 10 }, (_, i) => ["create_page", { spaceId: team, title: `Room ${i + 1}` }]));
+    const shown = (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision }));
+    shown[3]!.revision = "another";
+    // Whatever the order they are sent in.
+    const res = await press(runId, [...shown].reverse());
+    expect(res.statusCode).toBe(200);
+    const { changes, left } = res.json() as { changes: AiProposalPreview[]; left: { id: string; reason: string }[] };
+    expect(left).toEqual([{ id: ids[3], reason: fr("error.aiProposalChanged") }]);
+    expect(changes.map((c) => [c.proposal.id, c.proposal.status])).toEqual(ids.map((id, i) => [id, i === 3 ? "open" : "applied"]));
+    expect(titlesNow()).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10].map((n) => `Room ${n}`));
+    // Each is logged by itself, and all of them can be taken back at one press.
+    const events = (await boris.get("/api/admin/audit?category=ai")).json().events as AuditEvent[];
+    expect(events.filter((e) => e.action === "ai.proposal_applied")).toHaveLength(9);
+    // Sent once more, by a browser whose connection broke: nothing is made twice.
+    expect((await press(runId, shown)).statusCode).toBe(200);
+    expect(titlesNow()).toHaveLength(9);
+    expect(((await boris.post(`/api/ai/runs/${runId}/undo`)).json().changes as AiProposalPreview[]).filter((c) => c.proposal.undo === "undone")).toHaveLength(9);
+  });
+
+  it("leave open what would replace something by now, and what can't be made as things are, each with its reason", async () => {
+    const tasks = await database("Tasks", [["Note", "text"], ["Room", "text"]]);
+    const [note, room] = [tasks.ids.Note!, tasks.ids.Room!];
+    const row = await newRow(tasks.id, { [tasks.ids.title!]: "Dig" });
+    const locked = await boris.createPage(team, "Garden");
+    const update = (values: Record<string, unknown>): [string, Record<string, unknown>] => ["update_database_row", { databaseId: tasks.id, rowId: row, values }];
+    const { runId, ids } = suggestAll([update({ [note]: "First" }), update({ [note]: "Second" }), update({ [room]: "12" }), ["append_to_page", { pageId: locked, markdown: "More" }], ["trash_row", { pageId: await boris.createPage(team, "Old") }]]);
+    const shown = (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision, overwrites: c.overwrites }));
+    // Nothing would be lost as it was shown.
+    expect(shown.map((one) => one.overwrites)).toEqual([0, 0, 0, 0, 0]);
+    await boris.patch(`/api/pages/${locked}`, { locked: true });
+    const { changes, left } = (await press(runId, shown.map(({ id, revision }) => ({ id, revision })))).json() as { changes: AiProposalPreview[]; left: { id: string; reason: string }[] };
+    // The first one filled the cell that the second would have filled.
+    expect(left).toEqual([
+      { id: ids[1], reason: fr("error.aiProposalChanged") },
+      { id: ids[3], reason: fr("error.pageLocked") },
+    ]);
+    expect(changes.map((c) => c.proposal.status)).toEqual(["applied", "open", "applied", "open", "applied"]);
+    expect(changes[1]!.overwrites).toBe(1);
+    expect((await rowsOf(tasks.id))[0]!.values).toMatchObject({ [note]: "First", [room]: "12" });
+    // Looked at once more, it is made.
+    expect((await press(runId, [{ id: ids[1]!, revision: changes[1]!.revision }])).json().left).toEqual([]);
+    expect((await rowsOf(tasks.id))[0]!.values[note]).toBe("Second");
+  });
+
+  it("are dismissed together, but for those that are decided", async () => {
+    const { runId, ids } = suggestAll([1, 2, 3, 4].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
+    await boris.post(`/api/ai/runs/${runId}/proposals/${ids[0]}/apply`);
+    const res = await boris.post(`/api/ai/runs/${runId}/dismiss`, { ids: [ids[2], ids[0], ids[1]] });
+    expect((res.json().changes as AiProposalPreview[]).map((c) => c.proposal.status)).toEqual(["applied", "dismissed", "dismissed", "open"]);
+    // Dismissed in another tab meanwhile: passed over, as there is nothing left to decide.
+    expect((await press(runId)).json().left).toEqual([]);
+    expect(titlesNow()).toEqual(["Room 1", "Room 4"]);
+  });
+
+  it("are the owner's alone, in the app, and only as they were shown", async () => {
+    const { runId, ids } = suggestAll([1, 2].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
+    const proposals = (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision }));
+    const routes = [
+      [`/api/ai/runs/${runId}/apply`, { proposals }],
+      [`/api/ai/runs/${runId}/dismiss`, { ids }],
+    ] as const;
+    const bearer = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [team, space], readOnly: false, expiresInDays: null })).json().token as string;
+    for (const [url, payload] of routes) {
+      expect(code(await new Client(app).post(url, payload))).toEqual([401, "unauthorized"]);
+      expect(code(await alice.post(url, payload))).toEqual([404, "not_found"]);
+      expect(code(await app.inject({ method: "POST", url, payload, headers: { authorization: `Bearer ${bearer}` } }))).toEqual([403, "token_not_allowed"]);
+      // A plugin's own calls act for a person without asking them.
+      expect(code(await app.inject({ method: "POST", url, payload, headers: { [ACT_AS_HEADER]: borisId, [INTERNAL_HEADER]: INTERNAL_SECRET } }))).toEqual([403, "forbidden"]);
+    }
+    // One of another answer among them, or without what was shown of it: nothing is done.
+    const other = suggestAll([["create_page", { spaceId: team, title: "Elsewhere" }]]);
+    const [theirs] = (await changesOf(other.runId)).map((c) => ({ id: c.proposal.id, revision: c.revision }));
+    expect(code(await press(runId, [...proposals, theirs!]))).toEqual([404, "not_found"]);
+    expect(code(await boris.post(`/api/ai/runs/${runId}/dismiss`, { ids: [...ids, theirs!.id] }))).toEqual([404, "not_found"]);
+    for (const body of [{}, { proposals: [] }, { proposals: [{ id: ids[0] }] }, { proposals, byWords: true }]) expect(code(await boris.post(`/api/ai/runs/${runId}/apply`, body))).toEqual([400, "invalid_input"]);
+    await settings({ aiRuns: false });
+    for (const [url, payload] of routes) expect(code(await boris.post(url, payload))).toEqual([404, "ai_runs_off"]);
+    expect((await changesOf(runId)).map((c) => c.proposal.status)).toEqual(["open", "open"]);
+    expect(titlesNow()).toEqual([]);
   });
 });
 
