@@ -15,9 +15,9 @@ export const pluginSettingSchema = z.object({
   key: settingKey,
   label: localizedText(100),
   type: z.enum(PLUGIN_SETTING_TYPES),
-  /** The form shows a long one's first sentence, and the rest behind a help sign. */
+  /** With a `notice`, and in the built-in plugins, the form shows a long one's first sentence, and the rest behind a help sign. */
   help: localizedText(500).optional(),
-  /** What the form always shows, after the first sentence of `help`: what goes to another service, what it costs, who can see it, what can't be undone. */
+  /** What the form always shows, after the first sentence of `help` (empty: nothing to point out): what goes to another service, what it costs, who can see it, what can't be undone. */
   notice: localizedText(300).optional(),
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
   /** number: the smallest and the largest value it takes, both included. The form and the server refuse the others. */
