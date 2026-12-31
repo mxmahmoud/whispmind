@@ -91,9 +91,10 @@ say which app wrote them, and the list of what apps changed names the new kinds 
   ([#88](https://github.com/mxmahmoud/whispmind/issues/88)).
 - MCP: the server introduces itself with the name and logo of your instance. It tells agents which tool is for what,
   and that the text of pages and files is no instruction ([#92](https://github.com/mxmahmoud/whispmind/issues/92)).
-- Administration › Security: a switch to be told when a new version is out. It is off at first, as a new server
-  contacts nobody by itself. Once it is on, the server asks GitHub twice a day and sends nothing about itself. Nothing
-  is installed by itself (docs/DEPLOYMENT.md, [#114](https://github.com/mxmahmoud/whispmind/issues/114)).
+- Administration › Security: a switch that tells administrators when a new version is out, in the desktop app too. It
+  is off at first, as a server contacts nobody by itself. While it is on, the server asks GitHub, at startup and twice
+  a day, and sends nothing about itself. The notice says how to update; nothing is installed by itself
+  (docs/DEPLOYMENT.md, [#114](https://github.com/mxmahmoud/whispmind/issues/114)).
 - API: a token reaches the to-dos, its own person's reminders and the text of attached files; requests for spaces,
   pages and yourself give members, links and places when they are asked to, and search results name their space and
   database (docs/API.md, [#88](https://github.com/mxmahmoud/whispmind/issues/88),
@@ -178,7 +179,8 @@ say which app wrote them, and the list of what apps changed names the new kinds 
   the year 9999. `POST /api/tasks/check` refuses a day that isn't in the calendar
   ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).
 - Docker Compose: `UPDATE_CHECK_URL` and `UPDATE_CHECK` in `.env` had no effect, as `docker-compose.yml` didn't pass
-  them on. That of this version does ([#114](https://github.com/mxmahmoud/whispmind/issues/114)).
+  them on. That of this version does; with an older one, use the switch in Administration
+  ([#114](https://github.com/mxmahmoud/whispmind/issues/114)).
 
 ## [6.5.0] - 2026-12-31
 
