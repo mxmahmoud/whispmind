@@ -399,7 +399,7 @@ it("gives one answer for what is out of reach, in the trash and not there at all
   };
   const [elsewhere, trashed] = [await full(personal), await full(hotel)];
   ok(await boris.delete(`/api/pages/${trashed.above}`));
-  const none = { pageId: randomUUID(), attachmentId: randomUUID(), threadId: randomUUID(), reminder: randomUUID() };
+  const none: Record<"pageId" | "attachmentId" | "threadId" | "reminder", string> = { pageId: randomUUID(), attachmentId: randomUUID(), threadId: randomUUID(), reminder: randomUUID() };
   const asked: [string, (ids: typeof none) => Record<string, unknown>][] = [
     ["read_page", ({ pageId }) => ({ pageId, include: ["backlinks"] })],
     ["list_comments", ({ pageId }) => ({ pageId })],
