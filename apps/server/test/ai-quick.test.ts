@@ -30,6 +30,8 @@ let team: string;
 
 const ZONE = "Europe/Paris";
 const today = () => zonedMinute(new Date(), ZONE).slice(0, 10);
+/** Noon of today: in the night, "tomorrow" is the day that has just begun, and the server (UTC) is still on the day before. */
+const atNoon = () => vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today()}T11:00:00Z`) });
 /** The weekday of a day as the rows name it ("Sat"). */
 const weekday = (day: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
@@ -43,6 +45,7 @@ beforeEach(async () => {
   await atOnce(true);
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await app.close();
 });
 
@@ -192,6 +195,7 @@ const titleColumn = async (base: Base) => ((await boris.get(`/api/databases/${ba
 
 describe("what a quick question sends", () => {
   it("holds the time and the zone, the places with their columns, and what is near in time", async () => {
+    atNoon();
     const base = await planner();
     const day = today();
     await newRow(base, { title: "Dentist", When: { start: `${shiftDate(day, 1)}T15:00` }, Place: "Main street", State: "todo" });
@@ -4176,6 +4180,7 @@ describe("what is there already", () => {
   });
 
   it("goes by the day where the database has one: a log holds many of the same name", async () => {
+    atNoon();
     const log = await database("Coffee log", [["When", "date"]]);
     const on = (day: string) => row("Coffee", { When: day });
     await newRow(log, { title: "Coffee", When: { start: `${shiftDate(today(), -1)}T09:00` } });
@@ -5050,6 +5055,7 @@ describe("the conversation that is given again", () => {
   });
 
   it("leaves room for their rows and pages, and to look something up, where the model holds little", async () => {
+    atNoon();
     const chat = { chatId: "chat-1", openPageId: await boris.createPage(space, "Notes") };
     const base = await planner();
     for (let i = 0; i < 12; i++) await newRow(base, { title: `Appointment ${i}`, When: { start: shiftDate(today(), i) }, Place: "Main street, second floor", State: "todo" });
