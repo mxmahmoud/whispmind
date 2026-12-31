@@ -83,8 +83,9 @@ export async function standIn(script: readonly Said[]): Promise<{ address: strin
         return void res.end(JSON.stringify({ data: body.input.map((_, index) => ({ index, embedding: [1, 0.5] })) }));
       }
       const [system, ...messages] = body.messages;
-      const last = messages.at(-1)!.content;
-      const call: Call = { says: script.find((one) => last.split("\n\n").includes(one.says))?.says ?? "", system: system!.content, messages, body: body as unknown as Record<string, unknown> };
+      // As the person said it, or as the results of a lookup repeat it.
+      const last = messages.at(-1)!.content.split("\n\n").map((part) => part.replace(/^Their question was: /, ""));
+      const call: Call = { says: script.find((one) => last.includes(one.says))?.says ?? "", system: system!.content, messages, body: body as unknown as Record<string, unknown> };
       calls.push(call);
       const piece = (content: string, finish: string | null) => `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: finish }] })}\n\n`;
       res.writeHead(200, { "content-type": "text/event-stream" });
