@@ -10,18 +10,23 @@ arda verdiğiniz notlar aynı sayfaya, o sayfanın biçiminde ekleniyor ve hiçb
 yapıldı demek; düzeltilen bir öneri eskisinin yerini alıyor, yalnızca bir şey ekleyen değişiklikler için de “Uygula”
 demek yetiyor. MCP ile bağladığınız uygulamalar ve yapay zekâ ajanları günlük işlere yardım ediyor: Görevleri
 işaretliyor, ekli dosyaları okuyor, yorumları yanıtlıyor, size hatırlatıyor ve adını söylediğiniz birine görev veriyor.
-6.6.0 numarası Whispmind'ın kendisine ait, daha büyük yenilikler getiren bir sürüm için: İçindeki en yeni Nootion
-sürümü hâlâ 6.4.0.
+Sesli sohbet birden çok konuşma modelini sırayla deneyebiliyor ve hangi dili konuştuğunuzu kendisi anlayabiliyor. Uzun
+açıklamalar küçük bir ⓘ simgesinin arkasında duruyor, kenar çubuğunun düğmesi de her zaman görünüyor. 6.6.0 numarası
+Whispmind'ın kendisine ait, daha büyük yenilikler getiren bir sürüm için: İçindeki en yeni Nootion sürümü hâlâ 6.4.0.
 
 Güncellemeden önce bilinmesi gerekenler: Her güncellemeden önce olduğu gibi veri klasörünü yedekleyin. 0094'ten 0096'ya
 kadar üç küçük veritabanı geçişi kısa sürüyor. Kimsenin yeniden oturum açması gerekmiyor, bağlı uygulamalar da bağlı
 kalıyor. Güncellemeden sonra açık olan tüm sekmeleri yenileyin. 6.5.0'ın uygulamaları yeni sunucuyla çalışmaya devam
 ediyor; Android uygulaması, konuşma tanıma için girilen adları ve sözcükleri uygulamanın 6.6.0 sürümünden itibaren
-iletiyor. Asistana uzun bir sohbetten öncekinden daha fazlası veriliyor; bu yüzden orada her soruyla yapay zekâ
-hizmetine üçte bire kadar daha fazla veri gidiyor. Zaten bağlı olan uygulamalar ve ajanlar yeni araçları güncellemeyle
-birlikte, onlara verdiğiniz alanlarda alıyor: Yalnızca okuyabilenler de orada görevlerinizi, hatırlatıcılarınızı ve
-ekli dosyaların metnini görüyor. **Hesabım › API jetonları** her birinin neyi değiştirdiğini gösteriyor; bağlantılarını
-da oradan kesebilirsiniz.
+iletiyor. Tek modelli bir konuşma hizmeti ayarlandığı gibi çalışmaya devam ediyor. Yeni olan şu: Hizmet yanıt vermediği
+sürece, **Tarayıcının veya cihazın konuşma tanımasını kullan** açıksa onun yerini tarayıcının veya cihazın konuşma
+tanıması alıyor. Bunun üreticisi o zaman söylenenleri işleyebilir; herkese ilk kullanımdan önce bu bildiriliyor.
+OpenRouter gibi bir hizmette söylenenler ve sesli okunan yanıtlar bu hizmete, oradan da modelin sağlayıcısına gidiyor.
+Yapay zekâ asistanının ayarları başka bir sırada, başlıklar altında duruyor. Asistana uzun bir sohbetten öncekinden
+daha fazlası veriliyor; bu yüzden orada her soruyla yapay zekâ hizmetine üçte bire kadar daha fazla veri gidiyor. Zaten
+bağlı olan uygulamalar ve ajanlar yeni araçları güncellemeyle birlikte, onlara verdiğiniz alanlarda alıyor: Yalnızca
+okuyabilenler de orada görevlerinizi, hatırlatıcılarınızı ve ekli dosyaların metnini görüyor. **Hesabım › API
+jetonları** her birinin neyi değiştirdiğini gösteriyor; bağlantılarını da oradan kesebilirsiniz.
 
 Betik veya yapay zekâ ajanı kullanıyorsanız: MCP sunucusunun bir aracı, tanımadığı bir argümanı artık reddediyor;
 önceden onu yok sayıyordu. Fazladan argüman gönderen bir istemcinin bunu bırakması gerekiyor. `search`, var olmayan
@@ -36,7 +41,8 @@ docs/PLUGINS.md).
 
 6.5.0'a dönmek mümkün, bunun için o yedek gerekmez. Orada ajanlar yeni araçları yitirir, yorumlar kendilerini hangi
 uygulamanın yazdığını artık söylemez ve “Uygulamaların yaptığı değişiklikler” listesi yeni değişiklik türlerini
-`activity.task.check` gibi bir kodla adlandırır. Geri döndükten sonra açık olan tüm sekmeleri yenileyin.
+`activity.task.check` gibi bir kodla adlandırır. O zamana kadar birden çok konuşma modeli girildiyse, dönmeden önce her
+alanda yalnızca bir ad bırakın: 6.5.0 hepsini tek bir ad sanır. Geri döndükten sonra açık olan tüm sekmeleri yenileyin.
 
 ### Added
 
@@ -77,6 +83,14 @@ uygulamanın yazdığını artık söylemez ve “Uygulamaların yaptığı değ
 - Yönetim › Eklentiler › Yapay zekâ asistanı: Konuşma tanımanın bilmesi gereken adlar ve sözcükler. Her kayıtla
   birlikte konuşma hizmetine, Android uygulamasında ise Android 13'ten itibaren cihazın konuşma tanımasına gidiyorlar
   (docs/AI_ASSISTANT.md, [#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- Yönetim › Eklentiler › Yapay zekâ asistanı: Sırayla denenen birden çok konuşma modeli. “Konuşma hizmeti: konuşmayı
+  anlayan model” ve “Sesli okuma: model” virgülle ayrılmış en fazla beş ad alıyor; bir model başarısız olursa veya çok
+  yavaş kalırsa sıradakine soruluyor. “Hizmetin modellerini göster” bunları listeliyor, OpenRouter'da önce
+  ücretsizleri; alanın altında da hangisinin neden başarısız olduğu yazıyor (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Sesli sohbet ve sesli komut: Bir konuşma hizmetinin dinlediği yerlerde, “Dinleme dili:” altında “Otomatik”. Sırayla
+  Almanca, Arapça veya Türkçe konuşun, ses size uyuyor; “evet” duyulan dilde geçerli oluyor (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP: Uygulamalar ve ajanlar, yapılacak ne kaldığını söyleyebiliyor ve bunları işaretleyebiliyor. `list_todos`, tüm
   sayfalardaki görevleri ve hatırlatıcılarınızı tarihe göre veriyor; `check_todo` birkaçını birden işaretliyor ve
   listelerin geri kalanına dokunmuyor. Tekrarlanan bir görev, uygulamadaki gibi bir sonraki gününü alıyor (docs/MCP.md,
@@ -117,6 +131,10 @@ uygulamanın yazdığını artık söylemez ve “Uygulamaların yaptığı değ
   şeyin beklediğini söyleyen bir yanıtın `kept` değerinde `speaksOf` bulunuyor: Onu mesajla birlikte saklayın ve
   `useByWord` işlevine verin (docs/PLUGINS.md, [#76](https://github.com/mxmahmoud/whispmind/issues/76),
   [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Eklentiler için: Bir ayarın iki yeni alanı. `notice` her zaman görünür kalanı içeriyor; varsa uzun bir `help`
+  metninin yalnızca ilk cümlesi görünüyor, gerisi yardım simgesinin arkasında duruyor. Yoksa `help` eskisi gibi bütün
+  olarak görünüyor. `section`, o ayarın ve ondan sonrakilerin üstünde duran başlık (docs/PLUGINS.md,
+  [#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 
 ### Changed
 
@@ -141,6 +159,10 @@ uygulamanın yazdığını artık söylemez ve “Uygulamaların yaptığı değ
 - Asistan: Bir değişiklik listesi, içinde neden hiçbir şeyin seçili olmadığını söylüyor, her değişiklikten önce size
   sorulduğu sürece de; alana güvenmeyi de öneriyor.
 - Sesli sohbet: Bir yanıtın bitmesini bekleyen cümleler alt alta duruyor.
+- Sesli sohbet ve sesli komut: Konuşma hizmetinin kısa bir molaya ihtiyacı olduğunda söylediğiniz saklanıyor ve
+  kendiliğinden yeniden gönderiliyor. Hizmet daha uzun süre yanıt vermezse, yöneticilerin izin verdiği yerde
+  tarayıcının veya cihazın konuşma tanıması dinliyor, cihazın bir sesi de okuyor. Bu, tek bir modelle de geçerli
+  (docs/AI_ASSISTANT.md, [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP: Bir araç, tanımadığı bir argümanı reddediyor ve hangilerini tanıdığını söylüyor; listelerin ve ayarların içinde
   de öyle: bir sütunun seçenekleri, bir görünümün filtreleri, bir rutinin saatleri. `search`, diğer araçlar gibi
   `spaceId`, `databaseId`, `authorId` ve `editedSince` kabul ediyor; eski adları da çalışmaya devam ediyor
@@ -175,6 +197,20 @@ uygulamanın yazdığını artık söylemez ve “Uygulamaların yaptığı değ
   kaydetmedeki 30 sınırı da sürüyor. Tüm bahsetmeler kişinin Bildirimler sayfasında duruyor.
 - Hesabım › API jetonları: Liste, uygulamaların yaptığı son 1.000 değişikliği gösteriyor; önceden 100 tane gösteriyordu
   ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+- Uzun açıklamalar artık adın yanındaki küçük **ⓘ** simgesinin arkasında: Yönetim'de, Hesabım'da, içe aktarmada,
+  rutinlerde ve adımlarında, eklenti ayarlarında, bağlantı haritasında ve veritabanı sayfasında. Fare üzerinde
+  durduğunda, klavyeyle üzerine gelindiğinde ve dokunulduğunda açılıyor. Başka bir hizmete ne gittiği, kimin neyi
+  görebildiği, neyin geri alınamayacağı ve hatalar görünür kalıyor. Bir rutindeki yapay zekâ adımının okuduklarını
+  yapay zekâ hizmetine gönderdiği de artık görünür biçimde yazıyor
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Yönetim › Eklentiler › Yapay zekâ asistanı: Ayarlar başlıklar altında duruyor, önce hizmet ve modeli. Her birinin ne
+  olduğunu bir satır söylüyor. Neyin hangi hizmete gittiği, neyin istek sayıldığı veya para tuttuğu ve neyin tam olarak
+  nasıl yazılacağı görünür kalıyor; gerisi ⓘ simgesinin arkasında. Yönetim › Yapay zekâ ve Hesabım'ın yapay zekâ bölümü
+  de böyle ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Kenar çubuğu: Onu kapatan düğme (**«**) artık tablette de çubuğun üst kısmında her zaman görünüyor ve parmakla
+  basılacak kadar büyük. Sonra pencerenin köşesindeki **☰** onu geri getiriyor, açık sayfaların sekmeleri gösterilirken
+  de. `Ctrl+\` (Mac'te `⌘\`) ikisini de yapıyor (docs/EDITOR.md,
+  [#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 
 ### Fixed
 
@@ -196,7 +232,12 @@ uygulamanın yazdığını artık söylemez ve “Uygulamaların yaptığı değ
 - Asistan: Biri diğerinin altında olan iki sayfa çöp kutusuna taşınacakken yalnızca üstteki taşınmışsa, alttaki artık
   yokmuş gibi gösteriliyordu. Şimdi yapılmış sayılıyor ve onunla birlikte gittiği yazıyor.
 - Sesli sohbet: “Freitag, 1. Januar” gibi Almanca bir tarih tek parça hâlinde okunuyor. Önceden noktada bölünüyordu.
+- Sesli sohbet: HeyGen modellerinin sesi çalınamıyordu ve bir modelin yazdığı `<|speaker:0|>` gibi işaretler
+  söylediklerinizin içinde yer alıyordu ([#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - Sayfalar: Asistanın art arda eklediği notlar, bir listenin maddelerinden daha aralıklı durmuyor.
+- Kenar çubuğu: Açık sayfaların sekmeleri gösterilirken **☰** düğmesine tıklamak kenar çubuğu yerine **Hesabım**
+  sayfasını açıyordu. Geniş ekranda konukların ana sayfasında **☰** yoktu. Ayrıca kenar çubuğu kapanırken bir anlığına
+  geri geliyordu ([#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 - Görevler: Tekrarlanan bir görev, gününde yeni tarihiyle yine orada: Görevler'de, Android uygulamasının widget'larında
   ve ajanlar için. Önceden birinin önce sayfasını açması gerekiyordu
   ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).

@@ -19,17 +19,23 @@ Whispmind 6.6.0 is about an assistant that remembers where your notes go, and sa
 one after the other go to the same page, in the form it has, and none is written twice. "Done" means done, a corrected
 suggestion takes the place of the old one, and for what only adds something it is enough to say "Apply". Apps and AI
 agents that you connect over MCP can do what a day brings: tick off to-dos, read attached files, answer comments,
-remind you, and give a task to somebody by name. The number 6.6.0 is Whispmind's own, for a release with larger new
-functions: the latest release of Nootion in it is still 6.4.0.
+remind you, and give a task to somebody by name. The voice chat can ask several speech models in turn, and find out by
+itself which language you speak. Longer explanations wait behind a small ⓘ, and the button of the sidebar is always in
+sight. The number 6.6.0 is Whispmind's own, for a release with larger new functions: the latest release of Nootion in
+it is still 6.4.0.
 
 What to know before upgrading: make a backup of the data folder, as before every update. Three small migrations, 0094
 to 0096, take a moment. Nobody has to sign in again, and connected apps stay connected. After the update, reload all
 open tabs. The apps of 6.5.0 go on working with the new server; the Android app hands on the names and words for the
-speech recognition from version 6.6.0 of the app on. The assistant is told more of a long conversation than before, so
-that its questions there send up to a third more to the AI service. Apps and agents that are connected already get the
-new tools with the update, within the spaces you gave them: also those that may only read see your to-dos, your
-reminders and the text of attached files there. **My account › API tokens** shows what each of them changes, and is the
-place to disconnect one.
+speech recognition from version 6.6.0 of the app on. A speech service with one model goes on as it is set up. What is
+new: while the service doesn't answer, the recognition of the browser or the device takes its place, if **Use the
+browser's or the device's speech recognition** is on. Its maker may then process what is said; each person is told so
+before the first use. With a service such as OpenRouter, what people say and the answers read aloud go to it, and on to
+the provider of the model. The settings of the AI assistant stand in another order, under headings. The assistant is
+told more of a long conversation than before, so that its questions there send up to a third more to the AI service.
+Apps and agents that are connected already get the new tools with the update, within the spaces you gave them: also
+those that may only read see your to-dos, your reminders and the text of attached files there. **My account › API
+tokens** shows what each of them changes, and is the place to disconnect one.
 
 If you use scripts or AI agents: a tool of the MCP server refuses an argument that it doesn't know, where it left it
 out before, so a client that sends extra ones has to stop. `search` refuses a space or a database that isn't there or
@@ -43,7 +49,8 @@ upload address ends when its token is revoked. In plugins, an answer of `ai.quic
 
 Going back to 6.5.0 works, and you don't need that backup for it. Agents lose the new tools there, comments no longer
 say which app wrote them, and the list of what apps changed names the new kinds of changes by a code, such as
-`activity.task.check`. Reload all open tabs then.
+`activity.task.check`. If several speech models are set by then, leave one in each field before you go back: 6.5.0
+takes them for a single name. Reload all open tabs then.
 
 ### Added
 
@@ -82,6 +89,14 @@ say which app wrote them, and the list of what apps changed names the new kinds 
 - Administration › Plugins › AI assistant: names and words that the speech recognition should know. They go with each
   recording to the speech service, and to the device's recognition in the Android app, on Android 13 or later
   (docs/AI_ASSISTANT.md, [#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- Administration › Plugins › AI assistant: several speech models in turn. "Speech service: model that understands
+  speech" and "Reading aloud: model" take up to five names, separated by commas, and the next model is asked when the
+  one before fails or is too slow. "Show the service's models" lists them, for OpenRouter the free ones first, and
+  below the field stands which one failed and why (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Voice chat and voice command: "Automatic" under "Listening in:", where a speech service listens. Speak German, Arabic
+  or Turkish by turns, and the voice goes along; a "yes" counts in the language that was heard (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP: apps and agents can say what is still to do, and tick it off. `list_todos` has the to-dos of all pages and your
   reminders, by date; `check_todo` ticks off several at once and leaves the rest of their lists as it is. One that
   repeats gets its next day, as in the app (docs/MCP.md, [#90](https://github.com/mxmahmoud/whispmind/issues/90)).
@@ -119,6 +134,10 @@ say which app wrote them, and the list of what apps changed names the new kinds 
   that something waits further up has `speaksOf` in its `kept`: keep it with the message, and hand it to `useByWord`
   (docs/PLUGINS.md, [#76](https://github.com/mxmahmoud/whispmind/issues/76),
   [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- For plugins: two new fields for a setting. `notice` holds what always stays in sight; with it, only the first
+  sentence of a long `help` is shown, and the rest waits behind the help sign. Without it, `help` is shown whole as
+  before. `section` is a heading above the setting and those after it (docs/PLUGINS.md,
+  [#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 
 ### Changed
 
@@ -143,6 +162,10 @@ say which app wrote them, and the list of what apps changed names the new kinds 
 - Assistant: a list of changes says why nothing is ticked in it, also while you are asked before each change, and
   offers to trust the space.
 - Voice chat: sentences that wait for the end of an answer stand below each other.
+- Voice chat and voice command: when the speech service needs a short break, what you said is kept and sent again by
+  itself. When it doesn't answer for longer, the recognition of the browser or the device listens, where administrators
+  allow it, and a voice of the device reads. This holds with a single model, too (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP: a tool refuses an argument that it doesn't know, and says which it knows, also within lists and settings: the
   choices of a column, the filters of a view, the times of a routine. `search` takes `spaceId`, `databaseId`,
   `authorId` and `editedSince` like the other tools; its older names go on working
@@ -176,6 +199,18 @@ say which app wrote them, and the list of what apps changed names the new kinds 
   30 for one save. All mentions stay in their Notifications.
 - My account › API tokens: the list shows the last 1,000 changes that apps made, where it showed 100
   ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+- Longer explanations wait behind a small **ⓘ** after the name: in Administration, My account, the imports, routines
+  and their steps, the settings of plugins, the graph and on the page of a database. It opens when the mouse rests on
+  it, when the keyboard comes to it, and at a tap. What goes to another service, who can see something, what can't be
+  undone and errors stay in sight. That an AI step of a routine sends what it reads to the AI service is in sight now,
+  too ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Administration › Plugins › AI assistant: the settings stand under headings, the service and its model first. A line
+  says what each one is. What goes to which service, what counts as a request or costs something, and what has to be
+  typed exactly stays in sight; the rest is behind the ⓘ. So it is in Administration › AI and in the AI part of My
+  account, too ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Sidebar: the button that puts it away (**«**) is always in sight at its top, on a tablet too, and large enough for a
+  finger. Then **☰** in the corner of the window brings it back, also with the tabs of open pages on; `Ctrl+\` (`⌘\` on
+  a Mac) does both (docs/EDITOR.md, [#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 
 ### Fixed
 
@@ -197,7 +232,12 @@ say which app wrote them, and the list of what apps changed names the new kinds 
 - Assistant: of two pages to be moved to the trash, one below the other, the lower one was shown as gone when only the
   upper one had been moved. It counts as done, and says that it went along.
 - Voice chat: a German date such as "Freitag, 1. Januar" is read in one piece. It was cut at the point.
+- Voice chat: the sound of HeyGen's models couldn't be played, and marks that a model writes, such as `<|speaker:0|>`,
+  stood in what you had said ([#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - Pages: notes that the assistant adds one after the other stand no further apart than the items of a list.
+- Sidebar: with the tabs of open pages on, a click on **☰** opened **My account** instead of the sidebar. A guest's
+  home page had no **☰** on a wide screen. And the sidebar came back for a moment while it closed
+  ([#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 - Tasks: a repeating to-do is there again on its day, with its new date, in Tasks, in the widgets of the Android app
   and for agents. Before, somebody had to open its page first
   ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).

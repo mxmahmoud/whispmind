@@ -10,17 +10,24 @@ Was du nacheinander notierst, kommt auf dieselbe Seite, in der Form, die sie hat
 heißt erledigt, ein berichtigter Vorschlag tritt an die Stelle des alten, und wo nur etwas hinzukommt, genügt es,
 „Übernehmen“ zu sagen. Apps und KI-Agenten, die du über MCP verbindest, helfen im Alltag: Sie haken Aufgaben ab, lesen
 angehängte Dateien, antworten auf Kommentare, erinnern dich und geben jemandem, den du beim Namen nennst, eine Aufgabe.
-Die Nummer 6.6.0 ist Whispminds eigene, für eine Version mit größeren neuen Funktionen: Die neueste Nootion-Version
-darin ist weiterhin 6.4.0.
+Der Sprachchat kann mehrere Modelle zum Verstehen und zum Vorlesen der Reihe nach fragen und selbst erkennen, welche
+Sprache du sprichst. Längere Erklärungen stehen hinter einem kleinen ⓘ, und der Button der Seitenleiste ist immer zu
+sehen. Die Nummer 6.6.0 ist Whispminds eigene, für eine Version mit größeren neuen Funktionen: Die neueste
+Nootion-Version darin ist weiterhin 6.4.0.
 
 Was vor dem Update zu wissen ist: Sichere den Datenordner, wie vor jedem Update. Drei kleine Migrationen, 0094 bis
 0096, dauern einen Moment. Niemand muss sich neu anmelden, und verbundene Apps bleiben verbunden. Lade nach dem Update
 alle offenen Tabs neu. Die Apps von 6.5.0 funktionieren mit dem neuen Server weiter; die Android-App gibt die Namen und
-Wörter für die Spracherkennung ab Version 6.6.0 der App weiter. Der Assistent bekommt von einer langen Unterhaltung
-mehr mit als bisher, deshalb geht dort mit jeder Frage bis zu ein Drittel mehr an den KI-Dienst. Apps und Agenten, die
-schon verbunden sind, bekommen die neuen Werkzeuge mit dem Update, in den Bereichen, die du ihnen gegeben hast: Auch
-wer nur lesen darf, sieht dort deine Aufgaben, deine Erinnerungen und den Text angehängter Dateien. **Mein Konto ›
-API-Tokens** zeigt, was jede davon ändert, und dort trennst du sie auch.
+Wörter für die Spracherkennung ab Version 6.6.0 der App weiter. Ein Sprachdienst mit einem Modell funktioniert weiter,
+wie er eingerichtet ist. Neu ist: Solange der Dienst nicht antwortet, springt die Spracherkennung des Browsers oder des
+Geräts ein, wenn **Spracherkennung des Browsers oder des Geräts verwenden** eingeschaltet ist. Ihr Hersteller kann das
+Gesagte dann verarbeiten; jede Person erfährt das vor der ersten Nutzung. Bei einem Dienst wie OpenRouter geht an ihn,
+was jemand sagt und was vorgelesen wird, und von dort an den Anbieter des Modells. Die Einstellungen des KI-Assistenten
+stehen in anderer Reihenfolge, unter Überschriften. Der Assistent bekommt von einer langen Unterhaltung mehr mit als
+bisher, deshalb geht dort mit jeder Frage bis zu ein Drittel mehr an den KI-Dienst. Apps und Agenten, die schon
+verbunden sind, bekommen die neuen Werkzeuge mit dem Update, in den Bereichen, die du ihnen gegeben hast: Auch wer nur
+lesen darf, sieht dort deine Aufgaben, deine Erinnerungen und den Text angehängter Dateien. **Mein Konto › API-Tokens**
+zeigt, was jede davon ändert, und dort trennst du sie auch.
 
 Wenn du Skripte oder KI-Agenten verwendest: Ein Werkzeug des MCP-Servers lehnt ein Argument ab, das es nicht kennt;
 bisher ließ es das einfach weg. Ein Client, der zusätzliche schickt, muss damit aufhören. `search` lehnt einen Bereich
@@ -35,7 +42,9 @@ docs/PLUGINS.md).
 
 Zurück zu 6.5.0 geht, und du brauchst diese Sicherung dafür nicht. Agenten haben dort die neuen Werkzeuge nicht mehr,
 an Kommentaren steht nicht mehr, welche App sie geschrieben hat, und die Liste „Was Apps geändert haben“ nennt die
-neuen Arten von Änderungen mit einem Code wie `activity.task.check`. Lade nach der Rückkehr alle offenen Tabs neu.
+neuen Arten von Änderungen mit einem Code wie `activity.task.check`. Sind bis dahin mehrere Modelle für die Sprache
+eingetragen, lass vorher in jedem Feld nur einen Namen stehen: 6.5.0 hält alle zusammen für einen einzigen. Lade nach
+der Rückkehr alle offenen Tabs neu.
 
 ### Added
 
@@ -77,6 +86,14 @@ neuen Arten von Änderungen mit einem Code wie `activity.task.check`. Lade nach 
 - Administration › Plugins › KI-Assistent: Namen und Wörter, die die Spracherkennung kennen soll. Sie gehen mit jeder
   Aufnahme an den Sprachdienst und in der Android-App an die Spracherkennung des Geräts, ab Android 13
   (docs/AI_ASSISTANT.md, [#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- Administration › Plugins › KI-Assistent: mehrere Modelle für die Sprache, der Reihe nach. „Sprachdienst: Modell zum
+  Verstehen“ und „Vorlesen: Modell“ nehmen bis zu fünf Namen, durch Kommas getrennt, und das nächste Modell wird
+  gefragt, wenn das davor ausfällt oder zu langsam ist. „Modelle des Dienstes anzeigen“ listet sie auf, bei OpenRouter
+  die kostenlosen zuerst, und unter dem Feld steht, welches ausgefallen ist und warum (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Sprachchat und Sprachbefehl: „Automatisch“ unter „Sprache:“, wo ein Sprachdienst zuhört. Sprich abwechselnd Deutsch,
+  Arabisch oder Türkisch, und die Stimme geht mit; ein „Ja“ zählt in der Sprache, die gehört wurde
+  (docs/AI_ASSISTANT.md, [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP: Apps und Agenten können sagen, was noch zu tun ist, und es abhaken. `list_todos` enthält die Aufgaben aller
   Seiten und deine Erinnerungen, nach Datum; `check_todo` hakt mehrere auf einmal ab und lässt den Rest ihrer Listen,
   wie er ist. Eine, die sich wiederholt, bekommt ihren nächsten Tag, wie in der App (docs/MCP.md,
@@ -117,6 +134,10 @@ neuen Arten von Änderungen mit einem Code wie `activity.task.check`. Lade nach 
   nur sagt, dass weiter oben etwas wartet, hat in ihrem `kept` auch `speaksOf`: Bewahre es mit der Nachricht auf und
   gib es an `useByWord` weiter (docs/PLUGINS.md, [#76](https://github.com/mxmahmoud/whispmind/issues/76),
   [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Für Plugins: zwei neue Felder einer Einstellung. `notice` enthält, was immer sichtbar bleibt; ist es da, zeigt eine
+  lange `help` nur ihren ersten Satz, und der Rest steht hinter dem Hilfe-Zeichen. Fehlt es, bleibt `help` wie bisher
+  ganz sichtbar. `section` ist eine Überschrift über dieser Einstellung und denen danach (docs/PLUGINS.md,
+  [#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 
 ### Changed
 
@@ -141,6 +162,10 @@ neuen Arten von Änderungen mit einem Code wie `activity.task.check`. Lade nach 
 - Assistent: Eine Liste von Änderungen sagt, warum darin nichts ausgewählt ist, auch solange du vor jeder Änderung
   gefragt wirst, und bietet an, dem Bereich zu vertrauen.
 - Sprachchat: Sätze, die auf das Ende einer Antwort warten, stehen untereinander.
+- Sprachchat und Sprachbefehl: Braucht der Sprachdienst eine kurze Pause, bleibt da, was du gesagt hast, und wird von
+  selbst noch einmal gesendet. Antwortet er länger nicht, hört die Spracherkennung des Browsers oder des Geräts zu,
+  soweit Administratoren das erlauben, und eine Stimme des Geräts liest vor. Das gilt auch mit einem einzigen Modell
+  (docs/AI_ASSISTANT.md, [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP: Ein Werkzeug lehnt ein Argument ab, das es nicht kennt, und sagt, welche es kennt, auch innerhalb von Listen und
   Einstellungen: bei den Auswahlmöglichkeiten einer Spalte, den Filtern einer Ansicht, den Zeiten einer Routine.
   `search` nimmt `spaceId`, `databaseId`, `authorId` und `editedSince` wie die anderen Werkzeuge; die älteren Namen
@@ -178,6 +203,20 @@ neuen Arten von Änderungen mit einem Code wie `activity.task.check`. Lade nach 
   „Benachrichtigungen“.
 - Mein Konto › API-Tokens: Die Liste zeigt die letzten 1.000 Änderungen von Apps, bisher waren es 100
   ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+- Längere Erklärungen stehen hinter einem kleinen **ⓘ** nach dem Namen: in der Administration, in „Mein Konto“, bei den
+  Importen, bei Routinen und ihren Schritten, in den Einstellungen der Plugins, beim Graphen und auf der Seite einer
+  Datenbank. Es öffnet sich, wenn die Maus darauf ruht, wenn du mit der Tastatur dorthin kommst und wenn du es
+  antippst. Was an einen anderen Dienst geht, wer etwas sehen kann, was sich nicht rückgängig machen lässt und Fehler
+  bleiben sichtbar. Auch dass ein KI-Schritt einer Routine an den KI-Dienst sendet, was er liest, steht jetzt sichtbar
+  da ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Administration › Plugins › KI-Assistent: Die Einstellungen stehen unter Überschriften, der Dienst und sein Modell
+  zuerst. Bei jeder sagt eine Zeile, was sie ist. Was an welchen Dienst geht, was als Anfrage zählt oder Geld kostet
+  und was genau so einzutragen ist, bleibt sichtbar; der Rest steht hinter dem ⓘ. So ist es auch in Administration › KI
+  und im KI-Teil von „Mein Konto“ ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Seitenleiste: Der Button zum Schließen (**«**) ist oben in der Leiste immer zu sehen, auch auf dem Tablet, und groß
+  genug für einen Finger. Danach holt **☰** in der Ecke des Fensters sie zurück, auch wenn die Tabs der geöffneten
+  Seiten eingeschaltet sind. `Strg+\` (`⌘\` auf dem Mac) kann beides (docs/EDITOR.md,
+  [#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 
 ### Fixed
 
@@ -200,8 +239,13 @@ neuen Arten von Änderungen mit einem Code wie `activity.task.check`. Lade nach 
   wenn nur die obere verschoben worden war. Sie zählt jetzt als erledigt, und es steht dabei, dass sie mitgegangen ist.
 - Sprachchat: Ein deutsches Datum wie „Freitag, 1. Januar“ wird in einem Stück gelesen. Bisher wurde es am Punkt
   zerteilt.
+- Sprachchat: Der Ton der Modelle von HeyGen ließ sich nicht abspielen, und Zeichen, die ein Modell schreibt, wie
+  `<|speaker:0|>`, standen in dem, was du gesagt hattest ([#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - Seiten: Notizen, die der Assistent nacheinander hinzufügt, stehen nicht weiter auseinander als die Einträge einer
   Liste.
+- Seitenleiste: Waren die Tabs der geöffneten Seiten eingeschaltet, öffnete ein Klick auf **☰** nicht die Seitenleiste,
+  sondern **Mein Konto**. Auf der Startseite eines Gastes fehlte **☰** auf breiten Bildschirmen. Und beim Schließen kam
+  die Leiste kurz zurück ([#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 - Aufgaben: Eine Aufgabe, die sich wiederholt, ist an ihrem Tag mit neuem Datum wieder da, unter „Aufgaben“, in den
   Widgets der Android-App und für Agenten. Bisher musste erst jemand ihre Seite öffnen
   ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).

@@ -9,18 +9,25 @@ Whispmind 6.6.0 trata de un asistente que recuerda adónde van tus notas y dice 
 una tras otra van a la misma página, con la forma que tiene, y ninguna se escribe dos veces. «Hecho» significa hecho,
 una sugerencia corregida ocupa el lugar de la anterior, y para lo que solo añade algo basta con decir «Aplicar». Las
 aplicaciones y los agentes de IA que conectas por MCP te ayudan en el día a día: marcan tareas, leen archivos adjuntos,
-responden a comentarios, te recuerdan cosas y encargan una tarea a alguien por su nombre. El número 6.6.0 es propio de
+responden a comentarios, te recuerdan cosas y encargan una tarea a alguien por su nombre. El chat de voz puede
+consultar varios modelos de voz uno tras otro y reconocer por sí solo qué idioma hablas. Las explicaciones más largas
+están detrás de un pequeño ⓘ, y el botón de la barra lateral está siempre a la vista. El número 6.6.0 es propio de
 Whispmind, para una versión con novedades más grandes: la última versión de Nootion que incluye sigue siendo la 6.4.0.
 
 Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos, como antes de cada actualización.
 Tres pequeñas migraciones, de la 0094 a la 0096, tardan un momento. Nadie tiene que volver a iniciar sesión, y las
 aplicaciones conectadas siguen conectadas. Después de actualizar, recarga todas las pestañas abiertas. Las aplicaciones
 de la 6.5.0 siguen funcionando con el servidor nuevo; la aplicación de Android transmite los nombres y las palabras
-para el reconocimiento de voz a partir de la versión 6.6.0 de la aplicación. El asistente recibe más que antes de una
-conversación larga, así que cada pregunta envía allí hasta un tercio más al servicio de IA. Las aplicaciones y los
-agentes que ya están conectados reciben las herramientas nuevas con la actualización, dentro de los espacios que les
-diste: también los que solo pueden leer ven allí tus tareas, tus recordatorios y el texto de los archivos adjuntos.
-**Mi cuenta › Tokens de API** muestra lo que cambia cada uno, y es donde puedes desconectarlos.
+para el reconocimiento de voz a partir de la versión 6.6.0 de la aplicación. Un servicio de voz con un solo modelo
+sigue funcionando tal como está configurado. Lo nuevo: mientras el servicio no responde, lo sustituye el reconocimiento
+de voz del navegador o del dispositivo, si **Usar el reconocimiento de voz del navegador o del dispositivo** está
+activado. Su fabricante puede procesar entonces lo que se dice; a cada persona se le avisa antes del primer uso. Con un
+servicio como OpenRouter, lo que se dice y las respuestas que se leen en voz alta van a ese servicio, y de ahí al
+proveedor del modelo. Los ajustes del asistente de IA están en otro orden, bajo títulos. El asistente recibe más que
+antes de una conversación larga, así que cada pregunta envía allí hasta un tercio más al servicio de IA. Las
+aplicaciones y los agentes que ya están conectados reciben las herramientas nuevas con la actualización, dentro de los
+espacios que les diste: también los que solo pueden leer ven allí tus tareas, tus recordatorios y el texto de los
+archivos adjuntos. **Mi cuenta › Tokens de API** muestra lo que cambia cada uno, y es donde puedes desconectarlos.
 
 Si usas scripts o agentes de IA: una herramienta del servidor MCP rechaza un argumento que no conoce, cuando antes lo
 pasaba por alto, así que un cliente que envía argumentos de más tiene que dejar de hacerlo. `search` rechaza un espacio
@@ -35,7 +42,9 @@ lugar de 10 (docs/MCP.md, docs/API.md, docs/PLUGINS.md).
 
 Se puede volver a la 6.5.0, y no necesitas esa copia para ello. Los agentes pierden allí las herramientas nuevas, los
 comentarios ya no dicen qué aplicación los escribió, y la lista «Cambios hechos por aplicaciones» nombra los nuevos
-tipos de cambios con un código, como `activity.task.check`. Recarga entonces todas las pestañas abiertas.
+tipos de cambios con un código, como `activity.task.check`. Si para entonces hay configurados varios modelos de voz,
+deja solo uno en cada campo antes de volver: la 6.5.0 los toma por un único nombre. Recarga entonces todas las pestañas
+abiertas.
 
 ### Added
 
@@ -77,6 +86,14 @@ tipos de cambios con un código, como `activity.task.check`. Recarga entonces to
 - Administración › Plugins › Asistente de IA: nombres y palabras que el reconocimiento de voz debe conocer. Van con
   cada grabación al servicio de voz y, en la aplicación de Android, al reconocimiento del dispositivo, a partir de
   Android 13 (docs/AI_ASSISTANT.md, [#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- Administración › Plugins › Asistente de IA: varios modelos de voz, uno tras otro. «Servicio de voz: modelo que
+  entiende el habla» y «Lectura en voz alta: modelo» admiten hasta cinco nombres, separados por comas, y se consulta el
+  modelo siguiente cuando el anterior falla o tarda demasiado. «Mostrar los modelos del servicio» los enumera, en
+  OpenRouter primero los gratuitos, y debajo del campo se indica cuál ha fallado y por qué (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Chat de voz y comando de voz: «Automático» en «Escucha en:», donde escucha un servicio de voz. Habla alternando
+  alemán, árabe o turco, y la voz te sigue; un «sí» cuenta en el idioma que se ha oído (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP: las aplicaciones y los agentes pueden decir qué queda por hacer y marcarlo. `list_todos` tiene las tareas de
   todas las páginas y tus recordatorios, por fecha; `check_todo` marca varias a la vez y deja el resto de sus listas
   como está. Una que se repite recibe su próximo día, como en la aplicación (docs/MCP.md,
@@ -119,6 +136,10 @@ tipos de cambios con un código, como `activity.task.check`. Recarga entonces to
   que algo espera más arriba tiene `speaksOf` en su `kept`: guárdalo con el mensaje y pásalo a `useByWord`
   (docs/PLUGINS.md, [#76](https://github.com/mxmahmoud/whispmind/issues/76),
   [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Para plugins: dos campos nuevos de un ajuste. `notice` contiene lo que queda siempre a la vista; con él, de una
+  `help` larga solo se muestra la primera frase, y el resto está detrás del signo de ayuda. Sin él, `help` se muestra
+  entera, como antes. `section` es un título encima de ese ajuste y de los siguientes (docs/PLUGINS.md,
+  [#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 
 ### Changed
 
@@ -143,6 +164,10 @@ tipos de cambios con un código, como `activity.task.check`. Recarga entonces to
 - Asistente: una lista de cambios dice por qué no hay nada marcado en ella, también mientras se te pregunta antes de
   cada cambio, y te ofrece confiar en el espacio.
 - Chat de voz: las frases que esperan el final de una respuesta aparecen una debajo de otra.
+- Chat de voz y comando de voz: cuando el servicio de voz necesita una breve pausa, lo que has dicho se guarda y se
+  envía otra vez automáticamente. Si sigue más tiempo sin responder, escucha el reconocimiento de voz del navegador o
+  del dispositivo, donde los administradores lo permiten, y lee una voz del dispositivo. También es así con un solo
+  modelo (docs/AI_ASSISTANT.md, [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP: una herramienta rechaza un argumento que no conoce y dice cuáles conoce, también dentro de listas y ajustes: las
   opciones de una columna, los filtros de una vista, las horas de una rutina. `search` admite `spaceId`, `databaseId`,
   `authorId` y `editedSince` como las demás herramientas; sus nombres anteriores siguen funcionando
@@ -177,6 +202,20 @@ tipos de cambios con un código, como `activity.task.check`. Recarga entonces to
   además del límite de 30 cada vez que se guarda. Todas las menciones quedan en sus Notificaciones.
 - Mi cuenta › Tokens de API: la lista muestra los últimos 1000 cambios hechos por aplicaciones; antes mostraba 100
   ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+- Las explicaciones más largas están detrás de un pequeño **ⓘ** después del nombre: en Administración, en Mi cuenta, en
+  las importaciones, en las rutinas y sus pasos, en los ajustes de los plugins, en el grafo y en la página de una base
+  de datos. Se abre cuando el ratón se detiene en él, cuando llegas con el teclado y cuando lo tocas. Lo que va a otro
+  servicio, quién puede ver algo, lo que no se puede deshacer y los errores siguen a la vista. Que un paso de IA de una
+  rutina envía lo que lee al servicio de IA también está ahora a la vista
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Administración › Plugins › Asistente de IA: los ajustes están ordenados bajo títulos, primero el servicio y su
+  modelo. Una línea dice qué es cada uno. Qué va a qué servicio, qué cuenta como solicitud o cuesta dinero y qué hay
+  que escribir exactamente sigue a la vista; el resto está detrás del ⓘ. Así es también en Administración › IA y en la
+  parte de IA de Mi cuenta ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Barra lateral: el botón que la cierra (**«**) está siempre a la vista en la parte superior de la barra, también en
+  una tableta, y es lo bastante grande para el dedo. Después, **☰**, en la esquina de la ventana, la trae de vuelta,
+  también con las pestañas de las páginas abiertas activadas; `Ctrl+\` (`⌘\` en un Mac) hace ambas cosas
+  (docs/EDITOR.md, [#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 
 ### Fixed
 
@@ -198,7 +237,12 @@ tipos de cambios con un código, como `activity.task.check`. Recarga entonces to
 - Asistente: de dos páginas que iban a la papelera, una dentro de la otra, la inferior aparecía como desaparecida
   cuando solo se había movido la superior. Ahora cuenta como hecha, y dice que se fue con ella.
 - Chat de voz: una fecha en alemán como «Freitag, 1. Januar» se lee de un tirón. Antes se cortaba en el punto.
+- Chat de voz: el sonido de los modelos de HeyGen no se podía reproducir, y las marcas que escribe un modelo, como
+  `<|speaker:0|>`, aparecían en lo que habías dicho ([#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - Páginas: las notas que el asistente añade una tras otra no quedan más separadas que los elementos de una lista.
+- Barra lateral: con las pestañas de las páginas abiertas activadas, un clic en **☰** abría **Mi cuenta** en lugar de
+  la barra lateral. En pantallas anchas, la página de inicio de un invitado no tenía **☰**. Y la barra reaparecía un
+  instante mientras se cerraba ([#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 - Tareas: una tarea que se repite vuelve a estar ahí el día que toca, con su fecha nueva, en Tareas, en los widgets de
   la aplicación de Android y para los agentes. Antes alguien tenía que abrir primero su página
   ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).

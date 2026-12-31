@@ -10,18 +10,25 @@ donnez l'une après l'autre vont sur la même page, dans la forme qu'elle a, et 
 fait » veut dire que c'est fait, une suggestion corrigée prend la place de l'ancienne, et pour ce qui ne fait
 qu'ajouter, il suffit de dire « Appliquer ». Les applications et les agents IA que vous connectez par MCP vous aident
 au quotidien : cocher des tâches, lire des fichiers joints, répondre à des commentaires, vous rappeler quelque chose,
-et confier une tâche à quelqu'un que vous nommez. Le numéro 6.6.0 est propre à Whispmind, pour une version avec de plus
-grandes nouveautés : la dernière version de Nootion qu'il contient reste la 6.4.0.
+et confier une tâche à quelqu'un que vous nommez. Le chat vocal peut interroger plusieurs modèles vocaux l'un après
+l'autre et reconnaître tout seul la langue que vous parlez. Les explications plus longues se trouvent derrière un petit
+ⓘ, et le bouton de la barre latérale est toujours visible. Le numéro 6.6.0 est propre à Whispmind, pour une version
+avec de plus grandes nouveautés : la dernière version de Nootion qu'il contient reste la 6.4.0.
 
 À savoir avant la mise à jour : sauvegardez le dossier de données, comme avant chaque mise à jour. Trois petites
 migrations, de 0094 à 0096, prennent un instant. Personne n'a besoin de se reconnecter, et les applications connectées
 le restent. Après la mise à jour, rechargez tous les onglets ouverts. Les applications de la 6.5.0 continuent de
 fonctionner avec le nouveau serveur ; l'application Android transmet les noms et les mots pour la reconnaissance vocale
-à partir de la version 6.6.0 de l'application. L'assistant reçoit davantage d'une longue conversation qu'avant : chaque
-question y envoie jusqu'à un tiers de plus au service d'IA. Les applications et les agents déjà connectés reçoivent les
-nouveaux outils avec la mise à jour, dans les espaces que vous leur avez donnés : même ceux qui ne peuvent que lire y
-voient vos tâches, vos rappels et le texte des fichiers joints. **Mon compte › Jetons d'API** montre ce que chacun
-modifie, et c'est là que vous pouvez le déconnecter.
+à partir de la version 6.6.0 de l'application. Un service vocal avec un seul modèle continue de fonctionner tel qu'il
+est configuré. Ce qui est nouveau : tant que le service ne répond pas, la reconnaissance vocale du navigateur ou de
+l'appareil prend le relais, si **Utiliser la reconnaissance vocale du navigateur ou de l'appareil** est activé. Son
+fabricant peut alors traiter ce qui est dit ; chaque personne en est informée avant la première utilisation. Avec un
+service comme OpenRouter, ce que l'on dit et les réponses lues à voix haute vont à ce service, puis au fournisseur du
+modèle. Les réglages de l'assistant IA sont dans un autre ordre, sous des titres. L'assistant reçoit davantage d'une
+longue conversation qu'avant : chaque question y envoie jusqu'à un tiers de plus au service d'IA. Les applications et
+les agents déjà connectés reçoivent les nouveaux outils avec la mise à jour, dans les espaces que vous leur avez
+donnés : même ceux qui ne peuvent que lire y voient vos tâches, vos rappels et le texte des fichiers joints. **Mon
+compte › Jetons d'API** montre ce que chacun modifie, et c'est là que vous pouvez le déconnecter.
 
 Si vous utilisez des scripts ou des agents IA : un outil du serveur MCP refuse un argument qu'il ne connaît pas, alors
 qu'il l'ignorait auparavant ; un client qui en envoie en trop doit donc cesser. `search` refuse un espace ou une base
@@ -36,8 +43,9 @@ réponses comprises, et une adresse d'envoi prend fin quand son jeton est révoq
 
 Le retour à la 6.5.0 fonctionne, et cette sauvegarde n'est pas nécessaire pour cela. Les agents y perdent les nouveaux
 outils, les commentaires ne disent plus quelle application les a écrits, et la liste « Ce que les applications ont
-modifié » désigne les nouveaux types de modifications par un code, comme `activity.task.check`. Rechargez alors tous
-les onglets ouverts.
+modifié » désigne les nouveaux types de modifications par un code, comme `activity.task.check`. Si plusieurs modèles
+vocaux sont indiqués d'ici là, n'en laissez qu'un dans chaque champ avant de revenir : la 6.5.0 les prend pour un seul
+nom. Rechargez alors tous les onglets ouverts.
 
 ### Added
 
@@ -81,6 +89,14 @@ les onglets ouverts.
   accompagnent chaque enregistrement envoyé au service vocal et, dans l'application Android, vont à la reconnaissance
   vocale de l'appareil, à partir d'Android 13 (docs/AI_ASSISTANT.md,
   [#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- Administration › Plugins › Assistant IA : plusieurs modèles vocaux, l'un après l'autre. « Service vocal : modèle qui
+  comprend la parole » et « Lecture à voix haute : modèle » acceptent jusqu'à cinq noms, séparés par des virgules, et
+  le modèle suivant est interrogé quand le précédent échoue ou tarde trop. « Afficher les modèles du service » en donne
+  la liste, les gratuits d'abord pour OpenRouter, et sous le champ figure celui qui a échoué, avec la raison
+  (docs/AI_ASSISTANT.md, [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Chat vocal et commande vocale : « Automatique » sous « Écoute en : », là où un service vocal écoute. Parlez tour à
+  tour allemand, arabe ou turc, et la voix vous suit ; un « oui » compte dans la langue entendue (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP : les applications et les agents peuvent dire ce qui reste à faire, et le cocher. `list_todos` donne les tâches
   de toutes les pages et vos rappels, par date ; `check_todo` en coche plusieurs à la fois et laisse le reste de leurs
   listes tel quel. Une tâche qui se répète reçoit son prochain jour, comme dans l'application (docs/MCP.md,
@@ -124,6 +140,10 @@ les onglets ouverts.
   réponse qui dit seulement que quelque chose attend plus haut a `speaksOf` dans son `kept` : gardez-le avec le
   message, et passez-le à `useByWord` (docs/PLUGINS.md, [#76](https://github.com/mxmahmoud/whispmind/issues/76),
   [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Pour les plugins : deux nouveaux champs d'un réglage. `notice` contient ce qui reste toujours visible ; s'il est là,
+  seule la première phrase d'une longue `help` est affichée, et le reste se trouve derrière le signe d'aide. Sans lui,
+  `help` est affichée en entier, comme avant. `section` est un titre au-dessus de ce réglage et des suivants
+  (docs/PLUGINS.md, [#83](https://github.com/mxmahmoud/whispmind/issues/83)).
 
 ### Changed
 
@@ -149,6 +169,10 @@ les onglets ouverts.
 - Assistant : une liste de modifications dit pourquoi rien n'y est coché, même quand chaque modification vous est
   d'abord proposée, et vous invite à faire confiance à l'espace.
 - Chat vocal : les phrases qui attendent la fin d'une réponse sont placées les unes sous les autres.
+- Chat vocal et commande vocale : quand le service vocal a besoin d'une courte pause, ce que vous avez dit est gardé et
+  renvoyé automatiquement. S'il reste plus longtemps sans répondre, la reconnaissance vocale du navigateur ou de
+  l'appareil écoute, là où les administrateurs le permettent, et une voix de l'appareil lit. Cela vaut aussi avec un
+  seul modèle (docs/AI_ASSISTANT.md, [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - MCP : un outil refuse un argument qu'il ne connaît pas, et dit lesquels il connaît, y compris à l'intérieur des
   listes et des réglages : les choix d'une colonne, les filtres d'une vue, les horaires d'une routine. `search` accepte
   `spaceId`, `databaseId`, `authorId` et `editedSince` comme les autres outils ; ses anciens noms fonctionnent toujours
@@ -185,6 +209,20 @@ les onglets ouverts.
   en plus de la limite de 30 par enregistrement. Toutes les mentions restent dans ses Notifications.
 - Mon compte › Jetons d'API : la liste montre les 1 000 dernières modifications faites par des applications, au lieu de
   100 ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+- Les explications plus longues se trouvent derrière un petit **ⓘ** après le nom : dans l'administration, dans Mon
+  compte, pour les imports, les routines et leurs étapes, les réglages des plugins, le graphe et sur la page d'une base
+  de données. Il s'ouvre quand la souris s'y arrête, quand on y arrive au clavier et quand on le touche. Ce qui part
+  vers un autre service, qui peut voir quelque chose, ce qui est irréversible et les erreurs restent visibles. Le fait
+  qu'une étape IA d'une routine envoie ce qu'elle lit au service d'IA est désormais visible, lui aussi
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Administration › Plugins › Assistant IA : les réglages sont rangés sous des titres, d'abord le service et son modèle.
+  Une ligne dit ce qu'est chacun. Ce qui part et vers quel service, ce qui compte comme une demande ou coûte de
+  l'argent et ce qu'il faut saisir exactement restent visibles ; le reste est derrière le ⓘ. Il en va de même dans
+  Administration › IA et dans la partie IA de Mon compte ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Barre latérale : le bouton qui la ferme (**«**) est toujours visible en haut de la barre, sur tablette aussi, et
+  assez grand pour un doigt. Ensuite, **☰** dans le coin de la fenêtre la fait revenir, même quand les onglets des
+  pages ouvertes sont affichés ; `Ctrl+\` (`⌘\` sur Mac) fait les deux (docs/EDITOR.md,
+  [#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 
 ### Fixed
 
@@ -208,7 +246,12 @@ les onglets ouverts.
   avec l'autre.
 - Chat vocal : une date en allemand comme « Freitag, 1. Januar » est lue d'une seule traite. Elle était coupée au
   point.
+- Chat vocal : le son des modèles de HeyGen ne pouvait pas être lu, et des marques écrites par un modèle, comme
+  `<|speaker:0|>`, figuraient dans ce que vous aviez dit ([#82](https://github.com/mxmahmoud/whispmind/issues/82)).
 - Pages : les notes que l'assistant ajoute l'une après l'autre ne sont pas plus espacées que les éléments d'une liste.
+- Barre latérale : quand les onglets des pages ouvertes étaient affichés, un clic sur **☰** ouvrait **Mon compte** au
+  lieu de la barre latérale. Sur grand écran, la page d'accueil d'un invité n'avait pas de bouton **☰**. Et la barre
+  réapparaissait un instant pendant qu'elle se fermait ([#115](https://github.com/mxmahmoud/whispmind/issues/115)).
 - Tâches : une tâche qui se répète est de nouveau là le jour venu, avec sa nouvelle date, dans Tâches, dans les widgets
   de l'application Android et pour les agents. Avant, il fallait d'abord que quelqu'un ouvre sa page
   ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).
