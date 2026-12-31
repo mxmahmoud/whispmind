@@ -47,7 +47,7 @@ import {
   type WrittenChange,
 } from "./ai-changes.js";
 import { aboutPrompt } from "./about-me.js";
-import { endOfPage, fitNote, linesOf, notesIn, type FittedNote, type PageEnd } from "./ai-additions.js";
+import { endOfPage, fitNote, linesOf, notesIn, withoutNotes, type FittedNote, type PageEnd } from "./ai-additions.js";
 import { mayBeAbout, pointsBack, speaksOfSomething } from "./ai-back-words.js";
 import { databasesOn, openTitles, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, titleKeys } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
@@ -141,9 +141,10 @@ import { getInstanceSettings } from "./settings.js";
  * that says no more than one that waits: "you may go ahead" is no order for a second list. And a reminder that is set already,
  * for the same moment and of the same, isn't set again: that is never what somebody means.
  *
- * The other way round, a change that is kept takes the place of an open one of the same conversation that it covers (`covers`): one that writes the
+ * The other way round, a change that is kept takes the place of an open one of the same conversation that it covers (`covered`): one that writes the
  * same with something put right, or makes at once what waited. That one is closed, and its answer keeps by which other it was (`replacedBy`).
- * Nothing that was applied is ever touched by this, and only the model may say that one with another title or day is meant (`instead`).
+ * Nothing that was applied is ever touched by this, and only the model may say that one with another title or day is meant (`instead`). Of an open
+ * one of which a part is made at once, the rest stays (`takeOut`).
  *
  * Notes go where the earlier ones of the conversation went: its last places can always be written to, and a note takes the form that the page
  * ends in, without the lines that stand there already (ai-additions.ts).
@@ -1775,23 +1776,28 @@ function withoutWaiting(
 /** Whether two changes make a page with the same title at the same place. */
 const isSamePage = (a: Pick<ChangeDraft, "tool" | "arguments">, b: Pick<ChangeDraft, "tool" | "arguments">): boolean =>
   a.tool === "create_page" && b.tool === "create_page" && a.arguments.spaceId === b.arguments.spaceId && a.arguments.parentId === b.arguments.parentId && fold(String(a.arguments.title)) === fold(String(b.arguments.title));
-/** Whether the text of a change holds every line of another one's. */
+/** Whether the text of a change holds every line of another one's. One with no line, a heading alone say, is held by a text that has it as it is. */
 function holdsLines(change: Pick<ChangeDraft, "arguments">, other: Pick<ChangeDraft, "arguments">): boolean {
-  const lines = new Set(linesOf(String(change.arguments.markdown ?? "")));
-  return linesOf(String(other.arguments.markdown ?? "")).every((line) => lines.has(line));
+  const [text, asked] = [change, other].map((one) => String(one.arguments.markdown ?? "")) as [string, string];
+  const [lines, all] = [new Set(linesOf(text)), linesOf(asked)];
+  return all.length ? all.every((line) => lines.has(line)) : fold(text).includes(fold(asked));
 }
-/** How much a change holds: its rows, its cells or its lines. */
+/** How much a change holds: its rows, its cells, or the lines of its text. */
 const sizeOf = (change: Pick<ChangeDraft, "tool" | "arguments">): number =>
-  newRowsOf(change)?.rows.length ?? (change.tool === "update_database_row" ? Object.keys(change.arguments.values as object).length : change.tool === "append_to_page" ? linesOf(String(change.arguments.markdown)).length : 1);
+  newRowsOf(change)?.rows.length ?? (change.tool === "update_database_row" ? Object.keys(change.arguments.values as object).length : linesOf(String(change.arguments.markdown ?? "")).length);
+
+/** A message that begins by saying no to what was suggested: "no, at three". */
+const SAYS_NO =
+  /^(?:(?:ah|ach|oh|och|hm+|sorry|pardon|scusa|perdon|entschuldigung)[ ,.!]+)*(?:no(?:pe)?|nein|ne+|doch nicht|non|hayir|yok|لا(?! تنس)|كلا)(?=[ ,.!،]|$)/u;
 
 /**
  * Those of the open changes of the conversation that these ones take the place of (`written`, all of one answer): a page with the same title at the same
  * place that doesn't only say less, a text whose every line stands in the new one, cells of a row that all are written anew, and rows that all are among the new ones, by
- * title and day. What they want once more (`again`) takes no place: it is wanted beside the other. And the one that the model was told of and names
- * itself (`instead`, by `earlier`), as the person wants it otherwise: where it is a change of the same kind at the same place, and holds no
+ * title and day; two times on that day are two appointments, unless the message says no to the first (`no`). What they want once more (`again`)
+ * takes no place: it is wanted beside the other. And the one that the model was told of and names itself (`instead`, by `earlier`), as the person wants it otherwise: where it is a change of the same kind at the same place, and holds no
  * more than the new one, so that nothing is lost of a list of which only one entry was put right.
  */
-function covered(db: Db, userId: string, zone: string, open: readonly EarlierChange[], written: readonly ChangeDraft[], earlier: ReadonlyMap<string, string> = new Map()): EarlierChange[] {
+function covered(db: Db, userId: string, zone: string, open: readonly EarlierChange[], written: readonly ChangeDraft[], { earlier = new Map<string, string>(), no = false }: { earlier?: ReadonlyMap<string, string>; no?: boolean }): EarlierChange[] {
   return open.filter((old) => {
     const alike = written.filter((one) => one.tool === old.tool && (one.targetId ?? null) === old.targetId && !one.again);
     if (alike.some((one) => !!one.instead && earlier.get(one.instead) === old.change.proposal.id && sizeOf(one) >= sizeOf(old))) return true;
@@ -1801,18 +1807,49 @@ function covered(db: Db, userId: string, zone: string, open: readonly EarlierCha
     if (old.tool === "update_database_row") return alike.some((one) => Object.keys(old.arguments.values as object).every((id) => id in (one.arguments.values as object)));
     const held = newRowsOf(old);
     if (!held || !alike.length) return false;
-    const { title, date, day } = titleKeys(db, userId, held.databaseId, zone);
-    const nameOf = ({ values }: NewRows["rows"][number]) => {
-      const start = date === null ? undefined : (values[date] as { start?: string } | null | undefined)?.start;
-      return { name: fold(String(values[title] ?? "")), day: start ? (onDevice(start, zone)?.day ?? null) : day };
-    };
-    const rows = alike.flatMap((one) => newRowsOf(one)!.rows.filter((_, i) => !newRowsOf(one)!.again?.includes(i)).map(nameOf));
-    // Each new row stands for one of the old ones: of two coffees that wait, one new one is only the first.
-    return held.rows.map(nameOf).every((row) => {
-      const at = rows.findIndex((one) => !!one.name && one.name === row.name && (one.day === null || row.day === null || one.day === row.day));
-      return at >= 0 && rows.splice(at, 1).length > 0;
-    });
+    return rowsLeft(db, userId, zone, held, alike, no).length === 0;
   });
+}
+
+/** The rows of a change that others don't hold, by title and day, each new row standing for one: of two coffees that wait, one new one is only the first. */
+function rowsLeft(db: Db, userId: string, zone: string, held: NewRows, written: readonly ChangeDraft[], no = false): NewRows["rows"] {
+  const { title, date, day } = titleKeys(db, userId, held.databaseId, zone);
+  const nameOf = ({ values }: NewRows["rows"][number]) => {
+    const start = date === null ? undefined : (values[date] as { start?: string } | null | undefined)?.start;
+    const at = start ? onDevice(start, zone) : null;
+    return { name: fold(String(values[title] ?? "")), day: start ? (at?.day ?? null) : day, time: no ? undefined : at?.time };
+  };
+  const rows = written.flatMap((one) => newRowsOf(one)!.rows.filter((_, i) => !newRowsOf(one)!.again?.includes(i)).map(nameOf));
+  return held.rows.filter((row) => {
+    const old = nameOf(row);
+    const at = rows.findIndex((one) => !!one.name && one.name === old.name && (one.day === null || old.day === null || one.day === old.day) && (!one.time || !old.time || one.time === old.time));
+    if (at >= 0) rows.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/**
+ * Takes out of open changes what is made now without a press, some rows of a list or some lines of a text: a press on the rest would add them a
+ * second time. What waits itself is left out of the newer change instead (withoutWaiting).
+ */
+function takeOut(app: FastifyInstance, userId: string, zone: string, open: readonly EarlierChange[], made: readonly ChangeDraft[]) {
+  const { db } = app;
+  for (const old of open) {
+    const alike = made.filter((one) => one.tool === old.tool && one.targetId === old.targetId && !one.again);
+    const held = newRowsOf(old);
+    if (!alike.length || (!held && old.tool !== "append_to_page")) continue;
+    let left: Record<string, unknown> | null = null;
+    if (held) {
+      const rows = rowsLeft(db, userId, zone, held, alike);
+      if (rows.length && rows.length < held.rows.length) left = { ...old.arguments, rows };
+    } else {
+      const before = String(old.arguments.markdown);
+      const markdown = withoutNotes(before, new Set(alike.flatMap((one) => notesIn(String(one.arguments.markdown), isOnlyDay))), isOnlyDay);
+      if (markdown && markdown !== before) left = { ...old.arguments, markdown };
+    }
+    // Pressed for by now, it is as it was; and a press on what was on the screen before is asked for once more, as its revision is another one.
+    if (left && db.update(aiRunProposals).set({ arguments: left }).where(and(eq(aiRunProposals.id, old.change.proposal.id), eq(aiRunProposals.status, "open"))).run().changes) app.liveEvents.notify(userId, { type: "ai_run", runId: old.answer });
+  }
 }
 
 /** Closes open changes that an answer has taken the place of. Their own answers keep by which one that was: to be shown, and nothing more. */
@@ -1928,7 +1965,8 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   };
   const reminds = read.drafts.some((draft) => draft.tool === "add_reminder");
   // What says more than a card that waits, or something else of the same, comes whole, and takes its place once it is kept.
-  const replaces = covered(db, userId, zone, waiting, read.drafts, earlier);
+  const by = { earlier, no: SAYS_NO.test(fold(question)) };
+  const replaces = covered(db, userId, zone, waiting, read.drafts, by);
   const still = waiting.filter((old) => !replaces.includes(old) || saysAllOf(db, userId, zone, old, read.drafts));
   const fresh: Fresh | null =
     waiting.length || reminds || read.drafts.some((draft) => draft.tool === "append_to_page")
@@ -2047,9 +2085,17 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     const at = fresh ? fresh.at[i]! : i;
     return typeof at === "number" && isKept(place[at]);
   });
-  const goes = covered(db, userId, zone, replaces.filter((old) => !still.includes(old)), whole, earlier);
-  const made = covered(db, userId, zone, replaces.filter((old) => still.includes(old)), drafts.filter((_, i) => isKept(i)), earlier);
+  const goes = covered(db, userId, zone, replaces.filter((old) => !still.includes(old)), whole, by);
+  const made = covered(db, userId, zone, replaces.filter((old) => still.includes(old)), drafts.filter((_, i) => isKept(i)), by);
   takePlace(app, userId, [...goes, ...made], answer);
+  // Of rows, which ones are wanted once more is known only by how they were written: these are none of those that wait.
+  const wanted = new Set(read.drafts.flatMap((draft) => newRowsOf(draft)?.again?.map((i) => newRowsOf(draft)!.rows[i]) ?? []));
+  const atOnce = drafts.flatMap((draft, i) => {
+    if (changes[i]?.proposal.status !== "applied" || settled[i]) return [];
+    const rows = newRowsOf(draft)?.rows.filter((row) => !wanted.has(row));
+    return [rows ? { ...draft, arguments: { ...draft.arguments, rows } } : draft];
+  });
+  if (atOnce.length) takeOut(app, userId, zone, waiting.filter((old) => !goes.includes(old) && !made.includes(old)), atOnce);
   return { answer, changes, ...noteUnder(result), became, ...leftOf };
 }
 

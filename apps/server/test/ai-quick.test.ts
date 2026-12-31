@@ -4781,6 +4781,65 @@ describe("a newer change", () => {
     expect(states(other)).toEqual([["open", ["off"]]]);
   });
 
+  it("closes none that it doesn't hold all of: another time, a heading, a text that is missing", async () => {
+    const day = shiftDate(today(), 3);
+    const name = await titleColumn(base);
+    const meeting = (When: string, more: object = {}) => (seen: Seen) => ({ changes: [{ ...change("add_database_row", { database: seen.ref("Appointments"), rows: [{ values: { [name]: "Meeting", When } }] }), ...more }] });
+    const ten = await answer("A meeting at ten in my appointments", meeting(`${day}T10:00`), chat);
+    const three = await answer("A meeting at three in my appointments", meeting(`${day}T15:00`), chat);
+    expect([await now(ten), await now(three)]).toEqual([[["open"]], [["open"]]]);
+    // Put right: by a no, or as the model says which one it means.
+    const four = await answer("No, at four", meeting(`${day}T16:00`), chat);
+    expect([await now(ten), await now(three)]).toEqual([[["dismissed", four.answer]], [["dismissed", four.answer]]]);
+    const five = await answer("The meeting is at five", meeting(`${day}T17:00`, { instead: "C1" }), chat);
+    expect(await now(four)).toEqual([["dismissed", five.answer]]);
+    // The time that was missing is no other one.
+    const free = await answer("A meeting in the garden room", (seen) => ({ changes: [change("add_database_row", { database: seen.ref("Appointments"), rows: [{ values: { [name]: "Garden", When: day } }] })] }), chat);
+    const at = await answer("The garden one is at nine", (seen) => ({ changes: [change("add_database_row", { database: seen.ref("Appointments"), rows: [{ values: { [name]: "Garden", When: `${day}T09:00` } }] })] }), chat);
+    expect(await now(free)).toEqual([["dismissed", at.answer]]);
+
+    const other = { chatId: "chat-2" };
+    const notes = await boris.createPage(space, "Notes");
+    ok(await boris.put(`/api/pages/${notes}/content`, { markdown: "Just a text." }));
+    const add = (markdown: string) => (seen: Seen) => ({ changes: [change("append_to_page", { page: seen.ref("Notes"), markdown })] });
+    const heading = await answer("Add a heading for Thursday to my notes", add("## Thursday"), other);
+    await answer("Add towels to my notes", add("- Towels"), other);
+    expect(await now(heading)).toEqual([["open"]]);
+    const both = await answer("Add the heading and soap to my notes", add("## Thursday\n\n- Soap"), other);
+    expect(await now(heading)).toEqual([["dismissed", both.answer]]);
+
+    const third = { chatId: "chat-3" };
+    const list = await answer("Make a page with what to pack", pagesOf(["Packing", "- Tent\n- Rope"]), third);
+    const named = (title: string, markdown?: string) => (seen: Seen) => ({ changes: [{ ...pagesOf(markdown ? [title, markdown] : [title])(seen).changes[0]!, instead: "C1" }] });
+    await answer("No, call it Trip", named("Trip"), third);
+    expect(await now(list)).toEqual([["open"]]);
+    const trip = await answer("No, call it Journey", named("Journey", "- Tent\n- Rope"), third);
+    expect(await now(list)).toEqual([["dismissed", trip.answer]]);
+  });
+
+  it("takes out of an open one what it makes at once, so that a press on the rest adds nothing twice", async () => {
+    await boris.createPage(space, "Notes");
+    const list = await database("Shopping", [["Amount", "number"]]);
+    const name = await titleColumn(list);
+    const add = (markdown: string) => (seen: Seen) => ({ changes: [change("append_to_page", { page: seen.ref("Notes"), markdown })] });
+    const rows = (...of: [string, boolean?][]) => (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref("Shopping"), rows: of.map(([one, again]) => ({ values: { [name]: one }, ...(again ? { again } : {}) })) })] });
+    const text = await answer("Add towels, soap and salt to my notes", add("- Towels\n- Soap\n- Salt"), chat);
+    const things = await answer("Put milk, bread and eggs on the shopping list", rows(["Milk"], ["Bread"], ["Eggs", true]), chat);
+    await atOnce(true);
+    expect(states(await answer("Add soap to my notes now, and sugar", add("- Soap\n- Sugar"), chat))).toEqual([["applied", []]]);
+    expect(states(await answer("Put milk on the shopping list now", rows(["Milk"]), chat))).toEqual([["applied", []]]);
+    // One more of it is another one.
+    expect(states(await answer("And another bread for the shopping list", rows(["Bread", true]), chat))).toEqual([["applied", []]]);
+    expect([await now(text), await now(things)]).toEqual([[["open"]], [["open"]]]);
+    // What stood on the screen before is asked for once more.
+    const press = (got: Answered, revision?: string) => boris.post(`/api/ai/runs/${got.answer}/proposals/${got.changes[0]!.proposal.id}/apply`, revision ? { revision } : {});
+    expect((await press(text, text.changes[0]!.revision)).statusCode).toBe(409);
+    ok(await press(text));
+    ok(await press(things));
+    expect((await contentOf(app.db.select().from(pages).where(eq(pages.title, "Notes")).get()!.id)).split("\n").filter(Boolean)).toEqual(["- Soap", "- Sugar", "- Towels", "- Salt"]);
+    expect((await titles(list)).sort()).toEqual(["Bread", "Bread", "Eggs", "Milk"]);
+  });
+
   it("closes what it makes at once out of a list that waits, and nothing where it isn't kept", async () => {
     const titles = Array.from({ length: 6 }, (_, i) => [`Room ${i + 1}`] as [string]);
     await atOnce(true);
