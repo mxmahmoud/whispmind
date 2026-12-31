@@ -77,6 +77,31 @@ database), they stay where they were and a message says why. If they can't leave
 page meanwhile, for one), a message says they are on both. Items of a list arrive in a list like theirs. Undo (Ctrl+Z)
 brings them back here, and leaves the copy in the other page.
 
+## The trash, and links to what is in it
+
+A page that is moved to the trash leaves the text of other pages as it is. Where a line leads to it, as the line of a
+subpage does, the page now says so in one small line: the name struck through and **In the trash**, with **Restore** for
+whoever may restore it and **Remove line** for whoever may write there. Three or more such lines right after each other
+are drawn as one, "10 pages in the trash": a click opens them, and **Restore all** and **Remove lines** act on all of
+them. Removing lines is an edit like any other, which Ctrl+Z takes back; the pages stay in the trash. In a sentence the
+name is struck through, with a small button to restore the page. Databases, linked views, synced blocks, charts,
+calendars and the other widgets of a database in the trash say so in the same way, and so does the page itself when you
+open its address.
+
+Once the page is restored, here, in the trash, with **Undo** in the assistant or by the desktop app's sync, all links to it
+work again, in every page and in every open tab, exactly where they stood.
+
+- Whoever can neither restore the page nor write in the one that links to it doesn't see such lines, and reads only the
+  name in a sentence. So do the visitors of a [public page](#public-links-password-and-end-date), and exports and paper leave
+  the lines out as well. A page that was in the trash already when its public link was made is never named there.
+- **Trash**, at the bottom of the sidebar, lists what you may restore, by space. Tick several entries, or **Select all** of
+  a space, and restore or delete them together from the bar below. Deleting for good asks once, with the number. What couldn't
+  be done stays ticked, with the reason below its name: for example a row whose unique value another row has by now.
+- When a subpage is deleted for good, its line goes from the page it was in, unless that page is locked. Other pages then say
+  **Deleted page** to the members of the space it was in, with a button to remove it for whoever may write there. Nobody
+  else is told that there was one, not even somebody it was shared with, as that isn't known any more: they see "Deleted
+  or not shared with you", as for every page that isn't shared with them.
+
 ## Moving a block by its handle
 
 The handle (⋮⋮) that shows left of a block moves it where you drag it. Beside the first line of a highlighted block or a
@@ -631,8 +656,8 @@ kept up to date everywhere. Editing it in any page changes it in all of them, li
 - Removing a copy leaves the others as they are. **Unsync** turns one copy into ordinary blocks, with the content it
   had; the other copies stay synced.
 - Its content lives in the page where it was made: someone who can read the page showing it but not that page sees
-  "No access to this content" instead. Moving that page to the trash does the same for the copies elsewhere, until
-  it is restored.
+  "Deleted or not shared with you" instead. While that page is in the trash, the copies elsewhere
+  [say so](#the-trash-and-links-to-what-is-in-it).
 - Inside a synced block, the "/" menu has everything except new subpages, databases and synced blocks.
 - Search finds the words of a synced block and leads to the page where it lives; a link inside it counts as a link
   from that page. Exports, public pages and the Markdown of the API write its content in each page that shows it.

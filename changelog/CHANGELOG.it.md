@@ -3,6 +3,177 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
+## [6.5.0] - 2026-12-31
+
+Whispmind 6.5.0 riguarda il parlare con l'assistente. Un comando vocale aspetta mentre pensi: una pausa non lo termina
+più, e può durare un quarto d'ora. In una chat vocale puoi interrompere in qualsiasi momento mentre il lavoro continua,
+spegnere il microfono e scegliere la velocità della voce. Quando l'assistente suggerisce più modifiche, basta premere
+una volta per farle tutte, e i tuoi appunti non aspettano più la tua conferma solo perché una tabella contiene righe
+prese dal web. Il cestino dice come stanno le cose: un link a una pagina che si trova lì lo segnala e ha accanto
+**Ripristina**, dove prima c'era scritto che non avevi accesso. Il numero 6.5.0 è proprio di Whispmind, per una
+versione con novità più grandi: l'ultima versione di Nootion che contiene resta la 6.4.0.
+
+Da sapere prima di aggiornare: fai un backup della cartella dei dati, come prima di ogni aggiornamento. Non ci sono
+migrazioni e nessuno deve accedere di nuovo. Dopo l'aggiornamento, ricarica tutte le schede aperte. Le app della 6.4.3
+continuano a funzionare con il nuovo server; la voce propria dell'app Android segue la velocità che scegli a partire
+dalla versione 6.5.0 dell'app. Una pagina che era già contrassegnata come testo esterno prima dell'aggiornamento
+conserva il contrassegno, e le modifiche che si basano su di essa continuano ad aspettare la tua conferma: se il testo
+è tuo, togli il contrassegno con **Non più come testo esterno…** nel menu **⋯** della pagina. Nelle conversazioni di
+prima dell'aggiornamento, alle domande dette a voce si risponde con l'impegno di ragionamento «Veloce» finché non ne
+scegli di nuovo un altro lì. Una domanda all'assistente che non nomina né una tabella né un giorno può richiedere una
+ricerca in più nelle tue pagine, che conta come una richiesta.
+
+Se scrivi script o plugin: una domanda all'assistente di più di 8.000 caratteri, o di più di 2.000 quando riguarda un
+passaggio selezionato, viene rifiutata (400 `too_long`); prima ne veniva tagliata la fine. A una domanda detta a voce
+si risponde con l'impegno «Veloce», a meno che `effortChosen: true` non accompagni il suo `effort` o non sia salvato
+con la conversazione. `POST /api/ai/runs/:id/apply` e `/dismiss` decidono su più modifiche suggerite in una volta, per
+la persona che ha effettuato l'accesso e non con un token API (docs/AI_ASSISTANT.md).
+
+Tornare alla 6.4.3 funziona, e per farlo quel backup non serve. Lì i link a pagine nel cestino mostrano di nuovo «Non
+hai accesso a questa pagina». Ricarica allora tutte le schede aperte.
+
+### Added
+
+- Comando vocale: aspetta mentre pensi. Premuto una volta, ascolta finché non premi il segno di spunta o finché non
+  passa mezzo minuto senza una parola; gli ultimi dieci secondi vengono contati alla rovescia sopra il campo. Le parole
+  compaiono nel campo mentre parli, per 15 minuti al massimo, e una croce le scarta. Con un servizio vocale, una
+  registrazione lunga viene inviata in più parti, e dove una non è stata capita c'è «…» (docs/AI_ASSISTANT.md,
+  [#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Chat vocale: puoi interromperla in qualsiasi momento, e il lavoro continua. Se premi il pulsante grande, o un punto
+  qualsiasi della finestra, la voce tace e la chat ti ascolta subito. Di ciò che dici mentre si lavora a una risposta
+  ci si occupa subito dopo. Solo «Annulla», premuto o detto da solo, ferma il lavoro (docs/AI_ASSISTANT.md,
+  [#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Chat vocale: un pulsante spegne il microfono, e lo fa anche il tasto M. Finché non lo riaccendi non viene sentito né
+  inviato nulla, e l'assistente continua a leggere e a lavorare. Una frase a metà resta nella finestra, da inviare o da
+  scartare; con un servizio vocale non si può conservare, e la finestra dice che non è stata inviata
+  ([#67](https://github.com/mxmahmoud/whispmind/issues/67)).
+- Chat vocale: scegli la velocità della voce, da 0,75 a 1,75 volte quella normale. Viene salvata sul dispositivo, e lì
+  vale per ogni voce ([#68](https://github.com/mxmahmoud/whispmind/issues/68)).
+- Chat vocale: la finestra mostra da quanto tempo si lavora a una risposta, che cosa è in attesa e l'impegno di
+  ragionamento ([#66](https://github.com/mxmahmoud/whispmind/issues/66),
+  [#69](https://github.com/mxmahmoud/whispmind/issues/69)).
+- Assistente: più modifiche in attesa stanno in un unico elenco, e basta premere una volta per farle: **Applica tutte
+  (10)**, o **Applica 9 su 10** se togli una spunta. All'inizio è spuntato ciò che aggiunge soltanto qualcosa. Ciò che
+  sostituisce un valore, va nel cestino o si basa su testi esterni lo spunti tu. Quando chiedi solo di eliminare è
+  spuntato tutto, e il pulsante dice quanti elementi se ne vanno (docs/AI_ASSISTANT.md,
+  [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistente: una modifica che sposta una pagina nel cestino dice quante sottopagine vanno con lei, e lo dice anche il
+  pulsante per più modifiche. Se sono spuntate sia una pagina sia una che sta al suo interno, vanno entrambe, e
+  **Annulla tutto** rimette ognuna al suo posto (docs/AI_ASSISTANT.md,
+  [#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistente: una riga sopra le modifiche dice se sono fatte o se aspettano la tua conferma, qualunque cosa dica la
+  risposta ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistente: ogni modifica in attesa dice perché aspetta, e nomina i testi esterni che sono stati letti. Dopo averla
+  applicata, puoi dire lì che un testo del genere è tuo ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Cestino: spunta più elementi, o tutti quelli di uno spazio, e ripristinali o eliminali definitivamente insieme. Per
+  l'eliminazione viene chiesta una sola conferma, con il numero. Ciò che non è riuscito resta spuntato, con il motivo
+  (docs/EDITOR.md, [#71](https://github.com/mxmahmoud/whispmind/issues/71)).
+- Cestino: in una pagina, tre o più righe una dopo l'altra che portano a pagine nel cestino diventano una sola, «10
+  pagine nel cestino». Si può aprire, e ha **Ripristina tutto** e **Rimuovi le righe** (docs/EDITOR.md,
+  [#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+
+### Changed
+
+- Assistente: legge i testi esterni solo quando chiedi di loro. Le righe che una routine ha preso dal web, un
+  calendario che segui, le risposte a un modulo e le pagine importate gli vengono date quando il tuo messaggio nomina
+  la loro tabella o il loro titolo, chiede di un giorno o di ciò che è in programma, oppure riguarda la pagina aperta.
+  Altrimenti sa solo quante ne sono state lasciate fuori, e le cerca quando gli servono (docs/AI_ASSISTANT.md,
+  [#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistente: ogni nuova conversazione comincia con l'impegno di ragionamento «Standard», e a una domanda detta a voce
+  si risponde con «Veloce», a meno che tu non abbia scelto un altro impegno proprio in quella conversazione. Prima
+  «Massimo», scelto una volta, rendeva lente da lì in poi tutte le risposte a voce
+  ([#69](https://github.com/mxmahmoud/whispmind/issues/69)).
+- Assistente: **Sì, subito** fa anche le modifiche sotto cui si trova. Quando attivi quell'impostazione accanto a una
+  conversazione, dice quanti suggerimenti sono ancora in attesa, con un pulsante che applica quelli spuntati
+  ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Chat vocale: durante un lavoro lungo la voce dice una volta che cosa sta facendo e, dopo 20 secondi, che ci vuole un
+  po' di più e che puoi continuare a parlare. Poi ascolta. Quando una risposta non ha parole sue, la voce nomina fino a
+  tre delle modifiche suggerite ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Comando vocale: mentre parli, il campo ha una riga tutta per sé, e **Invia** aspetta la fine del comando. Se il campo
+  era vuoto, il pulsante **Chat vocale**, in grigio, conserva il suo posto fino ad allora, così nessun pulsante si
+  sposta sotto il dito ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Cestino: un link a una pagina che si trova lì mostra il suo nome barrato e **Ripristina**, al posto di «Non hai
+  accesso a questa pagina». Lo stesso vale per i database, le viste collegate, i blocchi sincronizzati, i grafici, i
+  calendari e gli altri widget, e per la pagina stessa al suo indirizzo. Il testo delle tue pagine non cambia: una
+  volta ripristinata una pagina, tutti i link che portano a lei funzionano di nuovo, in ogni scheda aperta
+  (docs/EDITOR.md, [#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Cestino: chi non può né ripristinare una pagina né scrivere in quella che la collega non vede queste righe. Anche le
+  pagine pubbliche, le esportazioni e la carta le omettono, e conservano il nome all'interno di una frase. Una pagina
+  pubblica non nomina mai una pagina che era già nel cestino quando è stato creato il suo link
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- I link a una pagina che non è condivisa con te, o che è stata eliminata, dicono «Eliminato o non condiviso con te»
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Progetto: le pipeline su GitHub non conservano più registri della creazione delle immagini, e tengono i file di
+  installazione una settimana invece di 90 giorni ([#112](https://github.com/mxmahmoud/whispmind/issues/112)).
+- Dipendenze: glob 15.0.14, per GHSA-ph72-6qx5-m2gq e GHSA-w4g8-mp59-hhc3.
+  Qui nulla dall'esterno lo raggiungeva.
+
+### Fixed
+
+- Assistente: con **Applica subito le modifiche dell'assistente**, gli appunti aspettavano la tua conferma non appena
+  una tabella conteneva righe prese dal web, e la pagina in cui finivano contava da lì in poi come testo esterno. Una
+  pagina già contrassegnata riceve gli appunti subito, finché è aperta
+  ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistente: un appunto non aspetta più perché una delle sue parole è il titolo di una pagina importata, come
+  «Riscaldamento» in «Il riscaldamento nella sala colazioni non funziona», o perché ha solo l'inizio di una domanda:
+  «Quando arriva l'idraulico domani, segna la perdita» ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistente: un link a una pagina nel cestino, o a una eliminata definitivamente, faceva aspettare tutte le modifiche
+  di una risposta. L'assistente non ne riceve più il titolo ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistente: «Prendi nota», dopo una risposta su qualcosa di esterno, veniva eseguito senza che sapesse di che cosa.
+  Ora lo sa, e la modifica aspetta la tua conferma ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistente: una risposta vuota del servizio di IA non chiude più tutto. Il server chiede da solo un'altra volta, e
+  questo conta come una richiesta in più della giornata ([#70](https://github.com/mxmahmoud/whispmind/issues/70)).
+- Assistente: un appunto andava perso senza una parola quando il modello di IA diceva soltanto che lo stava scrivendo.
+  Ora gli viene chiesto ancora una volta e, se non arriva nulla, la risposta dice che non è stato modificato nulla.
+  Quando dice di aver già scritto qualcosa, questo non viene ancora controllato
+  ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Assistente: quando dici «vai pure» mentre nuove pagine, un testo per una pagina o delle eliminazioni aspettano la tua
+  conferma, le stesse identiche modifiche non vengono più suggerite una seconda volta. La risposta dice che sono già in
+  attesa. Prima una pagina poteva essere creata due volte.
+- Assistente: un appunto aggiunto a una pagina aperta che finisce con un elenco sta subito sotto l'ultima voce. Prima
+  tra un appunto e l'altro c'era una riga vuota.
+- Assistente: una modifica che hai annullato più di 30 giorni fa viene ancora mostrata come annullata, e l'assistente
+  non la crede più fatta ([#65](https://github.com/mxmahmoud/whispmind/issues/65)).
+- Assistente: quando applicavi una modifica di una risposta meno recente, la sua pagina veniva contrassegnata come
+  testo esterno se qualcosa che era stato letto per la risposta era stato contrassegnato nel frattempo. Ora conta solo
+  ciò che la risposta stessa aveva ricevuto ([#64](https://github.com/mxmahmoud/whispmind/issues/64)).
+- Assistente: la scheda di una modifica non porta più a una pagina che è nel cestino o che non è più condivisa con te.
+- Assistente: quando non era possibile annullare qualcosa, la risposta nominava la pagina. Se quel titolo veniva da
+  fuori, l'assistente lo riceveva con il messaggio successivo come se fossero parole tue. Una risposta del genere ora
+  conta come testo esterno.
+- Assistente: una modifica suggerita che veniva applicata proprio mentre il server si fermava, per esempio per un
+  aggiornamento, finiva come non riuscita con «Errore interno del server». Ora resta in attesa, e l'app mostra che cosa
+  è stato fatto non appena il server è di nuovo disponibile.
+- Assistente: una domanda di più di 8.000 caratteri perdeva la fine senza una parola. Non viene più inviata: resta nel
+  campo, e la chat dice perché. Una domanda su un passaggio selezionato veniva tagliata allo stesso modo a 2.000
+  caratteri. Ora viene rifiutata, con il motivo ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Assistente: **Ferma**, premuto mentre una nuova conversazione era ancora in fase di creazione, veniva ignorato, e
+  alla domanda si rispondeva lo stesso.
+- Chat vocale: una risposta che falliva senza una parola metteva fine all'ascolto. Ora la voce lo dice, e torna ad
+  ascoltare ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Chat vocale: un «sì» detto prima che l'assistente chieda se può cercare qualcosa sul web non viene mai preso per la
+  risposta a quella domanda ([#66](https://github.com/mxmahmoud/whispmind/issues/66)).
+- Chat vocale: **Riprova**, sotto una domanda detta a voce, la fa di nuovo come tale, e la risposta viene letta ad alta
+  voce, anche quando la precedente aveva già modificato qualcosa.
+- Chat vocale: la fine della conversazione resta in vista quando la finestra della chat vocale si ingrandisce.
+- Comando vocale: ciò che avevi detto andava perso quando la scheda finiva in secondo piano mentre un servizio vocale
+  doveva ancora capirlo ([#84](https://github.com/mxmahmoud/whispmind/issues/84)).
+- Cestino: quando qualcosa non si può ripristinare o eliminare, viene detto perché; prima non succedeva nulla
+  ([#71](https://github.com/mxmahmoud/whispmind/issues/71)).
+- Cestino: una sottopagina eliminata definitivamente porta via la sua riga dalla pagina in cui si trovava
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Ospiti: le schede aperte degli ospiti, e delle altre persone con cui sono condivise solo alcune pagine di uno spazio,
+  ricevevano gli identificativi, mai i titoli, di altre pagine di quello spazio quando venivano rinominate. Ora vengono
+  a sapere solo di ciò che è condiviso con loro.
+- Pagine: spostando una sottopagina il cui link è stato creato con **/page**, anche quel link si sposta con lei
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Pagine: «Visitate di recente» è aggiornato dopo che una pagina è stata eliminata o ripristinata
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Pagine: la riga che dice perché un database, una vista collegata, un widget o un calendario non può essere mostrato
+  non compare e scompare più ogni pochi secondi ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+- Pagine: su un telefono, una pagina che non può essere mostrata ha il pulsante del menu
+  ([#72](https://github.com/mxmahmoud/whispmind/issues/72)).
+
 ## [6.4.3] - 2026-12-30
 
 Whispmind 6.4.3 accetta importazioni grandi. Gli amministratori scelgono quanto si può inviare in una volta, e

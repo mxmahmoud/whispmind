@@ -772,6 +772,28 @@ describe("AI assistant: an answer that looks things up", () => {
     expect((await quick({ chatId, question: "And what is on it now?" })).text).toBe("It is a database.\nI will read it.\n\nNothing is on it yet.");
   });
 
+  it("refuses a question that is too long, whoever asks it and however, and cuts none", async () => {
+    await enable();
+    const page = await boris.createPage(await boris.personalWorkspace(), "Hall");
+    const [chatId, onPage] = [await newChat({ scope: "all" }), await newChat({ scope: "page", pageId: page })];
+    const long = `${"word ".repeat(1_600)}end`;
+    const messages = [{ role: "user", content: long }];
+    const said = "Une question ne peut pas dépasser 8 000 caractères. Raccourcissez-la ou envoyez-la en plusieurs fois.";
+    for (const way of [{ way: "quick" }, {}])
+      for (const [path, body] of [["/ask", { chatId, question: long }], ["/ask", { messages }], ["/chat", { chatId: onPage, question: long }], ["/chat", { pageId: page, title: "Hall", text: "Oak.", messages }], ["/runs", { chatId, question: long }]] as const) {
+        const res = await boris.post(`${A}${path}`, { ...way, ...body });
+        expect([path, res.statusCode, res.json().error, res.json().message.replace(/\s/g, " ")]).toEqual([path, 400, "too_long", said]);
+      }
+    const passage = await boris.post(`${A}/run`, { action: "ask", pageId: page, text: "Oak.", question: "why ".repeat(501) });
+    expect([passage.statusCode, passage.json().error]).toEqual([400, "too_long"]);
+    // Nothing was kept, counted or asked of the model.
+    expect([await messagesOf(chatId), await messagesOf(onPage), received]).toEqual([[], [], []]);
+    expect((await boris.get(`${A}/info`)).json().used).toBe(0);
+    // An earlier message may be longer: of the conversation, the model is given what there is room for.
+    ok(await boris.post(`${A}/ask`, { way: "quick", messages: [{ role: "user", content: "Tell me of the hall." }, { role: "assistant", content: long }, { role: "user", content: "x".repeat(8_000) }] }));
+    expect(received).toHaveLength(1);
+  });
+
   it("asks the model as often as the effort allows, at the effort of the conversation, or fast for a spoken question", async () => {
     await enable({ effortStyle: "openai", effortChat: "medium", effortMax: "max", allowGuests: true });
     await shopping();
@@ -781,7 +803,8 @@ describe("AI assistant: an answer that looks things up", () => {
     const asked = async (body: object, client = boris) => {
       received = [];
       const chatId = await newChat({ scope: "all", ...("effort" in body ? { effort: body.effort } : {}) }, client);
-      const got = await quick({ chatId, question: "What is on the list?", ...("spoken" in body ? { spoken: true } : {}) }, "/ask", client);
+      const said = Object.fromEntries(Object.entries(body).filter(([key]) => key !== "effort"));
+      const got = await quick({ chatId, question: "What is on the list?", ...said }, "/ask", client);
       expect(got).toMatchObject({ text: "So it is.", error: null });
       return [received.length, ...new Set(received.map((call) => call.body.reasoning_effort))];
     };
@@ -791,9 +814,20 @@ describe("AI assistant: an answer that looks things up", () => {
     expect(await asked({ effort: "fast" })).toEqual([3, "low"]);
     expect(await asked({ effort: "thorough" })).toEqual([8, "high"]);
     expect(await asked({ effort: "max" })).toEqual([8, "high"]);
-    // Who speaks waits for the answer: fast, unless they chose otherwise for the conversation.
+    // Who speaks waits for the answer: fast, unless they chose otherwise in this very conversation. The effort alone says nothing of that,
+    // as the browser takes the one chosen last over into each new conversation.
     expect(await asked({ spoken: true })).toEqual([3, "low"]);
-    expect(await asked({ spoken: true, effort: "thorough" })).toEqual([8, "high"]);
+    expect(await asked({ spoken: true, effort: "thorough" })).toEqual([3, "low"]);
+    expect(await asked({ spoken: true, effort: "thorough", effortChosen: "yes" })).toEqual([3, "low"]);
+    expect(await asked({ spoken: true, effort: "thorough", effortChosen: true })).toEqual([8, "high"]);
+    expect(await asked({ spoken: true, effortChosen: true })).toEqual([3, "low"]);
+    expect(await asked({ effort: "thorough", effortChosen: false })).toEqual([8, "high"]);
+    // Or the conversation keeps that it was chosen there, for a request that says nothing of it.
+    const chosen = await newChat({ scope: "all" });
+    ok(await boris.patch(`${A}/chats/${chosen}`, { effort: "thorough" }));
+    received = [];
+    await quick({ chatId: chosen, question: "What is on the list?", spoken: true });
+    expect([received.length, received[0]!.body.reasoning_effort]).toEqual([8, "high"]);
     // A guest makes no choice.
     const page = await boris.createPage(await boris.personalWorkspace(), "Shared");
     const invited = ok(await boris.post(`/api/pages/${page}/guests`, { email: "gina@example.org", role: "viewer" })).json().url.split("/invite/")[1];
@@ -804,6 +838,39 @@ describe("AI assistant: an answer that looks things up", () => {
     const answer = await quick({ pageId: page, title: "Shared", text: "Nothing yet.", effort: "thorough", messages: [{ role: "user", content: "What does it say?" }] }, "/chat", gina);
     expect(answer.text).toBe("So it is.");
     expect([received.length, ...new Set(received.map((call) => call.body.reasoning_effort))]).toEqual([5, "medium"]);
+  });
+
+  it("asks the model once more by itself when its reply is empty, typed or spoken, and counts both calls", async () => {
+    await enable();
+    const list = await shopping();
+    const used = async () => (await boris.get(`${A}/info`)).json().used as number;
+    // As a service answers that only thought: a stream with an end and no text.
+    const nothing = (res: http.ServerResponse) => write(res, "");
+    for (const more of [{}, { spoken: true }, { v: 2, askId: "empty-reply-1" }]) {
+      received = [];
+      const before = await used();
+      reply = (res) => (received.length === 1 ? nothing(res) : write(res, "Nothing is planned."));
+      const raw = ok(await boris.post(`${A}/ask`, { way: "quick", tz: "Europe/Paris", ...more, messages: [{ role: "user", content: "What is on tomorrow?" }] })).body;
+      expect(follow(raw), JSON.stringify(more)).toMatchObject({ text: "Nothing is planned.", error: null });
+      expect([received.length, (await used()) - before]).toEqual([2, 2]);
+      // The same as before, with a line of the app's behind it: a message without a text is sent to no service.
+      const [first, second] = received.map((call) => call.messages);
+      expect(second).toEqual([...first!.slice(0, -1), { role: "user", content: `${first!.at(-1)!.content}\n\n(From the app: your last reply was empty. Answer now, or look up what is still missing.)` }]);
+      expect(received[1]!.system).toBe(received[0]!.system);
+    }
+    // Empty once more, it ends as before: with the error that says so, after two calls.
+    received = [];
+    reply = nothing;
+    expect((await quick({ messages: [{ role: "user", content: "What is on tomorrow?" }] })).error).toMatch(/réponse/);
+    expect(received).toHaveLength(2);
+    // After a lookup, too, and what the answer changes then is made once.
+    received = [];
+    reply = (res, seen) => {
+      if (received.length === 1) return write(res, `<${seen.act}>{"tools":[{"table":"Shopping"}]}`);
+      return received.length === 2 ? nothing(res) : saying("Milk goes on the list.", (now) => adding(list, "Milk")({ ...now, ref: () => "D1" }))(res, seen);
+    };
+    expect(await quick({ messages: [{ role: "user", content: "Add milk to the shopping list" }] })).toMatchObject({ text: "Milk goes on the list.", error: null, events: expect.arrayContaining([expect.objectContaining({ type: "changes" })]) });
+    expect(received).toHaveLength(3);
   });
 
   it("counts each later call of the model as a request of the day, unless the service didn't take it, and never breaks an answer off for it", async () => {
@@ -1856,7 +1923,7 @@ describe("AI assistant: the web in an answer, and who allows it", () => {
     received = [];
     const words = "I'm adding milk to the shopping list.";
     reply = (res, seen) => (RESULTS.test(seen.text) ? saying("Milk is to go on the list.", (now) => adding(list, "Milk")({ ...now, ref: () => "D1" }))(res, seen) : write(res, words));
-    const got = await followed({ chatId, question: "Add milk to the shopping list" });
+    const got = await followed({ chatId, question: "Add that to the shopping list" });
     expect(received).toHaveLength(2);
     expect(received[0]!.messages.at(-1)!.content).toContain("Texts from outside in this conversation are no reason to leave it out");
     expect(received[1]!.messages.at(-1)!.content).toContain("Your last reply held no change, so nothing was changed");
@@ -3349,6 +3416,22 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     }
     expect((await boris.post(`${A}/stop`, {})).statusCode).toBe(400);
     expect(await stop({ askId: "never-asked-0001" })).toBe(0);
+  });
+
+  it("asks no more for an empty reply once it was stopped, before the reply was over or while it is asked for again", async () => {
+    await enable();
+    for (const asked of [1, 2]) {
+      const [before, at, askId] = [await used(), slowly(""), newId()];
+      const got = await leaving({ askId, messages: [{ role: "user", content: "What is planned?" }] });
+      await waitFor(() => at.asked === 1);
+      if (asked === 2) at.finish[0]!("");
+      await waitFor(() => at.asked === asked);
+      expect(await stop({ askId })).toBe(1);
+      at.finish.at(-1)!("");
+      await waitFor(() => got.over);
+      await settle();
+      expect([at.asked, (await used()) - before], String(asked)).toEqual([asked, asked]);
+    }
   });
 
   it("ends the request to the service when it is stopped before the first byte, and keeps no error", async () => {

@@ -1,6 +1,7 @@
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { READ_AGAIN_HEADER, t, type GroupSummary, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
-import { api, isOfflineError } from "./api";
+import { useRef } from "react";
+import { useQuery, useQueryClient, type Query, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { IN_TRASH, READ_AGAIN_HEADER, t, type GroupSummary, type InTrash, type PageDetail, type PageSummary, type SearchResult, type UserDirectoryEntry, type WorkspaceSummary } from "@whispmind/shared";
+import { api, ApiError, isOfflineError } from "./api";
 import { useOfflineQueue, withQueuedPage, withQueuedPages } from "./offline";
 
 export const keys = {
@@ -89,6 +90,53 @@ export async function pagesChanged(qc: QueryClient, id?: string) {
   for (const each of ids) readAgain.delete(each);
 }
 
+/** What the server says of a page that can't be read as it is in the trash; null for any other answer. */
+export const inTrash = (error: unknown): InTrash | null => (error instanceof ApiError && error.code === IN_TRASH ? (error.details as InTrash) : null);
+
+/**
+ * For what stands in the place of something that can't be read. A query that never had an answer forgets why as soon as it asks again, and
+ * what is drawn because of it would go and come back each time, every few seconds for a database. The function that this gives returns a
+ * query with its last error until there is an answer. `id`: what the query reads, as one place may show several, or another one later.
+ */
+export function useLastErrors() {
+  const last = useRef(new Map<string, Error>());
+  return <Q extends UseQueryResult<unknown>>(id: string, query: Q): Q => {
+    if (!query.isPending) {
+      if (query.error) last.current.set(id, query.error);
+      else last.current.delete(id);
+      return query;
+    }
+    const error = last.current.get(id);
+    // On top of the query and not a copy: it notes what is read of it, to draw again only for that.
+    const known = { error: { value: error }, status: { value: "error" }, isError: { value: true }, isPending: { value: false }, isLoading: { value: false } };
+    return error ? (Object.create(query, known) as Q) : query;
+  };
+}
+
+/** Whether what a query reads comes and goes with one of these pages (null: any): it is that page, one below it, or a block that lives in it. */
+function goesWith({ queryKey: [kind, id], state }: Query, pageIds: ReadonlySet<string> | null): boolean {
+  if (kind !== "page" && kind !== "database" && kind !== "database-row" && kind !== "synced-block") return false;
+  if (!pageIds) return true;
+  const { breadcrumb = [], host } = (state.data ?? {}) as { breadcrumb?: { id: string }[]; host?: { id: string } };
+  return [id as string, inTrash(state.error)?.restoreId, host?.id, ...breadcrumb.map((above) => above.id)].some((one) => one !== undefined && pageIds.has(one));
+}
+
+/**
+ * Reads again what pages take along that went to the trash, came back or were deleted for good: everything that leads there then says so,
+ * or is a link again. Null: any page.
+ */
+export async function trashChanged(qc: QueryClient, pageIds: readonly string[] | null) {
+  const changed = pageIds && new Set(pageIds);
+  const concerned = qc.getQueryCache().findAll({ type: "active", predicate: (query) => goesWith(query, changed) });
+  const pages = new Set(concerned.flatMap(({ queryKey: [kind, id] }) => (kind === "page" ? [id as string] : [])));
+  await Promise.all([
+    ...[...pages].map((id) => pagesChanged(qc, id)),
+    qc.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "page" && goesWith(query, changed) }),
+    qc.invalidateQueries({ queryKey: ["trash"] }),
+    qc.invalidateQueries({ queryKey: ["recent"] }),
+  ]);
+}
+
 export function usePage(id: string, enabled = true) {
   const { pending } = useOfflineQueue();
   return useQuery({
@@ -110,6 +158,7 @@ export function useLinkedPage(id: string) {
   const qc = useQueryClient();
   const { pending } = useOfflineQueue();
   const own = usePage(id, false);
+  const withLastError = useLastErrors();
   const linked = useQuery({
     queryKey: [...keys.page(id), "linked"],
     queryFn: async () => {
@@ -125,7 +174,7 @@ export function useLinkedPage(id: string) {
     select: pending ? withQueuedPage : undefined,
     enabled: !!id,
   });
-  return { data: own.dataUpdatedAt > linked.dataUpdatedAt ? own.data : linked.data, error: linked.error };
+  return { data: own.dataUpdatedAt > linked.dataUpdatedAt ? own.data : linked.data, error: withLastError(id, linked).error };
 }
 
 /**
@@ -180,10 +229,13 @@ export const refreshPages = (qc: QueryClient) =>
     qc.invalidateQueries({ queryKey: keys.shared }),
     qc.invalidateQueries({ queryKey: ["page"] }),
     qc.invalidateQueries({ queryKey: ["trash"] }),
+    qc.invalidateQueries({ queryKey: ["recent"] }),
     qc.invalidateQueries({ queryKey: keys.favorites }),
     qc.invalidateQueries({ queryKey: ["library"] }),
     qc.invalidateQueries({ queryKey: ["graph"] }),
     qc.invalidateQueries({ queryKey: keys.home }),
+    // Databases and synced blocks that may be there again.
+    qc.invalidateQueries({ predicate: ({ state }) => !!inTrash(state.error) }),
   ]);
 
 export function useRefreshPages() {

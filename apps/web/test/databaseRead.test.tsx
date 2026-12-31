@@ -98,7 +98,7 @@ let blocks = 0;
 /** Where a database shows, and what it says there when it is gone. */
 const PLACES: [string, () => ReactNode, string][] = [
   ["on its own page", () => <DatabaseTable id="db1" />, NOT_FOUND],
-  ["in a page", () => block({}), NOT_FOUND],
+  ["in a page", () => block({}), t("page.noAccess")],
   // What a linked view asks for is kept by its block: each test has its own.
   ["in a linked view", () => block({ linked: true, linkId: `block${++blocks}` }), UNAVAILABLE],
 ];
@@ -158,7 +158,14 @@ describe.each(PLACES)("a database that the server can't answer for (%s)", (_, no
     await draw(node(), status);
     await pass(400);
     expect(says()).toContain(gone);
-    expect((await watch(20_000)).join()).not.toContain(AGAIN);
+    // Nor does what says so go and come back each time it is asked for again.
+    const seen = new Set<string>();
+    for (let at = 0; at < 20_000; at += 100) {
+      await pass(100);
+      seen.add(says());
+    }
+    expect([...seen]).toEqual([gone === t("page.noAccess") ? `🔒 ${gone}` : says()]);
+    expect([says().includes(gone), says().includes(AGAIN), loading(), server.reads.length]).toEqual([true, false, false, 4]);
   });
 
   it.each([200, 404, 429, 500, 503])("is read every five seconds, however the server answers (%i)", async (status) => {

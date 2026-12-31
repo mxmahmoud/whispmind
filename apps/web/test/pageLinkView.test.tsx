@@ -2,8 +2,8 @@ import { act, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t } from "@whispmind/shared";
-import { FakeDocument } from "./fakeDom";
+import { IN_TRASH, PAGE_DELETED, t } from "@whispmind/shared";
+import { FakeDocument, press } from "./fakeDom";
 import { settled } from "./settled";
 
 // A link to a page, as a page shows it: its title and icon as they are now. Drawing it is no visit to that page, and
@@ -17,8 +17,8 @@ const { server } = vi.hoisted(() => {
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string) => {
-    server.asked.push(path);
+  api: async (path: string, init?: { body?: unknown }) => {
+    server.asked.push(init?.body ? `${path} ${JSON.stringify(init.body)}` : path);
     return server.answer(path);
   },
 }));
@@ -66,7 +66,9 @@ const draw = async (node: ReactNode) => {
   );
   await settled();
 };
-const link = (attrs: object = { pageId: "b", title: "Old title" }) => <PageLinkView {...({ node: { attrs } } as unknown as Parameters<typeof PageLinkView>[0])} />;
+const link = (attrs: object = { pageId: "b", title: "Old title" }, more: object = {}) => (
+  <PageLinkView {...({ node: { attrs }, editor: { isDestroyed: true, state: {} }, decorations: [], getPos: () => 1, deleteNode: () => {}, ...more } as unknown as Parameters<typeof PageLinkView>[0])} />
+);
 function Opened() {
   return <h1>{usePage("b").data?.title}</h1>;
 }
@@ -114,7 +116,7 @@ describe("a link to a page", () => {
     expect(server.asked).toEqual([LOOK, LOOK]);
   });
 
-  it("says in the reader's language that there is no access, and only when the server says so", async () => {
+  it("says in the reader's language that there is nothing for them, and only when the server says so", async () => {
     for (const status of [403, 404]) {
       server.answer = () => Promise.reject(new ApiError(status, "not_found", "no"));
       await draw(<i key={status}>{link()}</i>);
@@ -124,6 +126,73 @@ describe("a link to a page", () => {
     }
     await draw(link({ pageId: null, title: "Private" }));
     expect(doc.body.textContent).toBe(`🔒 ${t("page.noAccess")}`);
+  });
+
+  it("says that the page is in the trash, and is a link again once it is restored there", async () => {
+    let restored = false;
+    server.answer = async (path) => {
+      if (path === "/trash/restore") {
+        restored = true;
+        return { done: 1, failed: [] };
+      }
+      if (restored) return { page: { id: "b", title: "Garden", icon: "🌱" } };
+      throw new ApiError(404, IN_TRASH, "no", { kind: "page", title: "Garden", icon: "🌱", restoreId: "above", mayRestore: true });
+    };
+    const line = { spec: { ownLine: true, folds: 0, open: true, among: false, editable: true } };
+    await draw(link(undefined, { decorations: [line] }));
+    expect(doc.body.querySelector("s")!.textContent).toBe("Garden");
+    expect(doc.body.textContent).toBe(`Garden${t("trash.inTrash")}${t("trash.restore")}${t("trash.removeLine")}`);
+    expect(doc.body.querySelector("[data-page-link]")).toBeNull();
+    await act(async () => press(doc.body.querySelectorAll("button")[0]));
+    await settled();
+    // What was moved to the trash comes back: here the page above it.
+    expect(server.asked).toContain('/trash/restore {"ids":["above"]}');
+    expect(parts()).toEqual(["🌱", "Garden"]);
+  });
+
+  it("goes on saying so while the page is asked for again, until there is an answer", async () => {
+    const trashed = () => new ApiError(404, IN_TRASH, "no", { kind: "page", title: "Garden", icon: null, restoreId: "b", mayRestore: true });
+    server.answer = () => Promise.reject(trashed());
+    const line = { spec: { ownLine: true, folds: 0, open: true, among: false, editable: true } };
+    await draw(link(undefined, { decorations: [line] }));
+    const [said, button] = [doc.body.textContent, doc.body.querySelector("button")];
+    expect(said).toContain(t("trash.inTrash"));
+    let answer!: (page: object) => void;
+    let refuse!: (error: Error) => void;
+    const askedAgain = async () => {
+      server.answer = () => new Promise((resolve, reject) => ([answer, refuse] = [resolve, reject]));
+      act(() => void client.invalidateQueries({ queryKey: keys.page("b") }));
+      await settled();
+    };
+    await askedAgain();
+    expect(server.asked).toEqual([LOOK, LOOK]);
+    // Not a link for a moment, which would open the lines that are drawn as one, and the button stays under the finger.
+    expect(doc.body.textContent).toBe(said);
+    expect(doc.body.querySelector("button")).toBe(button);
+    await act(async () => refuse(trashed()));
+    await askedAgain();
+    expect(doc.body.textContent).toBe(said);
+    await act(async () => answer({ page: { id: "b", title: "Garden", icon: "🌱" } }));
+    await settled();
+    expect(parts()).toEqual(["🌱", "Garden"]);
+  });
+
+  it("offers in a sentence only what the person may do, and leaves readers the name alone", async () => {
+    const trashed = (mayRestore: boolean) => () => Promise.reject(new ApiError(404, IN_TRASH, "no", { kind: "page", title: "Garden", icon: null, restoreId: "b", mayRestore }));
+    const within = (editable: boolean) => ({ decorations: [{ spec: { ownLine: false, folds: 0, open: true, among: false, editable } }] });
+    const buttons = () => doc.body.querySelectorAll("button").map((b) => b.getAttribute("aria-label"));
+    server.answer = trashed(true);
+    await draw(<i key="1">{link(undefined, within(true))}</i>);
+    expect([doc.body.textContent, buttons()]).toEqual([`Garden ${t("trash.note")}`, [t("trash.restore")]]);
+    client.clear();
+    server.answer = trashed(false);
+    await draw(<i key="2">{link(undefined, within(false))}</i>);
+    expect([doc.body.textContent, doc.body.querySelector("s"), buttons()]).toEqual(["Garden", null, []]);
+    client.clear();
+    // Deleted for good: nothing can come back, but the word can go.
+    server.answer = () => Promise.reject(new ApiError(404, PAGE_DELETED, "no"));
+    await draw(<i key="3">{link(undefined, within(true))}</i>);
+    expect([doc.body.textContent, buttons()]).toEqual([t("trash.pageDeleted"), [t("common.remove")]]);
   });
 
   it("stays a link when the server is away: with the copy kept of the page, else with the title it was made with", async () => {

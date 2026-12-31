@@ -5,6 +5,7 @@ import { useConnectivityGeneration, useOnline } from "../../lib/api";
 import { useOfflineQueue } from "../../lib/offline";
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "../../lib/session";
+import { goneOf } from "../../lib/trash";
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";
 import { dbKey, isNativeDatabaseSnapshot, useDatabase, useDatabaseList } from "../../database/hooks";
@@ -89,7 +90,8 @@ export function DatabaseFields({
 export function useViewRows(databaseId: string | null, viewId: string | null) {
   const db = useDatabase(databaseId ?? "");
   const me = useSession().user?.id ?? null;
-  const data = databaseId ? db.data : undefined;
+  // Its rows go with it, those read before too.
+  const data = databaseId && !goneOf(db.error) ? db.data : undefined;
   const view = viewId == null ? data?.views[0] : data?.views.find(v => v.id === viewId);
   const missingView = !!data && viewId != null && !view;
   const online = useOnline();

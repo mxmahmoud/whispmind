@@ -9,6 +9,7 @@ import {
   AI_QUICK,
   AI_QUICK_LIMITS,
   dayIn,
+  intlLocale,
   isTimeZone,
   LOCALES,
   listText,
@@ -45,6 +46,7 @@ import {
   type WrittenChange,
 } from "./ai-changes.js";
 import { aboutPrompt } from "./about-me.js";
+import { mayBeAbout, pointsBack, speaksOfSomething } from "./ai-back-words.js";
 import { databasesOn, openTitles, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, titleKeys } from "./ai-databases.js";
 import { aiFence, UNTRUSTED } from "./ai-fence.js";
 import { firstObject } from "./ai-json.js";
@@ -60,6 +62,7 @@ import {
   mayWorkLater,
   NOT_LISTED,
   notListed,
+  OPEN_PAGE,
   pagesFor,
   pagesLinked,
   peopleIn,
@@ -93,7 +96,7 @@ import { HttpError, notFound } from "./http.js";
 import { withLocale } from "./i18n.js";
 import { findInbox } from "./inbox.js";
 import { readSentMarkdown } from "./markdown-in.js";
-import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader } from "./permissions.js";
+import { getChain, getPageRole, isTrashed, memberWorkspaceIds, pageReader, type ChainEntry } from "./permissions.js";
 import { goesOff, listReminders } from "./reminders.js";
 import { getInstanceSettings } from "./settings.js";
 
@@ -110,7 +113,8 @@ import { getInstanceSettings } from "./settings.js";
  * they are for the whole answer, and each round adds the reply and one message with its results. Before its last call the model
  * is told that nothing more is looked up. When it still only asks for more, and the answer has no word and no change to show, the
  * answer ends with a sentence of the app's that says so. A few words that only led up to such a request are no word of an answer.
- * A reply that is meant for the app and holds nothing that it reads is told so once, with the forms again, and the model is asked anew.
+ * A reply that is meant for the app and holds nothing that it reads is told so once, with the forms again, and the model is asked anew. So
+ * it is after a reply that holds nothing at all, which services send now and then: once in an answer.
  *
  * The changes are those of the work in steps, with the same lists, checks, cleaning and routes (ai-changes.ts, ai-proposals.ts): the
  * model names places by short names, never by ids, and what it can do is a closed list. When the person has changes applied at
@@ -128,7 +132,8 @@ import { getInstanceSettings } from "./settings.js";
  *
  * The same holds for what waits already: where each change waits for a press, a model that is asked for one thing more easily writes the
  * whole list anew. A new row that an open card of the conversation holds is left out of the next one, and so is a change of cells that is
- * the last one waiting for its row: applied one after the other, two such cards would add it twice. And a reminder that is set already,
+ * the last one waiting for its row: applied one after the other, two such cards would add it twice. So is a new page, a text or a deletion
+ * that is written once more just as it waits: "you may go ahead" is no order for a second list. And a reminder that is set already,
  * for the same moment and of the same, isn't set again: that is never what somebody means.
  *
  * When nothing at all came of the changes of a reply for these reasons, or as all was so already, the few words before them are taken back
@@ -151,8 +156,19 @@ import { getInstanceSettings } from "./settings.js";
  * question (ai-look.ts): what a model writes never is an address that is read.
  *
  * So that the words of others don't hold up "add milk to the shopping list", they are kept out of the first message of a question that
- * asks for something to be done, as long as something of the person's own fits it; the rows of calendars and forms always are. The model
+ * asks for something to be done, as long as something of the person's own fits it, or they press for each change anyway. The model
  * is told that something was left out, and can look it up: a lookup leaves nothing out, and what it returns counts as given from then on.
+ *
+ * Texts from outside (ai-outside.ts) are given at once only when the message is about them, whatever it asks and whoever presses: it names
+ * their database, holds the whole title of the row or page, is about the open page, or asks about days or reminders. One such row makes
+ * every change of the answer wait, and what is written after a press carries the mark on: rows that a routine brings from the web must
+ * not do that to "what can you see?", nor to a note that shares a word with one of them. While changes are made at once, a request that
+ * only may mean such a text isn't given it: not where the title is a single word, nor where it names a database of the person's own that
+ * will do, nor for a reminder. The rows that calendars and forms bring are then given to no request at all.
+ *
+ * So it is with earlier answers that rest on such texts. A question is given all of them, a request only when it points back at the last one in
+ * plain words ("write that down", ai-back-words.ts), or is given such a text anyway. Where each change waits for a press, or it was about
+ * something of the web, less is enough. Of one that is left out, the model is told what became of its changes, in numbers.
  *
  * An answer with changes is kept as a row of ai_runs (recipe AI_QUICK, over when it is written), which holds its changes like a
  * run's: it goes with its conversation and its account. The AI service is the plugin's, which streams the answer: this
@@ -190,6 +206,7 @@ const FOLLOW_UP = { characters: 120, rows: 6 };
 /** Databases looked at for what is near, and listed as places. */
 const DATABASES = 40;
 const PLACES = 8;
+/** Characters of a question: a longer one is refused. */
 const MAX_QUESTION = 8_000;
 
 /** An earlier turn of the conversation. Of an answer: what it was given to read, as far as it is known. */
@@ -202,6 +219,10 @@ export interface QuickHistory extends AiMessage {
    * know what that is), and counts as text from outside: what is changed after it waits to be confirmed.
    */
   web?: boolean;
+  /** The pages that something from outside came of, as far as they were noted: for the person to be told, never for the model. */
+  outsideFrom?: readonly string[];
+  /** The id its changes are kept under (`answer` of QuickKept), where it has any. */
+  answer?: string;
   /** Where that wasn't noted: the run that wrote it, or the pages it was given. The conversation before it then counts as given too. */
   runId?: string;
   sources?: readonly { id?: string; type?: AiRunSource["type"] }[];
@@ -301,6 +322,8 @@ export interface QuickKept {
   asks?: true;
   outside: boolean;
   others: string[];
+  /** Up to three pages, rows or databases that something from outside came of (Words.from). They are no part of any message to a model. */
+  outsideFrom?: string[];
   sources?: QuickSource[];
   activity?: AiActivity[];
   ms?: number;
@@ -338,7 +361,10 @@ export interface QuickStep {
 export interface QuickTurn {
   /** Set when no model is needed ("undo that"): the whole answer. */
   said: QuickEnd | null;
-  /** What to ask the model. The system text and the first message stay as they are for the whole answer; `messages` grows with each round of lookups. */
+  /**
+   * What to ask the model. The system text and the first message stay as they are for the whole answer; `messages` grows with each round of
+   * lookups. After an empty reply, the last one has a line more, which says so.
+   */
   system: string;
   messages: AiMessage[];
   /**
@@ -349,11 +375,11 @@ export interface QuickTurn {
   /** Reads the next reply of the model: one for each time it is called. */
   reader(): QuickReader;
   /**
-   * After a reply was read to its end: does what it asks for. "again": something was looked up, and the model is to be called once
-   * more with `messages` as they are now; "end": the answer is over, and `finish` ends it; "pause": the reply wants something of the
-   * web, and the person wasn't asked yet. Nothing of that reply was looked up then: the `consent` event says what it wants, and
-   * `kept.consent` is what the conversation keeps in place of an answer. Once they have said yes or no, the question is answered
-   * again, as `answerOf` of this one.
+   * After a reply was read to its end: does what it asks for. "again": something was looked up, or the reply was empty, for which it is
+   * asked again once in an answer, and the model is to be called once more with `messages` as they are now; "end": the answer is over, and
+   * `finish` ends it; "pause": the reply wants something of the web, and the person wasn't asked yet. Nothing of that reply was looked up
+   * then: the `consent` event says what it wants, and `kept.consent` is what the conversation keeps in place of an answer. Once they have
+   * said yes or no, the question is answered again, as `answerOf` of this one.
    * `emit` is handed what happens meanwhile, `signal` stops the lookups, and `kept` is what the conversation must keep of the answer
    * whatever happens next. `note`: the text of this reply, when none of it was shown to the person as a part of the answer: if the
    * reply looks something up, it is then shown as a passing note, and the model is told to write its whole answer afterwards.
@@ -754,9 +780,11 @@ const VERB_FIRST = new RegExp(`^(?:${VERBS_FIRST})(?=[\\s'’]|$)`);
 /** Whether somebody asks to be told something, rather than for something to be done. In doubt they don't. */
 export function asksToKnow(question: string): boolean {
   const text = fold(question).replace(/^[^\p{L}]+/u, "");
-  if (asksByWord(text)) return true;
+  if (ordersAnyway(question)) return false;
+  // "Remind me what is on today" asks to be told it now.
+  if (asksByWord(text) || (REMINDS_OF.test(askingKept(question)) && !asksForReminder(question))) return true;
   // Also the mark a Chinese or Japanese keyboard writes, and the Arabic one.
-  return !(ASKING_FOR.test(text) || ASKING_FOR_TURKISH.test(text) || ASKING_FOR_ARABIC.test(text) || CHANGE_TURKISH.test(text)) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
+  return !(ASKING_FOR.test(text) || ASKING_FOR_TURKISH.test(text) || ASKING_FOR_ARABIC.test(text) || CHANGE_TURKISH.test(text) || ORDERED.test(text)) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
 }
 
 /** What sets the parts of a message apart: each may ask for something else. */
@@ -768,7 +796,7 @@ const asksBeside = (question: string): boolean =>
   fold(question)
     .split(PARTS)
     .map((part) => part.trim())
-    .some((part) => asksByWord(part) || VERB_FIRST.test(part));
+    .some((part) => (asksByWord(part) && !TELLS_FIRST.test(part)) || VERB_FIRST.test(part));
 
 /** Words that begin a request before its verb ("ok, …", "und …"). */
 const LEAD = "ok|okay|yes|and|then|ja|und|dann|oui|et|puis|si|y|e|poi";
@@ -798,6 +826,53 @@ const CHANGE_ARABIC = new RegExp(
     ")(?:ها|هم|هما|ه)?(?![\\p{L}\\p{N}])",
   "u",
 );
+/** Verbs that ask for something to be put down, where a sentence begins with them; not those that only say how to answer ("write it as a list"). */
+const NOTE_FIRST =
+  "note|write down|jot|save|notiere?|notieren sie|merke? dir|halte? fest|speichere?|speicher|schreibe?(?= (?:(?:dir|mir|das|es|bitte|noch|auch|mal) )*auf(?!\\p{L}))|" +
+  "note[rz]?|retiens|enregistre[rz]?|anot(?:a|e|ar)|guard(?:a|e|ar)|annot(?:a|i|are)|segn(?:a|i|are)|salv(?:a|i|are)|[وف]?(?:دون|سجل|اضف|ضف|ضع|انقل|احذف|امسح|احفظ)ي?";
+/** An order: such a verb, or one of change, at the start of a sentence. Not a question in the first person ("setze ich das …?"). */
+const ORDERED = new RegExp(`^(?:(?:${LEAD}|also|ach|bitte|please) ?,? )*(?:(?:${POLITE})[ ,-]+){0,5}(?:${CHANGE_FIRST}|${NOTE_FIRST})(?![\\p{L}\\p{N}])(?! (?:ich|wir)(?!\\p{L}))`, "u");
+/** The same anywhere in a sentence, with the forms a verb has behind what is to be put down. Not right after who does it: "when I delete a page …" tells of it. */
+const ORDER_HELD = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?<!(?:^| )(?:i|you|we|they|he|she|it) )(?:${CHANGE_FIRST}|${CHANGE_LAST}|${NOTE_FIRST}|write|schreibe?|notieren|aufschreiben|festhalten|merken|ecris|escrib(?:e|ir)|scriv(?:i|ere)|` +
+    "ا?دون\\p{L}*|تدوين\\p{L}*|اكتب\\p{L}*|اضيف\\p{L}*)(?![\\p{L}\\p{N}])",
+  "u",
+);
+/**
+ * Beginnings that look like a question by their first word and are none, by the order of the words after it: "was ich noch notieren wollte",
+ * "what I wanted to note", "wie gesagt, …", "cuando puedas, …".
+ */
+const TELLS_FIRST = new RegExp(
+  "^(?:" +
+    "what (?:else )?(?:i|we)(?= )|when(?:ever)? you(?:['’]re|['’]ve| are| have| get| can)(?= )|when i(?:['’]m| am| get)(?= )|when (?:the|an?|my|our|your|we|they|he|she|it)(?= )|where (?:we|i)(?:['’]re|['’]m| are| am| was| were)(?= )|" +
+    "was (?:(?:mir|uns|noch|auch|sonst) )*(?:ich|wir|mir|uns)(?= )|was noch (?:fehlt|dazu)|wie (?:ich|wir) (?:\\p{L}+ )?(?:sagten?|meinten?|gesagt|besprochen)|wie (?:gesagt|besprochen|versprochen|immer)|wo (?:ich|wir) (?:gerade|grade?|schon|eh|ohnehin|sowieso)|" +
+    "que (?:je|j['’])|quand (?:tu|vous) (?:auras|aurez|peux|pourras|pouvez|pourrez)|quand (?:les?|la|une?|mon|ma|mes|nos|notre|on|nous|ils?|elles?)(?= )|" +
+    "cuando (?:puedas|pueda|tengas|termines|acabes|(?:llegue|venga|salga|vaya|vuelva)n?)|como (?:(?:te|ya|le) )*(?:decia|dije|digo|he dicho|dicho|siempre)|que no se me (?:olvide|pase)|" +
+    "quando (?:puoi|puo|hai|finisci|torno|arrivo|esco|vado|posso|(?:arriva|torna)(?:no)?|viene|vengono)|come (?:(?:ti|gia|ho) )*(?:dicevo|detto|promesso|sempre)|che non mi dimentichi|" +
+    "ما (?:اردت|كنت اريد|كنت اود|اريد ان)" +
+    ")(?![\\p{L}\\p{N}])",
+  "u",
+);
+/** Those of them that begin no question even where it is left unfinished, as "what I still have to do tomorrow" may be. */
+const TELLS_ONLY =
+  /^(?:was (?:mir|uns) (?:(?:noch|auch|gerade|grade?|eben) )*einf\p{L}+|wie (?:(?:ich|wir) (?:\p{L}+ )?(?:sagten?|gesagt|besprochen)|gesagt|besprochen|versprochen|immer)|wo (?:ich|wir) (?:gerade|grade?|schon|eh|ohnehin|sowieso)|que je n['’]|que no se me|como (?:(?:te|ya|le) )*(?:decia|dije|digo|he dicho|dicho|siempre)|come (?:(?:ti|gia|ho) )*(?:dicevo|detto|promesso|sempre)|che non mi dimentichi)/u;
+/** A question word further on, as something said aloud has no mark before it: "wo wir gerade dabei sind was steht morgen an". */
+const ASKS_LATER = /(?<![\p{L}\p{N}])(?:was|wann|wer|wie|quand|combien|quel(?:le)?s?|cuando|donde|cuant[oa]s?|cosa|quando|dove|quant[oaie])(?![\p{L}\p{N}])/u;
+/**
+ * Whether a message asks for something to be done although it begins or ends like a question. One of its sentences is an order ("What is on
+ * tomorrow? Add milk."), or its beginning is none of a question and it holds a verb of change, or a list after a colon, while nothing after
+ * that asks. "What should I add?" and "How do I move a page?" ask to be told.
+ */
+function ordersAnyway(question: string): boolean {
+  const sentences = question.split(/[.!?\uFF1F\u061F\n]+/).map((one) => fold(one).replace(/^[^\p{L}]+/u, "").trim()).filter(Boolean);
+  if (sentences.slice(1).some((one) => ORDERED.test(one) || CHANGE_TURKISH.test(one) || CHANGE_ARABIC.test(one))) return true;
+  const [first = ""] = sentences;
+  if (!TELLS_FIRST.test(first)) return false;
+  const parts = first.split(PARTS).map((one) => one.trim()).filter(Boolean);
+  if (parts.slice(1).some((one) => ORDERED.test(one))) return true;
+  const only = TELLS_ONLY.exec(first)?.[0];
+  return (ORDER_HELD.test(first) || /: *\S/.test(first) || (only !== undefined && !ASKS_LATER.test(first.slice(only.length)))) && ![...parts.slice(1), ...sentences.slice(1)].some((one) => asksByWord(one) || VERB_FIRST.test(one)) && !/[?\uFF1F\u061F]\s*$/.test(question);
+}
 const CHANGE_ASKED = new RegExp(`^(?:(?:${LEAD})[ ,]+)?(?:(?:(?:${POLITE})[ ,-]+){0,5}(?:${CHANGE_FIRST})|(?:(?:${POLITE})[ ,-]+){1,5}.*\\b(?:${CHANGE_LAST})[ .!?]*$)(?![\\p{L}\\p{N}])`, "u");
 /** What people call the places of their things: a list, a calendar, a page. Turkish words with their endings ("listeye", "takvimime"). */
 const PLACE_NAMED =
@@ -811,6 +886,43 @@ const PLACE_NAMED =
 export function asksForChange(question: string, names = false): boolean {
   const text = fold(question).replace(/^[^\p{L}]+/u, "").replace(/\s+/g, " ").trim();
   return !asksToKnow(question) && (CHANGE_ASKED.test(text) || CHANGE_TURKISH.test(text) || CHANGE_ARABIC.test(text)) && (names || PLACE_NAMED.test(text));
+}
+
+/** What may stand before the words of a reply that says what it does. */
+const REPLY_LEAD =
+  "ok|okay|sure|all ?right|got it|of course|great|gut|alles klar|klar|gerne?|verstanden|in ordnung|mache? ich|bien sur|d['’]accord|entendu|compris|tres bien|vale|claro|de acuerdo|entendido|muy bien|" +
+  "va bene|certo|d['’]accordo|capito|ricevuto|tamam|tabii|peki|anladim|حسنا|طيب|تمام|بالتاكيد|بالطبع|فهمت";
+/** With one of these words further on: "trage es … ein". */
+const WITH = (words: string) => `(?= .*(?<!\\p{L})(?:${words})(?!\\p{L}))`;
+/**
+ * A reply that begins by saying that it writes something into their pages now, or takes something out of them: "Ich trage es ein", "I'll add it
+ * to your notes". Not what it says that it has done, which may be so since an answer before this one. Nor a verb that may mean another thing
+ * where it stands alone: "ich schreibe dir einen Vorschlag", "ich halte das für gut", "creo que sí".
+ */
+const WRITES_NOW = new RegExp(
+  `^(?:(?:${REPLY_LEAD})[ ,.!:;،-]+)*(?:` +
+    [
+      `i(?:['’]ll| will|['’]m| am)(?: (?:now|just|also|going to))* (?:add|adding|note|noting|jot|jotting|save|saving|delete|deleting|remove|removing|move|moving|rename|renaming|create|creating|put(?:ting)?${WITH("on|in|into|under|down")}|writ(?:e|ing)${WITH("down")})`,
+      `ich (?:notiere|vermerke|erganze|losche|entferne|verschiebe|speichere|streiche|hake|trage${WITH("ein")}|fuge${WITH("hinzu|ein|an")}|lege${WITH("an|ab")}|nehme${WITH("auf")}|halte${WITH("fest")}|setze${WITH("auf")}|` +
+        `schreibe?${WITH("auf|dazu|ins|(?:in|auf) (?:die|das|den|deinen?|ihren?)")}|erstelle${WITH("seiten?|eintrage?|aufgaben?|listen?")})`,
+      `j(?:e |['’])(?:vais )?(?:l['’]|les? |la |vous l['’]|te l['’])?(?:(?:ajoute|note|enregistre|supprime|deplace)r?|inscri(?:s|re)|mets${WITH("dans|sur|a|au")}|cree${WITH("pages?|entrees?|taches?|listes?")}|ecris${WITH("dans|sur")})`,
+      `(?:(?:te |se )?l[oa]s? |voy a )*(?:anoto|apunto|anado|agrego|guardo|elimino|borro|muevo|(?:anot|apunt|agreg|guard|elimin|borr)ar(?:l[oa]s?)?|anadir(?:l[oa]s?)?|pongo${WITH("en|a")})`,
+      `(?:(?:te |ve |glie)?l[oaie] |l['’]|sto )*(?:aggiungo|annoto|segno|inserisco|salvo|elimino|cancello|sposto|aggiungendo|annotando|inserendo|metto${WITH("in|ne\\p{L}+|su\\p{L}+")}|scrivo${WITH("ne\\p{L}+|su\\p{L}+")})`,
+      // "Creo" is Spanish and Italian.
+      "creo(?= (?:l[aoe]s?|i|gli|un[ao]?|diez|dieci) )",
+      // In Turkish the verb ends the sentence.
+      "[^.!?]*(?<!\\p{L})(?:ekliyorum|not (?:aliyorum|ediyorum)|kaydediyorum|olusturuyorum|siliyorum|tasiyorum|cikariyorum|isaretliyorum)(?= *(?:[.!…]|$))",
+      "(?:سوف |س)?(?:اضيف|ادون|اسجل|احفظ|احذف|انقل|انشي|اكتب(?=(?:ها|ه)?(?: ذلك| هذا)? (?:في|علي) ))(?:ها|ه|هم)?",
+    ].join("|") +
+    ")(?!\\p{L})",
+  "u",
+);
+/** A word that turns it round: "I'm adding nothing", "ich trage das nicht ein". The "not" of Turkish is a note. */
+const TURNED = /(?<!\p{L})(?:not(?! (?:al|ed)iyorum)|nothing|nichts?|keine?[nmrs]?|pas|rien|aucune?|no|nada|ningun\p{L}*|non|niente|nessun\p{L}*|degil|hicbir|لا|لم|لن|ليس\p{L}*)(?!\p{L})/u;
+/** Whether a reply says in so many words that it changes something now. Without a change in it nothing of that is so: what somebody dictated would be lost, and nobody told. */
+export function saysItWrites(reply: string): boolean {
+  const text = fold(reply).replace(/\s+/g, " ").trim();
+  return WRITES_NOW.test(text) && !TURNED.test(text);
 }
 
 /**
@@ -838,6 +950,7 @@ const REMIND_WHAT =
 /** What may stand between the two: "remind me again what …", "erinnere mich bitte daran, was …", "rappelle-moi à quelle heure …". */
 const REMIND_MORE = "again|please|bitte|noch ?(?:ein)?mal|nochmals|mal|kurz|daran|encore(?: une fois)?|s['’]il (?:te|vous) plait|otra vez|por favor|di nuovo|ancora|per favore|مره اخري|مجددا|من فضلك|لو سمحت";
 const REMIND_AT = "at|in|on|for|with|by|um|mit|fur|bis|zu|a|avec|pour|de|dans|con|para|per|di|da";
+const REMINDS_OF = new RegExp(`(?<![\\p{L}\\p{N}])(?:${REMIND_ME})(?![\\p{L}\\p{N}])[ ,:]+(?:(?:${REMIND_MORE})[ ,:]+){0,3}(?:(?:${REMIND_AT}) )?(?:${REMIND_WHAT})(?![\\p{L}\\p{N}])`, "u");
 const REMINDER_ASKED = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:${REMIND_ME})(?![\\p{L}\\p{N}])(?![ ,:]+(?:(?:${REMIND_MORE})[ ,:]+){0,3}(?:(?:${REMIND_AT}) )?(?:${REMIND_WHAT})(?![\\p{L}\\p{N}]))`,
   "gu",
@@ -863,13 +976,15 @@ const JOINED = new RegExp(`(?:^| )(?:${LEAD}|ve|ثم) (?:(?:${POLITE}|also|auch|
 /** The same in Turkish, where the time stands between the two: "yarın ne var ve sekizde bana hatırlat". */
 const JOINED_TURKISH = / ve (?:[^ ]+ ){0,6}$/;
 
+/** A message, folded: "recuérdame qué …" asks to be told and "recuérdame que …" to be reminded. Only the accent tells, which goes: "cuál" asks as well. */
+const askingKept = (question: string): string => fold(question.normalize("NFC").replace(/(?<!\p{L})qué(?!\p{L})/giu, "cuál"));
+
 /**
  * Whether the words of a request ask to be reminded of something at some time, rather than to be told it now, or whether there is a
  * reminder ("what did I ask you to remind me about?").
  */
 export function asksForReminder(question: string): boolean {
-  // "Recuérdame qué …" asks to be told and "recuérdame que …" to be reminded. Only the accent tells, which goes: "cuál" asks as well.
-  const text = fold(question.normalize("NFC").replace(/(?<!\p{L})qué(?!\p{L})/giu, "cuál"));
+  const text = askingKept(question);
   return [...text.matchAll(REMINDER_ASKED)].some(({ index, 0: found }) => {
     const before = text.slice(0, index).split(/[.,;:!?،؛؟]/).at(-1)!;
     const turkish = found.startsWith("hatirlat");
@@ -916,8 +1031,27 @@ const DAYS_MEANT = new RegExp(
     ")(?![\\p{L}\\p{N}])",
   "u",
 );
-/** Whether somebody asks to be told of some day: what is on tomorrow, or whether Friday is free. */
-export const asksOfDays = (question: string): boolean => asksToKnow(question) && DAYS_MEANT.test(fold(question));
+/** Words that ask when something is: the rows that fit such a question are what it is about. */
+const WHEN_ASKED =
+  /^(?:(?:und|and|et|y|e|ve) )?(?:when|what time|at what time|wann|(?:um )?wie ?viel uhr|quand|a quelle heure|cuando|a que hora|quando|a che ora|متي|امتي)(?![\p{L}\p{N}])|(?<!\p{L})(?:ne zaman|saat kacta)(?!\p{L})/u;
+/** Words that ask for what is ahead or still to be done, without naming a day: "was steht an", "what is coming up". */
+const PLANS_MEANT = new RegExp(
+  "(?<![\\p{L}\\p{N}])(?:" +
+    "what(?:['’]s| is| do i have| have i got)(?: \\p{L}+)? (?:on|up|next|ahead|due|planned|scheduled|coming(?: up)?)(?= *(?:[.?!]|$)|,| (?:for me|next|soon|now|again|in my (?:calendar|agenda|diary)|on my (?:calendar|agenda|schedule)))|(?:anything|something|nothing) (?:on|due|planned|coming up|scheduled)|coming up|my (?:schedule|agenda|plans|appointments)|next (?:appointment|meeting|event)|(?:i|we) (?:still )?(?:have|need) to do|(?:left|still) to do|" +
+    "(?:steht|stehen)(?: (?!(?:auf|in|im|unter) )\\p{L}+){0,3} an(?! (?:der|die|dem|den|das|einer|einem|meiner|meinem)(?!\\p{L}))|ansteht|anstehen(?:d\\p{L}*)?|habe? ich(?: \\p{L}+){0,2} vor|(?:mein|unser)e?n? (?:termine|terminplan|kalender|plane)|nachste[rn]? (?:termin|treffen)|demnachst|fallig\\p{L}*|geplant|(?:noch|alles) (?:zu )?(?:tun|erledigen)|noch offen|offene aufgaben|" +
+    "au programme|prevue?s?|a venir|m['’]attend|mes rendez-vous|mon (?:agenda|programme|planning)|prochaine?s? (?:rendez-vous|reunion|evenement)s?|(?:reste|dois)(?:-\\p{L}+)*(?: \\p{L}+)?(?: a)? faire|" +
+    "(?:mi|mis) (?:agenda|citas|planes|calendario)|en (?:la|mi) agenda|proxim[oa]s? (?:cita|reunion|evento)(?:e?s)?|previst[oa]s?|programad[oa]s?|pendientes?|(?:tengo|hay|queda) (?:\\p{L}+ )?(?:que|por) hacer|" +
+    "in (?:programma|agenda|arrivo)|(?:mio|miei) (?:calendario|appuntamenti|programma|impegni)|prossim[oi] (?:appuntament[oi]|impegn[oi]|event[oi])|(?:devo|resta|rimane)(?: \\p{L}+)?(?: da)? fare|da fare|" +
+    "sirada(?:ki)?|yaklasan\\p{L}*|(?:program|plan|randevu|ajanda|takvim)(?:lar)?[iu]?m(?:[iuae]|da|de)?|yapilacak\\p{L}*|yapmam gerek\\p{L}*|" +
+    "جدولي|مواعيدي|برنامجي|خططي|مهامي|القادمه?|المخطط|(?:علي|يجب)(?: ان)? (?:افعل\\p{L}*|فعله|انجازه)" +
+    ")(?![\\p{L}\\p{N}])",
+  "u",
+);
+/** Whether somebody asks to be told of some day, or of their plans: what is on tomorrow, whether Friday is free, what is coming up. */
+export const asksOfDays = (question: string): boolean => {
+  const text = fold(question).replace(/^[^\p{L}\p{N}]+/u, "");
+  return asksToKnow(question) && (DAYS_MEANT.test(text) || PLANS_MEANT.test(text));
+};
 
 /** Days ahead that are named with their weekday: models count weekdays badly. */
 const DAYS_NAMED = 13;
@@ -944,10 +1078,18 @@ const WORD_SIGN = "[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{N}
 const holdsName = (text: string, name: string): boolean =>
   new RegExp(`(?<!${WORD_SIGN})${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!${WORD_SIGN})`, "u").test(text);
 
+/** Words that mean the page that is open. */
+const OPEN_NAMED =
+  /(?<![\p{L}\p{N}])(?:this (?:page|list|table|database)|(?:diese[rnms]?|die offene|der offenen) (?:seite|liste|tabelle|datenbank)|cette (?:page|liste)|ce tableau|esta (?:pagina|lista|tabla)|questa (?:pagina|lista|tabella)|bu (?:sayfa|liste|tablo)\p{L}*|هذه (?:الصفحه|القايمه)|هذا الجدول)(?![\p{L}\p{N}])/u;
+/** "Here", which may mean it, or the room somebody stands in. Not Italian "qui" at the start, where a French question begins with it. */
+const HERE_NAMED = /(?<![\p{L}\p{N}])(?:here|hier|ici|aqui|(?<!^)qui|qua|bura(?:ya|da|dan)?|هنا)(?![\p{L}\p{N}])/u;
+
 const TEMPLATE_WORDS = /template|vorlage|modele|plantilla|modello|sablon|قالب|قوالب/;
 
 // --- What the model is told ----------------------------------------------------------------------------------------------------------
 
+/** Stands for the title of the page that is open, where that isn't given. */
+const OPEN_UNNAMED = "(the page they have open)";
 /** The word that the tags around the material of an answer begin with. */
 const MATERIAL = "material";
 /** How the message starts that brings the model what it asked to be looked up: the system text names it, as one that asks for nothing. */
@@ -1152,19 +1294,22 @@ function noteUnder(result: unknown): { note?: string } {
   return said.length ? { note: said.join(" ") } : {};
 }
 
-/** Undoes the last answer's changes, or makes them again, and says what came of it. */
-async function undoLast(app: FastifyInstance, user: Person, answer: string | null, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[] }> {
-  if (!canTurn(app.db, answer, way)) return { text: nothingTo(way), events: [] };
+/**
+ * Undoes the last answer's changes, or makes them again, and says what came of it. `names`: the pages and rows that the text may name by
+ * their titles, which no model was given for it: whoever keeps the text notes whose words these are.
+ */
+async function undoLast(app: FastifyInstance, user: Person, answer: string | null, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[]; names: string[] }> {
+  if (!canTurn(app.db, answer, way)) return { text: nothingTo(way), events: [], names: [] };
   try {
     const { changes, left } = await undoAnswer(app, user, answer, way);
     const what = left.slice(0, 5).join(", ");
     const text = left.length ? t(way === "undo" ? "ai.quick.undoneLeft" : "ai.quick.redoneLeft", { what }) : t(way === "undo" ? "ai.quick.undone" : "ai.quick.redone");
-    return { text, events: [{ type: way === "undo" ? "undone" : "redone", answer, changes, left }] };
+    return { text, events: [{ type: way === "undo" ? "undone" : "redone", answer, changes, left }], names: left.length ? touchedBy(app.db, answer) : [] };
   } catch (err) {
     // Refused in words for the person: nothing was taken back. What others added to can still go, once they have seen it.
     if (!(err instanceof HttpError)) throw err;
     const { left = [], stays = [] } = (err.details ?? {}) as { left?: string[]; stays?: unknown[] };
-    return { text: err.message, events: stays.length ? [{ type: "stays", answer, changes: answerChanges(app, user.id, answer), left }] : [] };
+    return { text: err.message, events: stays.length ? [{ type: "stays", answer, changes: answerChanges(app, user.id, answer), left }] : [], names: touchedBy(app.db, answer) };
   }
 }
 
@@ -1226,6 +1371,8 @@ export interface ChangesKept {
   became: ChangeWritten[] | null;
   /** Of each change as it was written, how many of its rows were left out, as they wait under another answer; none where all of it does. */
   waiting?: number[];
+  /** Where all of it waits: the rows that the note names by their titles, which the model may not have been given. */
+  names?: string[];
   /** Then: how many of those that were written now aren't among them, more than were left out before. */
   fresh?: number;
 }
@@ -1260,6 +1407,13 @@ async function draftsOf(app: FastifyInstance, opts: Pick<ChangesWritten, "writte
   return { drafts, became };
 }
 
+/** What a change of anything but new rows is called in a note: by the title of its page or row, or by how its text begins. */
+function nameOfChange(db: Db, { tool, targetId, arguments: args }: Pick<ChangeDraft, "tool" | "targetId" | "arguments">): string {
+  const [begins = ""] = String(args.markdown ?? "").split("\n").map((line) => line.replace(/^\s*(?:(?:[-*+>]|#{1,6}|\d+[.)])\s+)*(?:\[[ xX]\]\s+)?/, "").trim()).filter(Boolean);
+  const name = tool === "add_reminder" ? String(args.text) : tool === "create_page" ? String(args.title) : tool === "append_to_page" ? begins : targetId ? getChain(db, targetId)[0]?.title : "";
+  return cut(name || t("common.untitled"), NAMED_UNDER.characters);
+}
+
 const sameChange = (a: Pick<ChangeDraft, "tool" | "arguments">, b: Pick<ChangeDraft, "tool" | "arguments">): boolean => a.tool === b.tool && JSON.stringify(a.arguments) === JSON.stringify(b.arguments);
 
 /** The rows that a change adds, as its arguments hold them; none for any other change. */
@@ -1287,8 +1441,7 @@ function notAmong(db: Db, answer: string, { drafts, became }: Awaited<ReturnType
     const added = newRowsOf(draft);
     return added
       ? added.rows.every((row) => rowsHad.has(nameOf(added.databaseId, row)) || isElsewhere(Object.values(row.values)))
-      : had.some((kept) => sameChange(kept, draft)) || (draft.tool === "update_database_row" && !!draft.targetId && isElsewhere([getChain(db, draft.targetId)[0]?.title])) ||
-          (draft.tool === "add_reminder" && isElsewhere([draft.arguments.text]));
+      : had.some((kept) => sameChange(kept, draft)) || isElsewhere([nameOfChange(db, draft)]);
   };
   return became.flatMap((one, i) => (one === "double" || (typeof one === "number" && isHad(drafts[one]!)) ? [] : [i]));
 }
@@ -1306,12 +1459,18 @@ interface EarlierChange {
 /** The most answers looked at of a conversation that isn't kept, and the most changes of any. */
 const ANSWERS_BACK = 20;
 const EARLIER_READ = 30;
+/** Those that a model is told of; and with them those that aren't written on a second card either, when they are the very same. */
+const TOLD_TOOLS = ["add_database_row", "update_database_row", "add_reminder"];
+const ONCE_TOOLS = [...TOLD_TOOLS, "create_page", "append_to_page", "trash_row"];
 /** Of those, how many a model is told of, the newest ones that wait and that are made, and the characters of each. */
 const EARLIER_TOLD = { open: 8, applied: 5 };
 const EARLIER_LINE = 400;
 
+/** Whether an applied change was undone, be it for good. */
+const isTakenBack = (undo: AiProposalPreview["proposal"]["undo"]): boolean => undo === "undone" || undo === "final";
+
 /**
- * The new rows, the changes of cells and the reminders under the other answers of a conversation, the newest last: those that wait for a
+ * The changes by these tools under the other answers of a conversation, the newest last: those that wait for a
  * press ("open"), or those that are made ("applied") and weren't undone. Only what is open and undecided waits: not what was applied,
  * dismissed or refused, nor what a press wouldn't make as things are, or what is so already. Where the conversation isn't kept, its
  * answers are found by the last one, each of which names the one before it.
@@ -1322,6 +1481,7 @@ function changesBefore(
   { chatId, last }: { chatId: string | null; last?: string | null },
   answer: string,
   status: "open" | "applied",
+  tools: readonly string[],
   most = EARLIER_READ,
 ): EarlierChange[] {
   const { db } = app;
@@ -1339,7 +1499,7 @@ function changesBefore(
         chatId ? eq(aiRuns.originId, chatId) : inArray(aiRuns.id, back),
         ne(aiRuns.id, answer),
         eq(aiRunProposals.status, status),
-        inArray(aiRunProposals.tool, ["add_database_row", "update_database_row", "add_reminder"]),
+        inArray(aiRunProposals.tool, [...tools]),
       ),
     )
     .orderBy(desc(aiRuns.createdAt), desc(sql`${aiRuns}.rowid`), desc(aiRunProposals.seq))
@@ -1348,7 +1508,7 @@ function changesBefore(
     .reverse()
     .flatMap(({ proposal, result }) => {
       const change = previewOf(app, userId, result, proposal);
-      if (status === "open" ? change.problem || isSoAlready(change.changes) : change.proposal.undo === "undone") return [];
+      if (status === "open" ? change.problem || isSoAlready(change.changes) : isTakenBack(change.proposal.undo)) return [];
       return [{ tool: proposal.tool, targetId: proposal.targetId, arguments: proposal.arguments as Record<string, unknown>, change, read: (result ?? {}) as ReadResult }];
     });
 }
@@ -1387,7 +1547,8 @@ const remindersSet = (db: Db, userId: string): ReadonlySet<string> =>
  * Leaves out what waits under another answer already (`waiting`): a new row of the same database with the same title and day, compared as
  * in withoutThere, and a change of cells that the last one waiting for that row holds. Each row that waits stands for one: of three
  * coffees two may wait. What the person asked for once more (`again`) stays, and so does what says more than the one that waits, a
- * time or an amount: that is how a model puts right what it wrote. Only what would wait for a press here as well is left out (`waits`):
+ * time or an amount: that is how a model puts right what it wrote. A new page, a text for a page and what goes to the trash are left out
+ * when the very same waits: told "go ahead", a model writes all of it once more. Only what would wait for a press here as well is left out (`waits`):
  * where it is made at once, "add them" adds them. A row that stands in the database by now is asked about, unless a card asks that already.
  *
  * A reminder is left out whenever the person has the same one for the same moment (`set`: by reminderKey), when it waits, and when it
@@ -1424,7 +1585,12 @@ function withoutWaiting(
     }
     const added = newRowsOf(draft);
     if (!added) {
-      const last = draft.tool === "update_database_row" ? [...waiting].reverse().find((one) => one.tool === draft.tool && one.targetId === draft.targetId) : undefined;
+      if (draft.tool !== "update_database_row") {
+        if (!waiting.some((one) => sameChange(one, draft)) || !waits(draft)) return stays();
+        titles.push(nameOfChange(db, draft));
+        return { at: "waits", rows: 0 };
+      }
+      const last = [...waiting].reverse().find((one) => one.tool === draft.tool && one.targetId === draft.targetId);
       const [cells, before] = [draft.arguments.values, last?.arguments.values] as (Record<string, unknown> | undefined)[];
       // An empty cell says something here: it empties the one of the row.
       if (!cells || !before || !Object.entries(cells).every(([id, value]) => id in before && saysNoMore(value, before[id])) || !waits(draft)) return stays();
@@ -1551,7 +1717,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   const leftOut = read.became.filter((one) => one === "unusable" || one === "many").length;
   const settings = rules();
   const pressed = !settings.applies || given.outside || untrusted(given.others, settings.trusted).length > 0;
-  const waiting = changesBefore(app, userId, { chatId, last }, answer, "open");
+  const waiting = changesBefore(app, userId, { chatId, last }, answer, "open", ONCE_TOOLS);
   /** Whether a change would wait for a press as it was written, beside all the others. */
   let asWritten: AskedChange[] | undefined;
   const wouldWait = (draft: ChangeDraft): boolean => {
@@ -1569,7 +1735,10 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   const elsewhere = { ...(fresh?.titles.length ? { waiting: fresh.titles } : {}), ...(fresh?.set.length ? { set: fresh.set } : {}) };
   const rowsWaiting = read.became.map((one) => (typeof one === "number" ? (fresh?.rows[one] ?? 0) : 0));
   // All of it waits or is set already: no card more, and nothing to keep.
-  if (!drafts.length) return { answer, changes: [], ...noteUnder({ ...elsewhere, leftOut }), became, waiting: rowsWaiting };
+  if (!drafts.length) {
+    const names = read.drafts.flatMap((draft, i) => (fresh?.at[i] === "waits" && ["update_database_row", "trash_row"].includes(draft.tool) && draft.targetId ? [draft.targetId] : []));
+    return { answer, changes: [], ...noteUnder({ ...elsewhere, leftOut }), became, waiting: rowsWaiting, names };
+  }
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
   // One that writes only what its row holds is over: "tick off the milk" when it is ticked. Not after another change of the same row.
@@ -1592,7 +1761,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     if (wait.places.length) where[id] = wait.places;
   };
   ids.forEach((id, i) => note(id, waits[i]!));
-  const result = { sources: cited, web: run.web, notices: [], proposals: drafts.length, ...(leftOut > 0 ? { leftOut } : {}), ...elsewhere, ...(!chatId && last ? { after: last } : {}), waits: why, places: where, outside: given.outside, others: [...given.others] };
+  const result = { sources: cited, web: run.web, notices: [], proposals: drafts.length, ...(leftOut > 0 ? { leftOut } : {}), ...elsewhere, ...(!chatId && last ? { after: last } : {}), waits: why, places: where, outside: given.outside, others: [...given.others], ...(given.from?.size ? { outsideFrom: [...given.from] } : {}) };
   db.transaction((tx) => {
     tx.insert(aiRuns)
       .values({
@@ -1686,6 +1855,8 @@ function cameToNothing(answer: string): boolean {
   }
   return false;
 }
+/** What stands behind the last message once a reply to it was empty. `look`: whether something can still be looked up. */
+const emptyReply = (look: boolean) => `(From the app: your last reply was empty. ${look ? "Answer now, or look up what is still missing." : "Write the answer now."})`;
 /** What the model is told of something it asked for that wasn't looked up, in the app's own words. */
 const NOT_RUN = {
   unknown: "This is no lookup: use one of the forms you were given.",
@@ -1742,7 +1913,7 @@ function changesSaid(made: ChangesKept, written: number): string[] {
 function changeState(change: AiProposalPreview | undefined): string {
   if (!change) return "left out (the conversation is gone)";
   const { status, waits, undo } = change.proposal;
-  if (undo === "undone") return "made, and undone since";
+  if (isTakenBack(undo)) return "made, and undone since";
   if (status === "applied") return isSoAlready(change.changes) ? "nothing to do, it is so already" : "made";
   if (status === "failed") return "could not be made (the app refused it as things are)";
   if (status === "dismissed") return "left out (the person dismissed it)";
@@ -1969,7 +2140,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return { acts, applies: acts && them.applies, trusted: trustedSpaces(db, userId) };
   };
   const { acts, applies, trusted } = rules();
-  const question = input.question.trim().slice(0, MAX_QUESTION);
+  const question = input.question.trim();
+  if (question.length > MAX_QUESTION) throw new HttpError(400, "too_long", tIn(locale, "error.aiQuestionLong", { max: MAX_QUESTION.toLocaleString(intlLocale(locale)) }));
   /** What they said when they were asked whether the web may be used, on one line. */
   const answered = typeof input.said === "string" ? cut(plain(input.said).replace(/\s+/g, " ").trim(), SAID_MAX) : "";
   const chatId = input.chatId && idOf.safeParse(input.chatId).success ? input.chatId : null;
@@ -1980,6 +2152,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const answerId = asking ? answerIdOf(userId, asking) : randomUUID();
 
   const nothingKept = (): QuickKept => ({ outside: false, others: [] });
+  /** Notes whose words the titles are that the app's own words name: the text is a part of the conversation from then on. */
+  const giveNamed = (to: GivenWords, ids: readonly string[], at = placesOf(db, userId)) => {
+    for (const id of ids) if (getChain(db, id).length) giveWords(to, at.page(id));
+  };
   const nothingAsked = {
     system: "",
     messages: [],
@@ -1995,8 +2171,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const word = undoWords(question);
   // To make something again is asked in words that may mean another thing: only when there is something.
   if (word && acts && (word === "undo" || canTurn(db, last, "redo"))) {
-    const { text, events } = await as(() => undoLast(app, person, last, word));
-    return { ...nothingAsked, said: { text, events, kept: nothingKept() } };
+    const { text, events, names } = await as(() => undoLast(app, person, last, word));
+    const named = nothingGiven();
+    if (names.length) giveNamed(named, names);
+    return { ...nothingAsked, said: { text, events, kept: { outside: named.outside, others: [...named.others], ...(named.from?.size ? { outsideFrom: [...named.from] } : {}) } } };
   }
 
   const everything = input.everything !== false;
@@ -2019,7 +2197,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const databases = [...new Set([...onPage, ...named, ...names.map((d) => d.id)])].flatMap((id) => known.get(id) ?? []).slice(0, DATABASES);
 
   /** Whose words stand where (ai-words.ts). */
-  const places = placesOf(db, userId);
+  const readable = pageReader(db, userId);
+  const places = placesOf(db, userId, readable);
   const isOwn = (words: Pick<Words, "outside" | "others">) => !words.outside && !untrusted(words.others, trusted).length;
   const turns = input.small ? SMALL_TURNS : TURNS;
   const earlier = input.history ?? [];
@@ -2030,6 +2209,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     content: turn.role === "assistant" && cameToNothing(turn.content) ? NO_ANSWER_BEFORE : cut(turn.content, turns.characters),
     words: wordsAt(first + i),
     web: turn.role === "assistant" && turn.web === true,
+    answer: turn.answer ?? (first + i === earlier.length - 1 ? input.newestAnswer : null),
   }));
   /** The characters that a call has for the question and all that goes with it or is looked up, beside the rules and the conversation. */
   const others = [input.help?.system, input.about, ...history.map((turn) => turn.content)].reduce((n, text) => n + (text?.length ?? 0), RULES_ROOM);
@@ -2091,7 +2271,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
                 ? "no search service is set up"
                 : null;
   /** How often the model may be called for this answer, and how long its lookups may take together. */
-  const callsMost = bound(input.turns, AI_LOOK_LIMITS.turns.default, 1, Math.max(...Object.values(AI_LOOK_LIMITS.turns)));
+  let callsMost = bound(input.turns, AI_LOOK_LIMITS.turns.default, 1, Math.max(...Object.values(AI_LOOK_LIMITS.turns)));
   const lookMost = bound(input.lookMs, AI_LOOK_LIMITS.lookMs.default, 0, Math.max(...Object.values(AI_LOOK_LIMITS.lookMs)));
   /** The characters that are left for what is looked up, and whether the model was told to answer with what it has: nothing more is looked up then. */
   let room = 0;
@@ -2132,6 +2312,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** Whether the reply that ends the answer was only meant for the app, which can't read it; and whether the model was told of one. */
   let wordless = false;
   let corrected = false;
+  /** Whether the model was asked once more, as its reply held nothing at all. */
+  let askedAgain = false;
   /** Whether nothing may come of the changes that a reply writes, so far as that can be told before (QuickTurn.unsure). */
   let unsure = false;
   /** Whether the words of a reply were taken back, as nothing came of its changes; `justNow`: those of the reply being read. */
@@ -2143,6 +2325,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
    */
   let namesTheirs = false;
   let reminded = false;
+  /** Whether a reply without a change said that it writes one now, to a message that asks nothing: "the heating is cold", spoken as a note. */
+  let saidSo = false;
   /** What the person is asked before the answer goes on, once it has stopped for that. */
   let paused: AiWebConsent | null = null;
   /**
@@ -2161,20 +2345,38 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** Said once it is another day than the one the question was asked on: "tomorrow" in it would be read as a day later. */
   const askedOn = (at: Date): string[] => (dayIn(askedAt, zone) === dayIn(at, zone) ? [] : [askedOnDay(askedAt, zone)]);
 
+  /** What became of the changes of an earlier answer that a model isn't given, in the app's own words and numbers: none of what they hold. */
+  const becameOf = (earlier: string | null | undefined): string => {
+    const all = typeof earlier === "string" ? answerChanges(app, userId, earlier).map(({ proposal }) => proposal) : [];
+    if (!all.length) return "";
+    const made = all.filter(({ status, undo }) => status === "applied" && !isTakenBack(undo)).length;
+    const waiting = all.filter(({ status }) => status === "open").length;
+    const others = all.length - made - waiting;
+    const each = [...(made ? [`${made} made`] : []), ...(waiting ? [`${waiting} waiting for the person's press`] : []), ...(others ? [`${others} not made`] : [])];
+    return ` It suggested ${all.length} ${all.length === 1 ? "change" : "changes"}: ${each.join(", ")}.`;
+  };
+
   /** Gathers the material, and writes the first message with it. */
   const compose = (): Pick<QuickTurn, "system" | "messages"> => {
     const matches = everything ? pagesFor(db, userId, typedNow, { body: false, most: FOUND * 2 }) : [];
     const byName = databasesNamed(names, words);
     namesTheirs = byName.length > 0 || named.length > 0 || matches.length > 0;
 
-    // Nothing is applied without a press anyway, or they ask to be told something: then nothing has to be left out. A reminder is
-    // applied without one, whoever presses for the rest: the words of others must not be what makes it wait.
-    const all = !reminds && (!applies || asksToKnow(question));
+    const toKnow = asksToKnow(question);
+    // Asked to be told something, nothing of others has to be left out, and next to nothing where nothing is applied without a press
+    // anyway. A reminder is applied without one, whoever presses for the rest: the words of others must not be what makes it wait.
+    const all = !reminds && toKnow;
+    const askEach = !reminds && !applies;
+    /** Something is to be done, and at once: what only may be about a text from outside isn't given it, and can look it up. */
+    const quiet = !all && !askEach;
+    /** Something is to be done, and it asks to be told something as well: "What is on tomorrow? And add milk to the list." */
+    const asksToo = !toKnow && asksBeside(question);
     // Asked to do something, the words of others are given only when the question names a place of theirs, or nothing of the person's own
     // fits it: a reminder needs no place that would.
     const isMine = (id: string) => isOwn(places.page(id));
     const hasOwnNames = (id: string) => isOwn(places.names(id));
-    const ownFits = byName.some(hasOwnNames) || matches.some((p) => isMine(p.id));
+    const ownNamed = byName.some(hasOwnNames);
+    const ownFits = ownNamed || matches.some((p) => isMine(p.id));
     const spaces = db.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).where(inArray(workspaces.id, memberWorkspaceIds(db, userId))).all();
     /** Not the person's own, but in a database of theirs that the question names: an imported row, or one that a guest may write in. */
     const inNamed = (id: string) => !isMine(id) && !places.page(id).strangers && byName.includes(databaseOfRow(db, id) ?? "");
@@ -2183,37 +2385,99 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const says = (name: string) => fold(name).length >= 3 && askedFor.includes(fold(name));
     const namesOthers =
       matches.some((p) => p.kind === "row" && inNamed(p.id)) ||
-      (byName.length > 0 && !byName.some(hasOwnNames)) ||
+      (byName.length > 0 && !ownNamed) ||
       named.some((id) => !hasOwnNames(id)) ||
       spaces.some((space) => says(space.name) && !isOwn(places.space(space.id))) ||
       linked.some((id) => !isMine(id)) ||
       (!!input.page && !!current && !isMine(current));
-    const wide = all || (!ownFits && !reminds) || namesOthers;
-    /** Whether a text may be given; what is given is noted. */
-    const give = (words: Words): boolean => {
-      if (!all && (words.strangers || (!wide && !isOwn(words)))) return false;
+    const wide = all || askEach || (!ownFits && !reminds) || namesOthers;
+    /** Whether the answer is given such words anyway: more of them make nothing wait that wouldn't wait without. */
+    const isGivenAnyway = ({ outside, others = [] }: { outside?: boolean; others?: readonly string[] }) => (!outside || given.outside) && untrusted(others, trusted).every((id) => given.others.has(id));
+
+    /**
+     * Whether the message goes on from the last answer although that rests on texts from outside: it says so in whole phrases. Where they
+     * press for each change anyway, it is enough that it speaks of something ("the second one"), and after something of the web, which can't
+     * be found again among their rows, that it may be about it. Then it is given that answer, and those that it goes on from in turn.
+     */
+    const answers = history.filter((turn) => turn.role === "assistant");
+    const resting = answers.filter((_, i) => answers.slice(i).every((turn) => turn.words.outside));
+    const goesOn = !all && resting.length > 0 && (pointsBack(question) || (askEach && speaksOfSomething(question)) || (!reminds && resting.some((turn) => turn.web && mayBeAbout(question, turn.content))));
+    if (goesOn) giveAll(given, resting.at(-1)!.words);
+
+    // A text from outside is given only when the message is about it: a single one makes every change wait, and marks the page it is written to.
+    const ofDays = all && (asksOfDays(question) || asksOfReminders(question));
+    // After the rows that fit the message itself: those of the turn before, each asked about like any row that was found.
+    const before = everything ? pagesFor(db, userId, typedBefore, { body: false, most: FOUND * 2 }).flatMap((p) => (p.kind === "row" ? [p.id] : [])) : [];
+    const asksWhen = (text: string) => asksToKnow(text) && WHEN_ASKED.test(fold(text).replace(/^[^\p{L}]+/u, ""));
+    const daysBefore = all && askedBefore !== undefined && (asksOfDays(askedBefore) || asksWhen(askedBefore));
+    const when = all && asksWhen(question);
+    const pointing = (all || !ownFits) && speaksOfSomething(question);
+    const openIsBase = !!current && readable.chain(current)[0]?.kind === "database";
+    /**
+     * Whether the message is about the page that is open: it was asked about that page, or says so; and a question may be about whatever is in
+     * sight. "Here" is enough where nothing waits for it, and for a database, which can't be written to unread.
+     */
+    const ofOpen = !!current && (!!input.page || all || OPEN_NAMED.test(askedFor) || ((askEach || openIsBase) && HERE_NAMED.test(askedFor)));
+    const fitted = new Set(matches.map((p) => p.id));
+    /** Whether the open page shows it, and the message may be about that: a row of it or of a database on it, or a page below it. */
+    const isInSight = ({ id, parentId }: ChainEntry): boolean =>
+      ofOpen && (all || !ownFits) && (!quiet || pointing || fitted.has(id)) && !!parentId && (parentId === current ? openIsBase || !!input.page : !!input.page && onPage.includes(parentId));
+    /** Whether the message names a database: by its whole title, or by a word of it, which one of their own that has it too means as well. */
+    const isNamed = (id: string) => (named.includes(id) && holdsName(askedFor, fold(known.get(id)?.title ?? ""))) || (byName.includes(id) && !(quiet && ownNamed && !hasOwnNames(id)));
+    /** Whether the message holds a title, or nearly all of its words: one word that both have says nothing, nor does a title of one word (`short`) for a request. */
+    const holdsTitle = (title: string, short = !quiet): boolean => {
+      const [name, long, hit] = [fold(title), wordsOf(title).length, wordsHit(title, words)];
+      return (name.length >= 3 && (short || long > 1) && askedFor.includes(name) && holdsName(askedFor, name)) || (hit > 1 && hit * 3 >= long * 2);
+    };
+    const isMeant = (id: string): boolean => {
+      const [page] = readable.chain(id);
+      if (!page || ofDays || linked.includes(id)) return !!page;
+      // A reminder that waited for a press might come too late, and needs no place: it is given them only where the message names one of others.
+      if (reminds && !namesOthers && !goesOn) return false;
+      if (ofOpen && id === current) return true;
+      // The open page can be written to unread, again and again: to name it, or to have written to it last, isn't to ask what stands there.
+      if (quiet && id === current && page.kind !== "database") return goesOn;
+      // What is to go into a database of their own may well be called like something elsewhere.
+      if (page.kind === "database" ? isNamed(id) : !(quiet && ownNamed) && holdsTitle(page.title)) return true;
+      // Of a database that a request names, the rows that fit it; a question may be about any of them.
+      if (page.kind === "row" && page.parentId && isNamed(page.parentId) && (all || fitted.has(id))) return true;
+      return isInSight(page) || ((when || goesOn) && fitted.has(id)) || ((goesOn || daysBefore) && before.includes(id)) || ((goesOn || pointing) && touched.includes(id));
+    };
+    /** What was left out as it came from outside, and isn't what the message is about; and whether the name of an account was. */
+    const outsideLeft = new Set<string>();
+    let namesLeft = false;
+    /** Whether a text may be given; what is given is noted. `pageId`: the page, row or database it is of. `meant`: whether the message is about it. */
+    const give = (words: Words, pageId?: string, meant = ofDays): boolean => {
+      if (words.outside && !meant && !(pageId !== undefined && isMeant(pageId))) {
+        if (pageId !== undefined) outsideLeft.add(pageId);
+        else namesLeft = true;
+        return false;
+      }
+      if ((words.strangers && !all && !askEach) || (!wide && untrusted(words.others, trusted).length > 0)) return false;
       giveWords(given, words);
+      if (pageId !== undefined) outsideLeft.delete(pageId);
       return true;
     };
     const may = askingWords(places, give);
-    /** Whether the answer is given such words anyway: more of them make nothing wait that wouldn't wait without. */
-    const isGivenAnyway = ({ outside, others = [] }: { outside?: boolean; others?: readonly string[] }) => (!outside || given.outside) && untrusted(others, trusted).every((id) => given.others.has(id));
+    /** Whether the names of a database may be said beside the lines, in a note on what isn't in them. */
+    const mayName = (id: string) => !places.names(id).outside || isMeant(id);
     const inside = databases.filter((d) => {
       const at = places.page(d.id);
-      return all || (!at.strangers && (wide || isOwn(at)));
+      return (!at.strangers || all || askEach) && (wide || !untrusted(at.others, trusted).length);
     });
     const near = rowsNear(db, userId, inside, span, AI_QUICK_LIMITS.rowsRead, may, may);
-    for (const d of inside) if (near.left.includes(d.title)) giveWords(given, places.names(d.id));
+    const unseen = inside.filter((d) => near.left.includes(d.title) && give(places.names(d.id), d.id));
     const homes = new Set(inside.map((d) => d.id));
     const isHere = (id: string) => homes.has(databaseOfRow(db, id) ?? "");
-    // After the rows that fit the message itself: those of the turn before, each asked about like any row that was found.
-    const before = everything ? pagesFor(db, userId, typedBefore, { body: false, most: FOUND * 2 }).flatMap((p) => (p.kind === "row" ? [p.id] : [])) : [];
     const earlierRows = [...touched.filter(isHere).slice(0, FOUND), ...before.filter(isHere).slice(0, FOLLOW_UP.rows)].filter((id) => may(id));
     const fitting = matches.filter((p) => p.kind === "row" && isHere(p.id) && may(p.id)).map((p) => p.id).slice(0, FOUND);
     const matching = rowsFound(db, userId, inside, [...new Set([...fitting, ...earlierRows])], may);
     const rows = [...new Map([...matching, ...near.rows].map((row) => [row.id, row])).values()].slice(0, AI_QUICK_LIMITS.rowsRead);
 
     const openIsGiven = !!current && (!!input.page || may(current));
+    // Left out as it came from outside, the page they have open can still be written to: its ref is given under the app's own words. Nothing
+    // that stands there is read for that, so a note that is added to it doesn't wait.
+    const openByRef = !!current && !openIsGiven && places.page(current).outside;
     const openSpace = openIsGiven ? getChain(db, current)[0]?.workspaceId : undefined;
     /** Whether a space was left out where new pages could go. */
     let spacesLeft = false;
@@ -2226,27 +2490,29 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           // With the whole names of the databases that hold a word of it: "the shopping list" means "Shopping".
           request: [question, ...byName.flatMap((id) => known.get(id)?.title ?? [])].join("\n"),
           current,
-          pageIds: [...(openIsGiven ? [current] : []), ...rows.map((r) => r.id), ...matches.filter((p) => p.kind === "page").slice(0, 5).map((p) => p.id)],
+          pageIds: [...(openIsGiven || openByRef ? [current!] : []), ...rows.map((r) => r.id), ...matches.filter((p) => p.kind === "page").slice(0, 5).map((p) => p.id)],
           tools,
           templates: templatesOn(settings),
           // Kept to the open page, nothing is told of a database elsewhere that the question doesn't name.
           ...(everything ? {} : { others: databases.map((d) => d.id) }),
           most: { pages: AI_QUICK_LIMITS.rowsRead + 10, databases: PLACES },
           may: {
-            page: (id) => (openIsGiven && id === current) || may(id),
-            database: (id) => (openIsGiven && (id === current || id === openDatabase)) || rows.some((row) => row.databaseId === id) || give(places.names(id)),
+            page: (id) => (id === current && (openIsGiven || openByRef)) || may(id),
+            database: (id) => (openIsGiven && (id === current || id === openDatabase)) || rows.some((row) => row.databaseId === id) || give(places.names(id), id),
             // The name of a space is a text of whoever writes there. Where they neither name it nor are given anything else of it, it is
             // of no use to a request, and would make its changes wait: it isn't given, so it doesn't count.
             space: (id) => {
               const of = places.space(id);
-              if (all || isGivenAnyway(of) || id === openSpace || says(spaces.find((space) => space.id === id)?.name ?? "")) return give(of);
+              if ((!of.outside && (all || askEach)) || isGivenAnyway(of) || id === openSpace || says(spaces.find((space) => space.id === id)?.name ?? "")) return give(of, undefined, true);
               spacesLeft = true;
               return false;
             },
           },
         })
       : [];
-    const targets = state.targets.add(found);
+    const targets = state.targets.add(
+      openByRef ? found.map((target) => (target.id !== current ? target : target.kind === "row" ? { ...target, title: OPEN_UNNAMED, cells: "" } : { ...target, title: OPEN_UNNAMED })) : found,
+    );
     // The rows are listed below, with their cells: here only where something can go.
     const listing = targets.filter((target) => target.kind !== "row");
     const listed = describeTargets(listing, aiFence, tag, sizes.places);
@@ -2260,20 +2526,61 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     if (listed.text) parts.push(listed.text);
     // It can't be looked up either: where a space is meant, its name brings it.
     if (spacesLeft && wide) parts.push(aiFence.block(tag, "Spaces that other people write in aren't listed: when something is to go into one of them, ask for its name.", { kind: "note" }));
-    const unnamed = names.filter((d) => !databases.some((one) => one.id === d.id)).slice(0, 20).filter((d) => give(places.names(d.id)));
+    const unnamed = names.filter((d) => !databases.some((one) => one.id === d.id)).slice(0, 20).filter((d) => give(places.names(d.id), d.id));
     /** Whether a reminder was left out, as it stands where others write. */
     let othersRemind = false;
-    const othersFit = wide ? 0 : matches.filter((p) => !isMine(p.id) && !places.page(p.id).strangers).length;
+    const isTheirs = (words: Words) => !words.outside && untrusted(words.others, trusted).length > 0;
+    const othersFit = wide ? 0 : matches.filter((p) => isTheirs(places.page(p.id))).length;
+    /** Rows beyond those that were looked at, in databases that can't be named. */
+    let unsaid = 0;
+    /**
+     * Says how many rows and other places were left out as they came from outside, and how many of these fit the message. To a question, be
+     * it beside something to be done, the list isn't whole without them. A request mostly needs none: one that is looked up without need
+     * would make its changes wait after all.
+     */
+    const outsideSaid = (look: boolean): string[] => {
+      const left = [...outsideLeft].filter((id) => id !== current);
+      const kinds = left.map((id) => readable.chain(id)[0]?.kind);
+      const others = kinds.filter((kind) => kind !== "row").length;
+      const rows = left.length - others + unsaid;
+      const of = [
+        ...(rows ? [`${rows} ${rows === 1 ? "row" : "rows"}`] : []),
+        ...(others ? [`${others} ${others === 1 ? "page or database" : "pages and databases"}`] : []),
+        ...(namesLeft ? ["names of people"] : []),
+      ];
+      if (!of.length) return [];
+      const fit = left.filter((id) => fitted.has(id) || byName.includes(id)).length;
+      const said = `Left out here, as it came from outside (a file, the web, a calendar, a form, a guest) and the message doesn't clearly ask for it: ${of.join(" and ")}.`;
+      // Of a database whose name is left out, nobody has said how many rows it has.
+      const notWhole = rows || kinds.includes("database") ? [`The list of rows isn't whole without them: ${look ? "look up the days or the database before you say that nothing is on or that something isn't there" : "say so when it may matter"}.`] : [];
+      const forQuestion = fit ? [`${fit} of these ${fit === 1 ? "fits" : "fit"} the message, too${look ? ": look up what may be meant" : ""}.`] : [];
+      const forRequest = look
+        ? [
+            "What is only to be written down or added needs none of it: look it up only when the message asks something, names a place that isn't given here, or is about something that is there already.",
+            ...(fit ? [`${fit} of these ${fit === 1 ? "shares" : "share"} a word with the message, which may be chance.`] : []),
+            ...(applies ? ["Changes that are written after such a lookup wait for the person's press."] : []),
+          ]
+        : [];
+      return [[said, ...(all || asksToo ? notWhole : []), ...(all ? forQuestion : forRequest)].join(" ")];
+    };
     const leftOut = (look: boolean) => [
-      ...(!all && databases.some((d) => places.page(d.id).strangers) ? ["Rows of synced calendars and of forms are left out here."] : []),
-      ...(!wide && (databases.some((d) => !hasOwnNames(d.id)) || othersFit)
+      ...(databases.some((d) => places.page(d.id).strangers && !inside.includes(d)) ? ["Rows of synced calendars and of forms are left out here."] : []),
+      ...(!wide && (databases.some((d) => isTheirs(places.names(d.id))) || othersFit)
         ? [`Places and rows that other people write in are left out here.${othersFit ? ` ${othersFit} of them fit the message, too${look ? ": look them up when one of those may be meant" : ""}.` : ""}`]
         : []),
-      ...(current && !openIsGiven ? ["The page they have open is left out here, as other people write in it."] : []),
+      ...outsideSaid(look),
+      ...(current && !openIsGiven
+        ? [
+            `The page they have open is left out here, as ${openByRef ? "it holds texts from outside" : "other people write in it"}.` +
+              (openByRef && holdsTitle(readable.chain(current)[0]?.title ?? "", true) ? " The message holds its title." : "") +
+              (openByRef && refs.has(current) ? ` What they want noted there can be added to it by its ref, ${refs.get(current)}, without reading it.` : "") +
+              (look ? ` {"read":"${OPEN_PAGE}"} reads it.` : ""),
+          ]
+        : []),
       ...(othersRemind ? ["Reminders on pages that other people write in are left out here."] : []),
     ];
     const missing = (look: boolean) => [
-      ...(near.left.length ? [`Not looked at, as there are too many rows: ${near.left.slice(0, 10).map((title) => cut(title, 60)).join(", ")}.`] : []),
+      ...(unseen.length ? [`Not looked at, as there are too many rows: ${unseen.slice(0, 10).map((d) => cut(d.title, 60)).join(", ")}.`] : []),
       ...(unnamed.length ? [`Databases that aren't given here: ${unnamed.map((d) => cut(d.title, 60)).join(", ")}.`] : []),
       ...leftOut(look),
       ...(leftOut(look).length && look ? ["What is left out here can be looked up."] : []),
@@ -2281,7 +2588,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const lines = rowLines(rows, refs, sizes.rows);
     // What is near and isn't among these lines is said, by database: its name is then given too.
     const inLines = new Set(rows.slice(0, lines.listed).map((row) => row.id));
-    const rest = near.rest(new Set([...inLines, ...matching.map((row) => row.id)]));
+    const notIn = near.rest(new Set([...inLines, ...matching.map((row) => row.id)]));
+    const rest = { ...notIn, databases: notIn.databases.filter((d) => mayName(d.id)) };
+    unsaid = notIn.databases.reduce((n, d) => n + (mayName(d.id) ? 0 : d.rows + d.open), 0);
     for (const d of rest.databases.slice(0, NOT_LISTED)) giveWords(given, places.names(d.id));
     // Where something else is left out too, which the notes after it say, no day is called whole.
     const unfit = matching.filter((row) => !inLines.has(row.id)).length;
@@ -2302,10 +2611,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Asked about them, they are told also that there are none: a model that isn't told goes on searching.
     const ofReminders = asksOfReminders(question);
     let left = sizes.found;
-    if ((ofReminders || asksOfDays(question)) && (everything || current)) {
+    const daysToo = asksToo && askedFor.split(PARTS).some((part) => asksOfDays(part));
+    if ((ofReminders || asksOfDays(question) || daysToo) && (everything || current)) {
       const reminders = reminderLines(app, userId, {
         places,
-        give,
+        // The message is about them. Beside something to be done, those that would make it wait are only said to be left out.
+        give: (words) => (all || ofReminders || !words.outside) && give(words, undefined, true),
         zone,
         now,
         room: Math.floor(sizes.found / 4),
@@ -2326,9 +2637,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     }
 
     // A question that names a database is answered from its table, as a lookup of it would bring it: counts over all its rows, and
-    // more rows than are near. Only when they ask to be told something: nothing is left out then, and what is given is noted. And
+    // more rows than are near. Only when they ask to be told something, be it beside something to be done: what is given is noted. And
     // only for a name that stands there as words of its own: "party" doesn't ask for the rows of "Art".
-    if (asksToKnow(question)) {
+    if (toKnow || asksToo) {
       const title = (id: string) => fold(known.get(id)?.title ?? "");
       // The longest name first: a question about "Garden tasks" holds the name "Tasks" too.
       for (const id of named.filter((id) => holdsName(askedFor, title(id))).sort((a, b) => title(b).length - title(a).length).slice(0, 2)) {
@@ -2344,13 +2655,15 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
 
     if (current && openIsGiven) {
       giveWords(given, places.page(current));
-      const own = readRowCells(db, userId, current, may);
+      // What it shows of other pages is a part of it for a question about it, and where it came from outside itself.
+      const mayHere = askingWords(places, (words, pageId) => give(words, pageId, ofDays || given.outside || (all && !!input.page)), current);
+      const own = readRowCells(db, userId, current, mayHere);
       const page = getChain(db, current)[0];
       const content = page?.kind === "database" ? null : readContent(app.collab, db, current);
       // A database has no text of its own, in the browser neither: it is given as a lookup brings it, with counts over all its rows. Whose
       // words its names are is noted above, and each row that is shown is asked about.
-      const table = page?.kind === "database" ? readDatabaseRows(db, userId, current, { room: sizes.page / 2, now, today: span.today, within: current, only: may, row: may }) : null;
-      const shown = content && withoutNames(content, askingWords(places, give, current));
+      const table = page?.kind === "database" ? readDatabaseRows(db, userId, current, { room: sizes.page / 2, now, today: span.today, within: current, only: mayHere, row: mayHere }) : null;
+      const shown = content && withoutNames(content, mayHere);
       // In the text that the browser has of it, titles and names can't be told from the rest: with one that may not be given, the page's own is.
       const text = table ? table.text : shown && (shown !== content || input.page?.text === undefined) ? cut(prosemirrorToText(shown), input.page ? sizes.page : sizes.page / 2) : (input.page?.text ?? "");
       const title = input.page?.title || page?.title || "Untitled";
@@ -2361,13 +2674,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     state.sources.begun();
 
     const messages: AiMessage[] = history.map((turn) => {
-      // What an answer found on the web is given whatever is asked now: it is what the person saw last, and may be what they speak of.
-      // It is noted like any text from outside, so that nothing is changed on its word without a press.
-      if (turn.web || all || (!turn.words.outside && (wide || !untrusted(turn.words.others, trusted).length))) {
+      // Where the message goes on from the last answer, or something from outside is given anyway, those that rest on such texts are too. What
+      // is given is noted, so that nothing is changed on its word without a press.
+      if (all || (wide && !turn.words.outside) || isGivenAnyway({ outside: turn.words.outside, others: [...turn.words.others] }) || (wide && given.outside)) {
         giveAll(given, turn.words);
         return { role: turn.role, content: turn.content };
       }
-      return { role: turn.role, content: "(This answer rests on texts of others and is left out here.)" };
+      return { role: turn.role, content: `(This answer rests on texts ${turn.words.outside ? "from outside" : "of others"} and is left out here.${becameOf(turn.answer)})` };
     });
     // A conversation starts with a question.
     while (messages[0]?.role === "assistant") messages.shift();
@@ -2390,7 +2703,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // text alone, which tells neither that nor which of its rows it was. It is given by the rule of that answer's text (below). Only
     // right after that answer: a "yes" that comes later is said to something else.
     const read = last && input.newestAnswer === last && !done.length && question.length < FOLLOW_UP.characters ? resultOf(db, userId, last) : null;
-    const isGiven = !!read && (all || (!read.outside && (wide || !untrusted(read.others ?? [], trusted).length)));
+    const isGiven = !!read && (all || askEach || goesOn || (!read.outside && (wide || !untrusted(read.others ?? [], trusted).length)));
     const waiting = isGiven ? answerChanges(app, userId, last!).filter((change) => change.proposal.status === "open" && change.proposal.waits.includes("there")) : [];
     if (waiting.length) giveAll(given, read!);
     for (const { proposal } of waiting) if (proposal.targetId && getChain(db, proposal.targetId).length) giveWords(given, places.page(proposal.targetId));
@@ -2404,9 +2717,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // What waits under the answers before this one: a model that doesn't know it takes it for made, or writes it again beside what is new.
     // Only what makes nothing more wait: where it holds words of others that this answer isn't given anyway, it is left unsaid.
     const conversation = { chatId, last };
-    const openBefore = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "open") : [];
+    const openBefore = acts && !done.length ? changesBefore(app, userId, conversation, answerId, "open", ONCE_TOOLS) : [];
     // What is made is of use only where something is to be done: told of it, a model doesn't write it once more beside what is new.
-    const appliedBefore = acts && !done.length && !asksToKnow(question) ? changesBefore(app, userId, conversation, answerId, "applied", EARLIER_TOLD.applied) : [];
+    const appliedBefore = acts && !done.length && !toKnow ? changesBefore(app, userId, conversation, answerId, "applied", TOLD_TOOLS, EARLIER_TOLD.applied) : [];
     const mayTell = ({ change, targetId, read }: EarlierChange): boolean => {
       const place = targetId ?? change.proposal.appliedRef;
       return isGivenAnyway({ outside: read.outside || read.web, others: read.others }) && (!place || isGivenAnyway(places.page(place)));
@@ -2417,7 +2730,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const what = first?.kind === "reminder" ? `the reminder for ${weekday(first.date.slice(0, 10), "short")} ${first.date.replace("T", " ")}:` : cells.length ? `the cells ${cells.join(", ")}` : "new rows:";
       return cut(`- ${what} ${changeTitles(change)}`, EARLIER_LINE);
     };
-    const waitStill = openBefore.filter((one) => !waiting.some((other) => other.proposal.id === one.change.proposal.id) && mayTell(one)).slice(-EARLIER_TOLD.open);
+    const waitStill = openBefore.filter((one) => TOLD_TOOLS.includes(one.tool) && !waiting.some((other) => other.proposal.id === one.change.proposal.id) && mayTell(one)).slice(-EARLIER_TOLD.open);
     const areMade = appliedBefore.filter(mayTell);
     const fromBefore = [
       ...(waitStill.length
@@ -2517,6 +2830,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       ...(asks ? { asks: true as const } : {}),
       outside: given.outside,
       others: [...given.others],
+      ...(given.from?.size ? { outsideFrom: [...given.from] } : {}),
       ...(sources.length ? { sources } : {}),
       ...(activity.length ? { activity: [...activity] } : {}),
       ...(looked ? { ms } : {}),
@@ -2657,6 +2971,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       else {
         const done = await undoLast(app, person, last, way);
         turned.push(...done.events);
+        giveNamed(given, done.names, places);
         closing = done.text + beside;
       }
       return { over: true, changed: [] };
@@ -2692,6 +3007,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     if (!made.changes.length && made.note) {
       takeBack(emit);
       closing = made.note;
+      giveNamed(given, made.names ?? [], places);
       return { over: false, changed: changesSaid(made, written.length) };
     }
     closing = "";
@@ -2728,6 +3044,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const nothing = !ends && !asked.length && !changed.length && !tried;
     const lost = nothing && reading.unasked();
     wordless = nothing && !!reading.object() && !shown.trim();
+    // Nothing came at all, as services do now and then: it is asked the same once more. That is no call of the answer's own, so it may be one
+    // more than the answer has. An empty reply isn't given back to it: some services refuse a message without a text.
+    if (nothing && !lost && !reading.object() && !shown.trim() && !askedAgain && !signal.aborted) {
+      askedAgain = true;
+      callsMost++;
+      app.log.info("A reply of the assistant's model was empty: it is asked once more");
+      const sent = messages.at(-1)!;
+      messages[messages.length - 1] = { ...sent, content: `${sent.content}\n\n${emptyReply(!lastCall)}` };
+      return went("again");
+    }
     if ((lost || (wordless && !texts.length)) && !corrected && replies < callsMost && !signal.aborted) {
       corrected = true;
       if (passing) {
@@ -2740,10 +3066,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       goOn(again, [noForm()], passing);
       return went("again");
     }
-    // Asked for a change, it wrote a few words, and no change with them: they sound as if it were done, or shown. It is told so once,
-    // and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
+    // Asked for a change, or saying itself that it writes one, it wrote a few words, and no change with them: they sound as if it were done, or
+    // shown. It is told so once, and what it writes then counts. Not where it asks back, nor where it knows already that its changes came to nothing.
     const spoke = reminded ? true : !!shown.trim() && shown.length <= SAID_ALONE;
-    const unwritten = nothing && !lost && spoke && !/[?\uFF1F\u061F]/.test(shown) && !answer && !madeBefore && !closing && acts && (reminds || asksForChange(question, namesTheirs));
+    saidSo ||= shown.length <= SAID_ALONE && saysItWrites(shown) && !asksToKnow(question);
+    const unwritten = nothing && !lost && spoke && !/[?\uFF1F\u061F]/.test(shown) && !answer && !madeBefore && !closing && acts && (reminds || saidSo || asksForChange(question, namesTheirs));
     if (unwritten && !reminded && replies < callsMost && !signal.aborted) {
       reminded = true;
       if (passing) {
@@ -3017,11 +3344,11 @@ function wordsOfAnswers(db: Db, userId: string, places: Places, turns: readonly 
     known.set(at, given);
     const turn = turns[at]!;
     if (turn.role !== "assistant") return given;
-    if (turn.outside !== undefined) giveAll(given, turn);
+    if (turn.outside !== undefined) giveAll(given, { ...turn, from: Array.isArray(turn.outsideFrom) ? turn.outsideFrom.filter((id) => typeof id === "string") : [] });
     else if (turn.runId || turn.sources) {
       const result = turn.runId ? resultOf(db, userId, turn.runId) : { sources: turn.sources };
       // Of a run that is gone, nothing is known.
-      giveAll(given, result ?? { outside: true });
+      giveAll(given, result ? { ...result, from: result.outsideFrom } : { outside: true });
       if (result?.web) given.outside = true;
       for (const s of result?.sources ?? []) {
         if (s?.type === "web") given.outside = true;
@@ -3045,6 +3372,7 @@ type ReadResult = {
   web?: boolean;
   outside?: boolean;
   others?: string[];
+  outsideFrom?: string[];
   /** Where the conversation isn't kept: the answer before it that had changes. */
   after?: string;
 };
@@ -3056,7 +3384,7 @@ const resultOf = (db: Db, userId: string, runId: string) =>
  * conversation before it. The pages it was given (`sources`) are looked at as a whole: with the titles and names they show and, of a
  * database, its rows. Remembered by its text, if it has one, for a conversation that isn't kept (see knownAnswers).
  */
-export function answerRead(app: FastifyInstance, userId: string, turns: readonly QuickHistory[]): { outside: boolean; others: string[] } {
+export function answerRead(app: FastifyInstance, userId: string, turns: readonly QuickHistory[]): { outside: boolean; others: string[]; outsideFrom?: string[] } {
   const { db } = app;
   return withoutTokenScope(() => {
     const last = turns.at(-1);
@@ -3082,7 +3410,7 @@ export function answerRead(app: FastifyInstance, userId: string, turns: readonly
     }
     const others = [...given.others];
     if (last.content && !given.outside) noteAnswer(db, userId, last.content, others);
-    return { outside: given.outside, others };
+    return { outside: given.outside, others, ...(given.from?.size ? { outsideFrom: [...given.from] } : {}) };
   });
 }
 
@@ -3095,7 +3423,7 @@ export function resultWithWords(app: FastifyInstance, run: Pick<typeof aiRuns.$i
   const { sources, web } = result as ReadResult;
   if (!Array.isArray(sources)) return result;
   const { outside, others } = ((run.input as { request?: unknown } | null)?.request ?? {}) as ReadResult;
-  const read = (() => {
+  const read = ((): ReturnType<typeof answerRead> => {
     try {
       return answerRead(app, run.userId, [
         { role: "assistant", content: "", outside: outside === true || web === true, others },
@@ -3107,7 +3435,12 @@ export function resultWithWords(app: FastifyInstance, run: Pick<typeof aiRuns.$i
       return { outside: true, others: [] };
     }
   })();
-  return { ...result, ...(read.outside ? { outside: true } : {}), ...(read.others.length ? { others: read.others } : {}) };
+  return {
+    ...result,
+    ...(read.outside ? { outside: true } : {}),
+    ...(read.others.length ? { others: read.others } : {}),
+    ...(read.outsideFrom ? { outsideFrom: read.outsideFrom } : {}),
+  };
 }
 
 /** How many words of a name are among these words, or start like one of them. */

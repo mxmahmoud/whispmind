@@ -40,6 +40,7 @@ import {
   type OptionColor,
 } from "@whispmind/shared";
 import { useCompact } from "../../lib/compact";
+import { GoneDatabase } from "../../components/InTrash";
 import { pageTitle } from "../../lib/tree";
 import { pageIcon } from "../../lib/icons";
 import { IconPanel, remember } from "../../components/IconPicker";
@@ -302,7 +303,7 @@ export function MetricView({ node, updateAttributes, editor, extension, getPos }
         )}
       </div>
     );
-  else if (db.isError) body = <p className="text-sm text-neutral-500">🔒 {t("database.private")}</p>;
+  else if (db.isError) body = <GoneDatabase error={db.error} />;
   else if (guard === "invalid")
     body = (
       <p role="alert" data-widget-invalid-view className="text-sm text-neutral-500">

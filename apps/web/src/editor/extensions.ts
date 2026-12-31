@@ -41,6 +41,7 @@ import { RepeatingTaskItem, TaskRepeatExtension } from "./taskRepeat";
 import { SyncedBlock } from "./syncedBlock";
 import { SelectionScroll } from "./selectionScroll";
 import { WhispmindTableCell, WhispmindTableHeader } from "./tableCells";
+import { TrashedLines } from "./trashedLines";
 import { foreignIn, standIns } from "./foreignBlocks";
 import { t } from "@whispmind/shared";
 import { isRtl, type Dir } from "../lib/direction";
@@ -123,6 +124,8 @@ export function baseExtensions(opts: {
     NestedBlock,
     FileAttachment.configure({ preview: pdfPreview(opts) }),
     PageLink.configure(opts.pageLink ?? {}),
+    // Visitors of a public page get no such lines (dead-lines.ts on the server).
+    ...(opts.publicToken ? [] : [TrashedLines]),
     DateMention,
     UserMention,
     TableOfContents,

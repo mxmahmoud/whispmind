@@ -307,9 +307,8 @@ describe("listening with the phone", () => {
     ear.close();
   });
 
-  it("joins the sentences while the button is held", async () => {
-    let held = true;
-    const { app, ear } = await open("device", { holds: () => held });
+  it("joins the sentences of a voice command, until the person is done", async () => {
+    const { app, ear } = await open("device", { holds: true });
     const heard: string[] = [];
     const turn = ear.listen({ heard: (t) => heard.push(t) });
     app.answer("listen", "end", { text: "Add milk" });
@@ -317,7 +316,6 @@ describe("listening with the phone", () => {
     app.answer("listen", "error", { why: "nothing" });
     app.answer("listen", "end", { text: "and bread" });
     expect(heard).toEqual(["Add milk", "Add milk and bread"]);
-    held = false;
     turn.finish();
     app.answer("listen", "error", { why: "nothing" });
     expect(await turn.text).toBe("Add milk and bread");
@@ -505,9 +503,12 @@ describe("reading aloud with the phone", () => {
     await settle();
     expect(app.latest("read")).toEqual({ id: expect.any(Number), do: "read", lang: "it", text: "Uno." });
     expect([texts(), log]).toEqual([["Uno."], ["start"]]);
+    // Another speed is named to it from the next sentence on. An app that knows of none reads as it always did.
+    storage["whispmind-voice-speed"] = "1.3";
     app.answer("read", "read");
     await settle();
     expect(texts()).toEqual(["Uno.", "Due."]);
+    expect(app.latest("read")).toEqual({ id: expect.any(Number), do: "read", lang: "it", text: "Due.", rate: 1.3 });
     // One it can't read holds up nothing.
     app.answer("read", "error", { why: "busy" });
     await settle();
@@ -641,7 +642,11 @@ describe("what a person sees in the Android app", () => {
     await act(async () => void (propsOf(button()).onPointerUp({}), pressNode(button()), await settle()));
     expect(button().getAttribute("data-voice-dictate")).toBe("on");
     app.answer("listen", "level", { level: 0.7 });
+    // The phone ends after a sentence, and is asked again.
     await act(async () => void (app.answer("listen", "end", { text: "Add milk" }), await settle()));
+    expect(button().getAttribute("data-voice-dictate")).toBe("on");
+    await act(async () => void (propsOf(button()).onPointerDown({ button: 0, pointerId: 1, currentTarget: {} }), propsOf(button()).onPointerUp({}), pressNode(button()), await settle()));
+    await act(async () => void (app.answer("listen", "error", { why: "nothing" }), await settle()));
     expect([value, states, Math.max(...levels)]).toEqual(["Add milk", ["starting", "on", "writing", "off"], 0.7]);
     await leave();
     const line = renderToStaticMarkup(React.createElement(CommandLine, { voice: browser, state: "on", said: false, meter: null }));

@@ -2,7 +2,7 @@ import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // What a synced block shows when the server can't tell anything about it for a while. Only its answer that there is no
-// such block, or none for this person, says "No access": after anything else the block stays, or says that it is asking
+// such block, or none for this person, says so: after anything else the block stays, or says that it is asking
 // again. A page may hold many of them: they ask together, and not more often than one page does.
 
 vi.hoisted(() => {
@@ -25,7 +25,7 @@ vi.mock("../src/plugins/registry", async () => ({ usePlugins: (await import("./l
 import { SyncedBlockView, syncedKey } from "../src/editor/SyncedBlockView";
 import { draw, FakeEditor, find, pass, queries, says, server, setup, takesInput, teardown, watch } from "./liveStandIn";
 
-const NO_ACCESS = "No access to this content";
+const NO_ACCESS = "Deleted or not shared with you";
 const OFFLINE = "You're offline: this needs a connection to the server.";
 const AGAIN = "Connecting again…";
 const WAITS = `${OFFLINE} ${AGAIN}`;
@@ -237,7 +237,7 @@ describe("a synced block that is open", () => {
     server.role = "viewer";
     await readAgain();
     const said = await watch(8000);
-    expect(said.join()).not.toMatch(/No access|offline/i);
+    expect(said.join()).not.toMatch(/not shared|offline/i);
     expect(FakeEditor.shown).toBe(editor);
     await pass(12_000);
     // What the read was about has come through: the person may only read now.

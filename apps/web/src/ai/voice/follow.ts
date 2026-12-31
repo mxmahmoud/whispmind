@@ -11,6 +11,8 @@ export interface Followed {
   content: string;
   /** Of an answer: the id of the question it answers, given by the chat that asked. */
   askId?: string;
+  /** The question whose answer this one goes on with, asked again under an id of its own as that one had changed something. */
+  answerOf?: string;
   pending?: boolean;
   error?: string | null;
   /** It stopped to ask whether it may look something up on the web, and waits for a yes or a no. */
@@ -47,8 +49,9 @@ export function createFollower<M extends Followed>() {
   let paused: Place | null = null;
   /** The answer found. */
   let found: Place | null = null;
-  /** Whether it waited for a yes or a no when it was last looked at. */
+  /** Whether it waited for a yes or a no when it was last looked at, and whether it had failed. */
   let waited = false;
+  let failed = false;
   /** How often an answer was seen to go on after it had waited. */
   let part = 0;
   /** The newest answer of the conversation, if it waited for a yes or a no when it was last looked at, whoever had asked. */
@@ -80,7 +83,7 @@ export function createFollower<M extends Followed>() {
     asked(messages: M[]) {
       said = true;
       found = null;
-      waited = false;
+      waited = failed = false;
       known = new Set(messages.flatMap((m) => (answers(m) && m.askId ? [m.askId] : [])));
       from = messages.length;
       paused = waitingIn(messages);
@@ -88,7 +91,7 @@ export function createFollower<M extends Followed>() {
 
     /**
      * The answer to what was said last, as the conversation has it now; null while there is none. `part` grows each time an
-     * answer goes on after it had waited for a yes or a no: what it says then is another text, to be read from its beginning.
+     * answer goes on after it had waited for a yes or a no, or is written anew after it had failed: what it says then is another text, to be read from its beginning.
      * An answer to a typed question is followed too, from when its card is pressed.
      */
     of(messages: M[]): { message: M; part: number } | null {
@@ -110,15 +113,25 @@ export function createFollower<M extends Followed>() {
       const on = pressed(messages);
       if (on) {
         found = on;
-        waited = false;
+        waited = failed = false;
         part++;
       }
       if (!found) return null;
-      const message = at(messages, found);
+      let message = at(messages, found);
       if (!message) return null;
+      // Asked again after it had failed and changed something, the question has an answer of its own below.
+      const last = messages[newest(messages)]!;
+      if (message.error && !message.pending && last !== message && last.pending && last.answerOf && last.answerOf === (message.answerOf ?? message.askId)) {
+        found = { id: last.askId ?? null, at: newest(messages) };
+        message = last;
+        waited = false;
+        failed = true;
+      }
       const waits = !!message.consent;
-      if (waited && !waits && goesOn(message)) part++;
+      // The question was asked again after it had failed: it is written anew in its place.
+      if ((waited && !waits && goesOn(message)) || (failed && message.pending)) part++;
       waited = waits;
+      failed = !message.pending && !!message.error;
       return { message, part };
     },
   };

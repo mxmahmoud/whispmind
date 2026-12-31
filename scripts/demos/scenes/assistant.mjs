@@ -1,5 +1,5 @@
-// The assistant answers from the page about the wedding party and names it. Asked to delete the old bookings, it waits: a card
-// for each row, and nothing goes before Apply is pressed. The rows are then in the trash, and Undo brings them back.
+// The assistant answers from the page about the wedding party and names it. Asked to delete the old bookings, it waits: a list
+// names both rows, and nothing goes before its button is pressed. The rows are then in the trash, and Undo brings them back.
 // It needs a stand-in for the AI service beside the server: services/assistant.mjs, at the address in SERVICE.
 import { addBookings } from "../lib/bookings.mjs";
 import { launch } from "../lib/browser.mjs";
@@ -7,9 +7,9 @@ import { OUT, open, scrolled, world } from "../lib/film.mjs";
 import { Take } from "../lib/take.mjs";
 import { by, t } from "../lib/words.mjs";
 
-// Room for both cards in the chat: the German ones are higher. The list goes to the lower edge.
+// Room for the whole list in the chat: the German one is higher. The list goes to the lower edge.
 const { width, height, rows, widths } = by({
-  en: { width: 860, height: 516, rows: 7, widths: [100, 124, 120] },
+  en: { width: 940, height: 564, rows: 9, widths: [122, 148, 146] },
   de: { width: 990, height: 594, rows: 9, widths: [130, 160, 150] },
 });
 const SERVICE = `${process.env.SERVICE ?? "http://wm-service:9000"}/v1`;
@@ -20,8 +20,10 @@ const { page, api } = await open(browser, { width, height });
 /* ---------- Without filming: what an administrator does once, and the list ---------- */
 await api("PUT", "/api/admin/settings", { aiRuns: true });
 await api("PATCH", "/api/admin/plugins/assistant", { enabled: true, values: { provider: "openai", address: SERVICE, model: "demo" } });
-// With a public form in the space, the cards have three more lines on why they wait: this clip does without it.
+// With a public form in the space, the list has three more lines on why it waits: this clip does without it.
 await api("DELETE", `/api/databases/${w.walk.id}/form`);
+// Ada trusts the others of the hotel's space: what she asked to delete is ticked then, and one press is left.
+await api("PUT", `/api/ai/spaces/${w.hotel}`, { trusted: true });
 const now = await page.evaluate(() => Date.now());
 const bookings = await addBookings(api, w, { now, rows, widths });
 // What seed.mjs deleted would stand in the trash above the bookings.
@@ -37,7 +39,7 @@ await page.goto(new URL(`/page/${bookings}`, page.url()).href);
 await page.waitForTimeout(2500);
 await scrolled(page, 226); // Not to its end: the page is two rows shorter for a while.
 
-/* ---------- The answer, and the cards that wait ---------- */
+/* ---------- The answer, and the list that waits ---------- */
 const chat = page.locator("[data-assistant-chat]");
 const row = (name) => page.locator("table, [role=table], [role=grid]").getByText(name, { exact: true }).first();
 await page.locator("[data-page-panel=assistant]").click();
@@ -68,16 +70,14 @@ await ask.hold(1.6);
 await ask.type(t("Delete the old bookings"), 28);
 await ask.hold(0.15);
 await ask.key("Enter");
-const apply = chat.locator("[data-ai-apply]");
-await until(ask, "the two cards", async () => (await apply.count()) === 2);
+const apply = chat.locator("[data-ai-apply-ticked]");
+await until(ask, "the list of both", async () => (await chat.locator("[data-ai-change-list] [data-ai-change]").count()) === 2);
 ask.say(t("It asks before it deletes"));
 await ask.hold(2.2);
 ask.hidden = false;
 // On the lower right of the button, so that its word stays readable.
-for (const name of ["Nora", "Felix"]) {
-  await ask.click(apply.first(), 0.5, { dx: by({ en: 14, de: 34 }), dy: 8 });
-  await until(ask, `${name} leaves the list`, async () => !(await row(name).isVisible()));
-}
+await ask.click(apply, 0.5, { dx: by({ en: 76, de: 96 }), dy: 8 });
+for (const name of ["Nora", "Felix"]) await until(ask, `${name} leaves the list`, async () => !(await row(name).isVisible()));
 ask.say(t("Gone from the list …"));
 await ask.move(aside, 0.4);
 await ask.hold(0.9);

@@ -92,6 +92,8 @@ describe("AI assistant: conversations kept on the server", () => {
     expect(all).toMatchObject({ scope: "all", pageId: null, title: "", effort: "default", count: 0 });
     const about = await newChat(boris, { scope: "page", pageId: page, pageTitle: "Notes", effort: "thorough" });
     expect(about).toMatchObject({ scope: "page", pageId: page, effort: "thorough" });
+    // Whether an effort was chosen in this very conversation is kept only when it is said, as by a choice made there.
+    expect(about).not.toHaveProperty("effortChosen");
     expect((await boris.post(`${A}/chats`, { scope: "elsewhere" })).statusCode).toBe(400);
     // A conversation about a page needs a page the person can read.
     const refused = await alice.post(`${A}/chats`, { scope: "page", pageId: page });
@@ -116,7 +118,10 @@ describe("AI assistant: conversations kept on the server", () => {
 
     // Renamed, another effort; anything else refused.
     const renamed = (await boris.patch(`${A}/chats/${all.id}`, { title: "  Budget   de l'année ", effort: "fast" })).json().chat;
-    expect(renamed).toMatchObject({ id: all.id, title: "Budget de l'année", effort: "fast" });
+    expect(renamed).toMatchObject({ id: all.id, title: "Budget de l'année", effort: "fast", effortChosen: true });
+    const named = (await boris.patch(`${A}/chats/${about.id}`, { title: "Notes" })).json().chat;
+    expect(named).toMatchObject({ title: "Notes", effort: "thorough" });
+    expect(named).not.toHaveProperty("effortChosen");
     expect((await boris.patch(`${A}/chats/${all.id}`, { effort: "slow" })).statusCode).toBe(400);
     expect((await boris.patch(`${A}/chats/${all.id}`, { title: 3 })).statusCode).toBe(400);
     expect((await chatOf(boris, all.id)).chat.title).toBe("Budget de l'année");

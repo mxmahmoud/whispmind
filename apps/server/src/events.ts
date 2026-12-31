@@ -4,6 +4,8 @@ import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
 import { hashToken } from "./auth/tokens.js";
 import type { Db } from "./db/index.js";
 import { requireUser } from "./http.js";
+import { once } from "./once.js";
+import { getChain } from "./permissions.js";
 
 /**
  * What the open tabs are told, so that they refetch it:
@@ -12,14 +14,22 @@ import { requireUser } from "./http.js";
  * - "page": a page, a row or a database was given another title or icon, or was locked or unlocked, so that open tabs show
  *   it as it is now; also sent to the person who applied a change an AI run suggested, for the row or database changed
  *   (ai-proposals.ts);
+ * - "trash": pages, rows or databases went to the trash, came back from it, or were deleted for good there, so that what
+ *   leads to them, or to a page below them, is shown as it is now. All that went or came together make one message, as a tab
+ *   reads its lists again after each. Null: any of them, when there are too many to name;
  * - "ai_run": one of the person's AI runs moved on (a step, its status, the text being written), see ai-runs.ts.
- * Only the fact that something changed is sent, never what: the tab asks for it with its usual access checks.
+ * Only the fact that something changed is sent, never what: the tab asks for it with its usual access checks. Somebody whom only some
+ * pages of a space are shared with hears of these alone by their ids: no other page is to be known to them.
  */
 export type LiveEvent =
   | { type: "pages"; workspaceId: string }
   | { type: "access" }
   | { type: "page"; pageId: string }
+  | { type: "trash"; pageIds: string[] | null }
   | { type: "ai_run"; runId: string };
+
+/** How many pages that went to the trash together, or left it, are named to a space. */
+const TRASHED_NAMED = 100;
 
 /** An open tab's connection. */
 interface Stream {
@@ -41,13 +51,15 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
   const changedUsers = new Set<string>();
   const renamedSpaces = new Set<string>();
   const changedPages = new Set<string>();
+  /** By their space, each with the page it was in: one that was deleted can't be asked for either any more. */
+  const trashedPages = new Map<string, Map<string, string | null>>();
   let timer: NodeJS.Timeout | null = null;
 
   const flush = () => {
     timer = null;
     try {
       if (clients.size) tell();
-      for (const told of [changedSpaces, changedUsers, renamedSpaces, changedPages]) told.clear();
+      for (const told of [changedSpaces, changedUsers, renamedSpaces, changedPages, trashedPages]) told.clear();
     } catch (err) {
       // Nothing waits for the timer: an error thrown in it would end the server, as when the disk fails for a moment. What
       // wasn't told is kept, and told with the next change; an open tab that hears of the same change twice only asks twice.
@@ -56,25 +68,49 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
   };
 
   function tell() {
-    const audience = sqlite.prepare(
-      `SELECT user_id AS userId FROM effective_workspace_members WHERE workspace_id = ?
-       UNION SELECT pp.user_id FROM effective_page_permissions pp JOIN pages p ON p.id = pp.page_id WHERE p.workspace_id = ?`,
-    );
     const members = sqlite.prepare("SELECT DISTINCT user_id AS userId FROM effective_workspace_members WHERE workspace_id = ?");
+    const shares = sqlite.prepare("SELECT pp.user_id AS userId, pp.page_id AS pageId FROM effective_page_permissions pp JOIN pages p ON p.id = pp.page_id WHERE p.workspace_id = ?");
+    /**
+     * Who may have a page of a space open: its members, who can read all of them, and the others with a tab open, each with the pages that
+     * are shared with them. Asked once for each space: many rows may be given their titles together.
+     */
+    const audienceOf = once((workspaceId: string) => {
+      const people = new Set((members.all(workspaceId) as { userId: string }[]).map(({ userId }) => userId));
+      const others = new Map<string, Set<string>>();
+      for (const { userId, pageId } of shares.all(workspaceId) as { userId: string; pageId: string }[]) {
+        if (clients.has(userId) && !people.has(userId)) others.set(userId, (others.get(userId) ?? new Set()).add(pageId));
+      }
+      return { members: people, others };
+    });
+    /** A page and those above it, up to the border of its space. Empty once it is gone. */
+    const upFrom = once((pageId: string) => getChain(db, pageId).map(({ id }) => id));
     for (const id of renamedSpaces) for (const { userId } of members.all(id) as { userId: string }[]) changedUsers.add(userId);
     for (const workspaceId of changedSpaces) {
-      for (const { userId } of audience.all(workspaceId, workspaceId) as { userId: string }[]) send(userId, { type: "pages", workspaceId });
+      const { members, others } = audienceOf(workspaceId);
+      for (const userId of [...members, ...others.keys()]) send(userId, { type: "pages", workspaceId });
     }
     for (const userId of changedUsers) send(userId, { type: "access" });
     const spaceOf = sqlite.prepare("SELECT workspace_id AS workspaceId FROM pages WHERE id = ?");
-    /** Asked once for each space: many rows may be given their titles together. */
-    const audiences = new Map<string, { userId: string }[]>();
     for (const pageId of changedPages) {
       const row = spaceOf.get(pageId) as { workspaceId: string } | undefined;
       if (!row) continue;
-      const people = audiences.get(row.workspaceId) ?? (audience.all(row.workspaceId, row.workspaceId) as { userId: string }[]);
-      audiences.set(row.workspaceId, people);
-      for (const { userId } of people) send(userId, { type: "page", pageId });
+      const { members, others } = audienceOf(row.workspaceId);
+      for (const userId of members) send(userId, { type: "page", pageId });
+      for (const [userId, shared] of others) if (upFrom(pageId).some((id) => shared.has(id))) send(userId, { type: "page", pageId });
+    }
+    for (const [workspaceId, ids] of trashedPages) {
+      const { members, others } = audienceOf(workspaceId);
+      const pageIds = ids.size > TRASHED_NAMED ? null : [...ids.keys()];
+      for (const userId of members) send(userId, { type: "trash", pageIds });
+      for (const [userId, shared] of others) {
+        // Those that they could read; and where one above a page of theirs went, that page of theirs went with it.
+        const theirs = pageIds?.flatMap((id) => {
+          const parentId = ids.get(id);
+          const up = upFrom(id).length ? upFrom(id) : [id, ...(parentId ? upFrom(parentId) : [])];
+          return up.some((one) => shared.has(one)) ? [id] : [...shared].filter((one) => upFrom(one).includes(id));
+        });
+        if (theirs?.length !== 0) send(userId, { type: "trash", pageIds: theirs ? [...new Set(theirs)] : null });
+      }
     }
   }
 
@@ -86,6 +122,11 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
     return null;
   };
   sqlite.function("whispmind_changed", { deterministic: false, varargs: false }, changed);
+  sqlite.function("whispmind_trashed", { deterministic: false, varargs: false }, (workspaceId: string, id: string, parentId: string | null) => {
+    trashedPages.set(workspaceId, (trashedPages.get(workspaceId) ?? new Map<string, string | null>()).set(id, parentId));
+    timer ??= setTimeout(flush, 150);
+    return null;
+  });
 
   // Temporary triggers: they live with this connection, and need no migration.
   const tree = "title, icon, parent_id, position, deleted_at, workspace_id, kind";
@@ -102,6 +143,11 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
       BEGIN SELECT whispmind_changed('page', NEW.id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_page_lock AFTER UPDATE OF locked ON main.pages WHEN OLD.locked IS NOT NEW.locked
       BEGIN SELECT whispmind_changed('page', NEW.id); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS live_page_trash AFTER UPDATE OF deleted_at ON main.pages
+      WHEN NEW.kind <> 'block' AND (OLD.deleted_at IS NULL) <> (NEW.deleted_at IS NULL)
+      BEGIN SELECT whispmind_trashed(NEW.workspace_id, NEW.id, NEW.parent_id); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS live_page_trash_emptied AFTER DELETE ON main.pages WHEN OLD.kind <> 'block' AND OLD.deleted_at IS NOT NULL
+      BEGIN SELECT whispmind_trashed(OLD.workspace_id, OLD.id, OLD.parent_id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_space_rename AFTER UPDATE OF name ON main.workspaces
       BEGIN SELECT whispmind_changed('renamed', NEW.id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_member_insert AFTER INSERT ON main.workspace_members

@@ -1263,7 +1263,7 @@ export const aiRunProposals = sqliteTable(
     createdAt: createdAt(),
     // When it was applied, dismissed or failed.
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
-    // What it takes to take an applied change back, and whether that was done (ai-undo.ts); cleared after 30 days.
+    // What it takes to take an applied change back, and whether that was done (ai-undo.ts); after 30 days only that it was taken back.
     undo: text("undo", { mode: "json" }).$type<Record<string, unknown>>(),
   },
   (t) => [uniqueIndex("ai_run_proposals_seq_unique").on(t.runId, t.seq)],

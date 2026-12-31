@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Mic, Send, Square, VolumeX } from "lucide-react";
+import { AudioLines, Mic, MicOff, Send, VolumeX, X, type LucideIcon } from "lucide-react";
 import { consentWords, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
+import { forInputMethod } from "../../lib/focus";
 import { aiRunsApi } from "../api";
 import { addedAgain, addsAgain, changesNothing, changeText } from "../changeText";
 import { changesKey } from "../UndoChange";
 import { keepAwake } from "./awake";
-import { createVoiceChat, type VoiceAnswer, type VoiceChatEngine, type VoiceShown, type VoiceState } from "./chat";
+import { createVoiceChat, type Refusal, type VoiceAnswer, type VoiceChatEngine, type VoiceKept, type VoiceShown, type VoiceState } from "./chat";
 import { createFollower, type Followed } from "./follow";
 import { languagesToAsk, onVoiceLanguage, spoken, useVoiceLanguage, voiceLanguage } from "./language";
 import { LanguageChoice, LanguageQuestion } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
 import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "./means";
 import { sleepSound } from "./sound";
+import { SpeedChoice } from "./SpeedChoice";
 
 /** A message of the conversation, as the chat has it. */
 export interface VoiceMessage extends Followed {
@@ -58,6 +60,8 @@ const cantBeMade = (c: AiProposalPreview) => c.proposal.status === "open" && !!c
 
 /** The most changes named one by one, when the answer says nothing itself. */
 const NAMED = 3;
+/** An error longer than this isn't read out: it may hold what a service says for its administrators. */
+const LONG_ERROR = 200;
 
 /**
  * What to say of the changes of an answer, once they are there: what was changed, and what wasn't. Said when they come,
@@ -90,7 +94,11 @@ export function ofChanges({ content, changes = [], note }: VoiceMessage, languag
 export const sayable = ({ content, pending, changing, unsure }: VoiceMessage): string => (pending && changing && unsure ? "" : content);
 
 /** What to say once an answer is over, after its text. Its text may say that something is done, and nothing was: what failed is said too. */
-export const afterwards = ({ way, broke, error }: VoiceMessage): string[] => ((way === "quick" || broke) && error ? [error] : []);
+export const afterwards = ({ way, broke, error }: VoiceMessage, language: Locale = voiceLanguage()): string[] =>
+  (way === "quick" || broke) && error ? [error.length > LONG_ERROR ? spoken("ai.voice.failedAnswer", undefined, language) : error] : [];
+
+/** The lookups that go through the person's own pages. */
+const OWN_LOOKS = new Set(["find", "read", "table", "days"]);
 
 export interface VoiceChatProps {
   voice: VoiceInfo;
@@ -98,15 +106,20 @@ export interface VoiceChatProps {
   describe: (error: unknown) => string;
   /** The conversation, which goes on being shown above. */
   messages: VoiceMessage[];
-  /** Whether a question is taken now; the conversation says why not. */
-  ready: () => boolean;
+  /** Whether the conversation takes a question now. */
+  free?: () => boolean;
   /**
    * Hands what was said to the conversation, as if it had been typed: a question, or the yes or no to an answer that waits
-   * to be allowed to look something up. False when it was refused.
+   * to be allowed to look something up. Anything but true: it was refused, and why. `early`: it was said before the newest answer was
+   * there, and is a question whatever its words are.
    */
-  onAsk: (question: string) => Promise<boolean>;
+  onAsk: (question: string, early: boolean) => Promise<boolean | Refusal>;
   onStop: () => void;
+  /** Gets what was said and never sent, when the voice chat ends. */
+  onLeft?: (words: string) => void;
   onEnd: () => void;
+  /** How hard the assistant thinks about a spoken question, in words. */
+  effort?: string;
 }
 
 /** A message as the answer the voice reads; null while there is none. */
@@ -117,7 +130,7 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
   if (!m) return null;
   const whole = without && read.data ? { ...m, changes: read.data } : m;
   // Those that would add something a second time, and those that can't be made, are told of by themselves (ofChanges).
-  const waiting = whole.changes?.filter((c) => c.proposal.status === "open" && !addsAgain(c.proposal) && !cantBeMade(c)).length ?? 0;
+  const waiting = whole.changes?.filter((c) => c.proposal.status === "open" && !addsAgain(c.proposal) && !cantBeMade(c)) ?? [];
   const running = (m.activity ?? []).filter((row) => row.state === "running");
   const text = sayable(m);
   return {
@@ -127,21 +140,29 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
     written: text === m.content && (m.written || !m.pending || !!whole.changes),
     looking: running.length > 0,
     web: running.some((row) => row.kind === "web" || row.kind === "page"),
+    own: OWN_LOOKS.has(m.activity?.filter((row) => row.kind !== "note").at(-1)?.kind ?? ""),
+    changing: !!m.pending && !!m.changing,
     failed: !!m.error,
     lost: m.lost,
     broke: m.broke,
-    changes: waiting,
+    changes: waiting.length,
+    waits: text.trim() ? [] : waiting.slice(0, NAMED).map((c) => `${changeText(c, language)}.`),
     made: ofChanges(whole, language),
     undo: whole.changes?.some(canBeUndone) ? spoken("ai.voice.undo", undefined, language) : undefined,
-    after: afterwards(whole),
+    after: afterwards(whole, language),
     consent: m.consent ? { words: searchWords(m.consent) } : null,
   };
 }
 
+/** What the newest answer waits to be allowed: the question it is about, by its id. Null where it waits for nothing. */
+const askedIn = (messages: VoiceMessage[]): string | null => {
+  const consent = messages.filter((m) => m.role === "assistant").at(-1)?.consent;
+  return consent ? (consent.of ?? "") : null;
+};
 /** Whether the newest answer waits to be allowed to look something up. */
-const waitsIn = (messages: VoiceMessage[]) => !!messages.filter((m) => m.role === "assistant").at(-1)?.consent;
+const waitsIn = (messages: VoiceMessage[]) => askedIn(messages) !== null;
 
-const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null, aside: false };
+const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null, aside: false, since: null, waiting: [], muted: false, held: "" };
 const nothing = () => () => {};
 
 const WORDS: Record<VoiceState, () => string> = {
@@ -149,25 +170,73 @@ const WORDS: Record<VoiceState, () => string> = {
   listening: () => t("ai.voice.listening"),
   thinking: () => t("ai.voice.thinking"),
   speaking: () => t("ai.voice.speaking"),
+  muted: () => t("ai.voice.muted"),
   paused: () => t("ai.voice.paused"),
   over: () => t("ai.voice.paused"),
 };
 
 /**
  * What the large button does now, in words. `waits`: an answer waits for a yes or a no, which the voice asks for or listens
- * to: while it asks, a press goes straight to the answer. `aside`: nothing of the answer itself is read yet.
+ * to: while it asks, a press goes straight to the answer. None ends what is worked on: that is "Cancel".
  */
-function pressOf(state: VoiceState, waits: boolean, aside: boolean): { label: string; Icon: typeof Mic } {
+function pressOf({ state, aside, muted }: VoiceShown, waits: boolean): { label: string; Icon: LucideIcon } {
   if (state === "listening") return { label: t("ai.voice.sendNow"), Icon: Send };
-  // Also while something is looked up: there is no work any more that the voice can't stop.
-  if (state === "thinking" || (state === "speaking" && aside)) return { label: t("ai.voice.stopAnswer"), Icon: Square };
-  if (state === "speaking" && !waits) return { label: t("ai.voice.stopReading"), Icon: VolumeX };
-  return { label: t("ai.voice.talk"), Icon: Mic };
+  if (state === "speaking" && (muted || (!waits && !aside))) return { label: t("ai.voice.stopReading"), Icon: VolumeX };
+  // Not a microphone: that is the button's beside it, which turns it off.
+  return { label: t(muted ? "ai.voice.muted" : "ai.voice.talk"), Icon: AudioLines };
+}
+
+/** What can be done or said now, below what was heard. */
+function hintOf({ state, muted, since }: VoiceShown, waits: boolean): string {
+  if (state === "listening") return t(since !== null ? "ai.voice.meanwhile" : waits ? "ai.voice.yesOrNo" : "ai.voice.hint");
+  if (muted) return t("ai.voice.mutedHint");
+  // Not while what was said is being understood: a press beside the buttons doesn't take that back.
+  return state === "speaking" || (state === "thinking" && since !== null) ? t("ai.voice.tap") : "";
+}
+
+/** That an answer is worked on, for how long by now, and the way to end it. */
+function Working({ since, onCancel }: { since: number; onCancel: () => void }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - since) / 1000));
+  return (
+    <div data-voice-working className="flex items-center gap-2">
+      <span>
+        {t("ai.voice.working")}
+        {/* Not read out: it changes every second. */}
+        <span aria-hidden="true" className="tabular-nums">{` · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}</span>
+      </span>
+      <button type="button" onClick={onCancel} data-voice-cancel className={SMALL}>
+        {t("common.cancel")}
+      </button>
+    </div>
+  );
 }
 
 /**
- * The voice chat, in the place of the text field: what it is doing in words, what it understood, one large button and the
- * end. The conversation stays above and shows everything said and answered, as always.
+ * Words that were said and are not sent yet, with what can be done with them. `beside`: that stands at the end of the line, also where it
+ * is narrow. Below the words it would come to the very place that was pressed to say them, and a second press there is meant to say more.
+ */
+function Words({ label, text, beside = false, children, ...data }: { label: string; text: string; beside?: boolean; children: ReactNode }) {
+  return (
+    <div {...data} className={`flex w-full items-center justify-center gap-x-2 gap-y-1 ${beside ? "" : "flex-wrap"}`}>
+      <p className="max-h-20 min-w-0 overflow-y-auto break-words text-neutral-600 dark:text-neutral-300">
+        <span className="font-medium">{label}</span> <span dir="auto">{text}</span>
+      </p>
+      <span className="flex shrink-0 gap-2">{children}</span>
+    </div>
+  );
+}
+const SMALL = "min-h-11 rounded-md border border-neutral-300 px-3 hover:bg-neutral-100 md:min-h-8 dark:border-neutral-700 dark:hover:bg-neutral-800";
+const ROUND = "flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border";
+
+/**
+ * The voice chat, in the place of the text field: what it is doing in words, what it understood, one large button, the microphone's
+ * own and the end. What comes and goes stands above the buttons, which stay in their place. The conversation stays above and shows
+ * everything said and answered, as always.
  */
 export function VoiceChat(props: VoiceChatProps) {
   const now = useRef(props);
@@ -182,6 +251,8 @@ export function VoiceChat(props: VoiceChatProps) {
   /** How often the answer went on, as the voice was last told, and whether there was an answer then. */
   const part = useRef(0);
   const had = useRef(false);
+  /** What the assistant asked when the person began to speak: only to that can they have said yes or no. */
+  const knew = useRef<string | null>(null);
   /** What was said is a no to the answer that waits, which then goes on without the web. */
   const without = useRef(false);
   /** The chat, and the language it speaks: another one chosen meanwhile holds from when it listens next. */
@@ -189,11 +260,15 @@ export function VoiceChat(props: VoiceChatProps) {
   // Drawn again when one is chosen: before that, nobody is listened to where two are asked about.
   useVoiceLanguage();
   const choose = !!languagesToAsk();
-  const { state, heard, problem, note, aside } = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
+  const shown = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
+  const { state, heard, problem, note, since, waiting, muted, held } = shown;
+  /** The microphone was turned off once: only then is there something to say of its being on. */
+  const [wasMuted, setWasMuted] = useState(false);
+  if (muted && !wasMuted) setWasMuted(true);
   useEffect(() => {
     const request: VoiceRequest = (path, init) => now.current.request(path, init);
     // The screen stays on while they talk, in whatever language: a page that is hidden ends the voice chat. While the
-    // microphone rests it goes off as it would, and nobody's phone stays open for that.
+    // microphone rests by itself it goes off as it would, and nobody's phone stays open for that.
     let letSleep: (() => void) | null = null;
     const sleep = () => {
       letSleep?.();
@@ -201,10 +276,13 @@ export function VoiceChat(props: VoiceChatProps) {
     };
     const awake = (state: VoiceState) => {
       if (state === "paused") sleep();
-      else if (state === "listening" || state === "thinking" || state === "speaking") letSleep ??= keepAwake();
+      else if (state !== "starting" && state !== "over") letSleep ??= keepAwake();
     };
-    /** Begins a chat that hears and reads in the language spoken now. Returns how to end it; `again`: another one follows at once. */
-    const begin = () => {
+    /**
+     * Begins a chat that hears and reads in the language spoken now, with what the one before it handed on. Returns how to end it;
+     * `again`: another one follows at once.
+     */
+    const begin = (kept?: VoiceKept) => {
       let here = true;
       let more = false;
       const language = voiceLanguage();
@@ -212,24 +290,30 @@ export function VoiceChat(props: VoiceChatProps) {
         ear: makeEar(now.current.voice, request),
         mouth: (on) => makeMouth(now.current.voice, request, on, language),
         language,
-        ready: () => !languagesToAsk() && now.current.ready(),
+        kept,
+        ready: () => !languagesToAsk(),
+        free: () => now.current.free?.() ?? true,
         another: () => {
           if (voiceLanguage() === language) return false;
           change();
           return true;
         },
-        ask: (question) => {
+        onSpeech: () => void (knew.current = askedIn(now.current.messages)),
+        ask: (question, before) => {
           const { messages } = now.current;
-          without.current = waitsIn(messages) && consentWords(question) === "no";
+          const early = before || (waitsIn(messages) && askedIn(messages) !== knew.current);
+          without.current = !early && waitsIn(messages) && consentWords(question) === "no";
           follow.current!.asked(messages);
           had.current = false;
           setAsked((n) => n + 1);
-          return now.current.onAsk(question);
+          return now.current.onAsk(question, early);
         },
         stopAnswer: () => now.current.onStop(),
         describe: (e) => now.current.describe(e),
         onLevel: (level) => button.current?.style.setProperty("--voice-level", level.toFixed(2)),
         onScreen,
+        // The chat that follows in another language has it.
+        onLeft: (words) => void (more || now.current.onLeft?.(words)),
         onOver: () => {
           // At once, and not when it is taken away: by then the sound may be another's, whose start ended this one. The
           // chat that follows in another language keeps it: it was woken by a press, and this is none.
@@ -257,8 +341,9 @@ export function VoiceChat(props: VoiceChatProps) {
     let open = begin();
     /** Another language was chosen: what hears and what reads are made anew for it, and the phone is asked again. */
     function change() {
+      const kept = open.chat.kept();
       open.end(true);
-      open = begin();
+      open = begin(kept);
     }
     const first = unchosen ? root.current?.querySelector("[data-voice-language-asks]")?.querySelector("button") : null;
     (first ?? button.current)?.focus({ preventScroll: true });
@@ -306,51 +391,140 @@ export function VoiceChat(props: VoiceChatProps) {
 
   // The answer on screen that waits to be allowed to look something up: what is said now is taken for the yes or the no.
   const waits = waitsIn(props.messages);
-  const { label, Icon } = pressOf(state, waits, aside);
+  const { label, Icon } = pressOf(shown, waits);
   const sent = whereTo(props.voice);
+  // Turned off, nothing but the microphone's own button opens it: while nothing is read aloud, the large one has nothing to do.
+  const still = off || (muted && state !== "speaking");
+  const tapped = (e: MouseEvent) => {
+    // Not a press on something of its own, nor the end of marking the words.
+    if ((e.target as Element).closest("button, select, label, a") || window.getSelection?.()?.toString()) return;
+    chat?.tap();
+  };
+  const typed = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || forInputMethod(e.nativeEvent) || (e.target as Element).closest("select, input, textarea")) return;
+    // A keyboard of other letters has it in the same place.
+    if (e.key.toLowerCase() !== "m" && !(e.code === "KeyM" && !/^[a-z]$/i.test(e.key))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    chat?.mute();
+  };
+  /** These go away when they are pressed: the focus stays in here, where M is heard. */
+  const pressed = (what: () => void) => () => {
+    what();
+    button.current?.focus({ preventScroll: true });
+  };
+  const microphone = t(muted ? "ai.voice.unmute" : "ai.voice.mute");
   return (
-    <div ref={root} role="group" aria-label={t("ai.voice.chat")} data-voice-chat={state} className="flex flex-col items-center gap-2 py-1 text-sm">
+    <div
+      ref={root}
+      role="group"
+      aria-label={t("ai.voice.chat")}
+      data-voice-chat={state}
+      data-voice-muted={muted || undefined}
+      // A press beside the buttons keeps the focus in here, where M is heard.
+      tabIndex={-1}
+      onClick={tapped}
+      onKeyDown={typed}
+      className={`@container flex flex-col items-center gap-2 py-1 text-sm outline-none ${state === "thinking" || state === "speaking" ? "cursor-pointer" : ""}`}
+    >
       <LanguageQuestion />
-      <p data-voice-heard className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
-        {choose && state === "paused" ? t("ai.voice.chooseLanguage") : heard || (state === "listening" && t(waits ? "ai.voice.yesOrNo" : "ai.voice.hint"))}
+      <p data-voice-heard dir="auto" className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
+        {choose && state === "paused" ? t("ai.voice.chooseLanguage") : heard}
       </p>
-      <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <p role="status" className="text-end font-medium">
-          {WORDS[state]()}
-        </p>
-        <button
-          ref={button}
-          type="button"
-          aria-label={label}
-          title={label}
-          // Not turned off while it can't be used: it would lose the focus it was given.
-          aria-disabled={off || undefined}
-          onClick={() => !off && chat?.press()}
-          data-voice-press
-          style={{ boxShadow: state === "listening" ? "0 0 0 calc(var(--voice-level, 0) * 14px) rgba(124, 58, 237, 0.25)" : undefined }}
-          className={`flex h-16 w-16 items-center justify-center rounded-full text-white outline-offset-4 aria-disabled:opacity-50 ${
-            state === "paused" || off ? "bg-neutral-500 dark:bg-neutral-600" : "bg-violet-600 hover:bg-violet-700"
-          } ${state === "thinking" ? "animate-pulse motion-reduce:animate-none" : ""}`}
-        >
-          <Icon size={26} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => chat?.end()}
-          data-voice-end
-          className="min-h-11 justify-self-start rounded-md border border-neutral-300 px-3 text-start hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-        >
-          {t("ai.voice.end")}
-        </button>
-      </div>
+      {held && (
+        <Words data-voice-held label={t("ai.voice.held")} text={held}>
+          <button type="button" onClick={pressed(() => chat?.release(true))} className={SMALL}>
+            {t("ai.voice.send")}
+          </button>
+          <button type="button" onClick={pressed(() => chat?.release(false))} className={SMALL}>
+            {t("ai.voice.forget")}
+          </button>
+        </Words>
+      )}
+      {waiting.length > 0 && (
+        <Words data-voice-waiting beside label={t("ai.voice.next")} text={waiting.join(" ")}>
+          <button type="button" onClick={pressed(() => chat?.forget())} className={SMALL}>
+            {t("ai.voice.forget")}
+          </button>
+        </Words>
+      )}
+      {since !== null && <Working since={since} onCancel={pressed(() => chat?.cancel())} />}
       {problem && (
         <p role="alert" className="text-center text-red-700 dark:text-red-400">
           {problem}
         </p>
       )}
       {note && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
-      <LanguageChoice className="justify-center" />
-      {sent && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{sent}</p>}
+      <p data-voice-hint className="min-h-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
+        {hintOf(shown, waits)}
+      </p>
+      <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <div className="min-w-0 text-end">
+          <p role="status" className={`font-medium ${state === "muted" ? "text-red-700 dark:text-red-400" : ""}`}>
+            {WORDS[state]()}
+          </p>
+          {/* Always there, also empty: a screen reader tells what comes into a line it knows. */}
+          <p role="status" data-voice-microphone className={muted && state !== "muted" ? "text-xs text-red-700 dark:text-red-400" : "sr-only"}>
+            {muted ? state !== "muted" && t("ai.voice.muted") : wasMuted && t("ai.voice.unmuted")}
+          </p>
+        </div>
+        <button
+          ref={button}
+          type="button"
+          aria-label={label}
+          title={label}
+          // Not turned off while it can't be used: it would lose the focus it was given.
+          aria-disabled={still || undefined}
+          onClick={() => !still && chat?.press()}
+          data-voice-press
+          style={{ boxShadow: state === "listening" ? "0 0 0 calc(var(--voice-level, 0) * 14px) rgba(124, 58, 237, 0.25)" : undefined }}
+          className={`flex h-16 w-16 items-center justify-center rounded-full text-white outline-offset-4 aria-disabled:opacity-50 ${
+            state === "paused" || still ? "bg-neutral-500 dark:bg-neutral-600" : "bg-violet-600 hover:bg-violet-700"
+          } ${state === "thinking" ? "animate-pulse motion-reduce:animate-none" : ""}`}
+        >
+          <Icon size={26} aria-hidden="true" />
+        </button>
+        <div className="flex items-center gap-2">
+          {/* Its name says what a press does, and the line beside it how it is: "Unmute, pressed" could be heard as either. */}
+          <button
+            type="button"
+            aria-label={microphone}
+            title={`${microphone} (M)`}
+            aria-keyshortcuts="M"
+            onClick={() => chat?.mute()}
+            data-voice-mute
+            className={`${ROUND} shrink-0 ${
+              muted
+                ? "border-red-700 bg-red-700 text-white hover:bg-red-800"
+                : "border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            }`}
+          >
+            {muted ? <MicOff size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            aria-label={t("ai.voice.end")}
+            title={t("ai.voice.end")}
+            onClick={() => chat?.end()}
+            data-voice-end
+            className={`${ROUND} border-neutral-300 hover:bg-neutral-100 @xl:px-3 dark:border-neutral-700 dark:hover:bg-neutral-800`}
+          >
+            <X size={20} aria-hidden="true" className="shrink-0" />
+            <span className="hidden @xl:inline">{t("ai.voice.end")}</span>
+          </button>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <LanguageChoice />
+        <SpeedChoice />
+      </div>
+      {(sent || props.effort) && (
+        <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">
+          {sent}
+          {sent && props.effort ? " " : ""}
+          {props.effort && <span data-voice-effort>{props.effort}</span>}
+        </p>
+      )}
     </div>
   );
 }

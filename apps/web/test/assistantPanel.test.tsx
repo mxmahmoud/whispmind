@@ -549,7 +549,7 @@ describe("the assistant's chat panel", () => {
       ]);
       expect(box.textContent).toContain("Two tasks are left.");
       await act(async () => void (taken = await drawn.chat.onAsk("  ")));
-      expect(taken).toBe(false);
+      expect(taken).toEqual({ why: undefined });
 
       // The history takes its place, and it is not there again after it.
       await act(async () => pressNode(box.querySelector("[data-assistant-history]")!));
@@ -591,19 +591,20 @@ describe("the assistant's chat panel", () => {
       const root = createRoot(box as unknown as Element);
       await act(async () => root.render(panel.render(pageCtx)));
       await act(async () => drawn.start.onStart());
-      // No card stands beside the conversation, and a question is always taken.
       expect(drawn.chat).toMatchObject({ asks: false });
-      expect(drawn.chat.ready()).toBe(true);
+      expect(drawn.chat.free()).toBe(true);
       const say = async (question: string) => {
         let taken: unknown;
         await act(async () => void (taken = await drawn.chat.onAsk(question)));
         return taken;
       };
-      expect(await say("Plan the move")).toBe(false);
+      // Why it was is handed over, to be said aloud.
+      expect(await say("Plan the move")).toEqual({ why: "The requests of the day are used up." });
       expect(box.textContent).toContain("The requests of the day are used up.");
-      expect(await say("Who helps?")).toBe(false);
-      await act(async () => drawn.chat.onEnd());
-      expect(drawn.dictate.value).toBe("Plan the move\nWho helps?");
+      expect(await say("Who helps?")).toEqual({ why: "The requests of the day are used up." });
+      // And what was said while an answer was worked on, and never sent, when the voice chat ends.
+      await act(async () => (drawn.chat.onLeft("And who pays?"), drawn.chat.onEnd()));
+      expect(drawn.dictate.value).toBe("Plan the move\nWho helps?\nAnd who pays?");
       await act(async () => root.unmount());
     } finally {
       vi.unstubAllGlobals();
@@ -1149,7 +1150,18 @@ describe("the assistant's chat panel", () => {
       expect(stands()).toBe(true);
       await act(async () => p.drawn.dictate.onState("starting"));
       expect(stands()).toBe(false);
+      // While it is spoken there is more to come: nothing is sent, by the button or by Enter, and the last words are in sight.
+      Object.assign(p.field(), { scrollTop: 0, scrollHeight: 400 });
+      await act(async () => p.drawn.dictate.onState("on"));
+      expect((p.field() as unknown as { scrollTop: number }).scrollTop).toBe(p.doc.activeElement === p.field() ? 0 : 400);
+      expect(p.sendButton()!.isOff).toBe(true);
+      await p.send();
+      await act(async () => propsOf(p.field()).onKeyDown({ key: "Enter", preventDefault: () => {}, nativeEvent: {} }));
+      expect(p.sent).toEqual([]);
+      await act(async () => p.drawn.dictate.onEnding(7));
+      expect(p.drawn.line).toMatchObject({ state: "on", ending: 7 });
       await act(async () => {
+        p.drawn.dictate.onEnding(null);
         p.drawn.dictate.onSaid();
         p.drawn.dictate.onState("off");
       });
@@ -1159,6 +1171,84 @@ describe("the assistant's chat panel", () => {
       expect(p.drawn.line.said).toBe(false);
       await p.type("Something typed");
       expect(stands()).toBe(false);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the end of the conversation in view when what stands below it grows, unless somebody reads further up", async () => {
+    try {
+      let grew = () => {};
+      const watched: unknown[] = [];
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(told: () => void) {
+          grew = told;
+        }
+        observe(el: unknown) {
+          watched.push(el);
+        }
+        disconnect() {
+          watched.length = 0;
+        }
+      });
+      const p = await drawnPanel();
+      const list = p.box.querySelector(".ai-chat-list")!;
+      expect(watched).toEqual([list]);
+      const to = vi.fn();
+      Object.assign(list, { scrollTo: to, scrollHeight: 900, scrollTop: 500, clientHeight: 400 });
+      grew();
+      expect(to.mock.calls).toEqual([[{ top: 900 }]]);
+      Object.assign(list, { scrollTop: 100 });
+      await act(async () => propsOf(list).onScroll({ currentTarget: list }));
+      grew();
+      expect(to).toHaveBeenCalledTimes(1);
+      await p.leave();
+      expect(watched).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the button behind the microphone while a command is spoken, or Discard would come to where a second press is to end it", async () => {
+    try {
+      const p = await drawnPanel();
+      const shown = () => [p.has("start"), !!p.sendButton()];
+      expect(shown()).toEqual([true, false]);
+      await act(async () => p.drawn.dictate.onState("starting"));
+      await act(async () => p.drawn.dictate.onState("on"));
+      // The first words come: Send, which is narrower, waits for the end.
+      await act(async () => p.drawn.dictate.onChange("Move the dentist"));
+      expect([shown(), p.drawn.start.disabled]).toEqual([[true, false], true]);
+      await act(async () => p.drawn.dictate.onState("writing"));
+      expect(shown()).toEqual([true, false]);
+      await act(async () => p.drawn.dictate.onState("off"));
+      expect([shown(), p.sendButton()!.isOff]).toEqual([[false, true], false]);
+      // More is said after what stands there: it was Send at the start, and stays so.
+      await act(async () => p.drawn.dictate.onState("starting"));
+      await act(async () => p.drawn.dictate.onChange(""));
+      expect(shown()).toEqual([false, true]);
+      await act(async () => p.drawn.dictate.onState("off"));
+      expect([shown(), p.drawn.start.disabled]).toEqual([[true, false], false]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("sends no question that is longer than the server takes, as a long voice command may be, and says so", async () => {
+    try {
+      const p = await drawnPanel();
+      const says = () => p.box.querySelector("[data-assistant-long]")?.textContent;
+      await act(async () => p.drawn.dictate.onChange("a".repeat(8001)));
+      expect([says(), p.sendButton()!.isOff]).toEqual(["A question can have at most 8,000 characters. Shorten it, or send it in parts.", true]);
+      await p.send();
+      await act(async () => propsOf(p.field()).onKeyDown({ key: "Enter", preventDefault: () => {}, nativeEvent: {} }));
+      expect(p.sent).toEqual([]);
+      await p.type(` ${"a".repeat(8000)} `);
+      expect([says(), p.sendButton()!.isOff]).toEqual([undefined, false]);
+      await p.send();
+      expect(p.sent).toHaveLength(1);
       await p.leave();
     } finally {
       vi.unstubAllGlobals();
@@ -1540,6 +1630,68 @@ describe("the assistant's chat panel", () => {
       expect(p.box.all().filter((n) => n.getAttribute("class") === "ai-answer").map((n) => n.textContent)).toEqual(["See the plan(elsewhere.example).", "See the plan."]);
       expect(p.box.all().filter((n) => n.nodeName === "BUTTON" && n.textContent === "Insert in the page")).toHaveLength(1);
       await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the words of the voice chat out of its text field while something is written in the conversation, and takes an early yes for no answer", async () => {
+    try {
+      const p = await drawnPanel(LOOP);
+      await act(async () => p.drawn.start.onStart());
+      const first = p.writes();
+      let taken: unknown;
+      await act(async () => void p.drawn.chat.onAsk("When does the pool open?", false));
+      expect(p.drawn.chat.free()).toBe(false);
+      await act(async () => void (taken = await p.drawn.chat.onAsk("And the prices?", true)));
+      expect(taken).toEqual({ busy: true });
+      // It stops to ask whether it may look on the web. What was said before that is one more question, whatever it is.
+      await first.say(p.loopHead(), event({ type: "consent", consent }));
+      await first.end();
+      expect(p.drawn.chat.messages.at(-1).consent).toBeTruthy();
+      expect(p.drawn.chat.free()).toBe(true);
+      p.loops("At nine.", timing);
+      p.sent.length = 0;
+      await act(async () => void (taken = await p.drawn.chat.onAsk("Yes", true)));
+      expect(taken).toBe(true);
+      expect(p.sent.map(({ path, body }: any) => [path, body.question, body.grant])).toEqual([["/chat", "Yes", undefined]]);
+      await act(async () => p.drawn.chat.onEnd());
+      expect(p.drawn.dictate.value).toBe("");
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("asks a spoken question again as a spoken one, and shows in the voice window how hard it thinks about one", async () => {
+    try {
+      const p = await drawnPanel({ ...LOOP, thinking: true, efforts: ["default", "fast", "max"], effort: { chat: "max" } });
+      await act(async () => p.drawn.start.onStart());
+      expect(p.drawn.chat.effort).toBe("Effort: Fast");
+      p.loops(timing);
+      await act(async () => void (await p.drawn.chat.onAsk("Add milk", false)));
+      const failed = p.drawn.chat.messages.at(-1);
+      expect(failed).toMatchObject({ spoken: true, error: expect.any(String) });
+      p.loops("It is there.", timing);
+      p.sent.length = 0;
+      await act(async () => pressNode(p.button("Try again")!));
+      expect(p.sent[0]!.body).toMatchObject({ question: "Add milk", spoken: true });
+      expect(p.sent[0]!.body).not.toHaveProperty("effortChosen");
+      await act(async () => propsOf(p.box.querySelector(".ai-bar-effort")!.querySelector("select")!).onChange({ target: { value: "max" } }));
+      expect(p.drawn.chat.effort).toBe("Effort: Maximum");
+      await act(async () => void (await p.drawn.chat.onAsk("And eggs", false)));
+      expect(p.sent[1]!.body).toMatchObject({ effort: "max", effortChosen: true, spoken: true });
+      await p.leave();
+      // An old conversation that was given "Maximum" without anybody choosing it there, and one in which it was chosen.
+      for (const [chat, level] of [[{ effort: "max" }, "Fast"], [{ effort: "max", effortChosen: true }, "Maximum"]] as const) {
+        const old = await drawnPanel({ ...LOOP, thinking: true, efforts: ["default", "fast", "max"], effort: { chat: "default" } });
+        old.keeps([{ id: "m1", role: "user", content: "Milk?" }, { id: "m2", role: "assistant", content: "On the list." }], chat);
+        await old.opens();
+        expect(propsOf(old.box.querySelector(".ai-bar-effort")!.querySelector("select")!).value).toBe("max");
+        await act(async () => old.drawn.start.onStart());
+        expect(old.drawn.chat.effort).toBe(`Effort: ${level}`);
+        await old.leave();
+      }
     } finally {
       vi.unstubAllGlobals();
     }

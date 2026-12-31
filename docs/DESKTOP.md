@@ -414,14 +414,15 @@ says): `minimumSystemVersion` in `tauri.conf.json` follows it, so that macOS ref
 "On this computer" and Sync without a server. `apps/server/test/node-version.test.ts` holds them, and the download
 pages in `site/`, together. The apps for phones ship no Node and have no local server.
 
-"Run workflow" on the Actions tab builds them too, without a release: they are kept as the run's artifacts. On a
-public repository, GitHub Actions runners (macOS included) cost nothing.
+"Run workflow" on the Actions tab builds them too, without a release: they are kept as the run's artifacts, for a
+week. On a public repository, GitHub Actions runners (macOS included) cost nothing.
 
 The Android app asks for a second approval: its .apk is built without the release environment, then a job of its own
 in that environment signs it, so the build gets no key (see [Android](#android)). The draft release waits for that
-job: approve it, or reject it to publish the other installers without the Android app. The unsigned .apk is kept for
-30 days, as long as GitHub lets the job wait. A failed Android build or signing leaves the .apk out too, with a
-warning in the run, and the other installers are published all the same. The same goes for the app for iPhone and iPad.
+job: approve it, or reject it to publish the other installers without the Android app. Do so within a week: GitHub lets
+the job wait for 30 days, but the unsigned .apk and the installers of the run are kept for 7 only. After that, run the
+workflow again. A failed Android build or signing leaves the .apk out too, with a warning in the run, and the other
+installers are published all the same. The same goes for the app for iPhone and iPad.
 
 ## Signing
 
@@ -604,8 +605,10 @@ with a certificate of your own.
   so; it goes on with the service only once you have been told.
 - Reading aloud needs no switch. Where no speech service reads aloud, the app reads with a voice of the device for its
   language, and only with one that needs no network. When that voice is gone, the answer is only shown. Voices are chosen
-  and added in Android's settings for text-to-speech.
-- Some devices play a short sound each time they begin to listen. It is Android's, not the app's.
+  and added in Android's settings for text-to-speech. It reads as fast as these settings say, times the **Speed** chosen
+  in the voice window; an app from before 6.5.0 takes no notice of that choice.
+- Some devices play a short sound each time they begin to listen. It is Android's, not the app's. Android stops listening
+  after a few seconds of silence, and the app begins again: in a voice command with long pauses, the sound comes each time.
 - A device without a recognition service (some come without Google's apps) has none to lend: the buttons then appear only
   with a speech service that understands speech. An app from before 6.2.3 lends nothing either, and neither does an older
   web view (Android System WebView): update them.

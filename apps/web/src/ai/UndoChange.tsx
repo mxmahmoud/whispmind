@@ -247,8 +247,8 @@ export function UndoChange({ answer, proposal, children }: { answer: string; pro
   );
 }
 
-/** One button for several changes of an answer; nothing while there is only one to take back or to make again. */
-export function UndoAll({ answer, proposals }: { answer: string; proposals: readonly AiRunProposalView[] }) {
+/** One button for several changes of an answer; none while there is only one to take back or to make again. `children`: other buttons, beside it. */
+export function UndoAll({ answer, proposals, children }: { answer: string; proposals: readonly AiRunProposalView[]; children?: ReactNode }) {
   const { put, refresh } = useNewState(answer);
   const turn = useMutation({
     mutationFn: (way: TurnBack) => aiRunsApi.turnAllBack(answer, way),
@@ -261,10 +261,13 @@ export function UndoAll({ answer, proposals }: { answer: string; proposals: read
   const can = (way: TurnBack) => proposals.filter((p) => wayOf(p) === way).length;
   const way = can("undo") > 1 ? "undo" : !can("undo") && can("redo") > 1 ? "redo" : null;
   const said = lost ? <Checking /> : <ErrorText error={unsaid(turn.error, { stays: proposals.flatMap((p) => p.stays), now: way, pressed: turn.variables })} />;
-  if (!way) return said;
+  if (!way && !children) return said;
   return (
     <div className="space-y-1">
-      <TurnButton way={way} all busy={turn.isPending || lost} onPress={() => turn.mutateAsync(way)} />
+      <div className="flex flex-wrap items-center gap-2">
+        {way && <TurnButton way={way} all busy={turn.isPending || lost} onPress={() => turn.mutateAsync(way)} />}
+        {children}
+      </div>
       {said}
     </div>
   );

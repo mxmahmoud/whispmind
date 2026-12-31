@@ -68,12 +68,14 @@ Whispmind follows the version numbers of the original project it continues (see
 - A release carries the number of the original's latest release it holds, and includes Whispmind's own changes
   since its previous release. The first, 6.1.0, holds the original's releases up to its 6.1.0.
 - A release with only Whispmind's own changes, between two of the original's releases, takes the next patch
-  number: 6.1.1 after 6.1.0, then 6.1.2.
+  number: 6.1.1 after 6.1.0, then 6.1.2. One with larger new functions of Whispmind's own may take the next minor
+  number instead: 6.5.0 after 6.4.3.
 - Whispmind returns to the original's numbers with the original's next release that is higher than its own
   latest: after a Whispmind 6.1.2, the original's 6.2.0 comes as Whispmind 6.2.0.
 - A release that holds a release of the original whose number Whispmind already used takes the next free patch
   number instead: after a Whispmind 6.1.1 with only its own changes, the original's 6.1.1 comes in Whispmind 6.1.2;
-  the original's 6.1.3 then comes as Whispmind 6.1.3.
+  the original's 6.1.3 then comes as Whispmind 6.1.3. The same goes for a minor number: after a Whispmind 6.5.0 of
+  its own, the original's 6.5.0 comes in Whispmind 6.5.1.
 
 Changes are described under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md). At a release they become its
 section: a paragraph on what it holds of the original and what Whispmind does differently, Whispmind's own

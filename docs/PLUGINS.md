@@ -561,9 +561,10 @@ dark themes included):
   new tab, if the plugin wants to handle it itself.
 - `ui.ai`: the pieces of the assistant's chat and of AI runs, for a plugin that draws a chat of its own:
   - `ChangeCards`, `{ answer, changes, asking }`: what an answer of `whispmind.ai.quick` changed or would change, with
-    Undo, Apply and Dismiss. `asking: true` hides the offers under the cards (to have such changes made at once, to
-    trust a space) while the answer itself asks the person something, such as whether it may look on the web: one
-    question at a time. `ApplyAtOnce` is the person's setting to have changes made at once, and `AboutMeLink` the way to
+    Undo, Apply and Dismiss, and above it whether it is done or waits. From version 6.5.0 on, two or more that wait stand
+    in one list with a box each. `asking: true` hides the offers under the cards (to have such changes made at once, to
+    trust a space, to say that a text is one's own) while the answer itself asks the person something, such as whether it
+    may look on the web: one question at a time. `ApplyAtOnce` is the person's setting to have changes made at once, and `AboutMeLink` the way to
     what they wrote about themselves.
   - `consentWords(message)`: `"yes"` or `"no"` when a message is made only of words that say so ("sure, go ahead",
     "ja, schau bitte im Internet nach", "lieber nicht"), in any of the app's languages. Null for anything else: "yes, but

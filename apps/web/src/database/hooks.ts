@@ -5,6 +5,7 @@ import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewCon
 import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { isPageLeft, onPageLeft } from "../lib/pageLeft";
+import { useLastErrors } from "../lib/queries";
 import { showAlert } from "../lib/confirm";
 import { optionIds, startOrderSave, withOption, withOptionEdit, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
 
@@ -245,7 +246,8 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
   const { pending } = useOfflineQueue();
   const qc = useQueryClient();
   const key = linkedKey(id, owner);
-  return useQuery({
+  const withLastError = useLastErrors();
+  const query = useQuery({
     queryKey: key,
     queryFn: async ({ signal }) => {
       const current = qc.getQueryData<DatabaseSnapshot>(key);
@@ -267,6 +269,7 @@ export function useDatabase(id: string, owner?: ViewOwner | null) {
     // Picks up changes made by other people, and asks again after a read that failed.
     refetchInterval: () => (document.visibilityState === "visible" ? 5000 : false),
   });
+  return withLastError(key.join("/"), query);
 }
 
 /** The most rows that the server deletes with one request. */

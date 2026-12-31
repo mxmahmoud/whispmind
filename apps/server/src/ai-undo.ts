@@ -4,7 +4,7 @@ import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AI_QUICK, AI_UNDO_DAYS, AI_UNDO_STATES, t, type AiStays, type AiUndoState, type CellValue, type DatabaseProperty, type DateValue } from "@whispmind/shared";
 import { forgetMade, noteMade, plainBlock, staysOf, titleIn } from "./ai-made.js";
-import { blockNames, readContent, readDoc, type ProseMirrorNode } from "./collab.js";
+import { blockNames, endsWithBlankLine, readContent, readDoc, type ProseMirrorNode } from "./collab.js";
 import { listProperties, toRow } from "./databases.js";
 import type { Db, DbLike } from "./db/index.js";
 import { aiRunProposals, aiRuns, pages } from "./db/schema.js";
@@ -80,10 +80,14 @@ function keptOf(p: Pick<ProposalRow, "undo" | "decidedAt">, now = Date.now()): K
   return keptSchema.safeParse(p.undo).data ?? null;
 }
 
+/** All that is kept of a change that was taken back once its time is over: that it was, for good. Without it, it would pass for made again. */
+const TAKEN_BACK = { state: "final" } as const;
+const wasTakenBack = ({ undo }: Pick<ProposalRow, "undo">): boolean => undo?.state === "undone" || undo?.state === "final";
+
 /** Whether a change can be undone or made again, and what stayed the last time, as its owner sees it. */
 export function undoView(p: Pick<ProposalRow, "undo" | "decidedAt">): { undo: AiUndoState | null; left: string[] } {
   const kept = keptOf(p);
-  if (!kept) return { undo: null, left: [] };
+  if (!kept) return { undo: wasTakenBack(p) ? TAKEN_BACK.state : null, left: [] };
   return { undo: kept.state === "working" ? (kept.from ?? null) : kept.state, left: kept.left };
 }
 
@@ -137,10 +141,13 @@ export function watchChange(app: FastifyInstance, userId: string, coming: Coming
       case "append": {
         if (!coming.blocks) return null;
         const blocks = (readContent(app.collab, db, coming.pageId).content ?? []) as unknown as Record<string, unknown>[];
-        const at = Math.max(0, blocks.length - coming.blocks);
-        const names = blockNames(readDoc(app.collab, db, coming.pageId));
+        const doc = readDoc(app.collab, db, coming.pageId);
+        const names = blockNames(doc);
+        // They stand before the empty line at its end.
+        const end = blocks.length > coming.blocks && endsWithBlankLine(doc) ? blocks.length - 1 : blocks.length;
+        const at = Math.max(0, end - coming.blocks);
         const above = at ? { block: blocks[at - 1]!, name: names[at - 1] ?? null } : null;
-        return keep({ kind: "blocks", pageId: coming.pageId, title: titleNow(db, coming.pageId), at, blocks: blocks.slice(at), names: names.slice(at), above });
+        return keep({ kind: "blocks", pageId: coming.pageId, title: titleNow(db, coming.pageId), at, blocks: blocks.slice(at, end), names: names.slice(at, end), above });
       }
       case "trash":
         return keep({ kind: "trash", id: coming.id, title: titleNow(db, coming.id) });
@@ -352,7 +359,7 @@ async function makeAgain(app: FastifyInstance, userId: string, call: Call, made:
     case "blocks": {
       const content = made.blocks.filter((_, i) => back.includes(i));
       try {
-        await call("POST", `/pages/${at(made.pageId)}/content`, { content: { type: "doc", content } });
+        await call("POST", `/pages/${at(made.pageId)}/content`, { content: { type: "doc", content }, beforeBlankLine: true });
         return { back: [...back], left: [] };
       } catch (err) {
         if (!(err instanceof ApiError)) throw err;
@@ -479,9 +486,12 @@ export function resumeUndo(db: Db) {
 /** Clears what is kept to undo changes made too long ago, and the quick answers of conversations that nobody keeps. */
 export function forgetOldUndo(db: Db, now = Date.now()) {
   const before = new Date(now - AI_UNDO_DAYS * DAY);
+  const over = and(isNotNull(aiRunProposals.undo), lt(aiRunProposals.decidedAt, before));
+  const back = sql`coalesce(json_extract(${aiRunProposals.undo}, '$.state'), '') in ('undone', 'final')`;
+  db.update(aiRunProposals).set({ undo: null }).where(and(over, sql`not ${back}`)).run();
   db.update(aiRunProposals)
-    .set({ undo: null })
-    .where(and(isNotNull(aiRunProposals.undo), lt(aiRunProposals.decidedAt, before)))
+    .set({ undo: TAKEN_BACK })
+    .where(and(over, back, sql`json_extract(${aiRunProposals.undo}, '$.made') is not null`))
     .run();
   forgetMade(db, before);
   db.delete(aiRuns)

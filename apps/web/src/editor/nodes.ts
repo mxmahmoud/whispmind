@@ -4,6 +4,7 @@ import { Details } from "@tiptap/extension-details";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { PageLinkView } from "./PageLinkView";
 import { pageIdFromElement, titleFromElement } from "./pageLinks";
+import { drawnAlike, linkSpecOf } from "./trashedLines";
 import { DatabaseBlockView } from "../database/DatabaseBlockView";
 import { CalendarBlockView } from "../database/CalendarBlockView";
 import { DateMentionView } from "./DateMentionView";
@@ -189,7 +190,15 @@ export const PageLink = Node.create<{ live: boolean; hrefFor: (pageId: string) =
     return node.attrs.title || t("common.untitled");
   },
   addNodeView() {
-    return this.options.live ? ReactNodeViewRenderer(PageLinkView, { as: "span" }) : null;
+    if (!this.options.live) return null;
+    return ReactNodeViewRenderer(PageLinkView, {
+      as: "span",
+      // Also when only its decoration changes, which says how to draw a link to a page in the trash (trashedLines.ts).
+      update: ({ oldNode, newNode, oldDecorations, newDecorations, updateProps }) => {
+        if (newNode !== oldNode || !drawnAlike(linkSpecOf(oldDecorations), linkSpecOf(newDecorations))) updateProps();
+        return true;
+      },
+    });
   },
   addCommands() {
     return {

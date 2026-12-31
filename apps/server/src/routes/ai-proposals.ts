@@ -1,11 +1,13 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { AI_QUICK, AI_UNDO_DAYS, t, type AiChangeEntry, type AiProposalPreview, type AiRunProposalView } from "@whispmind/shared";
+import { AI_QUICK, AI_UNDO_DAYS, t, type AiChangeEntry, type AiChangeLeft, type AiProposalPreview, type AiRunProposalView } from "@whispmind/shared";
 import {
+  applyAnswer,
   applyProposal,
   changesOf,
   currentChange,
+  dismissAnswer,
   dismissProposal,
   failInterrupted,
   previewOf,
@@ -25,7 +27,8 @@ import { requireAiRuns, startOf } from "./ai.js";
 /**
  * The changes an AI run suggested, or a quick answer made or suggested, over HTTP: their owner looks at one (what it would
  * write beside what is there now), applies it or dismisses it, takes an applied one back or makes it again. Each is decided
- * once. Only a person signed in to the app does any of it: neither the engine, nor a plugin acting for them, nor an API token can.
+ * once, alone or with others at one press. Only a person signed in to the app does any of it: neither the engine, nor a plugin
+ * acting for them, nor an API token can.
  *
  * What was applied can be taken back while AI runs are turned off, too: it takes no model.
  */
@@ -35,6 +38,10 @@ type ProposalParams = { Params: { id: string; pid: string } };
 
 /** `revision`: that of the preview they looked at (AiProposalPreview). */
 const applyInput = z.strictObject({ revision: z.string().max(100).optional() });
+
+/** Several of one run or answer, each with the revision that was on their screen: without one, nothing says what they looked at. */
+const someInput = z.strictObject({ proposals: z.array(z.strictObject({ id: z.string().min(1).max(64), revision: z.string().min(1).max(100) })).min(1).max(200) });
+const idsInput = z.strictObject({ ids: z.array(z.string().min(1).max(64)).min(1).max(200) });
 
 /** The pages and rows, each with the revision of what was shown of it (AiStays). */
 const trashInput = z.strictObject({ pages: z.array(z.strictObject({ id: z.string().min(1).max(64), revision: z.string().max(100) })).min(1).max(200) });
@@ -104,6 +111,19 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
     const user = withRuns(req);
     const { proposal, result } = ownChange(user.id, req.params);
     return { proposal: proposalView(app, user.id, dismissProposal(app, user.id, proposal), waitsIn(result)) };
+  });
+
+  // Several at one press: those that were in sight and chosen. What can't be applied as it was shown stays open and says why.
+  app.post<RunParams>("/runs/:id/apply", async (req): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }> => {
+    const user = decider(req, withRuns);
+    const run = ownRun(user.id, req.params.id);
+    return applyAnswer(app, user, run, parseBody(someInput, req.body).proposals, req);
+  });
+
+  app.post<RunParams>("/runs/:id/dismiss", async (req): Promise<{ changes: AiProposalPreview[] }> => {
+    const user = decider(req, withRuns);
+    const run = ownRun(user.id, req.params.id);
+    return { changes: dismissAnswer(app, user.id, run, parseBody(idsInput, req.body).ids) };
   });
 
   // What an undo left, as somebody else had added to it: moved to the trash all the same, once the person has seen what goes with it.

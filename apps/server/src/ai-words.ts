@@ -5,7 +5,7 @@ import type { Db } from "./db/index.js";
 import { aiTrustedSpaces, carriedWords, databaseProperties, syncLinks, workspaces } from "./db/schema.js";
 import { notFound } from "./http.js";
 import { noteOutside, outsideFacts } from "./ai-outside.js";
-import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.js";
+import { isTrashed, memberWorkspaceIds, pageReader, type PageReader } from "./permissions.js";
 
 /**
  * Whose words a text is that an answer was given to read: it decides whether a change of that answer may be made without a look
@@ -23,7 +23,8 @@ import { memberWorkspaceIds, pageReader, type PageReader } from "./permissions.j
  * The title of a page, the path to it, the names of a database, its columns and options, and what a column is for are texts of that place;
  * the name of a space is one of that space; the name of a person is their own text. Only the names of a database that a calendar or a public
  * form writes rows into aren't theirs: neither can write any. A link keeps the title of a page that was deleted for good, and a mention the name of an
- * account that was: whose words they are can't be told any more, so they count as a stranger's.
+ * account that was: whose words they are can't be told any more, so they count as a stranger's. The title of a page that is gone, or in the trash,
+ * isn't given to an answer at all (askingWords): it leads nowhere, and what isn't given holds nothing up.
  *
  * A space that the desktop app keeps in step with a server counts as one that others write in, also once it no longer does: who they are
  * isn't known on this side, nor whether a guest is among them, nor what came from outside. So a title or a name that stands in it of what
@@ -36,6 +37,11 @@ export interface Words {
   strangers: boolean;
   /** The spaces whose others may have written it, or NO_SPACE for one this person couldn't trust; none for the person's own words. */
   others: readonly string[];
+  /**
+   * Of a page from outside: what is noted so, that page or the nearest one above it; the page itself where a guest writes in its whole
+   * space, or where the person can't read that one. Absent where they can read neither.
+   */
+  from?: string;
 }
 
 /** Stands for a space nobody could trust: of the name of somebody the person shares no space with. */
@@ -57,6 +63,8 @@ export interface Places {
   person(id: string): Words;
   /** The same where the text of a page (`on`) holds the name, which stays when the account is gone: a stranger's then. */
   mentioned(id: string, on: string): Words;
+  /** Whether a page that a text names (`on`: the page of that text) is in the trash or gone for good. Not where it may only be on another computer. */
+  lost(id: string, on?: string): boolean;
 }
 
 export function placesOf(db: Db, userId: string, reader: PageReader = pageReader(db, userId)): Places {
@@ -107,10 +115,15 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     // With more above it than is looked at, the worst is assumed.
     if (chain.some((one) => one.cut)) return FROM_OUTSIDE;
     const above = space(first.workspaceId);
-    const strangers = chain.some((one) => (rows || one !== first) && facts.strangers(one));
+    const isFilled = (one: (typeof chain)[number]) => (rows || one !== first) && facts.strangers(one);
+    const marked = chain.find((one) => own(one.id).outside || isFilled(one));
+    const outside = above.outside || !!marked;
+    const roles = outside ? reader.roles(chain) : [];
+    const from = [marked, first].find((one) => one && roles[chain.indexOf(one)]);
     return {
-      outside: above.outside || strangers || chain.some((one) => own(one.id).outside),
-      strangers,
+      outside,
+      strangers: chain.some(isFilled),
+      ...(from ? { from: from.id } : {}),
       others: [...new Set([...above.others, ...(chain.some((one) => own(one.id).shared) ? [first.workspaceId] : []), ...chain.flatMap((one) => own(one.id).carried)])],
     };
   };
@@ -134,7 +147,8 @@ export function placesOf(db: Db, userId: string, reader: PageReader = pageReader
     return { ...MINE, others: [common.find((one) => trusted.has(one)) ?? common[0] ?? NO_SPACE] };
   });
   const mentioned = (id: string, on: string): Words => (roles.get(id) ? person(id) : gone(on));
-  return { page, names, space, person, mentioned };
+  const lost = (id: string, on = ""): boolean => page(id, on) === GONE || isTrashed(reader.chain(id));
+  return { page, names, space, person, mentioned, lost };
 }
 
 /** The spaces that the desktop app keeps in step with a server. */
@@ -145,18 +159,29 @@ export interface GivenWords {
   outside: boolean;
   /** The spaces whose others may have written some of it, trusted or not: what is trusted is asked again before a change is made. */
   others: Set<string>;
+  /** The first few pages, rows or databases that something from outside came of (Words.from). For the person to be told, and never for a model. */
+  from?: Set<string>;
 }
+
+/** How many of those are kept. */
+const FROM_KEPT = 3;
 
 export const nothingGiven = (): GivenWords => ({ outside: false, others: new Set() });
 
-export function giveWords(given: GivenWords, words: Pick<Words, "outside" | "others">) {
+function noteFrom(given: GivenWords, ids: Iterable<string>) {
+  for (const id of ids) if ((given.from ??= new Set()).size < FROM_KEPT) given.from.add(id);
+}
+
+export function giveWords(given: GivenWords, words: Pick<Words, "outside" | "others" | "from">) {
   if (words.outside) given.outside = true;
+  if (words.outside && words.from) noteFrom(given, [words.from]);
   for (const id of words.others) given.others.add(id);
 }
 
 /** Adds what one answer was given to what another was. */
-export function giveAll(given: GivenWords, more: { outside?: boolean; others?: Iterable<string> }) {
+export function giveAll(given: GivenWords, more: { outside?: boolean; others?: Iterable<string>; from?: Iterable<string> }) {
   given.outside ||= !!more.outside;
+  if (more.outside) noteFrom(given, more.from ?? []);
   for (const id of more.others ?? []) given.others.add(id);
 }
 
@@ -233,7 +258,7 @@ export function giveDatabase(db: Db, places: Places, given: GivenWords, database
   for (const { id } of people) if (typeof id === "string") giveWords(given, places.person(id));
 }
 
-/** Adds whose words the text of a page shows: its own, and the titles and names of what it links to and mentions. */
+/** Adds whose words the text of a page shows as it stands: its own, and the titles and names of what it links to and mentions, whatever became of that. */
 export function giveText(places: Places, given: GivenWords, pageId: string, content: ProseMirrorNode) {
   giveWords(given, places.page(pageId));
   const named = namedIn(content);
@@ -242,14 +267,16 @@ export function giveText(places: Places, given: GivenWords, pageId: string, cont
 }
 
 /**
- * Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is. `on`: the page
- * whose text it is.
+ * Asks of each page, row and account that a text would show whether it may be given, by `give`, which gets whose words it is and, of a page or
+ * row, its id. `on`: the page whose text it is. The title of a page that is in the trash or gone may never be: `give` isn't asked, and nothing is noted.
  */
-export const askingWords = (places: Places, give: (words: Words) => boolean, on = "") =>
-  Object.assign((id: string) => give(places.page(id, on)), {
-    among: (_databaseId: string, rowIds: readonly string[]) => rowIds.filter((id) => give(places.page(id))),
+export const askingWords = (places: Places, give: (words: Words, pageId?: string) => boolean, on = "") => {
+  const may = (id: string, on = "") => !places.lost(id, on) && give(places.page(id, on), id);
+  return Object.assign((id: string) => may(id, on), {
+    among: (_databaseId: string, rowIds: readonly string[]) => rowIds.filter((id) => may(id)),
     person: (id: string) => give(places.mentioned(id, on)),
   });
+};
 
 /** Those of these spaces that aren't trusted. */
 export const untrusted = (others: Iterable<string>, trusted: ReadonlySet<string>): string[] => [...others].filter((id) => !trusted.has(id));

@@ -9,20 +9,23 @@ import { api } from "../lib/api";
 import { forInputMethod } from "../lib/focus";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
+import { goneOf } from "../lib/trash";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { focusOnOpen } from "../lib/mobile";
+import { GoneBlock } from "../components/InTrash";
 import { DatabaseTable, DatabaseViews, saysNoDatabase } from "./DatabaseTable";
 import { useDatabase, useDatabaseList } from "./hooks";
 import { t } from "@whispmind/shared";
 import { dirFor } from "../lib/direction";
 
 /** Database embedded in a page's content. */
-export function DatabaseBlockView({ node, extension, editor, updateAttributes }: NodeViewProps) {
+export function DatabaseBlockView({ node, extension, editor, updateAttributes, deleteNode }: NodeViewProps) {
   const pageId = node.attrs.pageId as string | null;
   const token = extension.options.publicToken as string | null;
   const hostId = extension.options.pageId as string | null;
   const linkId = node.attrs.linkId as string | null;
+  const onRemove = editor.isEditable ? deleteNode : undefined;
   // A linked view's own views: they belong to this block in this page.
   const owner = node.attrs.linked && hostId && linkId ? { pageId: hostId, blockId: linkId } : null;
   if (node.attrs.linked)
@@ -38,7 +41,7 @@ export function DatabaseBlockView({ node, extension, editor, updateAttributes }:
           ) : token ? (
             <PublicDatabase id={pageId} token={token} owner={owner} />
           ) : (
-            <LinkedDatabase id={pageId} owner={owner} />
+            <LinkedDatabase id={pageId} owner={owner} onRemove={onRemove} />
           )}
         </InnerDrags>
       </NodeViewWrapper>
@@ -53,7 +56,7 @@ export function DatabaseBlockView({ node, extension, editor, updateAttributes }:
         ) : token ? (
           <PublicDatabase id={pageId} token={token} />
         ) : (
-          <LiveDatabase id={pageId} />
+          <LiveDatabase id={pageId} onRemove={onRemove} />
         )}
       </InnerDrags>
     </NodeViewWrapper>
@@ -78,9 +81,10 @@ function Heading({ title, to }: { title: string; to?: string }) {
   return <div className="mb-1 text-lg font-semibold">{to ? <Link to={to} className="hover:underline">{text}</Link> : text}</div>;
 }
 
-function LiveDatabase({ id }: { id: string }) {
+function LiveDatabase({ id, onRemove }: { id: string; onRemove?: () => void }) {
   // Shares the cache with the table below, so this costs no extra request.
   const db = useDatabase(id);
+  if (db.isError && goneOf(db.error)) return <GoneBlock error={db.error} onRemove={onRemove} />;
   return (
     <>
       {db.data && (atLeast(db.data.role, "editor") ? <EditableHeading key={id} data={db.data} /> : <Heading title={db.data.title} to={`/page/${id}`} />)}
@@ -120,11 +124,10 @@ function EditableHeading({ data }: { data: DatabaseData }) {
  * A database shown with views of its own. The title is the original's, and leads to it: renaming it here would rename
  * the database everywhere.
  */
-function LinkedDatabase({ id, owner }: { id: string; owner: ViewOwner | null }) {
+function LinkedDatabase({ id, owner, onRemove }: { id: string; owner: ViewOwner | null; onRemove?: () => void }) {
   const db = useDatabase(id, owner);
   // After any other failure DatabaseTable shows what there is.
-  if (db.isError && saysNoDatabase(db.error))
-    return <div className="rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700">🔒 {t("linkedView.unavailable")}</div>;
+  if (db.isError && saysNoDatabase(db.error)) return <GoneBlock error={db.error} onRemove={onRemove} unknown={t("linkedView.unavailable")} />;
   return (
     <>
       {db.data && <LinkedHeading title={db.data.title} icon={db.data.icon} to={`/page/${id}`} />}

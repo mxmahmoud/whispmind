@@ -208,6 +208,34 @@ describe("undoing an applied change", () => {
     expect(await contentOf(page)).toBe("Above\n\nFirst\n\nMilk\n\n- one more\n- two\n\nBelow\n\nMilk\n\nLast");
   });
 
+  it("adds to a list right below it, before the empty line that the editor keeps at the end of a page", async () => {
+    const page = await boris.createPage(team, "Notes");
+    ok(await boris.post(`/api/pages/${page}/content`, { markdown: "- Keys" }));
+    // As the editor does once the page is open and ends with a list; the line was typed on once, and emptied.
+    await editContent(app.collab, app.db, page, (d) => {
+      const line = new Y.XmlElement("paragraph");
+      line.insert(0, [new Y.XmlText("")]);
+      d.getXmlFragment(CONTENT_FIELD).push([line]);
+    }, null);
+    const types = () => readContent(app.collab, app.db, page).content!.map((n) => n.type);
+    const first = await one("append_to_page", { pageId: page, markdown: "- Lamps" });
+    const second = await one("append_to_page", { pageId: page, markdown: "- Salt\n\nThat is all" });
+    expect(types()).toEqual(["bulletList", "bulletList", "bulletList", "paragraph", "paragraph"]);
+    const all = await contentOf(page);
+    expect(await undo(first)).toMatchObject({ undo: "undone", left: [] });
+    expect(await undo(second)).toMatchObject({ undo: "undone", left: [] });
+    expect([types(), (await contentOf(page)).trim()]).toEqual([["bulletList", "paragraph"], "- Keys"]);
+    expect(await redo(first)).toMatchObject({ undo: "redone", left: [] });
+    expect(await redo(second)).toMatchObject({ undo: "redone", left: [] });
+    expect(await contentOf(page)).toBe(all);
+    // An empty page has nothing but such a line: what is added takes its place.
+    const empty = await boris.createPage(team, "Empty");
+    await editContent(app.collab, app.db, empty, (d) => d.getXmlFragment(CONTENT_FIELD).push([new Y.XmlElement("paragraph")]), null);
+    const only = await one("append_to_page", { pageId: empty, markdown: "- Milk" });
+    expect(readContent(app.collab, app.db, empty).content!.map((n) => n.type)).toEqual(["bulletList"]);
+    expect(await undo(only)).toMatchObject({ undo: "undone", left: [] });
+  });
+
   it("takes out callouts and toggles it added, and none of the blocks above them", async () => {
     const page = await boris.createPage(team, "Ideas");
     ok(await boris.post(`/api/pages/${page}/content`, { markdown: "One\n\nTwo\n\nThree" }));
@@ -800,6 +828,26 @@ describe("how long it is kept", () => {
     expect(stored(kept)).toBeUndefined();
     app.db.delete(users).where(eq(users.id, aliceId)).run();
     expect(stored(hers)).toBeUndefined();
+  });
+
+  it("is still said of what was taken back once that is over: it never passes for made again", async () => {
+    const base = await database("Tasks");
+    const add = (title: string): [string, Record<string, unknown>] => ["add_database_row", { databaseId: base.id, rows: [{ values: { [base.ids.title!]: title } }] }];
+    const [stays, back, again] = [await one(...add("A")), await one(...add("B")), await one(...add("C"))];
+    await undo(back);
+    await undo(again);
+    ok(await boris.post(`${again.url}/redo`));
+    const now = async (of: Suggested) => (ok(await boris.get(`/api/ai/runs/${of.runId}/changes`)).json() as { changes: AiProposalPreview[] }).changes[0]!.proposal.undo;
+    const all = async () => [await now(stays), await now(back), await now(again)];
+    expect(await all()).toEqual(["ready", "undone", "redone"]);
+    app.db.update(aiRunProposals).set({ decidedAt: new Date(Date.now() - 31 * DAY) }).run();
+    expect(await all()).toEqual([null, "final", null]);
+    // What it took is cleared all the same, and nothing brings it back.
+    forgetOldUndo(app.db);
+    expect([stored(stays).undo, stored(back).undo, stored(again).undo]).toEqual([null, { state: "final" }, null]);
+    expect(await all()).toEqual([null, "final", null]);
+    expect(code(await boris.post(`${back.url}/redo`))).toEqual([409, "proposal_undone"]);
+    expect(await titles(base)).toEqual(["A", "C"]);
   });
 });
 

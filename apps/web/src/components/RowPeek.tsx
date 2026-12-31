@@ -7,7 +7,7 @@ import { forInputMethod } from "../lib/focus";
 import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
-import { keys, usePage } from "../lib/queries";
+import { inTrash, keys, usePage } from "../lib/queries";
 import { useRowScrollMemory } from "../lib/scrollMemory";
 import { pageTitle } from "../lib/tree";
 import { usePageFontFamily } from "../lib/fonts";
@@ -16,6 +16,7 @@ import { RowProperties } from "../database/RowProperties";
 import { PageEditor } from "../editor/PageEditor";
 import { Backlinks } from "./Backlinks";
 import { IconPicker } from "./IconPicker";
+import { PageInTrash } from "./InTrash";
 import { AddCoverButton, PageCover, type CoverPatch } from "./PageCover";
 import { useClosing } from "./ui";
 import { focusTitle, takeNewPage, useNameNewPages } from "../lib/newPage";
@@ -121,6 +122,7 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
     read: async (ask) => (await ask<{ page: PageDetail }>(`/pages/${id}`)).page,
   });
   const data = page.isError && !unanswered ? undefined : page.data;
+  const trashed = inTrash(page.error);
   // In the place of a row that can't be shown: why, if that is known, and what comes of it.
   const [why, next] = unanswered ? [failureText(page.error), t("editor.reconnecting")] : [t("page.notFound"), t("page.notFoundHelp")];
   return (
@@ -178,6 +180,10 @@ function PeekPanel({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         ) : data ? (
           <PeekContent page={data} />
+        ) : trashed ? (
+          <div className="px-10 pt-10 text-neutral-500">
+            <PageInTrash page={trashed} small />
+          </div>
         ) : (
           <div className="px-10 pt-10 text-neutral-500">
             <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">{why || next}</h2>

@@ -291,7 +291,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     if (!getWorkspace(req.params.id) || !scopeAllows(req.params.id)) throw notFound();
     const rows = db
-      .select()
+      .select({ id: pages.id, kind: pages.kind, title: pages.title, icon: pages.icon, deletedAt: pages.deletedAt })
       .from(pages)
       .where(and(eq(pages.workspaceId, req.params.id), isNotNull(pages.deletedAt)))
       .orderBy(desc(pages.deletedAt))

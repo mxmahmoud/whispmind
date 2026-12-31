@@ -217,7 +217,7 @@ export const AI_ACTIVITY_MAX = 30;
  * - ready: it can;
  * - undone: it was, and can be made again;
  * - redone: it was made again: that was the last time;
- * - final: it was taken back, and can't be made again (nothing of it is left to put back).
+ * - final: it was taken back, and can't be made again (nothing of it is left to put back, or its time is over).
  */
 export const AI_UNDO_STATES = ["ready", "undone", "redone", "final"] as const;
 export type AiUndoState = (typeof AI_UNDO_STATES)[number];
@@ -652,6 +652,14 @@ export interface AiLeftOut {
   columns: string[];
 }
 
+/** What goes to the trash along with a page or a row. */
+export interface AiGoesAlong {
+  /** How many pages, rows and databases are below it and aren't in the trash by themselves. */
+  pages: number;
+  /** The ids of the pages above it that the person can read: together with one of these it is counted once. */
+  above: string[];
+}
+
 /** A change a run suggests, as its owner sees it in the run (what exactly it would write comes with its preview). */
 export interface AiRunProposalView {
   id: string;
@@ -667,7 +675,7 @@ export interface AiRunProposalView {
   /** Null when all the model wrote is in it. */
   leftOut: AiLeftOut | null;
   status: AiProposalStatus;
-  /** What applying it made or changed: the id of a page, a row or, for several rows, their database (all open at /page/:id). */
+  /** What applying it made or changed, while its owner can open it: the id of a page, a row or, for several rows, their database (all at /page/:id). */
   appliedRef: string | null;
   /** Rows added before one was refused (they are the first of the suggestion's rows); 0 for anything else. */
   added: number;
@@ -682,12 +690,25 @@ export interface AiRunProposalView {
   trust: AiTrustSpace[];
   /** With "untrusted": nobody else can read what it writes, and it waits only for what was read for it. */
   onlyRead?: true;
+  /**
+   * With "outside", also once it is applied: the first pages from outside that were read for it, as far as its owner can read them. Their
+   * names are outside texts as well: to show to the person, and not to be given to a model.
+   */
+  outsideRead?: AiProposalPlace[];
+  /** Of a page or row that goes to the trash, or is there, as long as its owner can read it: what goes with it. */
+  along?: AiGoesAlong;
   /** Whether it can be taken back; null when there is nothing to take back (any more: AI_UNDO_DAYS). */
   undo: AiUndoState | null;
   /** What stayed when it was taken back or made again, since somebody has changed it: names, to show as plain text. */
   left: string[];
   /** Of what stayed, the pages and rows that others added to, which may be moved to the trash all the same. */
   stays: AiStays[];
+}
+
+/** POST /api/ai/runs/:id/apply: a change that stayed open, and why, in its owner's language, to show as is. */
+export interface AiChangeLeft {
+  id: string;
+  reason: string;
 }
 
 /** GET /api/ai/changes: a change that was applied, in the list of its owner. */

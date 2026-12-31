@@ -1,5 +1,5 @@
 /** The routes of AI runs (apps/server/src/routes/ai.ts). Runs are not started here: the assistant's chat does that. */
-import type { AiAboutMe, AiChangeEntry, AiInfo, AiOwnRun, AiProposalPreview, AiRunPreview, AiRunProposalView, AiRunView, AiSpaceTrust, AiStays, Locale } from "@whispmind/shared";
+import type { AiAboutMe, AiChangeEntry, AiChangeLeft, AiInfo, AiOwnRun, AiProposalPreview, AiRunPreview, AiRunProposalView, AiRunView, AiSpaceTrust, AiStays, Locale } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 
 /** What POST /api/ai/runs/preview takes for a question of the chat. */
@@ -30,8 +30,16 @@ const id = encodeURIComponent;
 /** Runs turned off or a run that is gone (404), or a guest who may not run anything (403): nothing to show, which is no error. */
 const absent = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 403);
 
+const hasCode = (e: unknown, ...codes: string[]) => e instanceof ApiError && codes.includes(e.code);
+
 /** Refused because administrators have turned AI runs off, perhaps since they were offered. The error's own text says so. */
-export const isRunsOff = (e: unknown) => e instanceof ApiError && e.code === "ai_runs_off";
+export const isRunsOff = (e: unknown) => hasCode(e, "ai_runs_off");
+/** Things changed since the preview was made: it is shown again, and says so itself. */
+export const asksToLookAgain = (e: unknown) => hasCode(e, "proposal_changed", "proposal_overwrites");
+/** Decided already, by a second press or in another tab, is no failure: the item then shows what became of it. */
+export const unlessDecided = (e: unknown) => {
+  if (!hasCode(e, "proposal_decided")) throw e;
+};
 
 export const aiRunsApi = {
   info: (): Promise<AiInfo | null> =>
@@ -53,6 +61,11 @@ export const aiRunsApi = {
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/apply`, { method: "POST", body: { revision } }),
   dismissProposal: (runId: string, proposalId: string) =>
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/dismiss`, { method: "POST" }),
+  /** Applies several at one press, as they are on screen. What has changed since, or can't be made, stays open: `left` says why. */
+  applySome: (answer: string, shown: readonly AiProposalPreview[]) =>
+    api<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }>(`/ai/runs/${id(answer)}/apply`, { method: "POST", body: { proposals: shown.map((c) => ({ id: c.proposal.id, revision: c.revision })) } }),
+  dismissSome: (answer: string, shown: readonly AiProposalPreview[]) =>
+    api<{ changes: AiProposalPreview[] }>(`/ai/runs/${id(answer)}/dismiss`, { method: "POST", body: { ids: shown.map((c) => c.proposal.id) } }),
   /** What a quick answer changed or would change, as it is now, also while AI runs are turned off; null: gone. */
   changes: (answer: string): Promise<AiProposalPreview[] | null> =>
     api<{ changes: AiProposalPreview[] }>(`/ai/runs/${id(answer)}/changes`).then(

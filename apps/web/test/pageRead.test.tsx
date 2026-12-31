@@ -1,5 +1,6 @@
 import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IN_TRASH, type InTrash } from "@whispmind/shared";
 
 // What a page shows when the server can't tell anything about it for a while. Only its answer that there is no such page,
 // or none for this person, takes the page away: after anything else it stays as it is, and is asked for again.
@@ -29,7 +30,7 @@ vi.mock("../src/plugins/registry", async () => ({ usePlugins: (await import("./l
 vi.mock("../src/database/DatabaseTable", () => ({ DatabaseTable: () => <table /> }));
 vi.mock("../src/database/RowProperties", () => ({ RowProperties: () => null }));
 vi.mock("../src/components/DatabaseIntro", () => ({ DatabaseIntro: () => null }));
-vi.mock("../src/components/SidebarLayout", () => ({ MenuButton: () => null }));
+vi.mock("../src/components/SidebarLayout", () => ({ MenuButton: () => <i data-menu-button="" /> }));
 vi.mock("../src/components/SyncStatus", () => ({ SyncStatus: () => null }));
 vi.mock("../src/components/EditedAt", () => ({ EditedAt: () => null }));
 vi.mock("../src/components/IconPicker", () => ({ IconPicker: () => null }));
@@ -52,13 +53,17 @@ const READ = "/pages/p1";
 const DETAILS = "/pages/p1?visit=false";
 
 let kind: "page" | "database";
+/** What the server says of the page while it is in the trash. */
+let trashed: InTrash | null;
 beforeEach(() => {
   setup();
   kind = "page";
+  trashed = null;
   const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
   // The stand-in knows one page, and leaves out what stands around its text.
   vi.stubGlobal("fetch", async (url: string, init?: object) => {
     const other = url.startsWith("/api/pages/p2");
+    if (trashed && url.startsWith("/api/pages/p1")) return new Response(JSON.stringify({ error: IN_TRASH, message: "Not found", details: trashed }), { status: 404, headers: { "content-type": "application/json" } });
     const answer = await others(other ? url.replace("p2", "p1") : url, init);
     if (!answer.ok || !/^\/api\/pages\/p\d/.test(url)) return answer;
     const { page } = (await answer.json()) as { page: object };
@@ -161,6 +166,24 @@ describe("an open page that can't be read again", () => {
     await event();
     expect(says()).toContain(NOT_FOUND);
     expect(find("[data-editor-shown]")).toBeNull();
+  });
+
+  it("says so when it is in the trash, with a way to the menu, and is there again with its editor once it is back", async () => {
+    await draw(<Shown />);
+    trashed = { kind: "page", title: "Ideas", icon: null, restoreId: "p1", mayRestore: false };
+    await event();
+    expect(says().trim()).toBe("IdeasThis page is in the trash.");
+    expect([find("[data-editor-shown]"), find("button")]).toEqual([null, null]);
+    // The header has gone with the page, and on a phone the menu opens from there.
+    expect(find("[data-menu-button]")).not.toBeNull();
+    trashed = null;
+    await event();
+    await pass(1000);
+    expect([find("[data-editor-shown]") !== null, takesInput()]).toEqual([true, true]);
+    server.role = null;
+    await event();
+    expect(says()).toContain(NOT_FOUND);
+    expect(find("[data-menu-button]")).not.toBeNull();
   });
 
   it("is not found when that is the answer after a failed one", async () => {

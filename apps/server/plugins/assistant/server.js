@@ -97,6 +97,7 @@ const TEXTS = {
     empty: "Select some text first.",
     tooLong: "The selection is too long (at most {max} characters).",
     noQuestion: "Type a question.",
+    questionLong: "A question can have at most {max} characters. Shorten it, or send it in parts.",
     noLanguage: "Choose a language.",
     limit: "You have used today's {n} requests. The count starts again at midnight.",
     limitAll: "Today's {n} requests for everyone are used up. The count starts again at midnight.",
@@ -139,6 +140,7 @@ const TEXTS = {
     empty: "Sélectionnez d'abord du texte.",
     tooLong: "La sélection est trop longue ({max} caractères au plus).",
     noQuestion: "Tapez une question.",
+    questionLong: "Une question ne peut pas dépasser {max} caractères. Raccourcissez-la ou envoyez-la en plusieurs fois.",
     noLanguage: "Choisissez une langue.",
     limit: "Vous avez utilisé les {n} demandes du jour. Le compte repart à zéro à minuit.",
     limitAll: "Les {n} demandes du jour pour tout le monde sont utilisées. Le compte repart à zéro à minuit.",
@@ -182,6 +184,7 @@ const TEXTS = {
     empty: "Wähle zuerst Text aus.",
     tooLong: "Die Auswahl ist zu lang (höchstens {max} Zeichen).",
     noQuestion: "Gib eine Frage ein.",
+    questionLong: "Eine Frage darf höchstens {max} Zeichen lang sein. Kürze sie oder sende sie in Teilen.",
     noLanguage: "Wähle eine Sprache.",
     limit: "Du hast die {n} Anfragen von heute verbraucht. Die Zählung beginnt um Mitternacht neu.",
     limitAll: "Die {n} Anfragen von heute für alle sind verbraucht. Die Zählung beginnt um Mitternacht neu.",
@@ -225,6 +228,7 @@ const TEXTS = {
     empty: "Selecciona primero un texto.",
     tooLong: "La selección es demasiado larga ({max} caracteres como máximo).",
     noQuestion: "Escribe una pregunta.",
+    questionLong: "Una pregunta puede tener como máximo {max} caracteres. Acórtala o envíala por partes.",
     noLanguage: "Elige un idioma.",
     limit: "Has usado las {n} solicitudes de hoy. La cuenta vuelve a cero a medianoche.",
     limitAll: "Se han usado las {n} solicitudes de hoy para todos. La cuenta vuelve a cero a medianoche.",
@@ -267,6 +271,7 @@ const TEXTS = {
     empty: "Seleziona prima del testo.",
     tooLong: "La selezione è troppo lunga (al massimo {max} caratteri).",
     noQuestion: "Scrivi una domanda.",
+    questionLong: "Una domanda può avere al massimo {max} caratteri. Accorciala o inviala in più parti.",
     noLanguage: "Scegli una lingua.",
     limit: "Hai usato le {n} richieste di oggi. Il conteggio riparte a mezzanotte.",
     limitAll: "Le {n} richieste di oggi per tutti sono esaurite. Il conteggio riparte a mezzanotte.",
@@ -309,6 +314,7 @@ const TEXTS = {
     empty: "Önce bir metin seçin.",
     tooLong: "Seçim çok uzun (en fazla {max} karakter).",
     noQuestion: "Bir soru yazın.",
+    questionLong: "Bir soru en fazla {max} karakter olabilir. Kısaltın veya parça parça gönderin.",
     noLanguage: "Bir dil seçin.",
     limit: "Bugünkü {n} isteğinizin hepsini kullandınız. Sayım gece yarısı yeniden başlar.",
     limitAll: "Bugün herkes için ayrılan {n} istek tükendi. Sayım gece yarısı yeniden başlar.",
@@ -351,6 +357,7 @@ const TEXTS = {
     empty: "حدّد نصًا أولًا.",
     tooLong: "النص المحدد طويل جدًا (الحد الأقصى {max} حرف).",
     noQuestion: "اكتب سؤالًا.",
+    questionLong: "لا يمكن أن يزيد السؤال على {max} حرف. اختصره أو أرسله على أجزاء.",
     noLanguage: "اختر لغة.",
     limit: "استخدمت كل طلباتك لليوم ({n}). يبدأ العدّ من جديد عند منتصف الليل.",
     limitAll: "استُنفدت طلبات اليوم المتاحة للجميع ({n}). يبدأ العدّ من جديد عند منتصف الليل.",
@@ -486,9 +493,14 @@ const EVENTS = /\u0005[^\n]*(?:\n|$)/g;
 /** The marks of a stream, which no text of a model may hold. */
 const MARKS = /[\u0000-\u0005]/g;
 
-/** Turns of a conversation kept, and the longest message. */
+/**
+ * Turns of a conversation that are given to the model, and the longest message: an answer is cut there, a question that is longer is
+ * refused (client.js, MAX_QUESTION).
+ */
 export const MAX_TURNS = 20;
 const MAX_MESSAGE = 8000;
+/** The longest question about a passage. */
+const MAX_ASKED = 2000;
 /**
  * Of the conversation, what goes with a question worked out in steps: its last messages, each as long as the server keeps
  * of one (MAX_TURN in ai-recipes.ts). A run gives its calls the latest answer at length, and says where it cut.
@@ -941,13 +953,10 @@ export function activate(whispmind) {
   /** The effort of a request: the administrator's for the use, or what the person chose (`effort` of the body). */
   const levelOf = (user, use, body) => chosenLevel(efforts, use, body?.effort, { guest: user.role === "guest" });
   /**
-   * The effort of an answer to a spoken question: the one the person chose for the conversation, else the fast one, or none
-   * at all where administrators turned thinking off for the chat. Who speaks waits for every second of it.
+   * The effort of an answer to a spoken question: the one the person chose (`chose`), else the fast one, or none at all where
+   * administrators turned thinking off for the chat. Who speaks waits for every second of it.
    */
-  const quickLevel = (user, body) => {
-    const chosen = user.role !== "guest" && Object.hasOwn(PRESETS, body?.effort) && PRESETS[body.effort];
-    return chosen ? levelOf(user, "chat", body) : efforts.chat === "off" ? "off" : PRESETS.fast;
-  };
+  const quickLevel = (user, body, chose) => (chose ? levelOf(user, "chat", body) : efforts.chat === "off" ? "off" : PRESETS.fast);
 
   /**
    * The effort fields and larger limits a service refused (HTTP 400), for its address and model: they are left out
@@ -1074,6 +1083,11 @@ export function activate(whispmind) {
     return { people: meter.all(), kept: KEPT_DAYS, today: today(), price };
   });
 
+  /** A question that is too long is refused, and never cut: its end may be what matters. */
+  const checkLength = (question, max = MAX_MESSAGE) => {
+    if (question.length > max) throw fail(400, "too_long", "questionLong", { max: max.toLocaleString(whispmind.locale()) });
+  };
+
   whispmind.route("POST", "/run", async ({ user, body, signal }) => {
     if (!allowed(user)) throw fail(403, "forbidden", "guests");
     const b = body && typeof body === "object" ? body : {};
@@ -1086,9 +1100,10 @@ export function activate(whispmind) {
     if (!passage) throw fail(400, "empty", "empty");
     if (passage.length > MAX_TEXT) throw fail(400, "too_long", "tooLong", { max: MAX_TEXT.toLocaleString(whispmind.locale()) });
     const language = typeof b.language === "string" ? b.language.trim().slice(0, 60) : "";
-    const question = typeof b.question === "string" ? b.question.trim().slice(0, 2000) : "";
+    const question = typeof b.question === "string" ? b.question.trim() : "";
     if (action === "translate" && !language) throw fail(400, "no_language", "noLanguage");
     if (action === "ask" && !question) throw fail(400, "no_question", "noQuestion");
+    if (action === "ask") checkLength(question, MAX_ASKED);
     if (!configured) throw fail(409, "not_configured", "notConfigured");
 
     const tag = fence.tag("passage");
@@ -1098,18 +1113,19 @@ export function activate(whispmind) {
 
   /** The conversation a request sends (the browser keeps it): its last turns, starting with a question and ending with one. */
   const sentTurns = (b) => {
-    const messages = lastTurns(
-      (Array.isArray(b.messages) ? b.messages : []).filter(
-        (m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim(),
-      ),
+    const sent = (Array.isArray(b.messages) ? b.messages : []).filter(
+      (m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim(),
     );
-    if (!messages.length || messages[messages.length - 1].role !== "user") throw fail(400, "no_question", "noQuestion");
-    return messages;
+    const last = sent.at(-1);
+    if (last?.role !== "user") throw fail(400, "no_question", "noQuestion");
+    checkLength(last.content);
+    return lastTurns(sent);
   };
   /** The question of a request in a kept conversation. */
   const questionOf = (b) => {
-    const question = typeof b.question === "string" ? b.question.trim().slice(0, MAX_MESSAGE) : "";
+    const question = typeof b.question === "string" ? b.question.trim() : "";
     if (!question) throw fail(400, "no_question", "noQuestion");
+    checkLength(question);
     return question;
   };
 
@@ -1840,9 +1856,11 @@ export function activate(whispmind) {
     const spoken = b.spoken === true;
     const effort = b.effort ?? chat?.data.effort;
     // A typed question is answered at the effort of the conversation, as any answer of the chat is: the administrators' for
-    // the chat, or what the person chose. A spoken one is answered fast unless the person chose.
-    const chose = user.role !== "guest" && Object.hasOwn(PRESETS, effort) && !!PRESETS[effort];
-    const level = spoken ? quickLevel(user, { effort }) : levelOf(user, "chat", { effort });
+    // the chat, or what the person chose. A spoken one is answered fast unless the person chose in this very conversation, which the
+    // browser says (`effortChosen`) or the conversation: earlier versions took the effort chosen last over into every new one.
+    const chosenHere = (b.effortChosen ?? chat?.data.effortChosen) === true;
+    const chose = user.role !== "guest" && Object.hasOwn(PRESETS, effort) && !!PRESETS[effort] && (!spoken || chosenHere);
+    const level = spoken ? quickLevel(user, { effort }, chose) : levelOf(user, "chat", { effort });
     // How often the model may be asked for one answer, and how long its lookups may take: more at a higher effort.
     const preset = chose ? effort : spoken ? "fast" : "default";
     const { turns, lookMs } = whispmind.ai.lookLimits;

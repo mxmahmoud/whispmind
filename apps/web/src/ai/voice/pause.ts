@@ -31,5 +31,10 @@ export function createPause(pauseMs = PAUSE_MS) {
       if (!spoke) return "quiet";
       return now - quietSince >= pauseMs ? "over" : "speaking";
     },
+    /** Waits anew for somebody to speak, in the room it knows by now. */
+    again() {
+      spoke = false;
+      loudSince = null;
+    },
   };
 }

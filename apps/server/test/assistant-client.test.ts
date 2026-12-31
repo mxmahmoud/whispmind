@@ -43,7 +43,6 @@ function engineWith(opts: { asking?: any; wait?: (ms: number) => Promise<void>; 
   const calls: Call[] = [];
   const streams: Call[] = [];
   const ended: any[] = [];
-  const remembered: string[] = [];
   const engine = createEngine({
     api: async (path: string, init: any) => {
       calls.push({ path, init });
@@ -68,10 +67,9 @@ function engineWith(opts: { asking?: any; wait?: (ms: number) => Promise<void>; 
       consentGone: "No longer asked.",
     },
     onEnd: (S: any) => ended.push(S),
-    remember: (v: string) => remembered.push(v),
     wait: opts.wait ?? (async () => {}),
   });
-  return { engine, calls, streams, ended, remembered };
+  return { engine, calls, streams, ended };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -454,9 +452,9 @@ describe("a conversation kept on the server", () => {
     await engine.setEffort(S, "thorough");
     const result = await engine.send(S, "  When?  ", page);
     expect(result).toEqual({ ok: true });
-    expect(calls[0]).toEqual({ path: "/chats", init: { method: "POST", body: { scope: "page", effort: "thorough", pageId: "p1", pageTitle: "Notes" } } });
+    expect(calls[0]).toEqual({ path: "/chats", init: { method: "POST", body: { scope: "page", effort: "thorough", effortChosen: true, pageId: "p1", pageTitle: "Notes" } } });
     expect(streams).toEqual([
-      { path: "/chat", init: { method: "POST", body: { chatId: "c1", question: "When?", askId: expect.stringMatching(ASK_ID), effort: "thorough", title: "Notes", text: "Launch on March 12." }, signal: expect.anything() } },
+      { path: "/chat", init: { method: "POST", body: { chatId: "c1", question: "When?", askId: expect.stringMatching(ASK_ID), effort: "thorough", effortChosen: true, title: "Notes", text: "Launch on March 12." }, signal: expect.anything() } },
     ]);
     expect(S).toMatchObject({ chatId: "c1", title: "When?", running: false, notice: null });
     expect(S.messages).toEqual([
@@ -498,6 +496,25 @@ describe("a conversation kept on the server", () => {
     const E = empty.engine.session("page:p1", "page", "p1");
     await empty.engine.send(E, "Q", page);
     expect(E.messages[1]).toMatchObject({ content: "", error: "No answer." });
+  });
+
+  it("sends no question that is stopped while its conversation is still being made, and leaves no empty one", async () => {
+    let made = (_: unknown) => {};
+    const { engine, calls, streams } = engineWith({
+      api: (path) => (path === "/chats" ? new Promise((resolve) => (made = resolve)) : null),
+      stream: () => answer(head({ chat: { id: "c1", title: "Q" }, sources: [], help: [] }), "A"),
+    });
+    const S = engine.session("page:p1", "page", "p1");
+    const sent = engine.send(S, "Move all appointments to Friday", page);
+    engine.stop(S);
+    made({ chat: { id: "c1", title: "" } });
+    expect(await sent).toEqual({ ok: false, restore: true });
+    expect([streams, S.running, S.messages, S.chatId]).toEqual([[], false, [], null]);
+    expect(calls.map((c) => [c.path, c.init.method])).toEqual([["/chats", "POST"], ["/chats/c1", "DELETE"]]);
+    // The next one is a question like any other.
+    const next = engine.send(S, "Q", page);
+    made({ chat: { id: "c1", title: "" } });
+    expect(await next).toEqual({ ok: true });
   });
 
   it("keeps a stopped answer shown as stopped, and asks again once the server has kept it", async () => {
@@ -1942,25 +1959,52 @@ describe("the conversations opened, changed and deleted", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("starts a new conversation in place of the old, with the effort chosen last", async () => {
-    const { engine, remembered, calls } = engineWith({ api: () => ({ chat: { id: "c1", effort: "thorough" } }) });
+  it("starts a new conversation in place of the old at the standard effort, and says of a question whether another was chosen there", async () => {
+    const chats: Record<string, object> = { c1: { effort: "max", effortChosen: true }, c2: { effort: "default" }, c3: { effort: "max" } };
+    const { engine, calls, streams } = engineWith({
+      info: { ...KEPT_INFO, efforts: ["default", "fast", "thorough", "max"] },
+      api: (path) => (path === "/chats" ? { chat: { id: "c9", title: "" } } : { chat: { id: path.slice(7), title: "Plan", ...chats[path.slice(7)], busy: false }, messages: [] }),
+      stream: () => answer(head({ chat: { id: "c9", title: "Q" }, sources: [], help: [] }), "A"),
+    });
+    const spoken = { way: "quick", spoken: true };
+    const sent = () => streams.at(-1)!.init.body;
     const S = engine.session("page:p1", "page", "p1");
-    await engine.setEffort(S, "thorough");
+    await engine.setEffort(S, "max");
     // Not kept yet: nothing to change on the server.
     expect(calls).toEqual([]);
-    expect(remembered).toEqual(["thorough"]);
-    S.chatId = "c1";
-    S.messages = [{ role: "user", content: "Q" }];
+    await engine.send(S, "Q", spoken);
+    expect(sent()).toMatchObject({ effort: "max", effortChosen: true, spoken: true });
     const next = engine.fresh("page:p1");
     expect(next).not.toBe(S);
-    expect(next).toMatchObject({ chatId: null, messages: [], effort: "thorough", scope: "page", pageId: "p1" });
+    // "Maximum", chosen one day, isn't what every spoken question waits for from then on.
+    expect(next).toMatchObject({ chatId: null, messages: [], effort: "default", scope: "page", pageId: "p1" });
     expect(engine.session("page:p1", "page", "p1")).toBe(next);
+    expect(engine.session("all", "all", null).effort).toBe("default");
+    await engine.send(next, "Q", spoken);
+    expect(sent()).toMatchObject({ effort: "default", spoken: true });
+    expect(sent()).not.toHaveProperty("effortChosen");
+    // One that is opened again has the effort that was chosen in it.
+    const opened = await engine.open("page:p2", "page", "p2", "c1");
+    await engine.send(opened, "Q", spoken);
+    expect(sent()).toMatchObject({ effort: "max", effortChosen: true });
+    // Of one that an earlier version made nobody knows whether it was chosen there: until somebody does, it counts for what is typed alone.
+    const old = await engine.open("page:p4", "page", "p4", "c3");
+    await engine.send(old, "Q", spoken);
+    expect(sent()).toMatchObject({ effort: "max", spoken: true });
+    expect(sent()).not.toHaveProperty("effortChosen");
+    await engine.setEffort(old, "thorough");
+    await engine.send(old, "Q", spoken);
+    expect(sent()).toMatchObject({ effort: "thorough", effortChosen: true });
+    await engine.setEffort(old, "default");
+    await engine.send(old, "Q", spoken);
+    expect(sent()).not.toHaveProperty("effortChosen");
     // The effort of a conversation kept on the server is kept there; one that is not known is refused here.
-    next.chatId = "c2";
-    await engine.setEffort(next, "max");
-    await engine.setEffort(next, "bogus");
+    const other = await engine.open("page:p3", "page", "p3", "c2");
+    calls.length = 0;
+    await engine.setEffort(other, "max");
+    await engine.setEffort(other, "bogus");
     expect(calls).toEqual([{ path: "/chats/c2", init: { method: "PATCH", body: { effort: "max" } } }]);
-    expect(next.effort).toBe("max");
+    expect(other.effort).toBe("max");
   });
 
   it("starts the conversations again that were deleted, and only those", async () => {

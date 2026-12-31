@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -37,7 +38,8 @@ import org.json.JSONObject
 //   can {lang}         what the phone can do in a language, and where what is said would go; asks the person nothing
 //   open {lang}        the same, once the person has given the app the microphone: Android asks them here, at a press
 //   listen {lang, by}  hears one sentence or so; `stop` ends it with the words so far, `drop` forgets it
-//   read {lang, text}  reads a text aloud, after those before it; `silence` ends all reading
+//   read {lang, text, rate}  reads a text aloud, after those before it, `rate` times as fast as Android's settings
+//                      have it (left out: just so); `silence` ends all reading
 // It can do nothing else here. No sound is kept and nothing is logged.
 //
 // The messages come through a listener of the web view, not through a JavaScript interface: so it is the web view, and
@@ -99,7 +101,7 @@ internal class Speech private constructor(private val activity: WryActivity) : W
       "listen" -> listen(lang, asked.optString("by") == ON_PHONE, reply)
       "stop" -> turn?.takeIf { it.reply.id == reply.id }?.finish()
       "drop" -> turn?.takeIf { it.reply.id == reply.id }?.drop()
-      "read" -> read(lang, asked.optString("text"), reply)
+      "read" -> read(lang, asked.optString("text"), asked.optDouble("rate", 1.0), reply)
       "silence" -> silence()
     }
   }
@@ -371,7 +373,11 @@ internal class Speech private constructor(private val activity: WryActivity) : W
   private fun sameLanguage(locale: Locale, lang: String) =
     locale.language == lang || runCatching { locale.isO3Language == Locale.forLanguageTag(lang).isO3Language }.getOrDefault(false)
 
-  private fun read(lang: String, text: String, reply: Reply) {
+  /** How fast the person has set the phone to read: what the page asks for is measured by it. */
+  private fun ownRate() =
+    Settings.Secure.getInt(activity.contentResolver, Settings.Secure.TTS_DEFAULT_RATE, 100) / 100.0
+
+  private fun read(lang: String, text: String, rate: Double, reply: Reply) {
     if (!onScreen()) return reply.fail("busy")
     val voice = voiceFor[lang] ?: return reply.fail("absent")
     if (reader != voice) {
@@ -381,6 +387,8 @@ internal class Speech private constructor(private val activity: WryActivity) : W
       reader = if (accepted) voice else null
       if (!accepted) return reply.fail("absent")
     }
+    // Each time: what was told for the last text would hold for this one.
+    voices?.setSpeechRate((ownRate() * rate.coerceIn(0.5, 2.0)).toFloat())
     val key = reply.id.toString()
     reading[key] = reply
     val taken = voices?.speak(text.take(TextToSpeech.getMaxSpeechInputLength()), TextToSpeech.QUEUE_ADD, null, key)

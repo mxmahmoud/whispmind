@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -45,7 +45,7 @@ import { forInputMethod, showAlert } from "../lib/confirm";
 import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, textsSaved, usePageText } from "../lib/pageText";
-import { keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
+import { inTrash, keys, usePage, useRefreshPages, useWorkspacePages } from "../lib/queries";
 import { useRegisterActions } from "../lib/actions";
 import { usePageActions } from "../lib/pageActions";
 import { CompactPage, pageBox } from "../lib/compact";
@@ -57,6 +57,7 @@ import { blockHostLocation, pageTitle } from "../lib/tree";
 import { Button } from "../components/ui";
 import { ShareDialog } from "../components/ShareDialog";
 import { EditedAt } from "../components/EditedAt";
+import { PageInTrash } from "../components/InTrash";
 import { HistoryDialog } from "../components/HistoryDialog";
 import { ReminderDialog } from "../components/ReminderDialog";
 import { PrintDialog } from "../components/PrintDialog";
@@ -98,6 +99,13 @@ export function PagePage({ id: given }: { id?: string }) {
   });
   if (page.isLoading) return <PageSkeleton />;
   if (unanswered && !page.data) return <NoPage why={failureText(page.error)} next={t("editor.reconnecting")} />;
+  const trashed = inTrash(page.error);
+  if (trashed)
+    return (
+      <InsteadOfPage>
+        <PageInTrash page={trashed} />
+      </InsteadOfPage>
+    );
   if ((page.isError && !unanswered) || !page.data) return <NoPage why={t("page.notFound")} next={t("page.notFoundHelp")} />;
   // The content of a synced block (a link to it, a reminder in it): shown in the page where it lives, with the thread,
   // the PDF or the block the address asks for.
@@ -109,13 +117,25 @@ export function PagePage({ id: given }: { id?: string }) {
   );
 }
 
-/** In the place of a page that can't be shown: why, if that is known, and what comes of it. */
+/** In the place of a page that can't be shown. The page's header isn't there then, and on a phone the menu opens from it. */
+function InsteadOfPage({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <header className="px-3 pt-1.5">
+        <MenuButton />
+      </header>
+      <div className="mx-auto max-w-3xl px-5 py-8 text-neutral-500 sm:px-8 sm:py-16">{children}</div>
+    </>
+  );
+}
+
+/** Why a page can't be shown, if that is known, and what comes of it. */
 function NoPage({ why, next }: { why: string | null; next: string }) {
   return (
-    <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-16 text-neutral-500">
+    <InsteadOfPage>
       <h1 className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{why || next}</h1>
       {why && <p className="mt-2">{next}</p>}
-    </div>
+    </InsteadOfPage>
   );
 }
 

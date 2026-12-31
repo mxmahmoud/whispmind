@@ -862,7 +862,7 @@ describe("a synced block in a page", () => {
     server.role = null;
     server.end();
     await pass(1500);
-    expect(says()).toContain("No access to this content");
+    expect(says()).toContain("Deleted or not shared with you");
     expect(server.open.size).toBe(0);
   });
 

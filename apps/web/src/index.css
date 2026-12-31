@@ -1395,6 +1395,36 @@ body.nt-dragging-column * {
 .whispmind-content .page-link-private .page-link-title {
   @apply no-underline;
 }
+/* A line that leads to a page in the trash (trashedLines.ts): small, with the cursor still beside it. Those drawn as one line together, and
+   those that say nothing to whoever reads, are there in the text alone. So are the items of a list that hold nothing else; a box keeps an
+   empty line. */
+.whispmind-content .page-link-gone-line {
+  @apply inline-flex flex-col items-start align-top;
+  max-width: calc(100% - 0.5rem);
+}
+.whispmind-content > .trashed-line + .trashed-line {
+  @apply mt-0;
+}
+.whispmind-content .page-link-gone-line > .in-trash {
+  @apply min-h-7;
+}
+.whispmind-content .trashed-line-opened {
+  @apply ps-5;
+}
+.whispmind-content :is(.trashed-line-folded, .trashed-line-out),
+.whispmind-content.row-body .trashed-line {
+  display: none;
+}
+.whispmind-content .trashed-part-out,
+.whispmind-content.row-body .trashed-part {
+  display: none !important;
+}
+.whispmind-content .trashed-blank-out,
+.whispmind-content.row-body .trashed-blank {
+  display: block;
+  visibility: hidden;
+  min-height: 1.5em;
+}
 /* Blocks dragged over a link to a page (moveToPage.ts): the link lights up, and the line where they'd land on this
    page goes away; once dropped they fade until that page has them, and the link shows it took them. */
 .whispmind-content .page-link.nt-drop-target {
@@ -1746,6 +1776,7 @@ body.nt-dragging-over-link .nt-dropcursor {
   [role="tablist"] > [role="tab"][aria-selected="false"],
   .whispmind-content .node-buttonBlock,
   .whispmind-content .button-part,
+  .whispmind-content :is(.trashed-line, .trashed-part):not(.trashed-blank),
   [role="toolbar"],
   [role="status"],
   [data-comments-panel],
@@ -1756,6 +1787,19 @@ body.nt-dragging-over-link .nt-dropcursor {
   main > div > div.mx-auto {
     max-width: none !important;
     padding: 0 !important;
+  }
+
+  /* Of a page in the trash, a sentence keeps the name alone, and a box that holds nothing else an empty line. */
+  .whispmind-content .trashed-blank {
+    display: block;
+    visibility: hidden;
+    min-height: 1.5em;
+  }
+  .whispmind-content .in-trash .in-trash-button {
+    display: none !important;
+  }
+  .whispmind-content .in-trash .in-trash-name {
+    text-decoration: none;
   }
 
   /* Toggles: their arrow pointing down (opened in the base layer below). */

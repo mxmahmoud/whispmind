@@ -27,7 +27,7 @@ const CLIPS = {
     // The phone first: what is said there is what stands below.
     acts: [take("voice/phone", { phone: true, box: { x: 872, y: 22, w: 360, h: 675, r: 40 } }), take("voice/desk", { box: { x: 44, y: 40, w: 770, h: 616, r: 14 } })],
     layout: { caption: { y: 757, size: 44 } },
-    still: 11,
+    still: 11.5,
   },
   routine: { acts: [[take("routine/setup")], [take("routine/result")]], still: -0.7 },
   phone: { acts: [laptop(), phone()], layout: { caption: { x: 413, y: 741, size: 44 } }, still: -1 },

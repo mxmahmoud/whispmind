@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { createSyncedBlockInput, t } from "@whispmind/shared";
-import { HttpError, notFound, parseBody, requireUser } from "../http.js";
-import { requirePageRole } from "../permissions.js";
+import { HttpError, parseBody, requireUser } from "../http.js";
+import { noSuchPage, requirePageRole } from "../permissions.js";
 import { assertUnlocked } from "../locks.js";
 import { checkContent } from "../markdown-in.js";
 import type { ProseMirrorNode } from "../collab.js";
@@ -42,7 +42,7 @@ export const syncedBlockRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string } }>("/synced-blocks/:id", async (req) => {
     const user = requireUser(req);
     const block = syncedBlockInfo(app.collab, db, user.id, req.params.id);
-    if (!block) throw notFound();
+    if (!block) throw noSuchPage(db, req, user.id, req.params.id);
     return { block };
   });
 };

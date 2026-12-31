@@ -132,6 +132,7 @@ export const TEXTS = {
     notKept: "This conversation is not saved: it is lost when the app is closed.",
     readOnly: "Conversations are not saved on this server any more: you can read this one, but not continue it.",
     chatFull: "This conversation is full ({max} messages). Start a new conversation to go on.",
+    questionLong: "A question can have at most {max} characters. Shorten it, or send it in parts.",
     busyNote: "An answer is still being written in this conversation…",
     helpFrom: "From the help of the app: {titles}",
     gone: "No longer available to you",
@@ -347,6 +348,7 @@ export const TEXTS = {
     notKept: "Cette conversation n'est pas enregistrée : elle est perdue à la fermeture de l'application.",
     readOnly: "Les conversations ne sont plus enregistrées sur ce serveur : vous pouvez lire celle-ci, mais pas la poursuivre.",
     chatFull: "Cette conversation est pleine ({max} messages). Commencez une nouvelle conversation pour continuer.",
+    questionLong: "Une question ne peut pas dépasser {max} caractères. Raccourcissez-la ou envoyez-la en plusieurs fois.",
     busyNote: "Une réponse est encore en cours d'écriture dans cette conversation…",
     helpFrom: "Tiré de l'aide de l'application : {titles}",
     gone: "Vous n'y avez plus accès",
@@ -562,6 +564,7 @@ export const TEXTS = {
     notKept: "Dieser Chat wird nicht gespeichert: Er geht verloren, wenn du die App schließt.",
     readOnly: "Chats werden auf diesem Server nicht mehr gespeichert: Du kannst diesen lesen, aber nicht fortsetzen.",
     chatFull: "Dieser Chat ist voll ({max} Nachrichten). Beginne einen neuen, um weiterzumachen.",
+    questionLong: "Eine Frage darf höchstens {max} Zeichen lang sein. Kürze sie oder sende sie in Teilen.",
     busyNote: "In diesem Chat wird noch eine Antwort geschrieben…",
     helpFrom: "Aus der Hilfe der App: {titles}",
     gone: "Für dich nicht mehr verfügbar",
@@ -777,6 +780,7 @@ export const TEXTS = {
     notKept: "Esta conversación no se guarda: se pierde al cerrar la aplicación.",
     readOnly: "Las conversaciones ya no se guardan en este servidor: puedes leer esta, pero no continuarla.",
     chatFull: "Esta conversación está llena ({max} mensajes). Empieza una conversación nueva para continuar.",
+    questionLong: "Una pregunta puede tener como máximo {max} caracteres. Acórtala o envíala por partes.",
     busyNote: "Todavía se está escribiendo una respuesta en esta conversación…",
     helpFrom: "De la ayuda de la aplicación: {titles}",
     gone: "Ya no está disponible para ti",
@@ -992,6 +996,7 @@ export const TEXTS = {
     notKept: "Questa conversazione non viene salvata: va persa alla chiusura dell'app.",
     readOnly: "Le conversazioni non vengono più salvate su questo server: puoi leggere questa, ma non continuarla.",
     chatFull: "Questa conversazione è piena ({max} messaggi). Inizia una nuova conversazione per continuare.",
+    questionLong: "Una domanda può avere al massimo {max} caratteri. Accorciala o inviala in più parti.",
     busyNote: "In questa conversazione si sta ancora scrivendo una risposta…",
     helpFrom: "Dalla guida dell'app: {titles}",
     gone: "Non più disponibile per te",
@@ -1207,6 +1212,7 @@ export const TEXTS = {
     notKept: "Bu sohbet kaydedilmiyor: Uygulama kapanınca silinir.",
     readOnly: "Bu sunucuda sohbetler artık kaydedilmiyor: Bu sohbeti okuyabilir ama sürdüremezsiniz.",
     chatFull: "Bu sohbet doldu ({max} ileti). Devam etmek için yeni bir sohbet başlatın.",
+    questionLong: "Bir soru en fazla {max} karakter olabilir. Kısaltın veya parça parça gönderin.",
     busyNote: "Bu sohbette hâlâ bir yanıt yazılıyor…",
     helpFrom: "Uygulamanın yardımından: {titles}",
     gone: "Artık erişiminiz yok",
@@ -1422,6 +1428,7 @@ export const TEXTS = {
     notKept: "هذه المحادثة لا تُحفظ: تضيع عند إغلاق التطبيق.",
     readOnly: "لم تعد المحادثات تُحفظ على هذا الخادم: يمكنك قراءة هذه المحادثة، لكن لا يمكنك متابعتها.",
     chatFull: "هذه المحادثة ممتلئة (الحد {max} رسالة). ابدأ محادثة جديدة للمتابعة.",
+    questionLong: "لا يمكن أن يزيد السؤال على {max} حرف. اختصره أو أرسله على أجزاء.",
     busyNote: "لا تزال إجابة قيد الكتابة في هذه المحادثة…",
     helpFrom: "من دليل التطبيق: {titles}",
     gone: "لم يعد متاحًا لك",
@@ -1777,8 +1784,7 @@ const ASKING = "whispmind-assistant-asking";
 const INFO_AGAIN = [5000, 15_000, 60_000];
 /** How long the app comes back to it (ms). */
 const BACK_WITHIN = 3_600_000;
-/** The effort last chosen for a conversation, and whether the administrator has dismissed the note on the effort setting. */
-const EFFORT = "whispmind-assistant-effort";
+/** Whether the administrator has dismissed the note on the effort setting. */
 const HINT = "whispmind-assistant-effort-hint";
 /** Set once a question was asked from this browser: the note on what is sent where is then behind its button. */
 const ASKED = "whispmind-assistant-asked";
@@ -1805,8 +1811,16 @@ const LEGACY_KEYS = [
   ["nootion-assistant-language", LAST_LANGUAGE],
 ];
 
+/** Once held the effort chosen last, for every new conversation: whoever had chosen "Maximum" one day waited for each answer from then on. */
+const LAST_EFFORT = "whispmind-assistant-effort";
+
 /** Moves each key saved under the former name to its new key (unless the new one is already set), then removes it. */
 function migrateStorage() {
+  try {
+    localStorage.removeItem(LAST_EFFORT);
+  } catch {
+    // No storage: nothing is kept.
+  }
   for (const [legacy, key] of LEGACY_KEYS) {
     try {
       const value = localStorage.getItem(legacy);
@@ -1891,6 +1905,8 @@ const refusePage = (res) => {
 /** An id for a question, by which the server works it once, however often it is sent. (Only pages over HTTPS have randomUUID.) */
 const newAskId = () =>
   typeof crypto.randomUUID === "function" ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** The longest question (characters): the server refuses a longer one (server.js, MAX_MESSAGE). */
+const MAX_QUESTION = 8000;
 /** Characters of what was said with a yes or a no that the server takes. */
 const MAX_WORDS = 300;
 /** Failures after which nothing of the question is kept on the server. */
@@ -2036,10 +2052,10 @@ export function whenText(at, now, locale) {
  * that what was changed before stays, `texts.consentGone` that a question of
  * the assistant is no longer asked, `texts.restarted` and `texts.restartedChanged` that the server was started anew in the
  * middle of the answer, and that nothing was changed, or that what was stays; `describe(error)` puts an error in words;
- * `remember(effort)` keeps the effort chosen; `asking` keeps which question is being answered for the next time the app is
+ * `asking` keeps which question is being answered for the next time the app is
  * opened (`get()`, `set(value)`, null for none); `wait(ms)` is for tests.
  */
-export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, asking = { get: () => null, set: () => {} }, wait }) {
+export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, asking = { get: () => null, set: () => {} }, wait }) {
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   /** Those who wait to look again at an answer, to be called when that is worth it at once (see `wake`). */
   const sleepers = new Set();
@@ -2055,7 +2071,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   const sessions = new Map();
   const listeners = new Set();
   let version = 0;
-  let lastEffort = effort;
   const bump = () => {
     version++;
     for (const l of [...listeners]) l();
@@ -2110,7 +2125,9 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     pageId: scope === "page" ? pageId : null,
     chatId: null,
     title: "",
-    effort: effortValue(info()?.efforts, lastEffort),
+    // Each conversation has its own. `effortChosen`: the person chose it in this very one, so that it counts for spoken questions too.
+    effort: "default",
+    effortChosen: false,
     messages: [],
     running: false,
     loading: false,
@@ -2126,6 +2143,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     web: null,
     notice: null,
     controller: null,
+    making: null,
     // Stops the answer whose connection broke, while it is asked what became of it (see `findOut`).
     halt: null,
     // The look at the conversation that is to come, while another window writes in it.
@@ -2191,6 +2209,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       S.chatId = r.chat.id;
       S.title = r.chat.title || "";
       S.effort = effortValue(info()?.efforts, r.chat.effort);
+      S.effortChosen = S.effort !== "default" && r.chat.effortChosen === true;
       S.messages = mapMessages(r.messages, texts);
       hearWeb(S, r.chat);
       S.busy = !!r.chat.busy;
@@ -2320,7 +2339,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
 
   /** Makes the conversation a session asks in, on the server. */
   async function create(S, data) {
-    const body = { scope: S.scope, effort: S.effort, ...(S.scope === "page" ? { pageId: S.pageId, pageTitle: data.title ?? "" } : {}) };
+    const body = { scope: S.scope, effort: S.effort, ...(S.effortChosen ? { effortChosen: true } : {}), ...(S.scope === "page" ? { pageId: S.pageId, pageTitle: data.title ?? "" } : {}) };
     const { chat } = await api("/chats", { method: "POST", body });
     S.chatId = chat.id;
     S.title = chat.title || "";
@@ -2503,7 +2522,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
 
   /** What a request for this session carries, in a kept conversation or not. */
   function bodyOf(S, question, askId, data, history, kept) {
-    const more = { askId, effort: S.effort, ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
+    // A spoken question is answered at the fast effort, unless the person chose another one in this very conversation.
+    const more = { askId, effort: S.effort, ...(S.effortChosen ? { effortChosen: true } : {}), ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
     if (kept) {
       return { chatId: S.chatId, question, ...more, ...(S.scope === "page" ? { title: data.title ?? "", text: data.text ?? "" } : {}) };
     }
@@ -2677,6 +2697,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     // One that never arrived is only here: asked again, it takes its own place.
     const before = last?.unsent && last.askId === askId ? S.messages.slice(0, -2) : S.messages;
     let created = false;
+    const c = new AbortController();
     const fail = (e) => {
       S.notice = noticeOf(e);
       if (S.notice.kind === "full") S.full = true;
@@ -2689,14 +2710,21 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       return { ok: false, restore: true };
     };
     if (kept && !S.chatId) {
+      // Stopped meanwhile, the question is never sent.
+      S.making = c;
       try {
         await create(S, data);
         created = true;
       } catch (e) {
         return settle(S, fail(e));
+      } finally {
+        S.making = null;
+      }
+      if (c.signal.aborted) {
+        discard(S);
+        return settle(S, { ok: false, restore: true });
       }
     }
-    const c = new AbortController();
     S.controller = c;
     const history = [...answered(before), { role: "user", content: q }];
     // The time the question was sent is the browser's own: the wait is told from the first second, whatever the server
@@ -2875,7 +2903,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       if (S.halt) return S.halt();
       const { askId } = S.messages[S.messages.length - 1] ?? {};
       if (S.controller && askId) void halt({ askId });
-      S.controller?.abort();
+      (S.making ?? S.controller)?.abort();
     },
     /** Stops the answer being written in a conversation that this chat isn't reading: another window's, or its own since the connection broke. */
     async stopThere(S) {
@@ -2914,8 +2942,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     async setEffort(S, value) {
       if (!KNOWN_EFFORTS.includes(value)) return;
       S.effort = value;
-      lastEffort = value;
-      remember(value);
+      S.effortChosen = value !== "default";
       bump();
       if (!S.chatId) return;
       try {
@@ -3074,6 +3101,10 @@ button.ai-source { border: 0; background: transparent; font: inherit; font-size:
 .ai-chat-form textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-chat-form { container-type: inline-size; }
 .ai-chat-form > .ai-btn { min-height: 38px; }
+/* While a command is spoken the field has a line of its own: a long text is read as it comes. The buttons stay where they were. */
+.ai-spoken { flex-wrap: wrap; }
+.ai-spoken textarea { order: -1; flex-basis: 100%; }
+.ai-spoken [data-voice-discard] { margin-inline-start: auto; }
 .ai-voice { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 38px; height: 38px; white-space: nowrap; }
 /* Where the words would leave the field no room, the microphone says it, and the name is still read out. */
 @container (max-width: 339px) { .ai-voice span { display: none; } }
@@ -3546,20 +3577,6 @@ export async function activate(whispmind) {
           // The answer is found in the history.
         }
       },
-    },
-    effort: (() => {
-      try {
-        return localStorage.getItem(EFFORT) ?? "default";
-      } catch {
-        return "default";
-      }
-    })(),
-    remember: (value) => {
-      try {
-        localStorage.setItem(EFFORT, value);
-      } catch {
-        // Kept until the app is reloaded.
-      }
     },
     describe,
     // An answer that came while its conversation was not on screen: a dot on the round button until it is.
@@ -4169,6 +4186,9 @@ export async function activate(whispmind) {
     const [voiceProblem, setVoiceProblem] = React.useState(null);
     // What the voice command is doing, and whether what was said waits in the field to be looked over.
     const [command, setCommand] = React.useState("off");
+    /** Nothing stood in the field when the command under way began: the button behind the microphone's stays the voice chat's until it is over. */
+    const [fromNothing, setFromNothing] = React.useState(false);
+    const [ending, setEnding] = React.useState(null);
     const [toCheck, setToCheck] = React.useState(false);
     const [said, setSaid] = React.useState(0);
     const meter = React.useRef(null);
@@ -4179,6 +4199,10 @@ export async function activate(whispmind) {
       box.current.setSelectionRange(box.current.value.length, box.current.value.length);
       box.current.scrollTop = box.current.scrollHeight;
     }, [said]);
+    React.useEffect(() => {
+      // While a command is spoken, the last words are in sight, unless somebody writes in the field.
+      if (command !== "off" && box.current && document.activeElement !== box.current) box.current.scrollTop = box.current.scrollHeight;
+    }, [draft, command]);
     const [settingsOpen, setSettingsOpen] = React.useState(false);
     const settingsId = React.useId();
     // Another conversation, or the history in its place: the microphone doesn't come along.
@@ -4199,6 +4223,13 @@ export async function activate(whispmind) {
     };
     // The newest text is in view, unless the reader has scrolled up to read.
     React.useEffect(toEnd);
+    // Also when what stands below takes some of its room, as the voice chat does with words that wait: nothing is drawn anew for that here.
+    React.useEffect(() => {
+      if (typeof ResizeObserver === "undefined" || !list.current) return;
+      const watch = new ResizeObserver(toEnd);
+      watch.observe(list.current);
+      return () => watch.disconnect();
+    }, []);
     React.useEffect(() => {
       if (view === "chat") box.current?.focus({ preventScroll: true });
     }, [view, S]);
@@ -4215,7 +4246,8 @@ export async function activate(whispmind) {
       if (!box.current) return;
       box.current.style.height = "auto";
       if (draft) box.current.style.height = `${box.current.scrollHeight}px`;
-    }, [draft, view]);
+      // `command`: the field is wider while one is spoken.
+    }, [draft, view, command === "off"]);
 
     const full = engine.isFull(S);
     const readOnly = engine.isReadOnly(S);
@@ -4232,14 +4264,15 @@ export async function activate(whispmind) {
     /**
      * Sends a question. `spoken`: asked by voice, and answered in few words. `askId`: that of the question, when it is
      * asked again; `answerOf`: the question whose answer it goes on with, when that one is no longer asked or failed.
-     * Says whether it was taken, once the answer is over.
+     * `typed`: the text field is what it came from, or goes back to when it is refused. Says whether it was taken, once the answer is
+     * over.
      */
-    const ask = async (question, spoken = false, askId = undefined, answerOf = undefined) => {
+    const ask = async (question, spoken = false, askId = undefined, answerOf = undefined, typed = !spoken) => {
       const q = question.trim();
       if (!q || blocked) return false;
       markAsked();
       // What was said was never in the text box: what stands there stays, such as a question that was refused before.
-      if (!spoken) setDraft("");
+      if (typed) setDraft("");
       setToCheck(false);
       stick.current = true;
       const result = await engine.send(S, q, {
@@ -4247,17 +4280,18 @@ export async function activate(whispmind) {
         ...ofPage(),
         ...(quickOn ? { way: "quick", spoken, openPageId: ctx.pageId, ...(answerOf ? { answerOf } : {}) } : {}),
       });
-      if (result.restore && !spoken) setDraft((now) => now || q);
+      if (result.restore && typed) setDraft((now) => now || q);
       return result.ok;
     };
     /**
      * Sends what is typed, suggested or said. While the assistant waits to hear whether it may look something up on the
      * web, a yes or a no is the answer to that, in whatever language it is said: it is sent as a press on the card would
      * be, and no question is added to the conversation. What is said with it goes along, unless the app knows that it was
-     * nothing more than the yes or the no. A yes by words counts for the conversation, never for good.
+     * nothing more than the yes or the no. A yes by words counts for the conversation, never for good. `early`: it was said before
+     * the assistant had asked, and is no answer to that, whatever its words are.
      */
-    const submit = async (question, spoken = false) => {
-      const said = answerIn(question);
+    const submit = async (question, spoken = false, early = false) => {
+      const said = early ? null : answerIn(question);
       if (!said) return ask(question, spoken);
       const words = question.trim();
       if (!spoken) setDraft("");
@@ -4270,11 +4304,13 @@ export async function activate(whispmind) {
       const q = [...S.messages].reverse().find((m) => m.role === "user")?.content;
       const failed = S.messages[S.messages.length - 1];
       if (!q) return;
+      // Asked by voice, it is answered in few words again, at the effort of a spoken one.
+      const spoken = failed.spoken === true;
       // It had changed something: under its own id the server would only give the same answer again, so it is asked anew,
       // as one that goes on with that.
-      if (failed.answer) void ask(q, false, undefined, changedUnder(failed));
+      if (failed.answer) void ask(q, spoken, undefined, changedUnder(failed), true);
       // The same question: should the server have done it after all, it isn't done twice.
-      else void ask(q, false, failed.askId, failed.answerOf);
+      else void ask(q, spoken, failed.askId, failed.answerOf, true);
     };
     /** Asks the question of an answer anew, one of whose lookups failed for the moment. What that one changed is found under its id, and not made twice. */
     const lookAgain = () => {
@@ -4324,6 +4360,10 @@ export async function activate(whispmind) {
     const efforts = Array.isArray(info?.efforts) ? info.efforts.filter((e) => EFFORT_NAMES[e]) : [];
     // An answer that looks things up is given the effort of the chat; the quick answer of an older server had one of its own.
     const level = S.effort !== "default" ? EFFORT_NAMES[S.effort] : LEVEL_NAMES[quickOn && !info.loop ? info.effort?.fast : info?.effort?.chat] ?? T.effortDefault;
+    // A spoken question is answered fast, unless another effort was chosen here, or thinking is turned off for the chat.
+    const spokenLevel = S.effortChosen ? EFFORT_NAMES[S.effort] : info?.effort?.chat === "off" ? T.levelOff : T.effortFast;
+    /** Words that were said and not taken: in the text field, as typed ones stay there, to be sent again. */
+    const toField = (words) => setDraft((now) => (now.includes(words) ? now : [now, words].filter(Boolean).join("\n")));
     const ws = info?.workspace;
     // What an answer looks up goes to the AI service like the rest; the words of a web search go to the search service.
     const searches = info?.loop?.web && info.loop.search && info.loop.searchHost ? ` ${fill(T.searchSent, { host: info.loop.searchHost })}` : "";
@@ -4377,7 +4417,11 @@ export async function activate(whispmind) {
     const looks = quickOn && !!info.loop;
     const withWeb = looks && !!info.loop.web;
     const withSettings = withAtOnce || withWeb || !!ai?.AboutMeLink;
-    const toSend = !!draft.trim() && (!blocked || !!answerIn(draft));
+    // A long voice command may get there. Nothing of it is left out unsaid.
+    const long = draft.trim().length > MAX_QUESTION;
+    const toSend = !!draft.trim() && !long && (!blocked || !!answerIn(draft));
+    /** What is in the field, unless it is too long, or more words are on their way to it. */
+    const sendDraft = () => void (command === "off" && !long && submit(draft));
 
     const started = S.messages.length > 0 || S.loading;
     const newest = S.messages[S.messages.length - 1];
@@ -4531,6 +4575,7 @@ export async function activate(whispmind) {
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
         voiceProblem && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-voice-problem": "" }, h("span", null, voiceProblem)),
+        long && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-long": "" }, h("span", null, fill(T.questionLong, { max: MAX_QUESTION.toLocaleString(whispmind.locale) }))),
         // Everything said is sent the way a typed question is, and everything answered is a message above. A yes or a no
         // to the assistant's own question, whether it may look something up on the web, is taken from what is said. Nothing
         // else that is said presses a button: a suggested change waits for the hand of the person.
@@ -4543,26 +4588,29 @@ export async function activate(whispmind) {
             messages: S.messages,
             // No card stands beside the conversation any more: what the assistant asks is in its message.
             asks: false,
-            ready: () => true,
-            onAsk: async (question) => {
-              const taken = await submit(question, true);
-              // Said, and not taken: in the text field, as a typed one stays there, to be sent again.
-              if (!taken) setDraft((now) => (now.includes(question) ? now : [now, question].filter(Boolean).join("\n")));
-              return taken;
+            effort: info.thinking ? fill(T.effortNote, { level: spokenLevel }) : undefined,
+            free: () => !S.running && !S.loading && !S.busy,
+            onAsk: async (question, early) => {
+              if (await submit(question, true, early)) return true;
+              // Something is still written in this conversation, here or in another window: the voice chat has the words wait.
+              if (S.running || S.loading || S.busy || S.notice?.kind === "busy") return { busy: true };
+              toField(question);
+              return { why: S.notice?.text ?? (engine.isFull(S) ? fill(T.chatFull, { max: (info.chats?.maxMessages ?? 200).toLocaleString(whispmind.locale) }) : engine.isReadOnly(S) ? T.readOnly : undefined) };
             },
+            onLeft: toField,
             onStop: () => engine.stop(S),
             onEnd: () => setTalking(false),
           }),
         !talking && scopeRow && h("div", { className: "ai-chat-scope" }, scopeRow),
-        !talking && voice?.CommandLine && h(voice.CommandLine, { voice: info.voice, state: command, said: toCheck && !!draft.trim(), meter }),
+        !talking && voice?.CommandLine && h(voice.CommandLine, { voice: info.voice, state: command, ending, said: toCheck && !!draft.trim(), meter }),
         !talking &&
         h(
           "form",
           {
-            className: "ai-chat-form",
+            className: `ai-chat-form${command === "off" ? "" : " ai-spoken"}`,
             onSubmit: (e) => {
               e.preventDefault();
-              void submit(draft);
+              sendDraft();
             },
           },
           folded &&
@@ -4598,7 +4646,7 @@ export async function activate(whispmind) {
             onKeyDown: (e) => {
               if (e.key === "Enter" && !e.shiftKey && !forInputMethod(e)) {
                 e.preventDefault();
-                void submit(draft);
+                sendDraft();
               }
             },
           }),
@@ -4612,8 +4660,11 @@ export async function activate(whispmind) {
               onProblem: setVoiceProblem,
               onState: (state) => {
                 setCommand(state);
-                if (state === "starting") setToCheck(false);
+                if (state !== "starting") return;
+                setToCheck(false);
+                setFromNothing(!draft.trim());
               },
+              onEnding: setEnding,
               onLevel: (level) => meter.current?.style.setProperty("--voice-level", level.toFixed(2)),
               // Nothing is sent by itself: the field gets the cursor, and Send stands out.
               onSaid: () => {
@@ -4637,17 +4688,20 @@ export async function activate(whispmind) {
                 },
                 T.stop,
               )
-            : voice && !draft.trim() && !blocked
-              ? // With nothing typed there is nothing to send: the voice chat has the place.
+            : voice && !blocked && (command === "off" ? !draft.trim() : fromNothing)
+              ? // With nothing typed there is nothing to send: the voice chat has the place. It keeps it while a command is spoken, also once words
+                // come: Send is narrower, and "Discard" would move to where the microphone was pressed, and is pressed again to be done.
                 h(voice.VoiceButton, {
                   voice: info.voice,
+                  disabled: command !== "off",
                   className: "ai-btn ai-primary ai-voice",
                   onStart: () => {
                     setVoiceProblem(null);
                     setTalking(true);
                   },
                 })
-              : h("button", { type: "submit", className: `ai-btn ai-primary${toCheck && toSend && command === "off" ? " ai-ready" : ""}`, disabled: !toSend }, T.send),
+              : // Not while a command is spoken: more words are on their way to the field.
+                h("button", { type: "submit", className: `ai-btn ai-primary${toCheck && toSend && command === "off" ? " ai-ready" : ""}`, disabled: !toSend || command !== "off" }, T.send),
         ),
         // The voice chat says itself where what is said goes.
         !talking && (!folded || noteOpen) && h("div", { className: "ai-note", id: noteId }, h("span", null, note)),
