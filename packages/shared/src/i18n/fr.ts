@@ -3451,9 +3451,9 @@ export const fr: Messages = {
   "reminders.nextWeek": "La semaine prochaine, 09:00",
   "reminders.notifyActive": "Les notifications sont activées sur cet appareil.",
   "reminders.notifyAppDenied": "Android n'autorise pas Whispmind à afficher des notifications. Autorisez-les dans les paramètres d'Android.",
-  "reminders.notifyAppExpect": "Les rappels arrivent à l'heure, même sans connexion.",
+  "reminders.notifyAppExpect": "Les rappels arrivent à l'heure, même sans connexion. Les autres messages peuvent avoir environ un quart d'heure de retard.",
   "reminders.notifyAppExpectMore":
-    "Les mentions, les réponses et les messages des routines arrivent en un quart d'heure environ, ou plus tard tant que l'appareil reste inutilisé.",
+    "Les autres messages sont les mentions, les réponses et ceux des routines. Tant que l'appareil reste inutilisé, ils peuvent arriver encore plus tard.",
   "reminders.notifyAppHeld":
     "Pour économiser la batterie, certains appareils arrêtent les applications en arrière-plan. Si les notifications n'arrivent pas, ouvrez les paramètres d'Android pour Whispmind et autorisez, sous « Batterie », l'activité en arrière-plan.",
   "reminders.notifyAppOld": "Cette version de l'application Whispmind ne peut pas encore afficher de notifications. Mettez l'application à jour pour les recevoir.",

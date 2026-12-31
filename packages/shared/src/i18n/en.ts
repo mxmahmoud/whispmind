@@ -3342,9 +3342,9 @@ export const en = {
   "reminders.nextWeek": "Next week, 9:00",
   "reminders.notifyActive": "Notifications are on for this device.",
   "reminders.notifyAppDenied": "Android doesn't let Whispmind show notifications. Allow them in Android's settings.",
-  "reminders.notifyAppExpect": "Reminders come at their time, even without a connection.",
+  "reminders.notifyAppExpect": "Reminders come at their time, even without a connection. Other messages may be about a quarter of an hour late.",
   "reminders.notifyAppExpectMore":
-    "Mentions, replies and messages from routines come within about a quarter of an hour, or later while the device lies unused.",
+    "The other messages are mentions, replies and what routines send. While the device lies unused, they may come even later.",
   "reminders.notifyAppHeld": "To save battery, some devices stop apps in the background. If notifications don't come, open Android's settings for Whispmind and allow it to run in the background, under Battery.",
   "reminders.notifyAppOld": "This version of the Whispmind app can't show notifications yet. Update the app to get them.",
   "reminders.notifyAppSettings": "Open Android's settings",

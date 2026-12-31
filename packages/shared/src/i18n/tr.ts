@@ -3486,9 +3486,9 @@ export const tr: Catalogue = {
   "reminders.nextWeek": "Gelecek hafta, 09:00",
   "reminders.notifyActive": "Bu cihazda bildirimler açık.",
   "reminders.notifyAppDenied": "Android, Whispmind'ın bildirim göstermesine izin vermiyor. Android ayarlarından bildirimlere izin verin.",
-  "reminders.notifyAppExpect": "Hatırlatıcılar, bağlantı olmasa da zamanında gelir.",
+  "reminders.notifyAppExpect": "Hatırlatıcılar, bağlantı olmasa da zamanında gelir. Diğer mesajlar yaklaşık çeyrek saat gecikebilir.",
   "reminders.notifyAppExpectMore":
-    "Bahsetmeler, yanıtlar ve rutinlerden gelen mesajlar yaklaşık çeyrek saat içinde, cihaz kullanılmadan dururken daha geç gelir.",
+    "Diğer mesajlar; bahsetmeler, yanıtlar ve rutinlerden gelenlerdir. Cihaz kullanılmadan dururken daha da geç gelebilirler.",
   "reminders.notifyAppHeld":
     "Bazı cihazlar pil tasarrufu için arka plandaki uygulamaları durdurur. Bildirimler gelmiyorsa Whispmind için Android ayarlarını açın ve Pil bölümünden arka planda çalışmasına izin verin.",
   "reminders.notifyAppOld": "Whispmind uygulamasının bu sürümü henüz bildirim gösteremiyor. Bildirim almak için uygulamayı güncelleyin.",

@@ -3413,9 +3413,9 @@ export const it: Catalogue = {
   "reminders.nextWeek": "Settimana prossima, 09:00",
   "reminders.notifyActive": "Le notifiche sono attive su questo dispositivo.",
   "reminders.notifyAppDenied": "Android non consente a Whispmind di mostrare notifiche. Consentile nelle impostazioni di Android.",
-  "reminders.notifyAppExpect": "I promemoria arrivano all'ora stabilita, anche senza connessione.",
+  "reminders.notifyAppExpect": "I promemoria arrivano all'ora stabilita, anche senza connessione. Gli altri messaggi possono arrivare con circa un quarto d'ora di ritardo.",
   "reminders.notifyAppExpectMore":
-    "Menzioni, risposte e messaggi delle routine arrivano entro un quarto d'ora circa, o più tardi finché il dispositivo resta inutilizzato.",
+    "Gli altri messaggi sono le menzioni, le risposte e quelli delle routine. Finché il dispositivo resta inutilizzato, possono arrivare ancora più tardi.",
   "reminders.notifyAppHeld": "Per risparmiare batteria, alcuni dispositivi fermano le app in background. Se le notifiche non arrivano, apri le impostazioni di Android per Whispmind e consenti, in «Batteria», l'attività in background.",
   "reminders.notifyAppOld": "Questa versione dell'app Whispmind non può ancora mostrare notifiche. Aggiorna l'app per riceverle.",
   "reminders.notifyAppSettings": "Apri le impostazioni di Android",

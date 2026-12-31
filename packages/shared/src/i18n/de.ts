@@ -3495,9 +3495,9 @@ export const de: Catalogue = {
   "reminders.nextWeek": "Nächste Woche, 09:00",
   "reminders.notifyActive": "Benachrichtigungen sind für dieses Gerät eingeschaltet.",
   "reminders.notifyAppDenied": "Whispmind darf unter Android keine Benachrichtigungen anzeigen. Erlaube sie in den Android-Einstellungen.",
-  "reminders.notifyAppExpect": "Erinnerungen kommen pünktlich, auch ohne Verbindung.",
+  "reminders.notifyAppExpect": "Erinnerungen kommen pünktlich, auch ohne Verbindung. Andere Nachrichten können etwa eine Viertelstunde später kommen.",
   "reminders.notifyAppExpectMore":
-    "Erwähnungen, Antworten und Nachrichten von Routinen kommen meist innerhalb einer Viertelstunde, oder später, wenn du das Gerät länger nicht benutzt.",
+    "Die anderen Nachrichten sind Erwähnungen, Antworten und die von Routinen. Wenn du das Gerät länger nicht benutzt, können sie noch später kommen.",
   "reminders.notifyAppHeld":
     "Manche Geräte beenden Apps im Hintergrund, um Akku zu sparen. Wenn keine Benachrichtigungen kommen, öffne die Android-Einstellungen für Whispmind und erlaube unter „Akku“ die Nutzung im Hintergrund.",
   "reminders.notifyAppOld": "Diese Version der Whispmind-App kann noch keine Benachrichtigungen anzeigen. Aktualisiere die App, um sie zu erhalten.",

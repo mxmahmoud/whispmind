@@ -4007,8 +4007,8 @@ export const ar: Catalogue = {
   "reminders.nextWeek": "الأسبوع القادم، 9:00",
   "reminders.notifyActive": "الإشعارات مفعّلة على هذا الجهاز.",
   "reminders.notifyAppDenied": "لا يسمح Android بأن يعرض Whispmind الإشعارات. اسمح بها من إعدادات Android.",
-  "reminders.notifyAppExpect": "تصل التذكيرات في موعدها، حتى دون اتصال.",
-  "reminders.notifyAppExpectMore": "تصل الإشارات والردود ورسائل الروتينات خلال ربع ساعة تقريبًا، أو بعد ذلك ما دام الجهاز غير مستخدم.",
+  "reminders.notifyAppExpect": "تصل التذكيرات في موعدها، حتى دون اتصال. وقد تتأخر الرسائل الأخرى نحو ربع ساعة.",
+  "reminders.notifyAppExpectMore": "الرسائل الأخرى هي الإشارات والردود ورسائل الروتينات. وما دام الجهاز غير مستخدم فقد تتأخر أكثر من ذلك.",
   "reminders.notifyAppHeld":
     "لتوفير البطارية، توقف بعض الأجهزة التطبيقات في الخلفية. إذا لم تصل الإشعارات، فافتح إعدادات Android الخاصة بتطبيق Whispmind واسمح له بالعمل في الخلفية، ضمن «البطارية».",
   "reminders.notifyAppOld": "لا يستطيع هذا الإصدار من تطبيق Whispmind عرض الإشعارات بعد. حدّث التطبيق لتلقيها.",
