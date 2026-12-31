@@ -660,9 +660,15 @@ describe("AI assistant: quick answers", () => {
     const second = await quick({ chatId, question: "And cheese, too" });
     expect([added(second), second.events.at(-1)!.note]).toEqual([["Cheese"], waits(2, "Bread, Tomatoes")]);
     expect(received.at(-1)!.messages.at(-1)!.content).toContain('C1: new rows: "Bread", "Tomatoes" in "Shopping"');
+    // Of the first card only a part is named: a word would add more than that.
     reply = saying("Bread and cheese go on the list.", rows("Bread", "Cheese"));
-    const third = await followed({ chatId, question: "Bread and cheese, please" });
-    expect([named(third.parts), third.error, third.text]).toEqual([["Bread and cheese go on the list.", "changing", "unsaid", waits(2, "Bread, Cheese"), "final", "speaksOf", "timing"], null, waits(2, "Bread, Cheese")]);
+    const part = await followed({ chatId, question: "Bread and cheese, please" });
+    expect([named(part.parts), part.text]).toEqual([["Bread and cheese go on the list.", "changing", "unsaid", waits(2, "Bread, Cheese"), "final", "timing"], waits(2, "Bread, Cheese")]);
+    expect((await messagesOf(chatId)).at(-1)).not.toHaveProperty("speaksOf");
+    reply = saying("All three go on the list.", rows("Bread", "Tomatoes", "Cheese"));
+    const third = await followed({ chatId, question: "Bread, tomatoes and cheese, please" });
+    const all = waits(3, "Bread, Tomatoes, Cheese");
+    expect([named(third.parts), third.error, third.text]).toEqual([["All three go on the list.", "changing", "unsaid", all, "final", "speaksOf", "timing"], null, all]);
     // Whole, for the chat: it waits for no card.
     expect(third.shown).toMatchObject({ whole: true, error: null, text: third.text });
     expect(third.shown).not.toHaveProperty("changing");

@@ -879,7 +879,8 @@ export const changesOf = (app: FastifyInstance, userId: string, runId: string, r
 
 /**
  * Takes back all that can be of one run or quick answer, the last change first, or makes it again in its order. A change that
- * stays doesn't keep the others from it; when all of them stay, it is refused, and says why. `left`: the names of what stayed.
+ * stays doesn't keep the others from it; when all of them stay, it is refused, and says why. `left`: the names of what stayed. `only`: of all
+ * its changes these alone, by their ids.
  */
 export async function undoAnswer(
   app: FastifyInstance,
@@ -887,10 +888,11 @@ export async function undoAnswer(
   runId: string,
   way: "undo" | "redo",
   req: FastifyRequest | null = null,
+  only?: ReadonlySet<string>,
 ): Promise<{ changes: AiProposalPreview[]; left: string[] }> {
   const { db } = app;
   const rows = lowestFirst(db, db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, runId)).orderBy(asc(aiRunProposals.seq)).all());
-  const open = rows.filter((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"));
+  const open = rows.filter((p) => (!only || only.has(p.id)) && undoView(p).undo === (way === "undo" ? "ready" : "undone"));
   const left: string[] = [];
   let refusal: unknown = new HttpError(409, "proposal_undone", t("error.aiUndoOver"));
   let done = 0;

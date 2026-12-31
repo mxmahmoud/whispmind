@@ -1298,11 +1298,17 @@ function noteSpokenOf(db: Db, userId: string, changes: readonly SpokenOf[]) {
   }
 }
 
+/** What is taken back or made again: the changes of an answer or, where a word applied some of an older one, those alone (`only`, by their ids). */
+interface Done {
+  answer: string;
+  only?: ReadonlySet<string>;
+}
+
 /**
- * The answers that "undo that" is about, or "make it again": the last one with changes. Where an answer after it spoke of what waited under older ones,
- * and that was applied since, it is those.
+ * What "undo that" is about, or "make it again": the last answer with changes. Where an answer after it spoke of what waited under older ones,
+ * and that was applied since, it is that, and nothing else of these older ones: the rest was pressed for, or made, at another time.
  */
-function lastDone(db: Db, userId: string, conversation: Conversation, way: "undo" | "redo"): string[] {
+function lastDone(db: Db, userId: string, conversation: Conversation, way: "undo" | "redo"): Done[] {
   const last = lastAnswerOf(db, userId, { chatId: conversation.chatId, lastAnswer: conversation.last });
   if (!last) return [];
   const spoken = sql<number | null>`json_extract(${aiRuns.result}, '$.spokenOf.at')`;
@@ -1314,7 +1320,8 @@ function lastDone(db: Db, userId: string, conversation: Conversation, way: "undo
     .all();
   const newest = Math.max(...rows.map(({ at }) => at!));
   const since = rows.filter(({ at, proposal }) => at === newest && proposal.decidedAt !== null && proposal.decidedAt.getTime() >= newest && undoView(proposal).undo === (way === "undo" ? "ready" : "undone"));
-  return since.length ? [...new Set(since.map(({ id }) => id))] : [last];
+  if (!since.length) return [{ answer: last }];
+  return [...new Set(since.map(({ id }) => id))].map((answer) => ({ answer, only: new Set(since.flatMap(({ id, proposal }) => (id === answer ? [proposal.id] : []))) }));
 }
 
 /** What the changes of an answer were about, and what they made: a short message after it most likely means one of these. */
@@ -1395,10 +1402,11 @@ function noteUnder(result: unknown): { note?: string } {
  * Undoes the last answer's changes, or makes them again, and says what came of it. `names`: the pages and rows that the text may name by
  * their titles, which no model was given for it: whoever keeps the text notes whose words these are.
  */
-async function undoLast(app: FastifyInstance, user: Person, answer: string | null, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[]; names: string[] }> {
-  if (!canTurn(app.db, answer, way)) return { text: nothingTo(way), events: [], names: [] };
+async function undoLast(app: FastifyInstance, user: Person, last: Done | undefined, way: "undo" | "redo"): Promise<{ text: string; events: QuickEvent[]; names: string[] }> {
+  if (!last || !canTurn(app.db, last.answer, way)) return { text: nothingTo(way), events: [], names: [] };
+  const { answer, only } = last;
   try {
-    const { changes, left } = await undoAnswer(app, user, answer, way);
+    const { changes, left } = await undoAnswer(app, user, answer, way, null, only);
     const what = left.slice(0, 5).join(", ");
     const text = left.length ? t(way === "undo" ? "ai.quick.undoneLeft" : "ai.quick.redoneLeft", { what }) : t(way === "undo" ? "ai.quick.undone" : "ai.quick.redone");
     return { text, events: [{ type: way === "undo" ? "undone" : "redone", answer, changes, left }], names: left.length ? touchedBy(app.db, answer) : [] };
@@ -1411,10 +1419,10 @@ async function undoLast(app: FastifyInstance, user: Person, answer: string | nul
 }
 
 /** The same for all of these, which were applied together. */
-async function undoThese(app: FastifyInstance, user: Person, answers: readonly string[], way: "undo" | "redo"): ReturnType<typeof undoLast> {
-  if (answers.length < 2) return undoLast(app, user, answers[0] ?? null, way);
+async function undoThese(app: FastifyInstance, user: Person, these: readonly Done[], way: "undo" | "redo"): ReturnType<typeof undoLast> {
+  if (these.length < 2) return undoLast(app, user, these[0], way);
   const done = [];
-  for (const answer of answers) done.push(await undoLast(app, user, answer, way));
+  for (const one of these) done.push(await undoLast(app, user, one, way));
   return { text: [...new Set(done.map(({ text }) => text))].join(" "), events: done.flatMap(({ events }) => events), names: done.flatMap(({ names }) => names) };
 }
 
@@ -1718,8 +1726,8 @@ interface Fresh {
   titles: string[];
   stands: string[];
   set: string[];
-  /** The open changes in which that waits. */
-  held: Set<EarlierChange>;
+  /** The open changes in which that waits; none where one of them holds more than that, which nobody has named. */
+  held: EarlierChange[];
 }
 
 /** A reminder by its moment and what it is of, whatever the case and the accents. */
@@ -1758,6 +1766,10 @@ function withoutWaiting(
     return added?.rows.map((row) => ({ databaseId: added.databaseId, row, asks: one.change.proposal.waits.includes("there"), of: one })) ?? [];
   });
   const under = new Set<EarlierChange>();
+  /** Of these, those that hold more than what is written once more. */
+  const more = new Set<EarlierChange>();
+  /** The lines that wait, of all these texts. */
+  const lines = new Set<string>();
   const out: ChangeDraft[] = [];
   const titles: string[] = [];
   const stands: string[] = [];
@@ -1770,6 +1782,7 @@ function withoutWaiting(
       const { markdown, there, waiting: held } = fitted(draft, waits(draft));
       titles.push(...held.map((line) => cut(line, NAMED_UNDER.characters)));
       if (held.length) for (const one of holding(held, waiting.filter((one) => one.tool === draft.tool && one.targetId === draft.targetId))) under.add(one);
+      for (const line of held) for (const key of notesIn(line, isOnlyDay)) lines.add(key);
       stands.push(...there.map((line) => cut(line, NAMED_UNDER.characters)));
       if (!markdown) return { at: held.length ? "waits" : there.length ? "stands" : "double", rows: held.length, lines: there.length };
       return { ...stays({ ...draft, arguments: { ...draft.arguments, markdown } }, held.length), lines: there.length };
@@ -1799,6 +1812,7 @@ function withoutWaiting(
       // An empty cell says something here: it empties the one of the row.
       if (!cells || !before || !Object.entries(cells).every(([id, value]) => id in before && saysNoMore(value, before[id])) || !waits(draft)) return stays();
       under.add(last!);
+      if (Object.keys(before).some((id) => !(id in cells))) more.add(last!);
       titles.push(cut(last!.change.place?.title || t("common.untitled"), NAMED_UNDER.characters));
       return { at: "waits", rows: 0 };
     }
@@ -1833,7 +1847,10 @@ function withoutWaiting(
     const once = kept.flatMap((i, at) => (again.includes(i) ? [at] : []));
     return stays({ ...draft, arguments: { ...rest, rows: kept.map((i) => rows[i]!), ...(once.length ? { again: once } : {}) } }, rows.length - kept.length);
   });
-  return { drafts: out, at: came.map((one) => one.at), rows: came.map((one) => one.rows), lines: came.map((one) => one.lines ?? 0), titles, stands, set: setAlready, held: under };
+  for (const { of } of rowsWaiting) more.add(of);
+  for (const one of under) if (one.tool === "append_to_page" && !notesIn(String(one.arguments.markdown), isOnlyDay).every((key) => lines.has(key))) more.add(one);
+  const held = [...under].some((one) => more.has(one)) ? [] : [...under];
+  return { drafts: out, at: came.map((one) => one.at), rows: came.map((one) => one.rows), lines: came.map((one) => one.lines ?? 0), titles, stands, set: setAlready, held };
 }
 
 /** Those of the open texts for a page in which some of these lines wait; all of them where that can't be told. */
@@ -2039,9 +2056,11 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     return waitOf(db, { userId, ...settings, outside: given.outside, others: given.others, changes: asWritten }, asWritten[read.drafts.indexOf(draft)]!).why.length > 0;
   };
   const reminds = read.drafts.some((draft) => draft.tool === "add_reminder");
-  // What says more than a card that waits, or something else of the same, comes whole, and takes its place once it is kept.
+  // What says more than a card that waits, or something else of the same, comes whole, and takes its place once it is kept. Where something from
+  // outside was read for it, only that of a card for which something was as well: no stranger's text closes a suggestion that rests on none.
   const by = { earlier, no: SAYS_NO.test(fold(question)) };
-  const replaces = covered(db, userId, zone, waiting, read.drafts, by);
+  const mayGo = given.outside ? waiting.filter(({ read }) => read.outside !== false || read.web === true) : waiting;
+  const replaces = covered(db, userId, zone, mayGo, read.drafts, by);
   const still = waiting.filter((old) => !replaces.includes(old) || saysAllOf(db, userId, zone, old, read.drafts));
   const fresh: Fresh | null =
     waiting.length || reminds || read.drafts.some((draft) => draft.tool === "append_to_page")
@@ -2062,7 +2081,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   // All of it waits or is set already: no card more, and nothing to keep.
   if (!drafts.length) {
     const names = read.drafts.flatMap((draft, i) => (fresh?.at[i] === "waits" && ["update_database_row", "trash_row"].includes(draft.tool) && draft.targetId ? [draft.targetId] : []));
-    return { answer, changes: [], ...noteUnder({ ...elsewhere, told: false, leftOut, tooMany }), became, ...leftOf, names, speaksOf: [...(fresh?.held ?? [])].map(spokenOf) };
+    return { answer, changes: [], ...noteUnder({ ...elsewhere, told: false, leftOut, tooMany }), became, ...leftOf, names, speaksOf: (fresh?.held ?? []).map(spokenOf) };
   }
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
@@ -2171,7 +2190,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     return [rows ? { ...draft, arguments: { ...draft.arguments, rows } } : draft];
   });
   const newer = [...atOnce, ...drafts.filter((draft, i) => draft.tool === "update_database_row" && isKept(i))];
-  if (newer.length) takeOut(app, userId, zone, waiting.filter((old) => !goes.includes(old) && !made.includes(old)), newer);
+  if (newer.length) takeOut(app, userId, zone, mayGo.filter((old) => !goes.includes(old) && !made.includes(old)), newer);
   return { answer, changes, ...noteUnder(result), became, ...leftOf };
 }
 
@@ -2583,7 +2602,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   };
   // With the person's own rights and in their language: the answer is read after the request that asked for it.
   const as = <T>(fn: () => T): T => withLocale(locale, () => withoutTokenScope(fn));
-  const turnable = (way: "undo" | "redo") => lastDone(db, userId, { chatId, last }, way).filter((id) => canTurn(db, id, way));
+  const turnable = (way: "undo" | "redo") => lastDone(db, userId, { chatId, last }, way).filter((one) => canTurn(db, one.answer, way));
   const word = undoWords(question);
   // To make something again is asked in words that may mean another thing: only when there is something.
   if (word && acts && (word === "undo" || turnable("redo").length)) {

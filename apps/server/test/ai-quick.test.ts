@@ -4797,6 +4797,52 @@ describe("a newer change", () => {
     expect([await byWord(glazier), await byWord(mason)]).toEqual([1, 1]);
   });
 
+  it("further up is made by a word only where all of it was named, and \"undo that\" takes back nothing but that", async () => {
+    const name = await titleColumn(base);
+    const add = (...titles: string[]) => (seen: Seen) => ({ changes: titles.map((one) => change("add_database_row", { database: seen.ref("Appointments"), rows: [{ values: { [name]: one } }] })) });
+    const list = (...titles: string[]) => (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref("Appointments"), rows: titles.map((one) => ({ values: { [name]: one } })) })] });
+    const notes = ok(await boris.post("/api/pages", { workspaceId: space, parentId: null, title: "Notes" })).json().page.id as string;
+    const write = (markdown: string) => (seen: Seen) => ({ changes: [change("append_to_page", { page: seen.ref("Notes"), markdown })] });
+    // The person hears of one, and three would be added.
+    await answer("Plumber, painter and cook into my appointments", list("Plumber", "Painter", "Cook"), chat);
+    const one = await answer("The plumber belongs into my appointments", list("Plumber"), chat);
+    expect([one.text, one.kept.speaksOf]).toEqual([tIn("en", "ai.quick.waiting", { count: 1, items: "Plumber" }), undefined]);
+    expect((await answer("Plumber, painter, cook", list("Cook", "Painter", "Plumber"), chat)).kept.speaksOf).toHaveLength(1);
+    await answer("For my notes: milk and salt", write("- Milk\n- Salt"), { ...chat, openPageId: notes });
+    expect((await answer("Milk, for my notes", write("- Milk"), { ...chat, openPageId: notes })).kept.speaksOf).toBeUndefined();
+    expect((await answer("Milk and salt, for my notes", write("- Salt\n- Milk"), { ...chat, openPageId: notes })).kept.speaksOf).toHaveLength(1);
+    await answer("The dentist is tomorrow, in the main street", set({ Place: "Main street", When: shiftDate(today(), 1) }), chat);
+    expect((await answer("The dentist is in the main street", set({ Place: "Main street" }), chat)).kept.speaksOf).toBeUndefined();
+
+    // One of two was pressed for before: a word that made the other one is all that "undo that" is about.
+    const two = await answer("The tiler and the roofer into my appointments", add("Tiler", "Roofer"), chat);
+    ok(await boris.post(`/api/ai/runs/${two.answer}/proposals/${two.changes[0]!.proposal.id}/apply`, {}));
+    expect((await answer("The roofer belongs into my appointments", add("Roofer"), chat)).kept.speaksOf).toHaveLength(1);
+    const [, roofer] = two.changes;
+    expect(ok(await boris.post(`/api/ai/runs/${two.answer}/apply`, { proposals: [{ id: roofer!.proposal.id, revision: roofer!.revision }], byWords: true })).json().left).toEqual([]);
+    expect(await titles(base)).toEqual(["Dentist", "Tiler", "Roofer"]);
+    expect((await quick("Undo that", chat)).said?.text).toBe(tIn("en", "ai.quick.undone"));
+    expect(await titles(base)).toEqual(["Dentist", "Tiler"]);
+    expect((await quick("Redo that", chat)).said?.text).toBe(tIn("en", "ai.quick.redone"));
+    expect(await titles(base)).toEqual(["Dentist", "Tiler", "Roofer"]);
+  });
+
+  it("that rests on something from outside closes none that doesn't, nor takes a cell out of it", async () => {
+    const offer = ok(await boris.post("/api/pages", { workspaceId: space, parentId: null, title: "Offer of the painter", markdown: "The dentist is in the harbour street." })).json().page.id as string;
+    noteOutside(app.db, [offer], "import");
+    const about = { ...chat, page: { id: offer, title: "Offer of the painter", text: "The dentist is in the harbour street." } };
+    const named = (values: Record<string, unknown>) => (seen: Seen) => set(values, { instead: /(C\d+): the cells/.exec(seen.text)?.[1] ?? "C1" })(seen);
+    const first = await answer("The dentist is in the main street, on Friday", set({ Place: "Main street", When: shiftDate(today(), 3) }), chat);
+    const second = await answer("What does the offer of the painter say of the dentist? Put it into my appointments", named({ Place: "Harbour street", When: shiftDate(today(), 4) }), about);
+    expect([states(second), second.kept.outside, await now(first)]).toEqual([[["open", ["off", "outside"]]], true, [["open"]]]);
+    await answer("What does the offer of the painter say of the dentist? Put the place into my appointments", set({ Place: "Harbour street" }), about);
+    const cells = ((await boris.get(`/api/ai/runs/${first.answer}/changes`)).json().changes as AiProposalPreview[]).flatMap((c) => c.changes.flatMap((one) => (one.kind === "cells" ? one.cells.map((cell) => cell.property.name) : [])));
+    expect(cells.sort()).toEqual(["Place", "When"]);
+    // One that rests on such a text itself gives way.
+    const third = await answer("What does the offer of the painter say of the dentist? Put it into my appointments", set({ Place: "Harbour street 5", When: shiftDate(today(), 5) }), about);
+    expect([await now(first), await now(second)]).toEqual([[["open"]], [["dismissed", third.answer]]]);
+  });
+
   it("of a page with the same title, a text that holds all lines, or the same rows", async () => {
     const first = await answer("Make a page on the pool and one on the garden", pagesOf(["Pool"], ["Garden"]), chat);
     // The very same page, or less of it, comes on no second card.

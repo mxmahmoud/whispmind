@@ -456,7 +456,9 @@ without asking the model. "Apply the paint on Monday" is a task.
 - **Only what you have seen counts**: the changes of the newest answer, as they stand there when you send the word, or stood when
   you began to speak. What has changed since stays open.
 - **What waits further up**: when the newest answer has no changes and only says that something waits already under an earlier
-  one, the word is about what it names, and nothing else that waits there. "Undo that" then takes that back.
+  one, the word is about what it names, and nothing else that waits there. Where a card holds more than that, such as three rows of
+  which only one was named, it takes your press. "Undo that" then takes back what the word applied, and nothing you pressed for
+  before.
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
@@ -489,7 +491,8 @@ a row it keeps those that the newer change doesn't write: "on Saturday" takes th
 place, and a press there brings no Friday back. Where the
 title or the day is what you put right ("a day later"), the assistant says which card it means; the app closes that only when
 the new one is for the same place and holds as much, so that nothing of a list or of a page's text is lost when you correct
-one line of it. What was applied is never touched, and what you want otherwise can be asked for again.
+one line of it. What was applied is never touched, and what you want otherwise can be asked for again. A change that waits because
+something from outside was read for it closes no card that rests on your own words alone: both stay.
 
 When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
 the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
@@ -1944,12 +1947,15 @@ result, the lines around the texts included:
   a line, such as a heading, by itself), new rows by title and day, and by their time where both have one and the message
   doesn't begin with a no. A row with `"again": true` covers none. For what the person wants
   otherwise the model writes `"instead": "C1"` beside `tool`: that counts for a change of the same tool at the same place
-  that holds at least as many rows, cells or lines. A name that it wasn't given counts for nothing. Rows and lines of an open
+  that holds at least as many rows, cells or lines. A name that it wasn't given counts for nothing. An answer that was given something
+  from outside closes only what rests on such a text as well, and takes nothing out of the others: a stranger's words close no
+  suggestion of the person's own. Rows and lines of an open
   change that are made without a press by a newer one are taken out of it (`takeOut`), and so are the cells that a newer one
   writes, made or waiting: its revision is another one then.
 - **An answer without changes that says that something waits** names those changes (`speaksOf`), and the results of their
-  answers hold which these are and when that was (`spokenOf`). By `byWords` these can be applied from then on although there is a newer answer
-  with changes, until the next one comes; "undo that" is about them once they were applied since.
+  answers hold which these are and when that was (`spokenOf`). It names none where one of them holds more rows, lines or cells than were written
+  again: the person was told of these alone. By `byWords` these can be applied from then on although there is a newer answer
+  with changes, until the next one comes; "undo that" is about them once they were applied since, and about no other change of their answers.
 - **The last places of the conversation can always be written to**, as long as the person may edit them: the last three pages
   that its texts went to; the page it had made last, unless several were made at once; and the last three of the databases of its
   rows and the pages its new pages are below. One line names them by their refs, the pages of the notes before the others, and
