@@ -1975,6 +1975,7 @@ export const it: Catalogue = {
   "common.errorStatus": "Errore {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Caricamento…",
+  "common.moreAbout": "Altro su «{name}»",
   "common.no": "No",
   "common.ok": "OK",
   "common.open": "Apri",

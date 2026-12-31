@@ -2040,6 +2040,7 @@ export const de: Catalogue = {
   "common.errorStatus": "Fehler {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Wird geladen…",
+  "common.moreAbout": "Mehr zu „{name}“",
   "common.no": "Nein",
   "common.ok": "OK",
   "common.open": "Öffnen",

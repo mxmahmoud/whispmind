@@ -2006,6 +2006,7 @@ export const fr: Messages = {
   "common.errorStatus": "Erreur {status}",
   "common.labelled": "{label} : {value}",
   "common.loading": "Chargement…",
+  "common.moreAbout": "En savoir plus : « {name} »",
   "common.no": "Non",
   "common.ok": "OK",
   "common.open": "Ouvrir",

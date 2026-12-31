@@ -1952,6 +1952,7 @@ export const en = {
   "common.errorStatus": "Error {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Loading…",
+  "common.moreAbout": "More about “{name}”",
   "common.no": "No",
   "common.ok": "OK",
   "common.open": "Open",

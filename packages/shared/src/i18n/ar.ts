@@ -2351,6 +2351,7 @@ export const ar: Catalogue = {
   "common.errorStatus": "خطأ {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "جارٍ التحميل…",
+  "common.moreAbout": "المزيد عن «{name}»",
   "common.no": "لا",
   "common.ok": "حسنًا",
   "common.open": "فتح",

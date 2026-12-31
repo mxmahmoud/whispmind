@@ -2044,6 +2044,7 @@ export const tr: Catalogue = {
   "common.errorStatus": "Hata {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Yükleniyor…",
+  "common.moreAbout": "“{name}” hakkında daha fazlası",
   "common.no": "Hayır",
   "common.ok": "Tamam",
   "common.open": "Aç",

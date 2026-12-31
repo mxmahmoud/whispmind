@@ -1998,6 +1998,7 @@ export const es: Catalogue = {
   "common.errorStatus": "Error {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Cargando…",
+  "common.moreAbout": "Más sobre «{name}»",
   "common.no": "No",
   "common.ok": "Aceptar",
   "common.open": "Abrir",

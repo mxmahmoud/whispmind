@@ -4,9 +4,9 @@ import type { DatabaseProperty } from "@whispmind/shared";
 import { panelLeft, panelTop } from "./Popover";
 import { dirFor, isRtl } from "../lib/direction";
 
-/** How long the mouse rests on a column's name before the note shows, and how long it stays, to go into it. */
-const REST_MS = 400;
-const LEAVE_MS = 150;
+/** How long the mouse rests on a column's name before the note shows, and how long it stays, to go into it. So it is at a help sign. */
+export const REST_MS = 400;
+export const LEAVE_MS = 150;
 
 /**
  * What a column is for (its description), shown beside its name: when the mouse rests there, when the keyboard's focus comes,
