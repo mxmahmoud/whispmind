@@ -10,8 +10,11 @@
  * said before the person knew that answer, so it is never a yes to what it asks, nor an "undo" of what it did.
  *
  * The microphone and the voice never have the room both at once: `hear` alone opens the one, and `say` closes it for the other.
+ *
+ * Where the speech service finds the language out by itself (`heardIn`), the chat goes on in the one it has just heard: its own sentences and
+ * the voice of the device. An answer goes to its end in the language it was asked in, also after a "yes" or a "no" to what it asks.
  */
-import { actsOnAnswer, agreeWords, applyWords, cancelWords, consentWords, echoes, t, tIn, type Locale, type MessageKey } from "@whispmind/shared";
+import { actsOnAnswer, agreeWords, applyWords, cancelWords, consentWords, echoes, t, tIn, type Locale, type MessageKey, type SpokenIn } from "@whispmind/shared";
 import { EarError, type Ear, type Turn } from "./ear";
 import { voiceLanguage } from "./language";
 import { failedText, silentText, type Mouth, type MouthOptions } from "./mouth";
@@ -85,6 +88,10 @@ export interface VoiceShown {
   held: string;
   /** While it listens: the voice has just asked whether to apply what waits. */
   offers: boolean;
+  /** The language it speaks now. */
+  language: Locale;
+  /** The speech service took no recording of what was said last: it is kept, to be sent again. */
+  unsent: boolean;
 }
 
 /** Why the conversation didn't take what was said. */
@@ -95,7 +102,13 @@ export interface Refusal {
   why?: string;
 }
 
-/** What a voice chat hands on to the one that takes its place when another language is chosen. */
+/** What was said and not understood. `early`: before the answer was there that was worked on. */
+interface Unsent {
+  again: () => Turn;
+  early: boolean;
+}
+
+/** What a voice chat hands on to the one that takes its place when another language is chosen, or something else hears from now on. */
 export interface VoiceKept {
   muted: boolean;
   held: string;
@@ -104,20 +117,26 @@ export interface VoiceKept {
   toldWhy: boolean;
   /** The assistant has asked for a yes or a no, and waits for it. */
   asking: boolean;
+  unsent: Unsent | null;
+  /** Why what was said last wasn't understood, in words, where it is to be said once more. */
+  lost: string | null;
 }
 
 export interface VoiceChatOptions {
   ear: Ear;
-  mouth: (on: Omit<MouthOptions, "fetchSound" | "context" | "language">) => Mouth;
-  /** The language its own sentences are said in, and answers are cut into sentences for; absent: the one listened in now. */
+  /** What reads, in this language. */
+  mouth: (on: Omit<MouthOptions, "fetchSound" | "context" | "language">, language: Locale) => Mouth;
+  /** The language its own sentences are said in, and answers are cut into sentences for, until another one is heard; absent: the one listened in now. */
   language?: Locale;
+  /** Something to know from the beginning, that stops nothing. */
+  note?: string | null;
   /** Whether anybody can be listened to now, asked before the microphone is. */
   ready: () => boolean;
   /** Whether the conversation takes a question now: asked before it is sent what waited. */
   free?: () => boolean;
   /**
-   * Asked each time before it listens: true when another chat takes the place of this one, as another language was chosen.
-   * Whoever says so has ended this one.
+   * Asked each time before it listens: true when another chat takes the place of this one, as another language was chosen, or something else
+   * hears from now on. Whoever says so has ended this one.
    */
   another?: () => boolean;
   /** What the chat before this one handed on. */
@@ -132,6 +151,10 @@ export interface VoiceChatOptions {
    * nothing of it does: the words are a question then. `agreed`: they only said yes, which is one to the answer that the voice asked about.
    */
   apply?: (agreed: boolean) => Promise<string[]> | null;
+  /** Whether the speech service refused this one recording: another time, it only would again. */
+  onlyThis?: (error: unknown) => boolean;
+  /** What was said last is asked for once more, as this chat's ear can't take a recording: once anything is understood, that is of no use any more. */
+  saysAgain?: boolean;
   /** Stops the answer being written. */
   stopAnswer: () => void;
   describe: (error: unknown) => string;
@@ -173,20 +196,27 @@ const ECHO_MS = 1500;
 
 export function createVoiceChat(options: VoiceChatOptions) {
   const { ear, kept } = options;
-  const language = options.language ?? voiceLanguage();
+  /** What it speaks: its own sentences, and the answers to what was said in it. */
+  let language = options.language ?? voiceLanguage();
+  /** What the newest question was asked in: its answer is cut into sentences and read in that. */
+  let askedIn = language;
+  /** What was said last was in, where that is found out: only the words of that language are a yes, a no or an "apply it". */
+  let spokenIn: SpokenIn | undefined;
   /** A sentence of its own, in the language it speaks: that of the interface may be another one. */
   const words = (key: MessageKey, params?: Record<string, string | number>) => tIn(language, key, params);
   let shown: VoiceShown = {
     state: "starting",
     heard: "",
     problem: null,
-    note: null,
+    note: options.note ?? null,
     aside: false,
     since: null,
     waiting: kept?.waiting ?? [],
     muted: kept?.muted ?? false,
     held: kept?.held ?? "",
     offers: false,
+    language,
+    unsent: !!kept?.unsent,
   };
   const listeners = new Set<() => void>();
 
@@ -208,6 +238,11 @@ export function createVoiceChat(options: VoiceChatOptions) {
   let asker = 0;
   /** It failed, in words: it is asked for again only at a press. */
   let broken: string | null = null;
+  /** What was said last and couldn't be understood, and why. */
+  let unsent = kept?.unsent ?? null;
+  let lost: string | null = null;
+  /** Its recording is kept until the speech service takes it, and the window says so. */
+  let waits = false;
 
   // --- The answer ---
 
@@ -307,6 +342,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
     latest = repeat = null;
     claimed = 0;
     wholeAt = -1;
+    askedIn = language;
+    // What is kept was said before that, whenever it is sent.
+    if (unsent) unsent = { ...unsent, early: true };
     work = true;
     quietAt = Date.now();
   };
@@ -324,6 +362,17 @@ export function createVoiceChat(options: VoiceChatOptions) {
     turn?.drop();
     turn = null;
     options.onLevel?.(0);
+    if (waits) waitsFor(null);
+  };
+  /** The same for what goes on by itself: a recording that is kept until the service takes it stays. What is in it was said before that. */
+  const deafButKeeping = () => {
+    if (waits && finished) early = true;
+    else deaf();
+  };
+  /** The speech service takes no recording just now: this one is sent again in so many seconds; null: it is on its way, or forgotten. */
+  const waitsFor = (seconds: number | null) => {
+    waits = seconds !== null;
+    show({ note: seconds === null ? null : t("ai.voice.sendsAgain", { seconds }) });
   };
   /** Off as it says, and not only unheard: the sign of the microphone goes out. */
   const letGo = () => {
@@ -331,12 +380,13 @@ export function createVoiceChat(options: VoiceChatOptions) {
     given = false;
   };
   const pause = (more: Partial<VoiceShown> = {}) => {
+    if (waits && turn?.again) unsent = { again: turn.again, early: true };
     deaf();
     hush();
     round++;
     answered();
     letGo();
-    show({ state: shown.muted ? "muted" : "paused", ...more });
+    show({ state: shown.muted ? "muted" : "paused", unsent: !!unsent, ...more });
   };
 
   /**
@@ -344,8 +394,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
    * it is decided whether it may be opened: never while the person has turned it off. What is being said is cut off.
    */
   async function hear(): Promise<void> {
+    if (is("over")) return;
     // Somebody is speaking, or what they said is still being understood: it goes on from there.
-    if (is("over") || (turn && (spoke || finished))) return;
+    if (turn && (spoke || finished)) return void (is("speaking") && show({ state: "thinking" }));
     // An answer that is worked on goes on to its end in the language it was asked in.
     if (!work && options.another?.()) return;
     deaf();
@@ -360,7 +411,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     if (!given) {
       // Nobody is asked to say what would be refused.
       if (!options.ready()) return pause({ problem: null, note: null });
-      show({ state: work ? "thinking" : "starting", problem: null, note: null });
+      show({ state: work ? "thinking" : "starting", problem: null, ...(is("starting") ? {} : { note: null }) });
       asker = mine;
       try {
         await (opening ??= ear.open().finally(() => (opening = null)));
@@ -407,20 +458,42 @@ export function createVoiceChat(options: VoiceChatOptions) {
       },
       { once: during },
     ));
+    understand(mine);
+  }
+
+  /** Goes on with what a turn comes to. */
+  function understand(mine: Turn) {
     mine.text.then(
       (text) => {
         if (turn !== mine) return;
         turn = null;
+        lost = null;
+        if (text && options.saysAgain && unsent) {
+          unsent = null;
+          show({ unsent: false });
+        }
         if (!text) nobodySpoke();
         else if (early) meanwhile(text);
         else fresh(text);
       },
       (e: unknown) => {
         if (turn !== mine) return;
+        const { again } = mine;
         deaf();
+        // The recording is all there is of what they said.
+        if (again && !options.onlyThis?.(e)) unsent = { again, early };
+        lost = again ? options.describe(e) : null;
+        show({ unsent: !!unsent });
         failed(e);
       },
     );
+  }
+
+  /** The language changes with what is said, where that is found out: not for a yes or a no to what an answer asks, as that one goes on. */
+  function goOn(text: string) {
+    if (!spokenIn || spokenIn === "other" || spokenIn === language || (asking && consentWords(text, spokenIn))) return;
+    language = spokenIn;
+    show({ language });
   }
 
   function nobodySpoke() {
@@ -438,6 +511,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     // Nobody spoke: something to know, and nothing that failed. While an answer is worked on, there may be nothing to say.
     const idle = e instanceof EarError && e.trouble === "idle";
     if (idle && (work || untold)) return nobodySpoke();
+    // Something else hears them from now on. It can't take a recording: they are asked to say it once more.
+    if (lost && !work && !untold && options.another?.()) return;
     if (!idle) broken = why;
     if (!work && !untold) return pause(idle ? { note: why } : { problem: why });
     // The answer goes on, and is still told.
@@ -452,29 +527,34 @@ export function createVoiceChat(options: VoiceChatOptions) {
 
   /** What was said once the person knew the last answer. `sent`: at a press, and not just now. */
   function fresh(text: string, sent = false) {
+    goOn(text);
     // What the assistant asks about the web comes first: a yes is one to that.
     const offer = offered && !asking;
+    const answers = consentWords(text, spokenIn);
+    const acting = actsOnAnswer(text, spokenIn);
     // It heard itself.
-    const acts = actsOnAnswer(text) || ((offer || asking) && (agreeWords(text) || consentWords(text) !== null));
+    const acts = acting || ((offer || asking) && (agreeWords(text, spokenIn) || answers !== null));
     if (acts && !sent && spokeAt - saidAt < ECHO_MS && echoes(text, last)) return void next();
     // "Stop", right after a press had made it silent.
-    const enough = interrupted && !asking && !actsOnAnswer(text) && cancelWords(text) !== null;
+    const enough = interrupted && !asking && !acting && cancelWords(text, spokenIn) !== null;
     interrupted = wants = false;
     if (enough) return next();
-    const plainly = applyWords(text);
-    const applied = plainly || (offer && agreeWords(text)) ? options.apply?.(!plainly) : null;
+    const plainly = applyWords(text, spokenIn);
+    const applied = plainly || (offer && agreeWords(text, spokenIn)) ? options.apply?.(!plainly) : null;
     if (applied) return void act(text, applied);
     // "Annulla" is how one turns it down, and also how one takes back what was made beside it, where the voice has just said so.
-    if (offer && (consentWords(text) === "no" || cancelWords(text)) && !(latest?.undo && actsOnAnswer(text))) {
+    if (offer && (answers === "no" || cancelWords(text, spokenIn)) && !(latest?.undo && acting)) {
       say([words("ai.voice.wont")]);
       return voice().end();
     }
     const { waiting } = shown;
     // What still waits was said before, and goes first; a yes, a no or an "undo" goes alone.
-    if (!waiting.length || asking || actsOnAnswer(text) || consentWords(text)) return void send(text, unvoiced);
+    if (!waiting.length || asking || acting || answers) return void send(text, unvoiced || onlyLooksIt(text));
     show({ waiting: [] });
     void send([...waiting, text].join("\n"), true);
   }
+  /** What looks like a yes or a no, and is a word of the language it was said in: the conversation knows those of all, and is told that this is none. */
+  const onlyLooksIt = (text: string) => consentWords(text) !== null && consentWords(text, spokenIn) === null;
 
   /** What a word does at once: no question is sent, and the voice tells what came of it. */
   async function act(text: string, doing: Promise<string[]>) {
@@ -496,22 +576,28 @@ export function createVoiceChat(options: VoiceChatOptions) {
    * A yes, an "undo" or an "apply it" would be taken for one to an answer that they hadn't heard: these don't count.
    */
   function meanwhile(text: string) {
-    const end = cancelWords(text);
+    const end = cancelWords(text, spokenIn);
     if (end) {
       // "Stop", said to a voice that read aloud, is about the reading.
-      if (work && !cancelled && (end === "cancel" || (end === "stop" && !silenced))) return cancel();
+      if (work && !cancelled && (end === "cancel" || (end === "stop" && !silenced))) {
+        goOn(text);
+        return cancel();
+      }
       silenced ||= end === "quiet" || !work;
       return onward();
     }
-    const yes = consentWords(text);
+    const yes = consentWords(text, spokenIn);
     // A yes to nothing.
     if (yes === "yes") return onward();
-    if (yes || actsOnAnswer(text)) {
+    if (yes || actsOnAnswer(text, spokenIn)) {
       if (work && !cancelled) return remark([words("ai.voice.stillAtIt")]);
       if (!yes) repeat = text;
       return onward();
     }
+    goOn(text);
     show({ waiting: [...shown.waiting, text], heard: "" });
+    // Once the answer is read, where that was told meanwhile.
+    if (!work && !untold && mouth) return;
     if (!work) return onward();
     const first = !told.has("later");
     told.add("later");
@@ -561,13 +647,14 @@ export function createVoiceChat(options: VoiceChatOptions) {
 
   async function send(question: string, before: boolean) {
     const goesOnListening = wants;
+    const inLanguage = spokenIn;
     toldBefore = asking ? toldMade : new Set();
-    deaf();
+    deafButKeeping();
     hush();
     anew();
     wants = goesOnListening;
     const mine = ++round;
-    show({ state: "thinking", heard: question, note: null, since: Date.now() });
+    show({ state: "thinking", heard: question, ...(waits ? {} : { note: null }), since: Date.now() });
     goesOn();
     const asked = options.ask(question, before).catch(() => false);
     if (goesOnListening) void hear();
@@ -580,7 +667,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       answered();
       return still ? void next() : voice().end();
     }
-    if (taken !== true) return refused(question, before, taken || {});
+    if (taken !== true) return refused(question, before, taken || {}, inLanguage);
     // Taken, and over by now, and the conversation never showed an answer to it: nobody is kept waiting for one.
     if (seen) return;
     nothing = setTimeout(() => {
@@ -596,7 +683,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     next();
   }
   /** The conversation didn't take it, and says why. */
-  function refused(question: string, before: boolean, { busy, why }: Refusal) {
+  function refused(question: string, before: boolean, { busy, why }: Refusal, inLanguage?: SpokenIn) {
     answered();
     // Who is just speaking isn't cut off.
     const speaks = !!turn && (spoke || finished);
@@ -609,8 +696,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
       say([why]);
       return voice().end();
     }
-    if (!before && (actsOnAnswer(question) || consentWords(question))) {
-      if (speaks) return void (repeat = actsOnAnswer(question) ? question : null);
+    const acting = actsOnAnswer(question, inLanguage);
+    if (!before && (acting || consentWords(question, inLanguage))) {
+      if (speaks) return void (repeat = acting ? question : null);
       say([words("ai.voice.stillAtIt")]);
       return voice().end();
     }
@@ -656,8 +744,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
    * The one voice of an answer. Its own sentences (that it is looking something up, that it takes longer) are read
    * by it among those of the answer, in the order they come: none is cut off by what follows, and none talks over another.
    */
-  const voice = (): Mouth =>
-    (mouth ??= options.mouth({
+  const voice = (inLanguage = language): Mouth => {
+    const on = {
       onStart: () => {
         still = false;
         show({ state: "speaking", aside: aside() });
@@ -680,13 +768,15 @@ export function createVoiceChat(options: VoiceChatOptions) {
         if (rests) pause();
         else next();
       },
-      onFallback: (e) => show({ note: failedText(e, options.describe) }),
-      onSilent: (failed) => {
+      onFallback: (e: unknown) => show({ note: failedText(e, options.describe) }),
+      onSilent: (failed?: unknown) => {
         // Nobody has heard a question.
         last = "";
         show({ note: silentText(failed, options.describe) });
       },
-    }));
+    };
+    return (mouth ??= options.mouth(on, inLanguage));
+  };
   /** Whether it says nothing of the answer itself: what it says is about it. */
   const aside = () => work && (!sent || apart);
   /** Whether its text is read as it is written, and is in the middle of it. */
@@ -700,9 +790,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
   }
   /**
    * Gives the voice sentences of the answer, or about it (`own`). Nobody is listened to while it speaks, also when they were about to
-   * be: it would hear itself.
+   * be: it would hear itself. `inLanguage`: what they are in, for a voice that begins with them.
    */
-  function say(sentences: string[], own = false) {
+  function say(sentences: string[], own = false, inLanguage = language) {
     clearTimeout(quiet);
     if (!turn || !finished) deaf();
     apart = own && (still || apart);
@@ -711,7 +801,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     if (sentences.length) still = false;
     if (!is("speaking")) show({ state: "thinking" });
     if (shown.aside !== aside()) show({ aside: aside() });
-    voice().add(sentences);
+    voice(inLanguage).add(sentences);
   }
 
   function end() {
@@ -739,16 +829,18 @@ export function createVoiceChat(options: VoiceChatOptions) {
     if (listens()) {
       // The person has the word: what it writes meanwhile stands in the conversation.
       if (!there) return;
-      if (turn && (spoke || finished)) {
+      // What is kept until the speech service takes it may be understood only in a minute: nobody waits so long for the answer.
+      const later = waits && finished;
+      if (turn && (spoke || finished) && !later) {
         answered();
         untold = true;
         return;
       }
       // Nobody speaks, and there is nothing to tell them: they are simply listened to.
-      if (!news(a)) {
+      if (!news(a) && !(later && mouth)) {
         answered();
         // In another language, if one was chosen meanwhile.
-        return void options.another?.();
+        return void (later || options.another?.());
       }
     }
     tell(a);
@@ -790,9 +882,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
     // The person has stopped the reading, or has said what comes next: they hear what came of it, and not all of it.
     if (silenced || shown.waiting.length) {
       if (!a.done) return between();
-      const short = inShort(a);
+      const [short, inLanguage] = inShort(a);
       answered();
-      say(short);
+      say(short, false, inLanguage);
       return voice().end();
     }
     if (a.lost && !a.done) {
@@ -802,7 +894,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       writing = false;
       return between();
     }
-    const ready = sentencesToRead(a.text, whole(a), language);
+    const ready = sentencesToRead(a.text, whole(a), askedIn);
     const more = a.done ? unread(ready) : ready.slice(sent);
     read.push(...more);
     sent = Math.max(sent, ready.length);
@@ -814,7 +906,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     // What became of its changes is said as soon as it is known, and not at the end: the answer may go on for a while to
     // look something up, or be stopped, or break off, and what was changed stays changed.
     // When they come, that is behind what was written before them and before what the app says after them, and not in the middle of that.
-    const before = toldMade.size || wholeAt < 0 ? ready.length : sentencesToRead(a.text.slice(0, wholeAt), true, language).length;
+    const before = toldMade.size || wholeAt < 0 ? ready.length : sentencesToRead(a.text.slice(0, wholeAt), true, askedIn).length;
     more.splice(Math.max(0, more.length - Math.max(0, ready.length - before)), 0, ...ofMade(a));
     // Before the first search or page of the web, once for an answer, and after what it wrote before it.
     if (a.web && !told.has("web")) {
@@ -834,13 +926,13 @@ export function createVoiceChat(options: VoiceChatOptions) {
     if (a.done) voice().end();
   }
 
-  /** What came of an answer, for who has something else in mind by now: of what it says itself, one sentence at most. */
-  function inShort(a: VoiceAnswer): string[] {
+  /** What came of an answer, for who has something else in mind by now, and in which language: of what it says itself, one sentence at most. */
+  function inShort(a: VoiceAnswer): [string[], Locale] {
     const { length: more } = shown.waiting;
     // Where the next question follows at once, nobody can say "undo" or "add it anyway" to this one.
     const made = ofMade(a).filter((sentence) => !more || sentence !== words("ai.voice.there"));
     const all = [...made, ...(made.length && a.undo && !more ? [a.undo] : []), ...ofEnd(a, more > 0)];
-    return all.length || silenced ? all : unread(sentencesToRead(a.text, true, language)).slice(0, 1);
+    return all.length || silenced ? [all, language] : [unread(sentencesToRead(a.text, true, askedIn)).slice(0, 1), askedIn];
   }
 
   /** What to say of its changes that wasn't said yet: a line about them may come after them. */
@@ -935,7 +1027,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
     /** Whether an answer is worked on or read, or it asks for a yes or a no. */
     answering: () => work || untold || ((is("thinking") || is("speaking")) && !turn),
     /** What is handed on to the chat that takes the place of this one. */
-    kept: (): VoiceKept => ({ muted: shown.muted, held: shown.held, waiting: shown.waiting, toldWhy, asking }),
+    kept: (): VoiceKept => ({ muted: shown.muted, held: shown.held, waiting: shown.waiting, toldWhy, asking, unsent, lost }),
+    /** The language of what is said now, told before its words are known. */
+    heardIn: (language: SpokenIn) => void (spokenIn = language),
+    waitsFor,
 
     /** Asks for the microphone and begins to listen; also after it was refused, or let go of. */
     async start() {
@@ -1002,11 +1097,27 @@ export function createVoiceChat(options: VoiceChatOptions) {
       show({ held: "" });
       if (!send) return;
       // What they are saying, or have just said, isn't dropped for it: both are sent together.
-      if (turn && (spoke || finished) && !(work && cancelWords(held))) return show({ waiting: [...shown.waiting, held] });
+      if (turn && (spoke || finished) && !(work && cancelWords(held, spokenIn))) return show({ waiting: [...shown.waiting, held] });
       if (work || untold) return meanwhile(held);
       hush();
       options.onSpeech?.();
       fresh(held, true);
+    },
+    /** Sends the recording that the speech service didn't take once more, or forgets it. */
+    resend(send: boolean) {
+      // What they are saying, or have just said, comes first.
+      if (!unsent || (send && turn && (spoke || finished))) return;
+      const { again, early: before } = unsent;
+      unsent = lost = null;
+      show({ unsent: false });
+      if (!send) return;
+      broken = null;
+      deaf();
+      if (!work) hush();
+      early = before;
+      spoke = finished = true;
+      show({ problem: null, note: null, ...(still ? { state: "thinking" } : {}) });
+      understand((turn = again()));
     },
     /** Forgets what waits for the end of the answer. */
     forget() {
@@ -1022,7 +1133,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
      */
     resumed(without = false) {
       if (is("starting") || is("paused") || is("over")) return;
-      deaf();
+      deafButKeeping();
       hush();
       // What it changed before it stopped was said, and is not said again when it shows the same changes once more.
       const before = asking ? toldMade : toldBefore;
