@@ -29,6 +29,7 @@ import {
   recordingOf,
   refusalOf,
   samplesOf,
+  soundMs,
   soundOf,
   speakMs,
   speakRequest,
@@ -2297,7 +2298,7 @@ export function activate(whispmind) {
       }
       if (res.ok && !res.interrupted) return await use(res);
       if (optional?.includes(res.status)) return null;
-      const raw = res.stream ? await readAll(res.stream, 64 * 1024) : res.body.toString("utf8");
+      const raw = res.stream ? await readAll(res.stream, 64 * 1024, sent.timeoutMs) : res.body.toString("utf8");
       const detail = errorDetail(raw, res.status, [service.key]);
       const kind = errorKind(res.status, raw, res.headers);
       const failure = { ...(res.ok ? { why: "down" } : refusalOf(res.status, raw, kind, { model, headers: res.headers })), detail };
@@ -2324,7 +2325,7 @@ export function activate(whispmind) {
       if (!(e instanceof NoneAnswered)) throw e;
       const { detailed } = wording(user);
       const device = { device: true };
-      if (e.same) throw e.failures[0].error;
+      if (e.same) throw e.failures.find(({ error }) => error.failure.doubt).error;
       const ended = several ? e.failures.find(({ error }) => error.failure.stops) : e.failures[0];
       // Of the only one, too, it is said when a limit is over: the browser keeps a recording for so long.
       const wait = e.limited && e.waitMs > 0 ? { retryAfter: Math.ceil(e.waitMs / 1000) } : {};
@@ -2367,7 +2368,8 @@ export function activate(whispmind) {
    */
   async function readWith(user, { model, voice, shared }, said, { whole, ...sent }) {
     const known = `speak ${model}`;
-    let way = ways.get(known) ?? { voice, format: "mp3" };
+    const taken = ways.get(known);
+    let way = taken ?? { voice, format: "mp3" };
     for (;;) {
       try {
         const sound = await askSpeech(user, reading, model, { ...speakRequest(reading, said, { model, ...way }), ...sent }, async (res) => {
@@ -2376,10 +2378,14 @@ export function activate(whispmind) {
             throw badVoice();
           }
           const samples = samplesOf(res.headers, way.format);
+          if (samples && !(samples.rate && samples.channels)) {
+            res.stream.destroy();
+            throw badVoice();
+          }
           if (!samples && !whole) return closing(soundOf(res.stream), res.stream);
           let data;
           try {
-            data = await wholeSound(res.stream);
+            data = await wholeSound(res.stream, soundMs(said.length, sent.timeoutMs));
           } catch (e) {
             const slow = e?.message === "timeout";
             throw failing(typed(502, slow ? "provider_slow" : "unreachable", text(slow ? "voiceSlow" : "voiceAway"), slow ? "timeout" : "down"), { why: slow ? "slow" : "down" });
@@ -2387,10 +2393,11 @@ export function activate(whispmind) {
           if (!data.length) throw badVoice();
           return [samples ? wavOf(data, samples) : data];
         });
-        ways.set(known, way);
+        // One that broke on the format is asked for it once more.
+        ways.set(known, way.broke && !taken?.broke ? { ...way, format: "mp3" } : { voice: way.voice, format: way.format });
         return sound;
       } catch (e) {
-        const other = e?.failure && otherWay(e.failure, { ...way, shared });
+        const other = e?.failure && otherWay(e.failure, { ...way, shared, known: !!taken && !taken.broke });
         if (!other) throw e;
         way = other;
       }
@@ -2437,7 +2444,7 @@ export function activate(whispmind) {
           return readWith(user, one, said, { signal, timeoutMs, idleMs: timeoutMs, whole: place.several });
         },
       });
-      return whispmind.stream(value, "application/octet-stream", { "x-voice-model": encodeURIComponent(model) });
+      return whispmind.stream(value, "application/octet-stream", { "x-voice-model": encodeURIComponent(model.toWellFormed()) });
     } catch (e) {
       if (!e?.counts) giveBack();
       throw e;
@@ -2935,10 +2942,11 @@ async function* withoutThoughts(source) {
   if (left) yield { text: left };
 }
 
-/** Reads a small answer whole (an error message). */
-async function readAll(stream, max) {
+/** Reads a small answer whole (an error message), or what of it comes within `ms`, if that is given. */
+async function readAll(stream, max, ms = 0) {
   const chunks = [];
   let size = 0;
+  const timer = ms && setTimeout(() => stream.destroy(), ms);
   try {
     for await (const chunk of stream) {
       chunks.push(chunk);
@@ -2948,6 +2956,7 @@ async function readAll(stream, max) {
   } catch {
     // What came is enough.
   } finally {
+    clearTimeout(timer);
     stream.destroy();
   }
   return Buffer.concat(chunks).toString("utf8");

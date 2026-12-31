@@ -866,8 +866,8 @@ aloud, can be changed apart from each other. A change holds from the moment it i
 
 A free model may be busy, or gone tomorrow. So the two settings for a model take up to five names, separated by commas. The
 first is the usual one. The next one is asked when a model refuses, is gone or overloaded, answers with something that isn't
-text or sound, breaks off, or doesn't begin in time. An empty text is an answer: nothing was said. A second try is no second
-request of the person.
+text or sound, breaks off, or doesn't begin in time, or sends its sound more slowly than it is spoken. An empty text is an
+answer: nothing was said. A second try is no second request of the person.
 
 | | Time to answer |
 |---|---|
@@ -891,7 +891,8 @@ request of the person.
   two or three and of 1,000 two to four: more where it is still being written while it is read.
 
 Sound is asked for as MP3. A model that makes only bare samples (PCM) is asked for those, and the browser gets them as a WAV
-file; what a model takes is remembered until the settings change.
+file, which is larger: about 5 MB for a minute at 44,100 samples a second. A service that refuses to be told a format, or
+breaks on it, is told none. What a model takes is remembered until the settings change.
 
 #### When no model answers
 
@@ -1448,8 +1449,8 @@ the limits above; without the service for it each answers 404 `not_enabled`:
   isn't sure. It is what the service names (asked for as `verbose_json`), else what the text shows. Any other value of
   `lang`, and none, is the language of the account. Errors: 415 `bad_recording`, 413 `too_large`, 400 `too_long`. It
   asks the service's `POST {address}/audio/transcriptions`, with the names and words of the settings as `prompt`. When a
-  model answers that with 400 or 422, it is asked once more without them; if it takes the recording then, they are left
-  out for it until the plugin restarts.
+  model answers that with 400 or 422, it is asked once more without what it names, else first without `verbose_json`, then
+  without the names and words; what it took the recording without is left out for it until the plugin restarts.
 - `POST /voice/speech { text, model? }` (1,000 characters at most) → the sound, as `application/octet-stream`, always of
   a kind that browsers decode, with the model that read in the header `x-voice-model` (through `encodeURIComponent`).
   Given back as `model` with the next piece of the same answer, that model is asked first. It asks `POST

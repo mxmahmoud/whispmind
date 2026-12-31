@@ -27,6 +27,8 @@ const LISTEN_MS_PER_SECOND = 200;
 const SPEAK_MS = 4_000;
 const SPEAK_MS_PER_CHARACTER = 8;
 const LAST_MS = 20_000;
+/** A sound that is waited for to its end has the time it takes to say it, slowly: one that comes later is of no use any more (ms for each character). */
+const SAID_MS_PER_CHARACTER = 70;
 /** Most bytes taken of what the service says, and of the sound it makes of MAX_SPEECH characters. */
 const MAX_TEXT_ANSWER = 256 * 1024;
 const MAX_SOUND = 20 * 1024 * 1024;
@@ -351,6 +353,11 @@ export function speakRequest(service, text, { model, voice, format }) {
 const limit = (usual) => ({ several, last }) => (!several ? VOICE_MS : last ? LAST_MS + usual : usual);
 export const listenMs = (seconds, place) => limit(LISTEN_MS + (seconds ?? MAX_SECONDS) * LISTEN_MS_PER_SECOND)(place);
 export const speakMs = (characters, place) => limit(SPEAK_MS + characters * SPEAK_MS_PER_CHARACTER)(place);
+/** The time from its beginning to its end, for a model that has `beginsMs` to begin. */
+export const soundMs = (characters, beginsMs) => beginsMs + characters * SAID_MS_PER_CHARACTER;
+
+/** The most characters of a refusal that are looked at for what it means. */
+const MAX_REFUSAL = 2000;
 
 /** What a refusal says of itself: its message, or of each field that is wrong its name and what is wrong, and never what was sent. */
 function messageOf(raw) {
@@ -389,7 +396,9 @@ function freeWait(span, raw, headers, now) {
  * name may hold any of them.
  */
 export function refusalOf(status, raw, kind, { model = "", headers = {}, now = Date.now() } = {}) {
-  const said = model ? messageOf(raw).split(model).join(" ") : messageOf(raw);
+  // The beginning says it. A page of a server that is broken may be long, and slow to look through.
+  const says = messageOf(raw).slice(0, MAX_REFUSAL);
+  const said = model ? says.split(model).join(" ") : says;
   const about = {
     format: /response_format|verbose_json|\bformat\b/i.test(said),
     pcm: /\bpcm\b/i.test(said),
@@ -414,12 +423,15 @@ export function refusalOf(status, raw, kind, { model = "", headers = {}, now = D
 }
 
 const REFUSES = [400, 422];
+const BREAKS = [500, 501];
 
 /**
  * How a model that reads is asked once more, as it refused what it was asked for (the second value): { voice, format }, or null when
- * there is no other way. The browser gets sound it can play from each of them (see samplesOf).
+ * there is no other way. The browser gets sound it can play from each of them (see samplesOf). `known`: it was asked in this way before,
+ * and did it. One that isn't may also break on it, and not refuse it (`broke`): that may be chance.
  */
-export function otherWay({ status, about }, { voice, format, shared }) {
+export function otherWay({ status, about }, { voice, format, shared, known }) {
+  if (BREAKS.includes(status) && format && !known) return { voice, format: "", broke: true };
   if (!REFUSES.includes(status)) return null;
   if (about.voice && !about.format) return shared && voice ? { voice: "", format } : null;
   if (format === "mp3" && about.pcm) return { voice, format: "pcm" };
@@ -428,14 +440,13 @@ export function otherWay({ status, about }, { voice, format, shared }) {
 
 /**
  * The same for one that understands: { words, names }, whether it is given the words and asked for the longer answer. What it names is left
- * out, else both are. A service may also break on an answer it doesn't know, and not refuse it (`broke`): that may be chance.
+ * out, else first that answer and then the words. That it breaks on the answer (`broke`) may be chance.
  */
 export function plainer({ status, about }, { words, names }) {
-  if (names && [500, 501].includes(status)) return { words, names: false, broke: true };
+  if (names && BREAKS.includes(status)) return { words, names: false, broke: true };
   if (!(words || names) || !REFUSES.includes(status)) return null;
-  if (words && about.prompt && !about.format) return { words: false, names };
-  if (names && about.format) return { words, names: false };
-  return { words: false, names: false };
+  if (names && !(words && about.prompt && !about.format)) return { words, names: false };
+  return { words: false, names };
 }
 
 /** Whether this is OpenRouter, which lists its speech models only when asked for them. */
@@ -452,6 +463,9 @@ export const modelsRequest = (service, use) => ({
   optional: [404, 405, 501],
 });
 
+/** What no name in a setting can hold, as it separates two of them there, and the sign for no voice. */
+const UNTYPED = /[,;،؛\p{Cc}\p{Zl}\p{Zp}]|^-$/u;
+
 /**
  * The models in that list, as [{ name, free?, voices? }], the free ones first and each part in order; none when the answer isn't one.
  * `voices`: the names of its voices, where the service gives them.
@@ -464,7 +478,7 @@ export function modelList(raw, use) {
     return [];
   }
   const list = [said?.data, said?.models, said].find(Array.isArray) ?? [];
-  const names = (some) => [...new Set(some.map(typed))].filter((name) => name && name.length <= MAX_NAME);
+  const names = (some) => [...new Set(some.map(typed))].filter((name) => name && name.length <= MAX_NAME && !UNTYPED.test(name));
   const path = use === "speak" ? "/audio/speech" : "/audio/transcriptions";
   const models = new Map();
   for (const m of list) {
@@ -494,25 +508,32 @@ export async function* soundOf(stream) {
   }
 }
 
-/** That sound whole; it fails when the connection breaks before its end. */
-export async function wholeSound(stream) {
+/** That sound whole; it fails when the connection breaks before its end, or that doesn't come within `ms`. */
+export async function wholeSound(stream, ms) {
   const chunks = [];
-  for await (const chunk of soundOf(stream)) chunks.push(chunk);
+  const timer = setTimeout(() => stream.destroy(new Error("timeout")), ms);
+  try {
+    for await (const chunk of soundOf(stream)) chunks.push(chunk);
+  } finally {
+    clearTimeout(timer);
+  }
   return Buffer.concat(chunks);
 }
 
 /**
  * Bare samples, which no browser plays by themselves: { rate, channels } of whole numbers of 16 bits, as the service says it
- * ("audio/pcm;rate=44100;channels=1"), else as OpenAI makes them. Null for any other sound. `format`: the one that was asked for.
+ * ("audio/pcm;rate=44100;channels=1"), else as OpenAI makes them. Either is 0 where it says what can't be: played at another speed, or with
+ * the channels mixed up, it would be noise. Null for any other sound. `format`: the one that was asked for.
  */
 export function samplesOf(headers, format) {
   const type = String(headers["content-type"] ?? "");
   if (!/^audio\/(?:x-)?pcm\b/i.test(type) && !(format === "pcm" && /^application\/octet-stream/i.test(type))) return null;
-  const said = (name, usual, most) => {
-    const value = Number(new RegExp(`;\\s*${name}\\s*=\\s*"?(\\d+)`, "i").exec(type)?.[1]);
-    return value > 0 && value <= most ? value : usual;
+  const said = (name, usual, least, most) => {
+    const value = new RegExp(`;\\s*${name}\\s*=\\s*"?([^;"\\s]*)`, "i").exec(type)?.[1];
+    if (value === undefined) return usual;
+    return /^\d+$/.test(value) && Number(value) >= least && Number(value) <= most ? Number(value) : 0;
   };
-  return { rate: said("rate", 24_000, 192_000), channels: said("channels", 1, 2) };
+  return { rate: said("rate", 24_000, 8000, 192_000), channels: said("channels", 1, 1, 2) };
 }
 
 /** Such samples as a WAV file, with the lengths they really have: a browser may refuse one that leaves them open. */

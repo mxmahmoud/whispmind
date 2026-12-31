@@ -9,7 +9,7 @@ import { heardLanguage, languageIn } from "../plugins/assistant/voice-language.j
 // @ts-expect-error plain JavaScript plugin
 import { askInTurn, createRests } from "../plugins/assistant/voice-models.js";
 // @ts-expect-error plain JavaScript plugin
-import { heardIn, listenMs, speakMs, speechService, VOICE_MS } from "../plugins/assistant/voice.js";
+import { heardIn, listenMs, modelList, refusalOf, speakMs, speechService, VOICE_MS } from "../plugins/assistant/voice.js";
 
 /**
  * Several models for one use of the voice, asked in turn: which one comes after which, what is left out for how long, what the sound is
@@ -107,6 +107,86 @@ describe("the sound of a model", () => {
     router.instead.set("old-tts", sends(200, "abcde", "audio/pcm"));
     const bare = (await read()).rawPayload;
     expect([bare.length, bare.readUInt32LE(24), bare.readUInt32LE(40), bare.toString("latin1", 44)]).toEqual([48, 24_000, 4, "abcd"]);
+  });
+});
+
+describe("a service that answers in its own way", () => {
+  it("reads as before where it breaks on a format it doesn't know, and isn't asked for that one again", async () => {
+    for (const status of [500, 501]) {
+      await enable({ voiceSpeechModel: "old-tts", voiceName: "ada", voiceWords: String(status) });
+      router.instead.set("old-tts", (res, { format }) => (format ? error("ffmpeg not found", status) : sends(200, "a sound", "audio/wav"))(res));
+      models();
+      expect([(await read()).body, (await read()).body, (await read()).body]).toEqual(["a sound", "a sound", "a sound"]);
+      // That it broke may have been chance: it is asked for the format twice.
+      expect(router.asked.map(({ format }) => format)).toEqual(["mp3", undefined, "mp3", undefined, undefined]);
+    }
+    // One that broke by chance goes on in the format it was asked for.
+    await enable({ voiceSpeechModel: FISH, voiceName: "ada" });
+    router.instead.set(FISH, (res, { format }) => (router.instead.delete(FISH), format ? error("oops", 500) : sends(200, "", "audio/mpeg"))(res));
+    models();
+    expect([(await read()).rawPayload.toString("latin1", 0, 4), (await read()).body, (await read()).body]).toEqual(["RIFF", `ID3 ${FISH}`, `ID3 ${FISH}`]);
+    router.instead.set(FISH, error("oops", 500));
+    models();
+    await read();
+    expect(router.asked.map(({ format }) => format)).toEqual(["mp3"]);
+    // One that is only overloaded isn't asked twice.
+    await enable({ voiceSpeechModel: "old-tts", voiceName: "ada" });
+    router.instead.set("old-tts", error("overloaded", 503));
+    models();
+    expect([(await read()).statusCode, models()]).toEqual([502, ["old-tts"]]);
+  });
+
+  it("keeps the words to go by where it only refuses to name the language, and doesn't say that this is why", async () => {
+    await enable({ voiceModel: HEARS, voiceWords: "OpenRouter, Mia" });
+    router.instead.set(HEARS, (res, { format }) => (format === "verbose_json" ? error("Bad request", 400) : sends(200, { text: "Was steht heute an?" }))(res));
+    expect((await say("?lang=auto")).json()).toEqual({ text: "Was steht heute an?", model: HEARS, language: "de" });
+    await say("?lang=auto");
+    await say("?lang=de");
+    expect(router.asked.map(({ format, prompt }) => [format, prompt])).toEqual(["verbose_json", "json", "json", "json"].map((format) => [format, "OpenRouter, Mia"]));
+  });
+
+  it("has samples in numbers that no sound has: the next model reads, and no noise is played", async () => {
+    clock();
+    for (const type of ["audio/pcm;rate=1", "audio/pcm;rate=0", "audio/pcm;rate=99999999999999999999", "audio/pcm;rate=44.1;channels=1", "audio/pcm;channels=6", "audio/pcm;rate=24000;channels=0"]) {
+      later(61 * SECOND);
+      await enable({ voiceWords: type.replace(/[;,]/g, " ") });
+      router.instead.set(HEYGEN, sends(200, "abcdefgh", type));
+      expect([type, reader(await read())]).toEqual([type, FISH]);
+      expect((await info()).voice.rows.speak[0].failed.why).toBe("odd");
+    }
+    // Two channels are heard as two.
+    await enable({ voiceWords: "stereo" });
+    router.instead.set(HEYGEN, sends(200, "abcdefghij", 'audio/pcm; rate="48000"; channels=2'));
+    const sound = (await read()).rawPayload;
+    expect([sound.length, sound.readUInt16LE(22), sound.readUInt32LE(24), sound.readUInt32LE(28), sound.readUInt16LE(32), sound.readUInt32LE(40)]).toEqual([52, 2, 48_000, 192_000, 4, 8]);
+  });
+
+  it("is given up when its sound, or its refusal, trickles in without an end", async () => {
+    await enable({ voiceSpeechModel: `${HEYGEN}, ${FISH}` });
+    const trickles = (status: number) => (res: import("node:http").ServerResponse) => {
+      res.writeHead(status, { "content-type": status === 200 ? "audio/mpeg" : "application/json" });
+      const timer = setInterval(() => res.write("."), 300);
+      res.on("close", () => clearInterval(timer));
+    };
+    for (const status of [200, 503]) {
+      await enable({ voiceWords: `trickles ${status}` });
+      router.instead.set(HEYGEN, trickles(status));
+      const began = Date.now();
+      expect([status, reader(await read("Two."))]).toEqual([status, FISH]);
+      expect(Date.now() - began).toBeLessThan(16_000);
+    }
+    expect((await info()).voice.rows.speak[0].failed.why).toBe("down");
+  }, 60_000);
+
+  it("is read quickly, however long its refusal is", () => {
+    const began = performance.now();
+    for (const words of ["model ", "no such ", "unknown "]) expect(refusalOf(400, words.repeat(256 * 1024 / words.length), null).why).toMatch(/refused|gone/);
+    expect(performance.now() - began).toBeLessThan(500);
+  });
+
+  it("may have names that no setting can hold: they aren't offered", () => {
+    const list = { data: [{ id: "a, b" }, { id: "c\nd" }, { id: "e؛f" }, { id: "fine", supported_voices: ["Nadine, warm", "x\r\ny", "one;two", "bram", "-", 5] }] };
+    expect(modelList(JSON.stringify(list), "speak")).toEqual([{ name: "fine", voices: ["bram"] }]);
   });
 });
 
@@ -208,6 +288,11 @@ describe("the next model", () => {
     router.instead.set(HEARS, error("Could not decode audio", 400));
     expect([(await say()).json().model, (await say()).json().model]).toEqual([WHISPER, WHISPER]);
     expect(models()).toEqual([HEARS, WHISPER, WHISPER]);
+    // Said of the recording, and not of the one before that was only overloaded.
+    await enable({ voiceModel: `${HEARS}, ${WHISPER}, cohere/transcribe-2`, voiceWords: "anew" });
+    router.instead.set(HEARS, error("overloaded", 503));
+    for (const model of [WHISPER, "cohere/transcribe-2"]) router.instead.set(model, error("Could not decode audio", 400));
+    expect((await say()).json()).toMatchObject({ error: "provider_error", details: { kind: "refused" } });
   });
 
   it("goes on with an answer in the voice it was begun in", async () => {
