@@ -520,6 +520,7 @@ export const en = {
   "ai.notice.workspace_unavailable": "The pages couldn't be searched or read.",
   "ai.origin.automation": "Routine",
   "ai.origin.chat": "Chat",
+  "ai.quick.forDay": "I took that as {days}.",
   "ai.quick.newNotMade": "The new change wasn't made: ask for it again.",
   "ai.quick.noAnswer": "I couldn't work that out within the bounds of one answer. Ask again, or ask for less at once.",
   "ai.quick.notHere": "Nothing was changed, as the assistant may no longer make changes here.",

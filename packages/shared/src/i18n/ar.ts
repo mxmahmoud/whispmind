@@ -630,6 +630,7 @@ export const ar: Catalogue = {
   "ai.notice.workspace_unavailable": "تعذّر البحث في الصفحات أو قراءتها.",
   "ai.origin.automation": "روتين",
   "ai.origin.chat": "محادثة",
+  "ai.quick.forDay": "ما فهمته: {days}.",
   "ai.quick.newNotMade": "لم يُجرَ التغيير الجديد: اطلبه مرة أخرى.",
   "ai.quick.noAnswer": "تعذّر عليّ إنجاز ذلك ضمن حدود إجابة واحدة. اسأل مرة أخرى، أو قلّل ما تطلبه في المرة الواحدة.",
   "ai.quick.notHere": "لم يتغيّر شيء، لأنه لم يعد مسموحًا للمساعد بإجراء تغييرات هنا.",

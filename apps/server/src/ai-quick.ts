@@ -1051,6 +1051,9 @@ const DAYS_MEANT = new RegExp(
 const DAYS_ALL = new RegExp(DAYS_MEANT, "gu");
 /** The short names of the weekdays: they may be other words, and count only beside a date. */
 const SHORT_WEEKDAYS = new RegExp(`(?<!\\p{L})(?:${namedIn({ weekday: "short" }, [0, 1, 2, 3, 4, 5, 6]).replaceAll(".", "")})(?!\\p{L})`, "gu");
+/** Words for the next day, or the one after it: in the first hours of a day they are easily taken for another one. */
+const TOMORROW_MEANT =
+  /(?<!\p{L})(?:tomorrow|(?:uber)?morgen|(?:apres-)?demain|manana|(?:dopo)?domani|yarin(?:ki)?|obur gun|غدا?|بكرا|بكره)(?!\p{L})/u;
 /** Whether a text, folded, names a day and nothing else, as the line above what was noted on it does: "tuesday, 12 january", "di 12.1.". */
 const isOnlyDay = (text: string): boolean =>
   (DAYS_MEANT.test(text) || /\d[./]\d/.test(text)) && !/\p{L}/u.test(text.replace(DAYS_ALL, " ").replace(SHORT_WEEKDAYS, " "));
@@ -1079,20 +1082,34 @@ export const asksOfDays = (question: string): boolean => {
 /** Days ahead that are named with their weekday: models count weekdays badly. */
 const DAYS_NAMED = 13;
 
+/** The hour until which it is still the night before: who is up then calls the day that has just begun "tomorrow". */
+const NIGHT_ENDS = 5;
+const isNight = (at: Date, zone: string): boolean => Number(zonedMinute(at, zone).slice(11, 13)) < NIGHT_ENDS;
+
 /** The date, the time and the zone, for a model. Yesterday is named too: what was is asked about by it. */
 export function clock(now: Date, zone: string): string {
   const at = zonedMinute(now, zone);
   const today = at.slice(0, 10);
-  const days = Array.from({ length: DAYS_NAMED }, (_, i) => shiftDate(today, i + 1)).map((day, i) => `${weekday(day, "short")} ${day}${i === 0 ? " (tomorrow)" : ""}`);
+  const night = isNight(now, zone);
+  const days = Array.from({ length: DAYS_NAMED }, (_, i) => shiftDate(today, i + 1)).map((day, i) => `${weekday(day, "short")} ${day}${i === 0 && !night ? " (tomorrow)" : ""}`);
   const yesterday = shiftDate(today, -1);
-  return `Now it is ${weekday(today, "long")}, ${today}, ${at.slice(11)} (${zone}). Yesterday was ${weekday(yesterday, "short")} ${yesterday}. The days ahead: ${days.join(", ")}.`;
+  return (
+    `Now it is ${weekday(today, "long")}, ${today}, ${at.slice(11)} (${zone}). Yesterday was ${weekday(yesterday, "short")} ${yesterday}. The days ahead: ${days.join(", ")}.` +
+    (night
+      ? ` It is still the night before ${weekday(today, "long")}: by tomorrow, or tomorrow morning, they mean ${weekday(today, "long")} ${today}, the day that is about to begin, and by the day after tomorrow ${days[0]}. ` +
+        "When you answer about such a day or write it into a change, name its weekday and its date in your text."
+      : "")
+  );
 }
 
-/** On which day and at what time a question was asked, for a model that answers it on another day. */
+/** On which day and at what time a question was asked, for a model that answers it on another day, or once the night is over. */
 export function askedOnDay(at: Date, zone: string): string {
   const day = zonedMinute(at, zone).slice(0, 10);
   const named = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
-  return `They asked this on ${weekday(day, "long")} ${named} (${day}) at ${zonedMinute(at, zone).slice(11)}: today and tomorrow in it are meant from then.`;
+  return (
+    `They asked this on ${weekday(day, "long")} ${named} (${day}) at ${zonedMinute(at, zone).slice(11)}: today and tomorrow in it are meant from then.` +
+    (isNight(at, zone) ? ` It was still the night before that day, so by tomorrow they meant ${weekday(day, "long")} ${day} itself.` : "")
+  );
 }
 
 /** The letters that stand apart from the next word, and the digits: Chinese, Japanese or Thai put nothing between two words. */
@@ -2603,8 +2620,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     emit({ type: "changes", answer: madeBefore, changes: answerChanges(app, userId, madeBefore), ...(note ? { note } : {}) });
   };
 
-  /** Said once it is another day than the one the question was asked on: "tomorrow" in it would be read as a day later. */
-  const askedOn = (at: Date): string[] => (dayIn(askedAt, zone) === dayIn(at, zone) ? [] : [askedOnDay(askedAt, zone)]);
+  /** Said once it is another day than the one the question was asked on, or the night of it is over: "tomorrow" in it would be read as a day later. */
+  const askedOn = (at: Date): string[] => (dayIn(askedAt, zone) === dayIn(at, zone) && isNight(askedAt, zone) === isNight(at, zone) ? [] : [askedOnDay(askedAt, zone)]);
 
   /** What became of the changes of an earlier answer that a model isn't given, in the app's own words and numbers: none of what they hold. */
   const becameOf = (earlier: string | null | undefined): string => {
@@ -3577,6 +3594,24 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   }
 
   /**
+   * The days that changes write, where they were asked for at night with a word such as "tomorrow", but for those whose weekday the text of the
+   * answer names: a day that was taken for another one is then noticed.
+   */
+  const daysMeant = (changes: readonly AiProposalPreview[], text: string): string => {
+    if (!isNight(askedAt, zone) || !TOMORROW_MEANT.test(askedFor)) return "";
+    const dates = changes.flatMap(({ changes }) =>
+      changes.flatMap((one) =>
+        one.kind === "reminder" ? [one.date] : one.kind === "row" || one.kind === "cells" ? one.cells.flatMap(({ property, proposed }) => (property.type === "date" ? [(proposed as { start?: string } | null)?.start] : [])) : [],
+      ),
+    );
+    const days = [...new Set(dates.flatMap((date) => (date && onDevice(date, zone)?.day) || []))].sort();
+    const said = fold(text);
+    const named = (day: string, locale: Locale, more: Intl.DateTimeFormatOptions = {}) => new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long", ...more, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+    const left = days.filter((day) => !LOCALES.some((one) => said.includes(fold(named(day, one)))));
+    return left.length ? t("ai.quick.forDay", { days: listText(left.slice(0, NAMED_UNDER.most).map((day) => named(day, locale, { day: "numeric", month: "long" }))) }) : "";
+  };
+
+  /**
    * The answer is over. A reply that `next` didn't see is dealt with as it is: what it says is done, and nothing is looked up for it.
    * Then the text is looked at as a whole, and what may not stay in it is taken out: the answer is kept, and put into pages, as it is then.
    */
@@ -3594,6 +3629,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     }
     tellBefore((event) => made.push(event));
     const written = texts.filter(Boolean).join("\n\n");
+    // Its changes are known now, and its words were written before. An older browser takes no text after them.
+    const changes = input.v === 2 && !asks && (answer ?? madeBefore) ? answerChanges(app, userId, (answer ?? madeBefore)!) : [];
+    closing = [closing, daysMeant(changes, written)].filter(Boolean).join(" ");
     // It only went on asking for more, to the last, or wrote what the app can't read: there is no word of an answer, and nothing was
     // changed that would speak for it.
     const unanswered = (wanting || wordless || corrected) && !(leading ? texts.slice(0, -1) : texts).join("").trim() && !answer && !madeBefore;

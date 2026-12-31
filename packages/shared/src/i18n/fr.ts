@@ -537,6 +537,7 @@ export const fr: Messages = {
   "ai.notice.workspace_unavailable": "Les pages n'ont pas pu être parcourues ou lues.",
   "ai.origin.automation": "Routine",
   "ai.origin.chat": "Chat",
+  "ai.quick.forDay": "J'ai compris : {days}.",
   "ai.quick.newNotMade": "La nouvelle modification n'a pas été faite : demandez-la à nouveau.",
   "ai.quick.noAnswer": "Je n'ai pas pu tout traiter en une seule réponse. Reposez la question, ou demandez-en moins à la fois.",
   "ai.quick.notHere": "Rien n'a été modifié, car l'assistant n'a plus le droit de faire des modifications ici.",

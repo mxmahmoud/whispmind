@@ -548,6 +548,7 @@ export const tr: Catalogue = {
   "ai.notice.workspace_unavailable": "Sayfalarda arama yapılamadı veya sayfalar okunamadı.",
   "ai.origin.automation": "Rutin",
   "ai.origin.chat": "Sohbet",
+  "ai.quick.forDay": "Şöyle anladım: {days}.",
   "ai.quick.newNotMade": "Yeni değişiklik yapılmadı: tekrar isteyin.",
   "ai.quick.noAnswer": "Bunu tek bir yanıtın sınırları içinde çözemedim. Tekrar sorun veya tek seferde daha az şey isteyin.",
   "ai.quick.notHere": "Asistan artık burada değişiklik yapamadığı için hiçbir şey değiştirilmedi.",

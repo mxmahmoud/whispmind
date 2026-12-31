@@ -8,7 +8,7 @@ import { AI_ACTIVITY_MAX, AI_LOOK_LIMITS, AI_QUICK, LOCALES, shiftDate, tIn, zon
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { changeTargets, isChangeTool } from "../src/ai-changes.js";
 import { answerTargets } from "../src/ai-look.js";
-import { answerNote, asksForChange, asksForReminder, asksOfDays, asksOfReminders, asksToKnow, keepChanges, quickReader, saysItWrites, type QuickEnd, type QuickEvent, type QuickKept, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
+import { answerNote, askedOnDay, asksForChange, asksForReminder, asksOfDays, asksOfReminders, asksToKnow, clock, keepChanges, quickReader, saysItWrites, type QuickEnd, type QuickEvent, type QuickKept, type QuickQuestion, type QuickTurn } from "../src/ai-quick.js";
 import type { AiPassage, AiProvider, AiRetrieveRequest } from "../src/ai-types.js";
 import { undoWords } from "../src/ai-undo-words.js";
 import { noteOutside } from "../src/ai-outside.js";
@@ -5073,5 +5073,61 @@ describe("databases with rows from outside", () => {
     ok(await boris.delete(`/api/pages/${base.id}`));
     ok(await boris.delete(`/api/pages/${base.id}/permanent`));
     expect(noted()).toEqual([]);
+  });
+});
+
+describe("the first hours of a day", () => {
+  afterEach(() => void vi.useRealTimers());
+  const at = (iso: string, zone = "Europe/Berlin") => clock(new Date(iso), zone);
+
+  it("call the day that is about to begin tomorrow, until five by the person's own clock", () => {
+    // 00:38, 04:59, 05:00 and 23:30 in Berlin, in winter.
+    const night = "It is still the night before Thursday: by tomorrow, or tomorrow morning, they mean Thursday 2027-01-14, the day that is about to begin, and by the day after tomorrow Fri 2027-01-15.";
+    for (const iso of ["2027-01-13T23:38:00Z", "2027-01-14T03:59:00Z"]) {
+      expect(at(iso)).toContain("Now it is Thursday, 2027-01-14");
+      expect(at(iso)).toContain(night);
+      expect(at(iso)).not.toContain("(tomorrow)");
+    }
+    for (const iso of ["2027-01-14T04:00:00Z", "2027-01-14T22:30:00Z"]) {
+      expect(at(iso)).toContain("The days ahead: Fri 2027-01-15 (tomorrow), Sat 2027-01-16,");
+      expect(at(iso)).not.toContain("night");
+    }
+    // The same moment is another hour elsewhere.
+    expect(at("2027-01-13T23:38:00Z", "America/New_York")).toContain("Thu 2027-01-14 (tomorrow)");
+    // The night on which the clocks change, both ways: 01:30, 04:59 and 05:00 by the new time.
+    for (const [iso, isNight] of [["2027-03-28T00:30:00Z", true], ["2027-03-28T02:59:00Z", true], ["2027-03-28T03:00:00Z", false], ["2027-10-31T00:30:00Z", true], ["2027-10-31T01:30:00Z", true], ["2027-10-31T03:59:00Z", true], ["2027-10-31T04:00:00Z", false]] as const) {
+      const said = at(iso);
+      expect([said.includes("by tomorrow, or tomorrow morning, they mean Sunday"), said.includes("(tomorrow)")], iso).toEqual([isNight, !isNight]);
+    }
+  });
+
+  it("are said of a question that is answered later, also on the same day", async () => {
+    expect(askedOnDay(new Date("2027-01-13T23:38:00Z"), "Europe/Berlin")).toBe(
+      "They asked this on Thursday 14 January (2027-01-14) at 00:38: today and tomorrow in it are meant from then. It was still the night before that day, so by tomorrow they meant Thursday 2027-01-14 itself.",
+    );
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-14T07:00:00Z") });
+    const asked = async (iso: string) => unfenced(seenIn(await quick("What is on tomorrow?", { askedAt: Date.parse(iso) })).text).filter((line) => line.startsWith("They asked this"));
+    expect(await asked("2027-01-14T00:10:00Z")).toHaveLength(1);
+    expect(await asked("2027-01-14T06:30:00Z")).toEqual([]);
+  });
+
+  it("have the answer name the day of a change, where the model doesn't", async () => {
+    const base = await planner();
+    const name = await titleColumn(base);
+    const dentist = (When: string, said: string) => (seen: Seen, act: string) =>
+      `${said}\n<${act}>${JSON.stringify({ changes: [change("add_database_row", { database: seen.ref("Appointments"), rows: [{ values: { [name]: `Dentist ${When}`, When } }] })] })}`;
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-13T23:38:00Z") });
+    const more = { v: 2 as const, spoken: true };
+    const question = "Put the dentist into my appointments for tomorrow morning at nine";
+    const got = await talk(question, [dentist("2027-01-14T09:00", "The dentist goes into your appointments.")], more);
+    expect([states(got), got.end.text]).toEqual([[["applied", []]], tIn("en", "ai.quick.forDay", { days: "Thursday, January 14" })]);
+    // A day that was taken wrongly is said as well: that is what it is for.
+    expect((await talk(question, [dentist("2027-01-15T09:00", "The dentist goes into your appointments.")], more)).end.text).toBe("I took that as Friday, January 15.");
+    // The model has named it, or nothing was said of tomorrow.
+    expect((await talk(question, [dentist("2027-01-14T10:00", "The dentist goes in on Thursday.")], more)).end.text).toBe("");
+    expect((await talk("Put the dentist into my appointments for the 20th", [dentist("2027-01-20", "The dentist goes in.")], more)).end.text).toBe("");
+    // By day nobody mistakes it.
+    vi.setSystemTime(new Date("2027-01-14T10:00:00Z"));
+    expect((await talk(question, [dentist("2027-01-15T11:00", "The dentist goes in.")], more)).end.text).toBe("");
   });
 });

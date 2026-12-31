@@ -524,6 +524,7 @@ export const es: Catalogue = {
   "ai.notice.workspace_unavailable": "No se pudieron buscar o leer las páginas.",
   "ai.origin.automation": "Rutina",
   "ai.origin.chat": "Chat",
+  "ai.quick.forDay": "He entendido: {days}.",
   "ai.quick.newNotMade": "El cambio nuevo no se ha hecho: pídelo otra vez.",
   "ai.quick.noAnswer": "No he podido resolverlo dentro de los límites de una sola respuesta. Pregunta otra vez, o pide menos cosas a la vez.",
   "ai.quick.notHere": "No se ha cambiado nada, porque el asistente ya no puede hacer cambios aquí.",

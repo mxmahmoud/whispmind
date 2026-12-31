@@ -531,6 +531,7 @@ export const it: Catalogue = {
   "ai.notice.workspace_unavailable": "Non è stato possibile cercare o leggere le pagine.",
   "ai.origin.automation": "Routine",
   "ai.origin.chat": "Chat",
+  "ai.quick.forDay": "Ho capito: {days}.",
   "ai.quick.newNotMade": "La nuova modifica non è stata fatta: chiedila di nuovo.",
   "ai.quick.noAnswer": "Non ci sono riuscito in una sola risposta. Riprova, oppure chiedi meno cose alla volta.",
   "ai.quick.notHere": "Non è stato modificato nulla, perché l'assistente non può più fare modifiche qui.",

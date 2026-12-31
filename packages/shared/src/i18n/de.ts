@@ -547,6 +547,7 @@ export const de: Catalogue = {
   "ai.notice.workspace_unavailable": "Die Seiten konnten nicht durchsucht oder gelesen werden.",
   "ai.origin.automation": "Routine",
   "ai.origin.chat": "Chat",
+  "ai.quick.forDay": "Verstanden habe ich: {days}.",
   "ai.quick.newNotMade": "Die neue Änderung wurde nicht gemacht. Bitte noch einmal darum.",
   "ai.quick.noAnswer": "Das war zu viel für eine Antwort. Frag noch einmal oder teile es in kleinere Fragen auf.",
   "ai.quick.notHere": "Es wurde nichts geändert, weil der Assistent hier keine Änderungen mehr machen darf.",
