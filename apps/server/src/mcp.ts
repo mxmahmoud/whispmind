@@ -140,7 +140,7 @@ const refusalText = ({ message, status, code, details }: ApiError) => {
   if (code === "unknown_property" && columns) return `${message} The columns are ${listed(columns, total)}.`;
   if (code === "unknown_option" && options) return `${message} The choices are ${listed(options, total)}.`;
   if (code === "invalid_value" && type && CELL_FORMS[type]) return `${message} It takes ${CELL_FORMS[type]}; null empties it.`;
-  if (code === "invalid_filter" && operators) return `${message} Its operators are ${operators.join(", ")}, not ${operator}.`;
+  if (code === "invalid_filter" && operators) return `${message} ${operator} isn't one of its operators: ${operators.join(", ")}.`;
   if (code === "invalid_filter" && takes) return `${message} ${operator} takes ${FILTER_FORMS[takes]}.`;
   if (code === "ambiguous_person" && people) return `${message} Give the id of the one that is meant: ${JSON.stringify(people)} (spaces are those they are in).`;
   if (code === "unknown_user") return `${message} list_spaces with includeMembers says who is in the spaces this connection reaches.`;

@@ -176,9 +176,9 @@ describe("refusals", () => {
     expect(await no("Hours", "gt", "3 h")).toContain("gt takes a number");
     for (const [column, operator] of [["Due", "before"], ["Nom", "is"], ["Who", "contains"], ["Kind", "is"]] as const) expect(await no(column, operator)).toContain(`${operator} takes a value`);
     // The comparison isn't one of the column's.
-    expect(await no("Due", "lte", soon)).toContain("Its operators are is, before, after, on_or_before,");
-    expect(await no("Kind", "contains", "Roof")).toContain("Its operators are is, is_not, is_empty, is_not_empty, not contains.");
-    expect(await no("Who", "is", "me")).toContain("Its operators are contains, not_contains");
+    expect(await no("Due", "lte", soon)).toContain("lte isn't one of its operators: is, before, after, on_or_before,");
+    expect(await no("Kind", "contains", "Roof")).toContain("contains isn't one of its operators: is, is_not, is_empty, is_not_empty.");
+    expect(await no("Who", "is", "me")).toContain("is isn't one of its operators: contains, not_contains");
     // A choice there isn't: "none are to do" would be the wrong answer.
     expect(await no("Kind", "is", "Garage")).toContain('The choices are ["Boiler","Roof"].');
     for (const value of [true, ["Roof"]]) expect(await no("Kind", "is", value)).toMatch(/takes one text or number .*filters\[0\]\.value/);
@@ -189,7 +189,7 @@ describe("refusals", () => {
     expect([await names("Kind", "is", "roof"), await names("Who", "contains", "me"), await names("Hours", "is_empty")]).toEqual([["Sweep"], ["Sweep"], ["Sweep", "Fill up"]]);
     await add({ Nom: "Paint", Hours: 4 });
     expect(await names("Twice", "gt", 3)).toEqual(["Paint"]);
-    expect(await no("Twice", "contains", "3")).toContain("Its operators are eq,");
+    expect(await no("Twice", "contains", "3")).toContain("isn't one of its operators: eq,");
     // A view that somebody is still setting up shows its rows, as in the app.
     const { views } = ok(await boris.get(`/api/databases/${databaseId}`)).database;
     const { properties } = await tool("get_database_schema", { databaseId });
