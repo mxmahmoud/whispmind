@@ -36,6 +36,8 @@ const EXCERPT = 200;
 const AGENT_COMMENTS = 20;
 /** Whose text a comment is, beside its author's: the app or agent it was written with. */
 const writtenWith = () => ({ agent: currentTokenScope()?.name ?? null });
+/** Who wrote a comment, for the person told of it: "Mia (via Agent)" when an app or agent did in her name. */
+const writerOf = (name: string, agent: string | null, locale: Locale) => (agent ? `${name} (${tIn(locale, "history.agent", { name: agent })})` : name);
 
 /** Comment threads on pages, their replies, and the notifications they send to the people concerned. */
 export const commentRoutes: FastifyPluginAsync = async (app) => {
@@ -175,7 +177,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
   app.get("/comments/notifications", async (req) => {
     const user = requireUser(req);
     // Mentions in comments and in pages with the notices about pages, and the notices of routines, the latest first.
-    const all = [...listNotifications(db, user.id), ...listPageMentions(db, user.id, user.locale as Locale), ...listRoutineNotices(db, user.id)];
+    const all = [...listNotifications(db, user.id, user.locale as Locale), ...listPageMentions(db, user.id, user.locale as Locale), ...listRoutineNotices(db, user.id)];
     return { notifications: all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50) };
   });
 
@@ -219,6 +221,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     const page = db.select({ title: pages.title, icon: pages.icon }).from(pages).where(eq(pages.id, thread.pageId)).get()!;
     const names = userNames(db);
     const author = names.get(authorId)?.name ?? "?";
+    const { agent } = writtenWith();
     const text = commentPlainText(body, (id) => names.get(id)?.name);
     for (const [userId, kind] of targets) {
       const target = names.get(userId);
@@ -239,7 +242,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
         userId,
         {
           title: tIn(locale, kind === "mention" ? "comments.pushMention" : "comments.pushReply", {
-            name: author,
+            name: writerOf(author, agent, locale),
             page: `${iconText(page.icon)}${page.title || tIn(locale, "common.untitled")}`,
           }),
           body: text.slice(0, EXCERPT),
@@ -341,11 +344,12 @@ export function listThreads(db: Db, pageId: string, onlyThread?: string): Commen
 }
 
 /** The user's latest mentions and replies, on pages they can still read. */
-export function listNotifications(db: Db, userId: string): CommentNotification[] {
+export function listNotifications(db: Db, userId: string, locale: Locale): CommentNotification[] {
   const rows = db
     .select({
       n: commentNotifications,
       body: comments.body,
+      agent: comments.agent,
       actorId: comments.authorId,
       threadId: comments.threadId,
       pageId: commentThreads.pageId,
@@ -370,7 +374,7 @@ export function listNotifications(db: Db, userId: string): CommentNotification[]
       pageTitle: r.title,
       pageIcon: r.icon,
       threadId: r.threadId,
-      actorName: names.get(r.actorId)?.name ?? "?",
+      actorName: writerOf(names.get(r.actorId)?.name ?? "?", r.agent, locale),
       excerpt: commentPlainText(r.body, (id) => names.get(id)?.name).slice(0, EXCERPT),
       createdAt: r.n.createdAt.toISOString(),
       read: !!r.n.readAt,

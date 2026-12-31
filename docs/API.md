@@ -875,7 +875,8 @@ least the "commenter" role. With a token, at most 20 threads and answers a minut
 | `DELETE /api/comments/:id` | Deletes your comment; the last one of a thread deletes the thread. |
 
 People mentioned, and the others taking part in a thread when it gets a reply, receive a notification (in the app's
-Notifications, and on their devices when they turned notifications on). Notifications themselves
+Notifications, and on their devices when they turned notifications on). It names the author, with *via* and the name of the
+token for a comment that was written with one. Notifications themselves
 (`/api/comments/notifications`) are read in the app only: a token doesn't reach them, as they cover every space. Each
 entry has a `kind`: `mention` and `reply` for comments, `page_mention` for a mention in a page, and `automation` or
 `system` for a notice, which also carries a `title`: what a notify step of a button or a routine says, or what the

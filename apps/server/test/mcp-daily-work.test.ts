@@ -18,9 +18,11 @@ let mia: Client;
 let personal: string;
 let hotel: string;
 let base: string;
+let pushes: { title: string; body: string }[];
 
 beforeEach(async () => {
-  app = await makeApp();
+  pushes = [];
+  app = await makeApp(undefined, {}, { pushSender: async (_sub, payload) => void pushes.push(JSON.parse(payload)) });
   boris = await setupAdmin(app);
   mia = await inviteUser(app, boris, { name: "Mia Berger", email: "mia@example.com", password: "password-of-mia" });
   personal = await boris.personalWorkspace();
@@ -341,7 +343,9 @@ describe("comments", () => {
     const threads = async () => ok(await mia.get(`/api/pages/${page}/comments`)).threads;
     expect((await threads())[0].comments).toMatchObject([{ agent: null }, { authorName: "Boris", agent: "Agent", body: "Changed to eleven, see Pool." }]);
     // Whoever is in the thread hears of the answer.
-    expect(ok(await mia.get("/api/comments/notifications")).notifications).toMatchObject([{ kind: "reply", actorName: "Boris" }]);
+    expect(ok(await mia.get("/api/comments/notifications")).notifications).toMatchObject([{ kind: "reply", actorName: "Boris (via Agent)" }]);
+    expect(pushes).toMatchObject([{ title: expect.stringMatching(/^Boris \(via Agent\) /), body: "Changed to eleven, see Pool." }]);
+    ok(await mia.post("/api/reminders/push-subscriptions", { endpoint: "https://push.example.com/mia", keys: { p256dh: "k", auth: "a" } }));
     await tool("resolve_comment", { threadId: thread.id });
     expect((await threads())[0].resolvedByName).toBe("Boris");
     expect((await tool("read_page", { pageId: page })).openComments).toBe(0);
