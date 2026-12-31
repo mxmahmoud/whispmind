@@ -4566,7 +4566,7 @@ describe("asking and telling", () => {
       expect(asksToKnow(order), order).toBe(false);
     for (const q of [
       "What should I add to the list?", "How do I move a page?", "How do I add a page, move it and delete it", "What does it cost to delete everything?", "Where can I change the note", "What I still have to add to the list?", "When I delete a page, does its row go too?",
-      "Was soll ich noch auf die Liste setzen?", "Wie kann ich eine Seite löschen", "Setze ich damit alles zurück?", "Was habe ich gestern notiert?", "Was ich noch wissen wollte: wann ist der Zahnarzt?",
+      "Was soll ich noch auf die Liste setzen?", "Wie kann ich eine Seite löschen", "Setze ich damit alles zurück?", "Was habe ich gestern notiert?", "Was ich noch wissen wollte: wann ist der Zahnarzt?", "When the last guest has left, what do I still have to do?", "Quando arriva l'idraulico", "Wo wir gerade dabei sind was steht morgen an", "Was ich morgen noch vorhabe", "Wie gesagt, wann kommt der Maler?",
       "Comment ajouter une page ?", "Qu'est-ce que je dois ajouter ?", "¿Cómo puedo añadir una página?", "Come si aggiunge una pagina?", "كيف أضيف صفحة؟", "What is on tomorrow? Write it as a list.", "Remind me what is on today",
     ])
       expect(asksToKnow(q), q).toBe(true);
@@ -4623,3 +4623,6 @@ describe("databases with rows from outside", () => {
     expect(noted()).toEqual([]);
   });
 });
+      "When the guests arrive tomorrow put flowers in room four", "Quand les invités arrivent demain ajoute des serviettes", "Cuando lleguen los huéspedes añade toallas a la lista", "Quando arriva l'idraulico domani segna la perdita",
+      "Was mir noch einfällt morgen Glühbirnen kaufen", "Wie gesagt morgen kommt der Maler", "Wo wir gerade dabei sind morgen kommt der Gärtner", "Que je n'oublie pas demain le plombier", "Que no se me olvide mañana comprar sal", "Como dije mañana hay que pintar",
+      "Come dicevo domani si dipinge la camera", "Che non mi dimentichi domani il sale",

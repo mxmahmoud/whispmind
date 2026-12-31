@@ -839,17 +839,22 @@ const ORDER_HELD = new RegExp(
  */
 const TELLS_FIRST = new RegExp(
   "^(?:" +
-    "what (?:else )?(?:i|we)(?= )|when(?:ever)? you(?:['’]re|['’]ve| are| have| get| can)(?= )|when i(?:['’]m| am| get)(?= )|where (?:we|i)(?:['’]re|['’]m| are| am| was| were)(?= )|" +
+    "what (?:else )?(?:i|we)(?= )|when(?:ever)? you(?:['’]re|['’]ve| are| have| get| can)(?= )|when i(?:['’]m| am| get)(?= )|when (?:the|an?|my|our|your|we|they|he|she|it)(?= )|where (?:we|i)(?:['’]re|['’]m| are| am| was| were)(?= )|" +
     "was (?:(?:mir|uns|noch|auch|sonst) )*(?:ich|wir|mir|uns)(?= )|was noch (?:fehlt|dazu)|wie (?:ich|wir) (?:\\p{L}+ )?(?:sagten?|meinten?|gesagt|besprochen)|wie (?:gesagt|besprochen|versprochen|immer)|wo (?:ich|wir) (?:gerade|grade?|schon|eh|ohnehin|sowieso)|" +
-    "que (?:je|j['’])|quand (?:tu|vous) (?:auras|aurez|peux|pourras|pouvez|pourrez)|" +
-    "cuando (?:puedas|pueda|tengas|termines|acabes|llegue|salga|vaya|vuelva)|como (?:(?:te|ya|le) )*(?:decia|dije|digo|he dicho|dicho|siempre)|que no se me (?:olvide|pase)|" +
-    "quando (?:puoi|puo|hai|finisci|torno|arrivo|esco|vado|posso)|come (?:(?:ti|gia|ho) )*(?:dicevo|detto|promesso|sempre)|che non mi dimentichi|" +
+    "que (?:je|j['’])|quand (?:tu|vous) (?:auras|aurez|peux|pourras|pouvez|pourrez)|quand (?:les?|la|une?|mon|ma|mes|nos|notre|on|nous|ils?|elles?)(?= )|" +
+    "cuando (?:puedas|pueda|tengas|termines|acabes|(?:llegue|venga|salga|vaya|vuelva)n?)|como (?:(?:te|ya|le) )*(?:decia|dije|digo|he dicho|dicho|siempre)|que no se me (?:olvide|pase)|" +
+    "quando (?:puoi|puo|hai|finisci|torno|arrivo|esco|vado|posso|(?:arriva|torna)(?:no)?|viene|vengono)|come (?:(?:ti|gia|ho) )*(?:dicevo|detto|promesso|sempre)|che non mi dimentichi|" +
     "ما (?:اردت|كنت اريد|كنت اود|اريد ان)" +
     ")(?![\\p{L}\\p{N}])",
   "u",
 );
 /**
  * Whether a message asks for something to be done although it begins or ends like a question. One of its sentences is an order ("What is on
+/** Those of them that begin no question even where it is left unfinished, as "what I still have to do tomorrow" may be. */
+const TELLS_ONLY =
+  /^(?:was (?:mir|uns) (?:(?:noch|auch|gerade|grade?|eben) )*einf\p{L}+|wie (?:(?:ich|wir) (?:\p{L}+ )?(?:sagten?|gesagt|besprochen)|gesagt|besprochen|versprochen|immer)|wo (?:ich|wir) (?:gerade|grade?|schon|eh|ohnehin|sowieso)|que je n['’]|que no se me|como (?:(?:te|ya|le) )*(?:decia|dije|digo|he dicho|dicho|siempre)|come (?:(?:ti|gia|ho) )*(?:dicevo|detto|promesso|sempre)|che non mi dimentichi)/u;
+/** A question word further on, as something said aloud has no mark before it: "wo wir gerade dabei sind was steht morgen an". */
+const ASKS_LATER = /(?<![\p{L}\p{N}])(?:was|wann|wer|wie|quand|combien|quel(?:le)?s?|cuando|donde|cuant[oa]s?|cosa|quando|dove|quant[oaie])(?![\p{L}\p{N}])/u;
  * tomorrow? Add milk."), or its beginning is none of a question and it holds a verb of change, or a list after a colon, while nothing after
  * that asks. "What should I add?" and "How do I move a page?" ask to be told.
  */
@@ -860,7 +865,8 @@ function ordersAnyway(question: string): boolean {
   if (!TELLS_FIRST.test(first)) return false;
   const parts = first.split(PARTS).map((one) => one.trim()).filter(Boolean);
   if (parts.slice(1).some((one) => ORDERED.test(one))) return true;
-  return (ORDER_HELD.test(first) || /: *\S/.test(first)) && ![...parts.slice(1), ...sentences.slice(1)].some((one) => asksByWord(one) || VERB_FIRST.test(one)) && !/[?\uFF1F\u061F]\s*$/.test(question);
+  const only = TELLS_ONLY.exec(first)?.[0];
+  return (ORDER_HELD.test(first) || /: *\S/.test(first) || (only !== undefined && !ASKS_LATER.test(first.slice(only.length)))) && ![...parts.slice(1), ...sentences.slice(1)].some((one) => asksByWord(one) || VERB_FIRST.test(one)) && !/[?\uFF1F\u061F]\s*$/.test(question);
 }
 const CHANGE_ASKED = new RegExp(`^(?:(?:${LEAD})[ ,]+)?(?:(?:(?:${POLITE})[ ,-]+){0,5}(?:${CHANGE_FIRST})|(?:(?:${POLITE})[ ,-]+){1,5}.*\\b(?:${CHANGE_LAST})[ .!?]*$)(?![\\p{L}\\p{N}])`, "u");
 /** What people call the places of their things: a list, a calendar, a page. Turkish words with their endings ("listeye", "takvimime"). */
