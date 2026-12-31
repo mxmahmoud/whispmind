@@ -4906,6 +4906,24 @@ describe("the conversation that is given again", () => {
     // A model on a machine nearby reads slowly.
     expect(await given(talked(12), { small: true })).toHaveLength(4);
   });
+
+  it("leaves room for their rows and pages, and to look something up, where the model holds little", async () => {
+    const chat = { chatId: "chat-1", openPageId: await boris.createPage(space, "Notes") };
+    const base = await planner();
+    for (let i = 0; i < 12; i++) await newRow(base, { title: `Appointment ${i}`, When: { start: shiftDate(today(), i) }, Place: "Main street, second floor", State: "todo" });
+    for (let i = 0; i < 20; i++) await answer(`Note for room ${i}`, (seen) => ({ changes: [change("append_to_page", { page: seen.ref("Notes"), markdown: `- Room ${i} needs a new lamp, and somebody has to look at the window` })] }), chat);
+    for (const [callChars, length] of [[13_600, 60], [27_300, 600]] as const) {
+      const history = talked(20, length);
+      const turn = await quick("The heating is noisy", { ...chat, callChars, history });
+      const all = turn.system.length + turn.messages.reduce((n, m) => n + m.content.length, 0);
+      expect(all, `${callChars}`).toBeLessThan(callChars);
+      expect(turn.system, `${callChars}`).toContain("- tools: what you need");
+      // The last question and its answer are among it, and so are rows and what was made.
+      expect(turn.messages.at(-2)!.content).toMatch(/^Answer 20 /);
+      expect(seenIn(turn).text.split("\n").filter((line) => /^R\d+ \| /.test(line)).length).toBeGreaterThan(5);
+      expect(seenIn(turn).text).toMatch(/changes? of your earlier answers (?:is|are) made/);
+    }
+  });
 });
 
 describe("the setting", () => {

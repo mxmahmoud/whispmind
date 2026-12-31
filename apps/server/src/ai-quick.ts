@@ -202,7 +202,7 @@ const SMALL_ROOM = { page: 4_000, places: 3_000, rows: 4_000, found: 5_000 };
  * Where the administrator said how much context the model has: what the rules of an answer take of a call at most, and the least that
  * is left for what goes with a question, however small the context is.
  */
-const RULES_ROOM = 8_000;
+const RULES_ROOM = 8_200;
 const LEAST_MATERIAL = 2_000;
 /** These sizes, each made smaller by the same part where all of them together are more than there is room for. */
 function sized(sizes: typeof ROOM, room: number): typeof ROOM {
@@ -216,6 +216,11 @@ function sized(sizes: typeof ROOM, room: number): typeof ROOM {
  */
 const TURNS = { most: 40, whole: 8, characters: 1_500, older: 400, all: 12_000 };
 const SMALL_TURNS = { most: 4, whole: 4, characters: 700, older: 700, all: 2_800 };
+/**
+ * Where the context is known, the parts of a call that the conversation and what the changes in it were about (EARLIER_TOLD) may take: the longer
+ * it goes on, the less room there would be for their rows and pages, and for looking anything up.
+ */
+const TALK_PARTS = { turns: 1 / 16, open: 1 / 32, applied: 1 / 48 };
 /** Rows and pages found by the words of the question. */
 const FOUND = 12;
 /**
@@ -1544,6 +1549,8 @@ const MADE_READ = AI_QUICK_LIMITS.kept;
 /** The characters that a model is told of those that wait and of those that are made, the newest ones, and of each of them. */
 const EARLIER_TOLD = { open: 2_500, applied: 2_000 };
 const SMALL_EARLIER_TOLD = { open: 800, applied: 500 };
+/** What is said around them, and of the places that the conversation wrote to. */
+const EARLIER_SAID = 1_000;
 const EARLIER_LINE = 400;
 
 /** Whether an applied change was undone, be it for good. */
@@ -2539,7 +2546,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const readable = pageReader(db, userId);
   const places = placesOf(db, userId, readable);
   const isOwn = (words: Pick<Words, "outside" | "others">) => !words.outside && !untrusted(words.others, trusted).length;
-  const turns = input.small ? SMALL_TURNS : TURNS;
+  /** A number of characters, or so large a part of a call where that is less. */
+  const within = (most: number, part: number) => Math.min(most, input.callChars ? Math.floor(input.callChars * part) : most);
+  const turnsMost = input.small ? SMALL_TURNS : TURNS;
+  const talkMost = within(turnsMost.all, TALK_PARTS.turns);
+  // The last question and its answer are always among them.
+  const turns = { ...turnsMost, all: talkMost, characters: Math.min(turnsMost.characters, Math.floor(talkMost / 2)) };
   const earlier = input.history ?? [];
   const wordsAt = wordsOfAnswers(db, userId, places, earlier);
   const contents = earlier.map((turn, i) =>
@@ -2557,9 +2569,11 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   /** The characters that a call has for the question and all that goes with it or is looked up, beside the rules and the conversation. */
   const others = [input.help?.system, input.about, ...history.map((turn) => turn.content)].reduce((n, text) => n + (text?.length ?? 0), RULES_ROOM);
   const fits = input.callChars ? input.callChars - others : Infinity;
+  const toldFull = input.small ? SMALL_EARLIER_TOLD : EARLIER_TOLD;
+  const toldMost = { open: within(toldFull.open, TALK_PARTS.open), applied: within(toldFull.applied, TALK_PARTS.applied) };
   /** The passages of the help that go with the question, with the names that the person's app shows. */
   const helpText = inPersonsLanguage(input.help?.text ?? "", locale);
-  const sizes = sized(input.small ? SMALL_ROOM : ROOM, fits - question.length - helpText.length);
+  const sizes = sized(input.small ? SMALL_ROOM : ROOM, fits - question.length - helpText.length - (last ? toldMost.open + toldMost.applied + EARLIER_SAID : 0));
   // A short message goes on from the turn before ("the later one", "make it 3 pm"): the words of their question before it, which are
   // their own, and the rows that the last answer changed or made, tell what it is about.
   const askedBefore = question.length < FOLLOW_UP.characters ? [...earlier].reverse().find((turn) => turn.role === "user")?.content : undefined;
@@ -3200,15 +3214,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       }
       return out;
     };
-    const most = input.small ? SMALL_EARLIER_TOLD : EARLIER_TOLD;
     const waitStill = openBefore.filter((one) => !waiting.some((other) => other.proposal.id === one.change.proposal.id));
-    const waitTold = told(waitStill, most.open);
+    const waitTold = told(waitStill, toldMost.open);
     waitTold.forEach(([one], i) => earlierNamed.set(`C${i + 1}`, one.change.proposal.id));
     // What went to the trash since, or by this conversation, is only counted: no title of it is said.
     const trashed = madeUntilNow.filter((one) => one.tool === "trash_row").length;
     const stillThere = madeUntilNow.filter((one) => one.tool !== "trash_row" && !one.about.some(isLost));
-    const madeTold = told(stillThere, most.applied);
-    const [waitMore, madeMore] = [waitStill.length - waitTold.length, stillThere.length - madeTold.length];
+    const madeTold = told(stillThere, toldMost.applied);
+    const waitMore = waitStill.length - waitTold.length;
     const fromBefore = [
       ...wentSaid,
       ...(waitTold.length
@@ -3220,15 +3233,22 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
           ]
         : []),
       ...(waitMore ? [`${waitMore} ${waitTold.length ? "more " : ""}${waitMore === 1 ? "change of your earlier answers waits" : "changes of your earlier answers wait"} for the person's press, not described here: not made yet.`] : []),
-      ...(madeTold.length
-        ? [
-            "These changes of your earlier answers are made. When they ask for something more, write only that, and not these once more.",
-            aiFence.block(tag, madeTold.map(([, line]) => `- ${line}`).join("\n"), { kind: "changes that are made" }),
-          ]
-        : []),
-      ...(madeMore ? [`${madeMore} ${madeTold.length ? "more " : ""}${madeMore === 1 ? "change of your earlier answers is" : "changes of your earlier answers are"} made, not described here.`] : []),
       ...(trashed ? [`${trashed} ${trashed === 1 ? "page or row was" : "pages or rows were"} moved to the trash by your earlier answers.`] : []),
     ];
+    /** Those that are made; by their number alone where their titles would leave no room to look anything up. */
+    const madeSaid = (titles: boolean): string[] => {
+      const of = titles ? madeTold : [];
+      const more = stillThere.length - of.length;
+      return [
+        ...(of.length
+          ? [
+              "These changes of your earlier answers are made. When they ask for something more, write only that, and not these once more.",
+              aiFence.block(tag, of.map(([, line]) => `- ${line}`).join("\n"), { kind: "changes that are made" }),
+            ]
+          : []),
+        ...(more ? [`${more} ${of.length ? "more " : ""}${more === 1 ? "change of your earlier answers is" : "changes of your earlier answers are"} made, not described here.`] : []),
+      ];
+    };
     // "And the rest": what is missing of the last answer is known to nobody else, as its text may speak of all of it.
     const { leftOut: unusable = 0, tooMany = 0, broke = false } = lastResult ?? {};
     const missed = [
@@ -3254,12 +3274,17 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         : [];
     const how = wording();
     const asked = `${question}${answered ? `\n\nAsked whether the web may be used for this, they answered: ${answered}` : ""}`;
+    let titles = true;
     const written = (look: boolean, handles: readonly string[] = []) =>
-      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(helpText ? [helpText] : []), ...already, ...twice, ...fromBefore, ...textsAlone, ...how, clock(now, zone), ...askedOn(now), asked].join("\n\n");
+      [...parts.flatMap((part) => (typeof part === "string" ? [part] : part(look))), ...handles, ...(helpText ? [helpText] : []), ...already, ...twice, ...fromBefore, ...madeSaid(titles), ...textsAlone, ...how, clock(now, zone), ...askedOn(now), asked].join("\n\n");
     const mayLook = callsMost > 1 && lookMost > 0;
     let message = written(mayLook);
     // A small model reads slowly: what it is given at first and what is looked up for it share one room.
     const roomAfter = (text: string) => Math.max(0, Math.min(input.small ? AI_LOOK_LIMITS.roomSmall - text.length : AI_LOOK_LIMITS.room, fits - text.length));
+    if (roomAfter(message) < LEAST_ROOM && mayLook && madeTold.length) {
+      titles = false;
+      message = written(true);
+    }
     room = roomAfter(message);
     lastCall = !mayLook || room < LEAST_ROOM;
     // It fills the room by itself: then nothing in it may speak of looking something up.
