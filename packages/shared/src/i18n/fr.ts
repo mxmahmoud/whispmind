@@ -2121,7 +2121,7 @@ export const fr: Messages = {
   "error.alreadySetup": "Ce serveur est déjà configuré.",
   "error.badContent": "Contenu refusé : {reason}.",
   "error.badCover": "Cette image de couverture n'est pas un fichier de cette page.",
-  "error.ambiguousPerson": "Plusieurs personnes s'appellent « {name} ».",
+  "error.ambiguousPerson": "Plusieurs personnes s'appellent « {name} ».",
   "error.attachmentInUse": {
     one: "Ce fichier est encore utilisé dans {count} page : {pages}. Retirez-le d'abord de cette page.",
     other: "Ce fichier est encore utilisé dans {count} pages : {pages}. Retirez-le d'abord de ces pages.",

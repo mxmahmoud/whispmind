@@ -255,14 +255,27 @@ const includeFileProperties = z.boolean().optional().describe("Return exact orde
 const includeRowRevision = z.boolean().optional().describe("Return an opaque revision for guarded bulk updates; omit to preserve the default projection.");
 
 /**
+ * What a tool takes, or one entry of a list it takes. A name it doesn't know is refused, with those it knows: left out in
+ * silence, a filter that was misspelt would widen a search, and the agent would take the answer for what it asked.
+ */
+const only = <S extends z.ZodRawShape>(shape: S) =>
+  z.strictObject(shape, {
+    error: (issue) => {
+      if (issue.code !== "unrecognized_keys") return undefined;
+      const known = Object.keys(shape);
+      return `Unknown argument ${issue.keys.join(", ")} (${known.length ? `known here: ${known.join(", ")}` : "none is taken here"})`;
+    },
+  });
+
+/**
  * The steps an agent may write: adding a row, changing the current row and creating a page. Calling an address (webhook)
  * and opening a link stay in the app: nothing leaves the instance unless a person sets it up there. (The server
  * downloads images for import_images_from_urls only once an administrator has turned image imports on.) So do steps
  * that tell people or ask the AI, the pages and databases an AI step reads, and `access`: who may change a routine.
  */
-const automationStep = z.discriminatedUnion("type", [buttonStepSchema.options[0].strict(), buttonStepSchema.options[1].strict(), buttonStepSchema.options[2].strict()]);
-/** As in the app, but a setting it doesn't know is refused: a day left out in silence would make a routine run on another one. */
-const automationTrigger = z.discriminatedUnion("type", automationTriggerSchema.options.map((one) => one.strict()) as unknown as typeof automationTriggerSchema.options);
+const automationStep = z.discriminatedUnion("type", [only(buttonStepSchema.options[0].shape), only(buttonStepSchema.options[1].shape), only(buttonStepSchema.options[2].shape)]);
+/** As in the app, but refusing a setting it doesn't know: a routine whose day was left out in silence would run on another one. */
+const automationTrigger = z.discriminatedUnion("type", automationTriggerSchema.options.map((one) => only(one.shape)) as unknown as typeof automationTriggerSchema.options);
 
 /** What an automation may have besides its trigger and steps. */
 const automationOptions = {
@@ -305,18 +318,6 @@ const flags = ({ fullWidth, compact, locked, template }: PageFlags): PageFlags =
   ...(fullWidth ? { fullWidth } : {}), ...(compact ? { compact } : {}), ...(locked ? { locked } : {}), ...(template ? { template } : {}),
 });
 
-/**
- * What a tool takes, or one entry of a list it takes. A name it doesn't know is refused, with those it knows: left out in
- * silence, a filter that was misspelt would widen a search, and the agent would take the answer for what it asked.
- */
-const only = <S extends z.ZodRawShape>(shape: S) =>
-  z.strictObject(shape, {
-    error: (issue) => {
-      if (issue.code !== "unrecognized_keys") return undefined;
-      const known = Object.keys(shape);
-      return `Unknown argument ${issue.keys.join(", ")} (${known.length ? `known here: ${known.join(", ")}` : "none is taken here"})`;
-    },
-  });
 const id = (what: string) => z.string().min(1).describe(`The ${what}'s id.`);
 /** As the routes take it (updatePageInput): the icon that list_pages gives can be sent back. */
 const pageIcon = z.string().max(64).describe("An emoji, or an uploaded icon as it was read (icon:<id>).");

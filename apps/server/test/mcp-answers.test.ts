@@ -4,7 +4,6 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { AgentActivity } from "@whispmind/shared";
 import { users } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -50,7 +49,6 @@ const toolsOf = (client: McpClient): Tool => async (name, args = {}) => {
 const agent = async (workspaceIds = [personal, hotel], readOnly = false) => toolsOf(await connect(await newToken(workspaceIds, readOnly)));
 const refused = (call: Promise<unknown>) => call.then(() => "not refused", (err: Error) => err.message);
 const urlOf = (id: string) => `http://localhost:3000/page/${id}`;
-const activity = async () => ok(await boris.get("/api/tokens/activity")).activity as AgentActivity[];
 
 /** A database of tasks in the hotel's space, made by an agent. */
 const tasks = (tool: Tool) =>
@@ -82,8 +80,9 @@ describe("arguments", () => {
     expect(await refused(tool("create_database", { spaceId: hotel, title: "x", columns: [{ name: "a", type: "select", choices: ["b"] }] }))).toContain("Unknown argument choices");
     const schedule = { type: "schedule", frequency: "weekly", time: "09:00", timeZone: "Europe/Vienna", startDate: "2027-01-04" };
     const steps = [{ type: "add_row", databaseId: id, values: {} }];
-    expect(await refused(tool("create_database_automation", { databaseId: id, trigger: { ...schedule, days: [1] }, steps }))).toContain('"days"');
-    ok(await boris.get(`/api/databases/${id}/automations`).then((res) => (expect(res.json().automations).toEqual([]), res)));
+    expect(await refused(tool("create_database_automation", { databaseId: id, trigger: { ...schedule, days: [1] }, steps }))).toMatch(/Unknown argument days \(known here: .*weekdays/);
+    expect(await refused(tool("create_database_automation", { databaseId: id, trigger: schedule, steps: [{ ...steps[0], row: {} }] }))).toContain("Unknown argument row");
+    expect((await tool("list_database_automations", { databaseId: id })).automations).toEqual([]);
     expect((await tool("create_database_automation", { databaseId: id, trigger: { ...schedule, weekdays: [1] }, steps })).automation.trigger.weekdays).toEqual([1]);
   });
 
