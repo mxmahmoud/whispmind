@@ -96,6 +96,9 @@ Arabic begin with 6.4.1. See [changelog/README.md](../changelog/README.md).
   `{ one: "{count} page", other: "{count} pages" }`. Languages with more forms add them (`zero`, `two`, `few`,
   `many`), for example in Polish `{ one: "{count} strona", few: "{count} strony", many: "{count} stron", other: "{count}
   strony" }`. `other` is always required; a form a language needs but the catalogue lacks falls back to `other`.
+- A key that ends in `More` (`admin.webhooksMore`) holds what waits behind the help sign (ⓘ) of a setting, and the key
+  beside it without that ending, or with `Help` or `Hint` in its place, the line that stays in sight. Each is read without
+  the other: both are whole sentences.
 - The tone is the one of the English texts: short, plain words, addressing the person directly. French uses "vous";
   German, Spanish and Italian use the informal "du", "tú" and "tu", as most apps do in those languages. Turkish uses
   "siz"; Arabic is Modern Standard Arabic, with verbal nouns on buttons ("حفظ"), which address nobody's gender.
