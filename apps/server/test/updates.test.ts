@@ -121,6 +121,16 @@ describe("update check", () => {
     });
   });
 
+  it("reads no more of an answer than one can have, and makes no link of anything but an address of the web", async () => {
+    release = { ...release, html_url: "javascript:alert(1)" };
+    expect((await boris.post("/api/admin/update/check")).json()).toMatchObject({ available: true, latest: { version: "3.2.0", url: "" } });
+    release = { ...release, tag_name: "v3.4.0", body: "x".repeat(3 * 1024 * 1024) };
+    expect((await boris.post("/api/admin/update/check")).json()).toMatchObject({ failed: true, latest: { version: "3.2.0" } });
+    // The notes of a long release fit.
+    release = { ...release, body: "x".repeat(500_000) };
+    expect((await boris.post("/api/admin/update/check")).json()).toMatchObject({ failed: false, latest: { version: "3.4.0" } });
+  });
+
   it("can be turned off", async () => {
     const off = await makeApp(undefined, { UPDATE_CHECK_URL: url });
     const admin = await setupAdmin(off);
