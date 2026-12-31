@@ -414,7 +414,8 @@ for you, and is told to word it so. The app doesn't rely on that. The line above
 the assistant wrote, and in the voice chat the app adds "It isn't done yet: it waits for you." to words that claim more.
 When the assistant says that something is done without having written a change, it is asked for the change once more,
 and if none comes, the app says that nothing was changed. "Did you note the milk?" is answered by what the app knows of
-this conversation: when the note still waits further up, it says so. The voice reads these sentences aloud.
+this conversation: when the note still waits further up, it says so, and when the assistant insists on something that is among
+none of its changes, that is said, too. The voice reads these sentences aloud.
 
 <a id="several-changes-at-one-press"></a>
 

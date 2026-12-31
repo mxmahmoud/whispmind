@@ -560,6 +560,7 @@ export const tr: Catalogue = {
   "ai.quick.forDay": "Şöyle anladım: {days}.",
   "ai.quick.newNotMade": "Yeni değişiklik yapılmadı: tekrar isteyin.",
   "ai.quick.noAnswer": "Bunu tek bir yanıtın sınırları içinde çözemedim. Tekrar sorun veya tek seferde daha az şey isteyin.",
+  "ai.quick.notAmong": "Ancak bunu bu sohbetteki değişiklikler arasında bulamıyorum.",
   "ai.quick.notHere": "Asistan artık burada değişiklik yapamadığı için hiçbir şey değiştirilmedi.",
   "ai.quick.nothingChanged": "Hiçbir şey değiştirilmedi.",
   "ai.quick.nothingToRedo": "Burada yinelenecek bir şey yok.",

@@ -5287,6 +5287,11 @@ describe("asking and telling", () => {
       "What's coming up?", "What is next?", "What's planned", "What do I still have to do?", "Is there anything due?", "What is on my agenda?",
       "Was steht an?", "Was steht bei mir an", "was steht als nächstes an", "Was habe ich vor?", "Was ist geplant?", "Was muss ich noch erledigen?", "Welche Termine habe ich, zeig mir meine Termine", "Was ist fällig?",
       "Qu'est-ce qui m'attend ?", "Quels sont mes rendez-vous ?", "Qu'est-ce qui est prévu ?", "Que me reste-t-il à faire ?",
+  it("takes a question whether something was done for one, said aloud and wherever its verb stands", () => {
+    for (const q of ["Kaloriferi not ettin mi", "Sütü listeye ekledin mi", "Has anotado la calefacción", "Hai annotato il riscaldamento", "Did you note the milk", "Hast du die Milch notiert"]) expect(asksToKnow(q), q).toBe(true);
+    for (const q of ["Ha chiamato Marco per il tetto", "Allora ha telefonato il pittore", "Kaloriferi not et", "Has the milk on the list twice"]) expect(asksToKnow(q), q).toBe(false);
+  });
+
       "¿Qué tengo pendiente?", "¿Qué hay en mi agenda?", "¿Qué tengo que hacer?", "Che cosa c'è in programma?", "Quali sono i miei appuntamenti?", "Cosa devo fare?",
       "Sırada ne var?", "Programımda ne var?", "Ne yapmam gerekiyor?", "ما هي مواعيدي؟", "ماذا يجب أن أفعل؟",
     ])

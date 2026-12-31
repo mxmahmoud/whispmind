@@ -85,7 +85,7 @@ import {
 import { applyProposal, askedOf, changesOf, currentChange, dismissProposal, isSoAlready, previewOf, proposalCheck, proposalView, undoAnswer, type AtOnce, type CurrentChange } from "./ai-proposals.js";
 import { remindsAt } from "./reminders.js";
 import { scopeOfSources } from "./ai-recipes.js";
-import { announcesLookup, asksIfDone, saysItDid, saysItWrites, thingsAsked, wantsText } from "./ai-reply-words.js";
+import { announcesLookup, asksIfDone, namesNothing, saysItDid, saysItWrites, thingsAsked, wantsText } from "./ai-reply-words.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import type { AiMessage } from "./ai-types.js";
 import { databaseOfRow, NO_CONVERSATION, undoView } from "./ai-undo.js";
@@ -841,7 +841,8 @@ export function asksToKnow(question: string): boolean {
   const text = fold(question).replace(/^[^\p{L}]+/u, "");
   if (ordersAnyway(question)) return false;
   // "Remind me what is on today" asks to be told it now.
-  if (asksByWord(text) || (REMINDS_OF.test(askingKept(question)) && !asksForReminder(question))) return true;
+  // "Did you note the milk?", also where the verb comes last. Italian says "ha chiamato" of anybody.
+  if (asksByWord(text) || (asksIfDone(question) && !/^(?:\p{L}+ ){0,2}ha /u.test(text)) || (REMINDS_OF.test(askingKept(question)) && !asksForReminder(question))) return true;
   // Also the mark a Chinese or Japanese keyboard writes, and the Arabic one.
   return !(ASKING_FOR.test(text) || ASKING_FOR_TURKISH.test(text) || ASKING_FOR_ARABIC.test(text) || CHANGE_TURKISH.test(text) || ORDERED.test(text)) && (VERB_FIRST.test(text) || /[?\uFF1F\u061F]\s*$/.test(text));
 }
@@ -2844,12 +2845,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const mayBeTrue = (reply: string): boolean => {
     if (!earlierSays.made.length) return false;
     if (earlierSays.made.some(isAbout)) return true;
-    // "Thanks", "that's all": nothing of its own is in it that could be missing.
-    return asksToKnow(question) ? earlierSays.made.some(mentions) || !earlierSays.open.some(mentions) : wordsOf(question).length < 2 && !wordsHit(reply, wordsOf(question));
+    if (asksToKnow(question)) return earlierSays.made.some(mentions) || !earlierSays.open.some(mentions);
+    // "Thanks, that was all": nothing of its own is in it that could be missing. What still waits is not done, though.
+    return namesNothing(question) ? !earlierSays.open.length : wordsOf(question).length < 2 && !wordsHit(reply, wordsOf(question));
   };
   /** What is true where a reply says that something is changed, and it isn't. */
   const trueInstead = (): string => {
-    const waits = earlierSays.open.some(mentions) || !earlierSays.made.length ? earlierSays.waiting : [];
+    const waits = earlierSays.open.some(mentions) || !earlierSays.made.length || namesNothing(question) ? earlierSays.waiting : [];
     if (waits.length) {
       elsewhere = { said: t("ai.quick.stillWaits", { count: waits.length }), changes: waits };
       return elsewhere.said;
@@ -3721,6 +3723,8 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       if (looksFirst) leads.add(shown);
       if (passing) {
         noteActivity({ kind: "note", label: passing });
+    // Asked once more, it still says so: nobody but the person can tell whether it is there in other words.
+    else if (unsureOf && reminded && !signal.aborted) closing = t("ai.quick.notAmong");
         emit({ type: "tools", calls: [], note: passing });
       } else texts.push(shown);
       const again = reading.object() ? replyGiven(shown, reading.object()!) : cut(shown, SAID_ALONE);

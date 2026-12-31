@@ -646,6 +646,7 @@ export const ar: Catalogue = {
   "ai.quick.forDay": "ما فهمته: {days}.",
   "ai.quick.newNotMade": "لم يُجرَ التغيير الجديد: اطلبه مرة أخرى.",
   "ai.quick.noAnswer": "تعذّر عليّ إنجاز ذلك ضمن حدود إجابة واحدة. اسأل مرة أخرى، أو قلّل ما تطلبه في المرة الواحدة.",
+  "ai.quick.notAmong": "لكنني لا أجد ذلك بين التغييرات في هذه المحادثة.",
   "ai.quick.notHere": "لم يتغيّر شيء، لأنه لم يعد مسموحًا للمساعد بإجراء تغييرات هنا.",
   "ai.quick.nothingChanged": "لم يتغيّر شيء.",
   "ai.quick.nothingToRedo": "لا شيء لإعادته هنا.",

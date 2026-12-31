@@ -559,6 +559,7 @@ export const de: Catalogue = {
   "ai.quick.forDay": "Verstanden habe ich: {days}.",
   "ai.quick.newNotMade": "Die neue Änderung wurde nicht gemacht. Bitte noch einmal darum.",
   "ai.quick.noAnswer": "Das war zu viel für eine Antwort. Frag noch einmal oder teile es in kleinere Fragen auf.",
+  "ai.quick.notAmong": "Unter den Änderungen in diesem Chat finde ich das aber nicht.",
   "ai.quick.notHere": "Es wurde nichts geändert, weil der Assistent hier keine Änderungen mehr machen darf.",
   "ai.quick.nothingChanged": "Es wurde nichts geändert.",
   "ai.quick.nothingToRedo": "Hier gibt es nichts zu wiederholen.",

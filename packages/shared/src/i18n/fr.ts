@@ -546,6 +546,7 @@ export const fr: Messages = {
   "ai.quick.forDay": "J'ai compris : {days}.",
   "ai.quick.newNotMade": "La nouvelle modification n'a pas été faite : demandez-la à nouveau.",
   "ai.quick.noAnswer": "Je n'ai pas pu tout traiter en une seule réponse. Reposez la question, ou demandez-en moins à la fois.",
+  "ai.quick.notAmong": "Je ne le retrouve pourtant pas parmi les modifications de cette conversation.",
   "ai.quick.notHere": "Rien n'a été modifié, car l'assistant n'a plus le droit de faire des modifications ici.",
   "ai.quick.nothingChanged": "Rien n'a été modifié.",
   "ai.quick.nothingToRedo": "Il n'y a rien à rétablir ici.",

@@ -155,6 +155,17 @@ const NAMES_NOTHING = new RegExp(
 );
 /** The words of a question whether something was done that name what: "the milk" of "did you note the milk?". */
 export const thingsAsked = (question: string): string[] => wordsOf(question).filter((word) => !NAMES_NOTHING.test(word));
+/** What people say when they are done, or pleased: "Thanks, that was all", "Super, gute Nacht". */
+const CLOSING = new RegExp(
+  "^(?:thanks?|thx|great|perfect|super|fine|good|nice|lovely|okay|cool|enough|night|bye|goodbye|see|later|" +
+    "danke|dankeschon|dank|vielen|prima|perfekt|toll|klasse|gute?|wunderbar|bestens|genug|reicht|fertig|nacht|tschuss|bis|spater|schluss|passt|soweit|erst(?:ein)?mal|" +
+    "merci|beaucoup|parfait|genial|bon|bonne|nuit|revoir|fini|suffit|sera|gracias|muchas|perfecto|vale|bueno|buenas|noches|adios|basta|listo|terminado|fue|era|" +
+    "grazie|mille|perfetto|ottimo|bene|buona|notte|ciao|finito|tesekkur\\p{L}*|ederim|sag|sagol|saol|harika|guzel|tamam|kadar|yeter|iyi|geceler|bitti|" +
+    "شكرا|جزيلا|ممتاز|رايع|جيد|حسنا|تمام|يكفي|كفي|انتهينا|ليله|سعيده|كان|فقط)$",
+  "u",
+);
+/** Whether a message names nothing that could be noted or changed: it thanks, or says that this was all. */
+export const namesNothing = (message: string): boolean => thingsAsked(message).every((word) => CLOSING.test(word));
 /** The characters of a sentence that are looked at: the time these lists take grows with its length three times over, and a model may write on without a full stop. */
 const LONGEST_SENTENCE = 400;
 /** The sentences of a folded text, each with the mark that ends it. */

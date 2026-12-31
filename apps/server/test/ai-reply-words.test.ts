@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { announcesLookup, asksIfDone, saysItDid, saysItWrites, thingsAsked, wantsText } from "../src/ai-reply-words.js";
+import { announcesLookup, asksIfDone, namesNothing, saysItDid, saysItWrites, thingsAsked, wantsText } from "../src/ai-reply-words.js";
 
 describe("what a reply says of its own work", () => {
   it("is that the assistant has changed something, in the app's languages", () => {
@@ -57,6 +57,15 @@ describe("what a reply says of its own work", () => {
     for (const message of ["Translate this: it is moved", "Übersetze das ins Englische", "Schreib mir eine kurze Nachricht an den Maler", "Écris-moi un petit mail", "Traduce esto", "Scrivimi una lettera", "Bunu İngilizceye çevir", "Bana bir mesaj yaz", "ترجم هذا"]) expect(wantsText(message), message).toBe(true);
     for (const message of ["Den Maler per Mail fragen", "The letter box is broken", "Schreib auf dass der Keller feucht ist", "Bir mesaj geldi"]) expect(wantsText(message), message).toBe(false);
     for (const question of ["What is on tomorrow?", "Hast mich verstanden", "Is the milk on the list?", "Note the milk", "Hallo"]) expect(asksIfDone(question), question).toBe(false);
+  });
+
+  it("knows thanks and a goodbye from a note", () => {
+    for (const message of [
+      "Thanks, that's all", "Thank you, good night", "Danke das war alles", "Super, vielen Dank", "Gut, das reicht für heute", "Merci beaucoup, c'est tout", "Bonne nuit", "Gracias, eso es todo", "Muchas gracias", "Grazie mille, è tutto", "Buona notte",
+      "Teşekkürler hepsi bu kadar", "Teşekkür ederim, iyi geceler", "شكرا جزيلا هذا كل شيء", "ممتاز",
+    ])
+      expect(namesNothing(message), message).toBe(true);
+    for (const message of ["Danke, und noch Milch", "Thanks, and the lamp too", "Merci, ajoute le lait", "Gracias, falta la llave", "Teşekkürler, lamba da eksik", "شكرا المفتاح ناقص"]) expect(namesNothing(message), message).toBe(false);
   });
 
   it("is found in no time, however long it goes on without a full stop", () => {

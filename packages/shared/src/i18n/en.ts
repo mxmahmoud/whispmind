@@ -529,6 +529,7 @@ export const en = {
   "ai.quick.forDay": "I took that as {days}.",
   "ai.quick.newNotMade": "The new change wasn't made: ask for it again.",
   "ai.quick.noAnswer": "I couldn't work that out within the bounds of one answer. Ask again, or ask for less at once.",
+  "ai.quick.notAmong": "I can't find that among the changes of this chat, though.",
   "ai.quick.notHere": "Nothing was changed, as the assistant may no longer make changes here.",
   "ai.quick.nothingChanged": "Nothing was changed.",
   "ai.quick.nothingToRedo": "There is nothing to redo here.",

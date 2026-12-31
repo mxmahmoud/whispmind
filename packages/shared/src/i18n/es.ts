@@ -536,6 +536,7 @@ export const es: Catalogue = {
   "ai.quick.forDay": "He entendido: {days}.",
   "ai.quick.newNotMade": "El cambio nuevo no se ha hecho: pídelo otra vez.",
   "ai.quick.noAnswer": "No he podido resolverlo dentro de los límites de una sola respuesta. Pregunta otra vez, o pide menos cosas a la vez.",
+  "ai.quick.notAmong": "Pero no lo encuentro entre los cambios de esta conversación.",
   "ai.quick.notHere": "No se ha cambiado nada, porque el asistente ya no puede hacer cambios aquí.",
   "ai.quick.nothingChanged": "No se ha cambiado nada.",
   "ai.quick.nothingToRedo": "Aquí no hay nada que rehacer.",
