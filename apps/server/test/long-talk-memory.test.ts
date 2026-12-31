@@ -91,8 +91,29 @@ const PUT_RIGHT: Said[] = [
   { says: "Ja mach das", reply: (given, act) => `Mache ich.\n${object(act, [{ tool: "create_page", arguments: { in: "S1", title: "Garten", markdown: "- Erde fehlt" } }, rowsAdd(given, null, ["Elektriker", shiftDate(today(), 2)])])}` },
 ];
 
+/** What it adds where the app tells it, in whatever form comes to its mind. */
+const append = (given: string, act: string, ...texts: string[]) => {
+  const page = /In this conversation their notes went to (\w+)/.exec(given)?.[1] ?? refOf(given, PLACES.notes);
+  return object(act, texts.map((markdown) => ({ tool: "append_to_page", arguments: { page, markdown } })));
+};
+const jobs = (given: string, act: string, title: string) => object(act, [{ tool: "add_database_row", arguments: { database: refOf(given, PLACES.tasks), rows: [{ values: { [/^- (\S+) \(title\)/m.exec(given)![1]!]: title } }] } }]);
+/** The same evening with something else in between, and each note with another bad habit of the model. */
+const MIXED: Said[] = [
+  { says: "Schreib in meine Notizen dass im Bad die Seife fehlt", reply: (given, act) => `Kommt in die Notizen.\n${append(given, act, "## Bad\n- Seife fehlt")}` },
+  { says: "Trag die Steuer in die Aufgaben ein", reply: (given, act) => `Kommt in die Aufgaben.\n${jobs(given, act, "Steuer")}` },
+  // After a row, and as a numbered list below a line that only says that these are notes.
+  { says: "Der Aufzug braucht eine Wartung", reply: (given, act) => `Kommt in die Notizen.\n${append(given, act, "Notizen:\n1. Aufzug braucht eine Wartung")}` },
+  // It breaks off: what is whole waits. The next one holds it once more, and something new, and is made.
+  { says: "Zimmer drei und Zimmer fünf brauchen Glühbirnen und der Teppich im Flur ist lose", cut: true, reply: (given, act) => `${append(given, act, "- Glühbirne für Zimmer 3\n- Glühbirne für Zimmer 5").slice(0, -2)},{"tool":"append_to_p` },
+  { says: "Und der Teppich im Flur ist lose", reply: (given, act) => `Kommt in die Notizen.\n${append(given, act, "- [ ] Glühbirne für Zimmer 3", "Teppich im Flur ist lose")}` },
+  // The same thing in two rooms, below lines that look like none.
+  { says: "Am Montag und am Dienstag muss Zimmer vier gereinigt werden", reply: (given, act) => `Kommt in die Notizen.\n${append(given, act, "Montag\n- Zimmer 4 reinigen\n\nDienstag\n- Zimmer 4 reinigen")}` },
+  // It says that it is done, and it isn't. Only one word is another than in a note before.
+  { says: "Zimmer sieben braucht eine Glühbirne", reply: (given, act) => (given.startsWith("Results") ? `Kommt in die Notizen.\n${append(model.calls.at(-1)!.messages.map((m) => m.content).join("\n"), act, "**Notizen**\nGlühbirne für Zimmer 7")}` : "Die Glühbirne steht jetzt in deinen Notizen.") },
+];
+
 beforeEach(async () => {
-  model = await standIn([...DICTATED, ...PUT_RIGHT]);
+  model = await standIn([...DICTATED, ...PUT_RIGHT, ...MIXED]);
   app = await makeApp();
   who = await setupAdmin(app);
   space = await who.personalWorkspace();
@@ -152,6 +173,22 @@ describe("a long spoken conversation with a careless model", () => {
     }
     expect((await contentOf(notes)).match(/Salz für den Weg/g)).toHaveLength(1);
     for (const call of model.calls.slice(1)) expect(call.messages.at(-1)!.content).not.toContain("Steuerberater");
+  });
+
+  it("has each of them once, and nothing lost, whatever comes in between and in whatever form they are written", async () => {
+    const heard: Heard[] = [];
+    for (const one of MIXED) heard.push(await say(one));
+    const lines = async () => (await contentOf(notes)).split("\n").filter(Boolean);
+    const made = ["- Steuerberater anrufen", "- Bad:", "  - Seife fehlt", "- Aufzug braucht eine Wartung", "- Glühbirne für Zimmer 3", "- Teppich im Flur ist lose", "- Montag", "  - Zimmer 4 reinigen", "- Dienstag", "  - Zimmer 4 reinigen", "- Glühbirne für Zimmer 7"];
+    expect(await lines()).toEqual(made);
+    expect((await titlesOf(tasks)).sort()).toEqual(["Rechnungen ablegen", "Steuer"]);
+    // Of the one that broke off, what was made meanwhile waits no longer: a press adds the rest, and that alone.
+    const [card, ...others] = await changes(heard[3]!);
+    expect([others, card!.proposal.status, card!.changes]).toEqual([[], "open", [{ kind: "append", end: expect.any(String), markdown: "- Glühbirne für Zimmer 5" }]]);
+    ok(await who.post(`/api/ai/runs/${heard[3]!.answer}/proposals/${card!.proposal.id}/apply`, { revision: card!.revision }));
+    expect(await lines()).toEqual([...made, "- Glühbirne für Zimmer 5"]);
+    // What wasn't true is no part of the answer.
+    expect(heard.at(-1)!.content).toBe("Kommt in die Notizen.");
   });
 
   it("leaves no card open that a later one took the place of", async () => {

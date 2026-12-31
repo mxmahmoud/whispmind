@@ -12,6 +12,8 @@ export interface Said {
   notes?: string;
   /** It answers with nothing at all at first, as services do now and then. */
   empty?: true;
+  /** Its reply breaks off, as it got too long. */
+  cut?: true;
   /** What it answers in place of a note: made of the last message it was given, and the mark that its object stands behind. */
   reply?(given: string, act: string): string;
 }
@@ -89,7 +91,8 @@ export async function standIn(script: readonly Said[]): Promise<{ address: strin
       calls.push(call);
       const piece = (content: string, finish: string | null) => `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: finish }] })}\n\n`;
       res.writeHead(200, { "content-type": "text/event-stream" });
-      res.end(`${piece(answer(call), null)}${piece("", "stop")}data: [DONE]\n\n`);
+      const isCut = script.some((one) => one.says === call.says && one.cut);
+      res.end(`${piece(answer(call), null)}${piece("", isCut ? "length" : "stop")}data: [DONE]\n\n`);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
