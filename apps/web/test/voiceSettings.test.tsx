@@ -136,7 +136,12 @@ describe("the models a speech service offers", () => {
     expect(choice.querySelectorAll("option").map((o) => o.textContent)).toEqual(["Choose from 2 models", "kokoro", "tts-1"]);
     expect(page.models("speak")!.querySelector("[role='status']")!.textContent).toBe("The list has all models of the service, also those for other uses.");
     await does(() => propsOf(choice).onChange({ target: { value: "kokoro" } }));
-    expect([page.value("voiceSpeechModel"), page.row("speak")]).toEqual(["kokoro", ["1. kokoroThe service lists no voices for it. Type one in the setting for the voice, or each piece may be read in another voice."]]);
+    expect([page.value("voiceSpeechModel"), page.row("speak")]).toEqual(["kokoro", ["1. kokoro"]]);
+    // The service names no voices for it.
+    const typeOne = "For a model without a list of voices, type one in the setting for the voice.";
+    expect(page.models("speak")!.textContent).toContain(typeOne);
+    await page.type("voiceName", "af_bella");
+    expect(page.models("speak")!.textContent).not.toContain(typeOne);
     // Any other name can still be typed.
     await page.type("voiceSpeechModel", "my-own");
     expect(page.row("speak")).toEqual(["1. my-ownThis model isn't in the service's list."]);
@@ -188,12 +193,12 @@ describe("the models a speech service offers", () => {
 
   it("are named where one has failed lately, with why and until when, and a limit of the free ones once", async () => {
     const at = Date.now() - 60_000;
-    const free = { at, why: "free_minute", status: 429, until: at + 90_000 };
+    const free = { at, why: "free_minute", status: 429, until: at + 150_000 };
     server.voice = {
       ...server.voice,
       rows: {
         listen: [{ model: "hears", failed: { at, why: "down", status: 503, over: true } }, { model: "whisper-1" }],
-        speak: [{ model: "heygen:free", voice: "nadine", failed: free }, { model: "fish:free", voice: "-", failed: free }, { model: "kokoro", voice: "x", failed: { at, why: "something new", until: at + 90_000 } }],
+        speak: [{ model: "heygen:free", voice: "nadine", failed: free }, { model: "fish:free", voice: "-", failed: free }, { model: "kokoro", voice: "x", failed: { at, why: "something new", until: at + 150_000 } }],
       },
     };
     const page = await draw();
@@ -220,7 +225,7 @@ describe("the models a speech service offers", () => {
     expect(server.asked.filter((path) => path.includes("models"))).toHaveLength(1);
     await does(() => come({ models: ["kokoro"] }));
     expect(doc.activeElement).toBe(page.models("speak")!.querySelector("select"));
-    expect(named("select")).toEqual([undefined, "Add a model (1 to choose from) (voiceSpeechModel)"]);
+    expect(named("select")).toEqual([undefined, "Add a model (1) (voiceSpeechModel)"]);
     // Who has gone on to something else stays there.
     await does(() => press(page.models("listen")!.querySelector("button")!));
     await does(() => come({ models: ["whisper-1"] }));

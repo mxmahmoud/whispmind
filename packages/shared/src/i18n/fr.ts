@@ -294,13 +294,13 @@ export const fr: Messages = {
   "ai.admin.voiceModelVoiceNone": "N'indiquer aucune voix",
   "ai.admin.voiceModelVoiceOther": "{voice} (absente de la liste)",
   "ai.admin.voiceModelVoiceType":
-    "Le service n'indique aucune voix pour ce modèle. Saisissez-en une dans le réglage de la voix, sinon chaque passage peut être lu par une voix différente.",
+    "Pour un modèle sans liste de voix, saisissez-en une dans le réglage de la voix. Sans elle, chaque passage peut être lu par une voix différente.",
   "ai.admin.voiceModels": "Afficher les modèles du service",
   "ai.admin.voiceModelsAll": "La liste contient tous les modèles du service, y compris ceux qui servent à autre chose.",
   "ai.admin.voiceModelsFit": "La liste contient les modèles du service prévus pour cet usage.",
   "ai.admin.voiceModelsFree": "Gratuits",
   "ai.admin.voiceModelsFull": "{max} modèles au plus",
-  "ai.admin.voiceModelsMore": "Ajouter un modèle ({total} au choix)",
+  "ai.admin.voiceModelsMore": "Ajouter un modèle ({total})",
   "ai.admin.voiceModelsNone":
     "Le service ne donne pas la liste de ses modèles. Saisissez le nom du modèle. Si le test échoue aussi, vérifiez l'adresse : elle se termine souvent par /v1.",
   "ai.admin.voiceModelsOf": { one: "Choisir : {count} modèle", other: "Choisir parmi {count} modèles" },

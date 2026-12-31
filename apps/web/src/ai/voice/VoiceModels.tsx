@@ -69,6 +69,8 @@ export function VoiceModels({
       </option>
     ));
   const free = offered?.filter((one) => one.free) ?? [];
+  /** Whether there is a list of voices to choose from for a model. */
+  const voicesFor = (model: string) => !!offered?.find(({ name }) => name === model)?.voices?.length;
   const total = offered?.length ?? 0;
   const choose = full ? t("ai.admin.voiceModelsFull", { max: MOST_MODELS }) : row.length ? t("ai.admin.voiceModelsMore", { total }) : t("ai.admin.voiceModelsOf", { count: total });
   return (
@@ -105,6 +107,9 @@ export function VoiceModels({
                 />
               ))}
             </ol>
+          )}
+          {use === "speak" && row.some(({ model, voice }) => !voicesFor(model) && (voice === "" || voice === NO_VOICE)) && (
+            <p className={`mt-1 ${HINT}`}>{t("ai.admin.voiceModelVoiceType")}</p>
           )}
         </>
       ) : (
@@ -184,7 +189,6 @@ function ModelLine({
           <option value={NO_VOICE}>{t("ai.admin.voiceModelVoiceNone")}</option>
         </select>
       )}
-      {speaks && offered && !known.length && (voice === "" || voice === NO_VOICE) && <p className={HINT}>{t("ai.admin.voiceModelVoiceType")}</p>}
     </li>
   );
 }
@@ -198,8 +202,11 @@ const timeOf = (ms: number) =>
 export function failureText(model: string, { at, why, status, until, over }: Failure): string {
   const key = `ai.admin.voiceWhy.${why}`;
   const reason = t(isMessageKey(key) ? key : "ai.admin.voiceWhy.refused");
-  const said = t("ai.admin.voiceFailed", { model, time: timeOf(at), why: status ? `${reason} (HTTP ${status})` : reason });
-  return [said, until ? t("ai.admin.voiceFailedUntil", { time: timeOf(until) }) : over ? t("ai.admin.voiceFailedOver") : ""].filter(Boolean).join(" ");
+  const time = timeOf(at);
+  const said = t("ai.admin.voiceFailed", { model, time, why: status ? `${reason} (HTTP ${status})` : reason });
+  // Within the same minute, there is nothing to wait for.
+  const next = until && timeOf(until) !== time ? t("ai.admin.voiceFailedUntil", { time: timeOf(until) }) : over ? t("ai.admin.voiceFailedOver") : "";
+  return next ? `${said} ${next}` : said;
 }
 
 /** Which models of a row failed lately. A limit of all the free ones is said once. */

@@ -304,13 +304,13 @@ export const de: Catalogue = {
   "ai.admin.voiceModelVoiceNone": "Keine Stimme angeben",
   "ai.admin.voiceModelVoiceOther": "{voice} (nicht in der Liste)",
   "ai.admin.voiceModelVoiceType":
-    "Der Dienst nennt dafür keine Stimmen. Trag in der Einstellung für die Stimme eine ein, sonst kann jeder Abschnitt anders klingen.",
+    "Für ein Modell ohne Stimmenliste kannst du bei „Vorlesen: Stimme“ eine eintragen. Ohne sie kann jeder Abschnitt anders klingen.",
   "ai.admin.voiceModels": "Modelle des Dienstes anzeigen",
   "ai.admin.voiceModelsAll": "Die Liste enthält alle Modelle des Dienstes, auch solche für andere Zwecke.",
   "ai.admin.voiceModelsFit": "Die Liste enthält die Modelle des Dienstes für diesen Zweck.",
   "ai.admin.voiceModelsFree": "Kostenlos",
   "ai.admin.voiceModelsFull": "Höchstens {max} Modelle",
-  "ai.admin.voiceModelsMore": "Modell hinzufügen ({total} zur Auswahl)",
+  "ai.admin.voiceModelsMore": "Modell hinzufügen ({total})",
   "ai.admin.voiceModelsNone":
     "Der Dienst bietet keine Liste seiner Modelle an. Gib den Namen des Modells ein. Klappt auch der Test nicht, prüfe die Adresse: Sie endet oft auf /v1.",
   "ai.admin.voiceModelsOf": { one: "{count} Modell zur Auswahl", other: "{count} Modelle zur Auswahl" },

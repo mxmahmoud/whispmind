@@ -37,7 +37,7 @@ export function tone(seconds: number, rate = 44_100): Buffer {
   return samples;
 }
 
-export async function openRouter() {
+export async function openRouter({ port = 0, host = "127.0.0.1" } = {}) {
   const asked: Asked[] = [];
   /** What a model does in place of what it usually does. */
   const instead = new Map<string, (res: http.ServerResponse, sent: Asked) => void>();
@@ -48,6 +48,8 @@ export async function openRouter() {
     heard: "Guten Morgen! Was steht heute an?" as string,
     language: "de" as string | undefined,
     limit: { perMinute: 20, over: null as "min" | "day" | null, reset: 0 },
+    /** What a model that makes mp3 sends: something a test can tell by its name, no sound. */
+    mp3: (model: string) => Buffer.from(`ID3 ${model}`),
     base: "",
     close: async () => {},
   };
@@ -76,7 +78,7 @@ export async function openRouter() {
       return sound("audio/pcm;rate=44100;channels=1", tone(seconds));
     }
     // Any voice is taken, and one that isn't known is no error.
-    if (model === FISH || model === FISH_3) return format === "mp3" ? sound("audio/mpeg", Buffer.from(`ID3 ${model}`)) : sound("audio/pcm;rate=44100;channels=1", tone(seconds));
+    if (model === FISH || model === FISH_3) return format === "mp3" ? sound("audio/mpeg", state.mp3(model)) : sound("audio/pcm;rate=44100;channels=1", tone(seconds));
     json(res, ERROR(`${model} is not a valid model ID`, 400), 400);
   };
   const hear = (res: http.ServerResponse, { model = "", format, language }: Asked) => {
@@ -112,7 +114,7 @@ export async function openRouter() {
       json(res, ERROR("Not Found", 404), 404);
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(port, host, resolve));
   state.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
   state.close = async () => {
     server.closeAllConnections();
