@@ -779,9 +779,9 @@ choice like the others, and nobody gets it unasked.
 
 - The voice's own sentences, and a voice of the device, go on in the language you have just spoken. An answer goes to its end in
   the one it was asked in, also after a "yes" in another one.
-- "Yes", "no", "apply it", "undo" and "cancel" count in the language that was heard, and "okay" and "stop" in each. A word of another
+- "Yes", "no", "apply it" and "cancel" count in the language that was heard, and "okay", "stop" and "undo" in each. A word of another
   language that only looks like one of them does nothing: "süre" is Turkish for a while, and no "sure". When you speak a language that
-  the app doesn't, all of it is a question.
+  the app doesn't, all of it is a question, but for an "undo".
 - Which language it was, the service says, else the text shows it. A word or two may leave that open: then it is the language of
   before.
 
