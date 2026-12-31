@@ -143,6 +143,15 @@ it("holds a line for each change that a tool makes", async () => {
   const uploaded = await (await send((await call("create_upload_url", { pageId: page })).url, zip, "tasks.zip")).json() as { attachment: { id: string } };
   await change("import_database", { attachmentId: uploaded.attachment.id, spaceId: space });
 
+  // To-dos, reminders and comments.
+  const { pageId: about } = await change("add_reminder", { text: "Call the plumber", at: "2099-01-15T09:00", timeZone: "Europe/Vienna" });
+  expect((await activity())[0]).toMatchObject({ action: "reminder.add", pageId: about });
+  await change("append_to_page", { pageId: page, markdown: "- [ ] Clean the pool" }, page);
+  for (const { pageId, key, text } of (await call("list_todos", { dueTo: "2099-12-31" })).todos.concat((await call("list_todos", { pageId: page })).todos)) await change("check_todo", { today: "2027-01-04", todos: [{ pageId, key, text }] }, pageId);
+  expect(new Set((await activity()).slice(0, 2).map((a) => a.action))).toEqual(new Set(["reminder.done", "task.check"]));
+  const { threadId } = await change("add_comment", { pageId: page, text: "Done" }, page);
+  await change("resolve_comment", { threadId }, page);
+
   // Every tool that writes was called, but for these: what they give is recorded once it is used (an address, an identity).
   const writing = (await client.listTools()).tools.filter((t) => !t.annotations!.readOnlyHint).map((t) => t.name);
   expect(writing.filter((name) => !used.has(name)).sort()).toEqual(["create_upload_url", "issue_bulk_operation_ids"]);
