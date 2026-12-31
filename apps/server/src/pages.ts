@@ -263,6 +263,16 @@ export function listDescendants(db: Db, pageId: string, opts: { includeTrashed?:
 }
 
 /**
+ * How many pages, rows and databases go to the trash along with a page: all below it that aren't there by themselves already. Whoever may
+ * open the page may open them too (see listDescendants). The hidden pages of synced blocks and the templates of rows are in no list, and
+ * aren't counted.
+ */
+export function countBelow(db: Db, pageId: string): number {
+  const ids = JSON.stringify(idsBelow(db, pageId, { live: true }));
+  return db.get<{ n: number }>(sql`SELECT count(*) AS n FROM pages WHERE id IN (SELECT value FROM json_each(${ids})) AND kind <> 'block' AND NOT template`)!.n;
+}
+
+/**
  * The pages of a place, as a condition. At the top of a space they are those that its list shows there, as the web app counts them to say
  * where a page is dropped: also one left below a page of another space, and no row or synced block that was let go of.
  */

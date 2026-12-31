@@ -363,6 +363,7 @@ export const en = {
   "ai.changes.applyTrash": { one: "Move {count} item to the trash", other: "Move {count} items to the trash" },
   "ai.changes.automationsPaused": { one: "{count} routine, paused", other: "{count} routines, paused" },
   "ai.changes.becomes": "becomes",
+  "ai.changes.below": { one: "with {count} page below", other: "with {count} pages below" },
   "ai.changes.changedSince": "This changed since it was shown. Check it again before applying.",
   "ai.changes.column": "Column",
   "ai.changes.did.add_database_row": "Added to {place}: {items}",

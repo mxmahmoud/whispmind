@@ -7,6 +7,7 @@ import { aiRunKey } from "../lib/live";
 import { aiRunsApi, asksToLookAgain, unlessDecided } from "./api";
 import { ChangeList, ChangeState, keepFocus, SomeError, useSeveral } from "./ChangeList";
 import { AMBER, changeName, FAINT, LeftOut, PageLink, Place, ProposalPreviewBody, RED } from "./ChangeParts";
+import { withBelow } from "./changeText";
 import { Sheet } from "./Sheet";
 import { changesKey, Checking, UndoAll, UndoChange, useLostAnswer } from "./UndoChange";
 
@@ -239,7 +240,10 @@ export function ProposalItem({
   const small = "px-2 py-1 text-xs touch:min-h-11";
   return (
     <div className="rounded-md border border-neutral-200 p-2 dark:border-neutral-700" data-proposal={status}>
-      <p className="font-medium">{changeName(proposal.tool)}</p>
+      <p className="font-medium">
+        {changeName(proposal.tool)}
+        {withBelow(proposal.along?.pages)}
+      </p>
       {place && <Place place={place} />}
       {gone && <p className={RED}>{t("error.aiProposalGone")}</p>}
       {proposal.summary && <p className="break-words text-neutral-600 dark:text-neutral-400">{proposal.summary}</p>}

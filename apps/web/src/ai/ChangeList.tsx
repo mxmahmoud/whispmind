@@ -7,7 +7,7 @@ import { Markdown } from "../components/Markdown";
 import { isOfflineError } from "../lib/api";
 import { aiRunsApi, asksToLookAgain, unlessDecided } from "./api";
 import { AMBER, Cells, cellText, changeName, FAINT, isGone, LeftOut, Line, OutsideRead, ProposalPreviewBody, reasonsOf, RED } from "./ChangeParts";
-import { addsAgain, changeText, stateText } from "./changeText";
+import { addsAgain, changeText, stateText, withBelow } from "./changeText";
 import { Sheet } from "./Sheet";
 import { changesKey, Checking, SMALL, useErrorOf, useLostAnswer, useNewState } from "./UndoChange";
 
@@ -226,13 +226,22 @@ export function ChangeState({ proposals, busy }: { proposals: readonly AiRunProp
 /** What went wrong at a press for several, or that it is being found out. */
 export const SomeError = ({ some }: { some: Several["some"] }) => (some.lost ? <Checking /> : <ErrorText error={some.error} />);
 
-/** What the button for the ticked ones does, with their number, and how many of them go to the trash. `open`: how many there are to tick. */
+/** How many pages go to the trash below the ticked ones, without those that are ticked themselves: each is counted once. */
+function goAlong(ticked: readonly AiProposalPreview[]): number {
+  const going = ticked.filter(isTrash).map((c) => c.proposal);
+  const top = going.filter((p) => !p.along?.above.some((id) => going.some((one) => one.targetId === id)));
+  return top.reduce((n, p) => n + (p.along?.pages ?? 0), top.length - going.length);
+}
+
+/**
+ * What the button for the ticked ones does, with their number, how many of them go to the trash, and what goes there with them. `open`:
+ * how many there are to tick.
+ */
 export function applyText(ticked: readonly AiProposalPreview[], open: number): string {
   const count = ticked.length;
   const trash = ticked.filter(isTrash).length;
   if (!count || (open === 1 && !trash)) return t("ai.changes.apply");
-  if (trash === count) return t("ai.changes.applyTrash", { count });
-  if (trash) return t("ai.changes.applyMixed", { count, trash });
+  if (trash) return (trash === count ? t("ai.changes.applyTrash", { count }) : t("ai.changes.applyMixed", { count, trash })) + withBelow(goAlong(ticked));
   return count === open ? t("ai.changes.applyAll", { count }) : t("ai.changes.applySome", { count, total: open });
 }
 

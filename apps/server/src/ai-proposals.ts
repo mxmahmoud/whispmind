@@ -53,7 +53,8 @@ import { lockedError } from "./locks.js";
 import { readSentMarkdown } from "./markdown-in.js";
 import { ApiError, apiCaller, collectTools, type Call, type CollectedTool } from "./mcp.js";
 import { originHeader } from "./origin.js";
-import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, isTrashed, requirePageRole, roleFromChain } from "./permissions.js";
+import { countBelow } from "./pages.js";
+import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, isTrashed, pageReader, requirePageRole, roleFromChain } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
 
 /**
@@ -353,7 +354,7 @@ export function currentChange(app: FastifyInstance, userId: string, run: Proposa
         if (page.kind === "database" || page.template) throw outdated();
         // Its name also once it is there: they see it in the trash too.
         out.changes = [{ kind: "trash", title: page.title, icon: page.icon, what: page.kind === "row" ? "row" : "page" }];
-        seen = page.title;
+        seen = [page.title, countBelow(db, page.id)];
         if (refuse) throw refuse;
         // A page only by those with full access to it, as in the app; a row by whoever edits its database.
         const rights = page.kind === "row" && page.parentId ? atLeast(getPageRole(db, userId, page.parentId), "editor") : atLeast(getPageRole(db, userId, page.id), "full");
@@ -608,12 +609,15 @@ export async function applyAnswer(
 ): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }> {
   const { db } = app;
   const left: AiChangeLeft[] = [];
-  for (const proposal of chosenOf(db, run.id, asked)) {
+  const chosen = chosenOf(db, run.id, asked);
+  // What goes to the trash was shown with the number of pages below it: one of those that goes first, at this very press, is no change since.
+  const counted = new Map(chosen.flatMap((p) => (p.tool === "trash_row" ? [[p.id, currentChange(app, user.id, proposalRun(run.result), p).revision]] : [])));
+  for (const proposal of chosen) {
     // Those before it took their time: it may have been decided in another tab meanwhile.
     if (!isStillOpen(db, proposal.id)) continue;
     // As things are now: a change before it may have changed them.
     const now = currentChange(app, user.id, proposalRun(run.result), proposal);
-    const reason = now.problem ?? (asked.find((one) => one.id === proposal.id)!.revision === now.revision ? null : t("error.aiProposalChanged"));
+    const reason = now.problem ?? (asked.find((one) => one.id === proposal.id)!.revision === (counted.get(proposal.id) ?? now.revision) ? null : t("error.aiProposalChanged"));
     if (reason !== null) {
       left.push({ id: proposal.id, reason });
       continue;
@@ -714,6 +718,16 @@ function outsideRead(db: Db, userId: string, p: { id: string; status: string }, 
   if (!["open", "applied"].includes(p.status) || !why[p.id]?.includes("outside")) return {};
   const read = outsideFrom.flatMap((id) => placeOf(db, userId, id) ?? []);
   return read.length ? { outsideRead: read } : {};
+}
+
+/** What goes to the trash with a page or a row, or went there: only for who can read it. */
+function goesAlong(db: Db, userId: string, p: { tool: string; targetId: string | null }): Pick<AiRunProposalView, "along"> {
+  if (p.tool !== "trash_row" || p.targetId === null) return {};
+  const reader = pageReader(db, userId);
+  const chain = reader.chain(p.targetId);
+  const roles = reader.roles(chain);
+  if (!roles[0]) return {};
+  return { along: { pages: countBelow(db, p.targetId), above: chain.flatMap((page, i) => (i && roles[i] ? [page.id] : [])) } };
 }
 
 /** Whether the person's changes are applied at once by now, by the same rule as when they are made (ai-quick.ts). */
@@ -842,6 +856,7 @@ export function proposalView(app: FastifyInstance, userId: string, p: typeof aiR
     decidedAt: p.decidedAt?.toISOString() ?? null,
     ...waitingNow(db, userId, p, waiting),
     ...outsideRead(db, userId, p, waiting),
+    ...goesAlong(db, userId, p),
     ...undoView(p),
     stays: heldView(app, userId, p),
   };

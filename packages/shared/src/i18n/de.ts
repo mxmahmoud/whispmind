@@ -388,6 +388,7 @@ export const de: Catalogue = {
   "ai.changes.applyTrash": { one: "{count} Eintrag in den Papierkorb verschieben", other: "{count} Einträge in den Papierkorb verschieben" },
   "ai.changes.automationsPaused": { one: "{count} Routine, pausiert", other: "{count} Routinen, pausiert" },
   "ai.changes.becomes": "wird zu",
+  "ai.changes.below": { one: "mit {count} Unterseite", other: "mit {count} Unterseiten" },
   "ai.changes.changedSince": "Hier hat sich inzwischen etwas geändert. Sieh es dir noch einmal an, bevor du es übernimmst.",
   "ai.changes.column": "Spalte",
   "ai.changes.did.add_database_row": "Zu {place} hinzugefügt: {items}",

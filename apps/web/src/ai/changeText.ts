@@ -68,6 +68,9 @@ export function addedAgain(changes: readonly Pick<AiProposalPreview, "proposal" 
   return { count: rows.length, items: rowNames(rows, (title) => title || sayIn(language)("common.untitled"), language) };
 }
 
+/** " (with 3 pages below)": what goes to the trash along with a page, which its name alone doesn't say. */
+export const withBelow = (pages: number | undefined, language?: Locale): string => (pages ? ` (${sayIn(language)("ai.changes.below", { count: pages })})` : "");
+
 /** When a reminder comes, on the clock it was asked by: a day alone at the hour of the app's own reminders. */
 const reminderAt = (date: string) => (date.includes("T") ? date : `${date}T${String(DAY_REMINDER_HOUR).padStart(2, "0")}:00`);
 
@@ -102,7 +105,7 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   const vars = makes ? { place: where, items: HERE } : { place: HERE, items };
   const line = changesNothing({ proposal, changes }) ? "ai.changes.already" : addsAgain(proposal) ? "ai.changes.there" : done ? (`ai.changes.did.${tool}` as const) : (`ai.changes.would.${tool}` as const);
   const [before = "", after = ""] = say(line, vars).split(HERE);
-  return { before, link: makes ? items : where, href, after };
+  return { before, link: makes ? items : where, href, after: after + withBelow(proposal.along?.pages, language) };
 }
 
 /** The same as plain text, to be read aloud: in `language`, when one is given. */

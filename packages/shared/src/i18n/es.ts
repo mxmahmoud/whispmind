@@ -367,6 +367,7 @@ export const es: Catalogue = {
   "ai.changes.applyTrash": { one: "Mover {count} elemento a la papelera", other: "Mover {count} elementos a la papelera" },
   "ai.changes.automationsPaused": { one: "{count} rutina, en pausa", other: "{count} rutinas, en pausa" },
   "ai.changes.becomes": "pasa a ser",
+  "ai.changes.below": { one: "con {count} subpágina", other: "con {count} subpáginas" },
   "ai.changes.changedSince": "Esto cambió desde que se mostró. Revísalo de nuevo antes de aplicarlo.",
   "ai.changes.column": "Columna",
   "ai.changes.did.add_database_row": "Añadido a {place}: {items}",

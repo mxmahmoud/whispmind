@@ -371,6 +371,7 @@ export const it: Catalogue = {
   "ai.changes.applyTrash": { one: "Sposta {count} elemento nel cestino", other: "Sposta {count} elementi nel cestino" },
   "ai.changes.automationsPaused": { one: "{count} routine, in pausa", other: "{count} routine, in pausa" },
   "ai.changes.becomes": "diventa",
+  "ai.changes.below": { one: "con {count} sottopagina", other: "con {count} sottopagine" },
   "ai.changes.changedSince": "È cambiato da quando è stato mostrato. Controllalo di nuovo prima di applicare.",
   "ai.changes.column": "Colonna",
   "ai.changes.did.add_database_row": "Aggiunto a {place}: {items}",

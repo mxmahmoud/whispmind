@@ -414,6 +414,9 @@ all of that change, where you can also apply or dismiss it alone.
 - **When you ask only to delete something**, all of it is ticked, unless one of these other reasons holds. The button is red
   and says how many go: "Move 10 items to the trash". Every title stands in the list, which can't be folded. That is the
   question before deleting.
+- **A page takes all below it along** to the trash. Its line says so, "(with 3 pages below)", and so does the button, which counts
+  each page once, also when one that is ticked is below another. Rows and databases count as pages, and what is in the trash
+  already doesn't.
 - **What has changed meanwhile** stays open, without its tick and with the reason, and so does what can't be made any more.
   The others are made all the same.
 - **Afterwards** one line is left, "9 applied, 1 not", with **Undo all**. **Show all** lists them, each with its own **Undo**.
@@ -2076,6 +2079,10 @@ earlier version worked out in steps, which never wrote anything itself.
 - Several of one run or answer can be applied by one request, in their order, each by the revision that was on the screen. One
   whose revision is another one by then, or that can't be made as things are, stays open and holds up none of the others. So
   what would replace a value only since another change was made isn't applied unseen.
+- A suggestion to move something to the trash has `along`: how many pages, rows and databases go with it (`pages`), and the ids of the
+  pages above it that the owner can read (`above`), so that one below another is counted once. It is worked out each time the
+  suggestion is read, and is a part of the revision: when a page was added below since, the owner is asked to look again. A page
+  below that goes first by the same request is no such change.
 - The owner's open tabs show an applied change at once.
 - A change being applied when the server stops is marked as failed at the next start and isn't made again: part of it
   may be there.

@@ -16,6 +16,7 @@ import { Button, ErrorText } from "../components/ui";
 import { aiRunsApi } from "./api";
 import { ApplyAtOnce } from "./ApplyAtOnce";
 import { changeName, Place } from "./ChangeParts";
+import { withBelow } from "./changeText";
 import { effortName } from "./EffortPicker";
 import { AI_INFO_KEY, AI_SEEN_EVENT, aiInfoQuery, SAFETY_POLL_MS } from "./hooks";
 import { waitingKey } from "./runState";
@@ -106,7 +107,10 @@ function RecentChanges({ changes }: { changes: readonly AiChangeEntry[] }) {
         <ul className="max-h-96 divide-y divide-neutral-200 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {changes.map(({ answer, question, proposal }) => (
             <li key={proposal.id} className="px-3 py-2">
-              <p className="font-medium">{changeName(proposal.tool)}</p>
+              <p className="font-medium">
+                {changeName(proposal.tool)}
+                {withBelow(proposal.along?.pages)}
+              </p>
               {proposal.place && <Place place={proposal.place} />}
               {proposal.summary && <p className="break-words text-neutral-600 dark:text-neutral-400">{proposal.summary}</p>}
               <p className="text-xs break-words text-neutral-500 dark:text-neutral-400">

@@ -377,6 +377,7 @@ export const fr: Messages = {
   "ai.changes.applyTrash": { one: "Mettre {count} élément à la corbeille", other: "Mettre {count} éléments à la corbeille" },
   "ai.changes.automationsPaused": { one: "{count} routine, en pause", other: "{count} routines, en pause" },
   "ai.changes.becomes": "devient",
+  "ai.changes.below": { one: "avec {count} sous-page", other: "avec {count} sous-pages" },
   "ai.changes.changedSince": "Le contenu a changé depuis l'affichage. Vérifiez à nouveau avant d'appliquer.",
   "ai.changes.column": "Colonne",
   "ai.changes.did.add_database_row": "Ajouté à {place} : {items}",

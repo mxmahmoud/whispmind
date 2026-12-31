@@ -103,6 +103,11 @@ describe("the line of a change", () => {
     expect(changeLine({ ...made, proposal: { ...made.proposal, undo: "undone" } }).href).toBeNull();
     const trashed = change("p1", { tool: "trash_row" }, { place: null, changes: [{ kind: "trash", title: "Old list", icon: null, what: "page" }] });
     expect(changeLine(trashed)).toEqual({ before: "Moved to the trash: ", link: "Old list", href: null, after: "" });
+    // What goes along is said with it, before and after, in the language that is asked for.
+    const along = (pages: number) => ({ ...trashed, proposal: { ...trashed.proposal, along: { pages, above: [] } } });
+    expect(changeText(along(3))).toBe("Moved to the trash: Old list (with 3 pages below)");
+    expect(changeText(along(1), "de")).toBe("In den Papierkorb verschoben: Old list (mit 1 Unterseite)");
+    expect(changeText(along(0))).toBe("Moved to the trash: Old list");
     // Its place is gone, or a later server knows a change this app doesn't.
     expect(changeText(change("p1", { summary: "Adds milk" }, { place: null }))).toBe("Add rows: Adds milk");
     expect(changeText(change("p1", { tool: "paint_page", summary: "Paints it" }))).toBe("Change: Paints it");
@@ -769,6 +774,33 @@ describe("several changes of an answer that wait", () => {
     expect(button("Show all")).toBeUndefined();
   });
 
+  it("say how many pages go to the trash with those that are ticked, each counted once", async () => {
+    // The second one is below the first, which counts it among its three.
+    await cards([toTrash(1, { along: { pages: 3, above: [] } }), toTrash(2, { along: { pages: 1, above: ["x0", "x1"] } }), toTrash(3, { along: { pages: 0, above: [] } })]);
+    expect(box.querySelectorAll("[data-ai-change-line]").map((n) => n.textContent)).toEqual([
+      "Move to the trash: Old list 1 (with 3 pages below)",
+      "Move to the trash: Old list 2 (with 1 page below)",
+      "Move to the trash: Old list 3",
+    ]);
+    expect(applies().textContent).toBe("Move 3 items to the trash (with 2 pages below)");
+    await tick("t2");
+    expect(applies().textContent).toBe("Move 2 items to the trash (with 3 pages below)");
+    await tick("t1");
+    expect(applies().textContent).toBe("Move 1 item to the trash");
+    await tick("t2");
+    expect(applies().textContent).toBe("Move 2 items to the trash (with 1 page below)");
+    await leave();
+    await cards([newPage(1), newPage(2), toTrash(1, { along: { pages: 3, above: [] } })]);
+    await tick("t1");
+    expect(applies().textContent).toBe("Apply 3, 1 of them to the trash (with 3 pages below)");
+    await leave();
+    // In a run's list, and in all of one change.
+    const [one] = [toTrash(1, { along: { pages: 3, above: [] } })];
+    server.changes = [one];
+    await draw(<ProposalList runId="a1" proposals={[one.proposal]} />);
+    expect(box.querySelector("[data-proposal]")!.textContent).toContain("Move to the trash (with 3 pages below)");
+  });
+
   it("start ticked where they only add, and are the person's to tick where something would go, or come twice", async () => {
     const twice = change("p1", { status: "open", waits: ["off", "there"] }, { changes: [row("Milk")] });
     const replaces = { ...moved({ status: "open", waits: ["off"] }, { overwrites: 1 }) };
@@ -1262,6 +1294,10 @@ describe("the account", () => {
     expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/undo" }]);
     expect(box.textContent).toContain("Undone");
     expect(button("Redo")).toBeTruthy();
+    await leave();
+    server.changes = [change("p1", { tool: "trash_row", place: null, summary: "The old hotel", along: { pages: 2, above: [] } })];
+    await draw(<Section />);
+    expect(box.textContent).toContain("Move to the trash (with 2 pages below)");
     await leave();
     server.changes = [];
     await draw(<Section />);

@@ -387,6 +387,7 @@ export const tr: Catalogue = {
   "ai.changes.applyTrash": { one: "{count} öğeyi çöp kutusuna taşı", other: "{count} öğeyi çöp kutusuna taşı" },
   "ai.changes.automationsPaused": { one: "{count} rutin, duraklatılmış", other: "{count} rutin, duraklatılmış" },
   "ai.changes.becomes": "yeni hâli:",
+  "ai.changes.below": { one: "altındaki {count} sayfayla birlikte", other: "altındaki {count} sayfayla birlikte" },
   "ai.changes.changedSince": "Bu, gösterildiğinden beri değişti. Uygulamadan önce yeniden kontrol edin.",
   "ai.changes.column": "Sütun",
   "ai.changes.did.add_database_row": "{place} içine eklendi: {items}",

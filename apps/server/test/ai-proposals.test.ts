@@ -698,6 +698,47 @@ describe("several suggestions at one press", () => {
     expect((await rowsOf(tasks.id))[0]!.values[note]).toBe("Second");
   });
 
+  it("say how many pages go to the trash with each, of those that the person can read", async () => {
+    const hotel = await boris.createPage(team, "Hotel");
+    const rooms = await boris.createPage(team, "Rooms", hotel);
+    await boris.createPage(team, "Room 1", rooms);
+    const old = await boris.createPage(team, "Room 2", rooms);
+    const list = (await boris.post("/api/databases", { workspaceId: team, parentId: hotel, title: "Keys" })).json().database as { id: string; properties: DatabaseProperty[] };
+    await newRow(list.id, { [list.properties.find((p) => p.type === "title")!.id]: "Key 1" });
+    // In the trash already, and a page of somebody else's space that an earlier version left there: neither goes along.
+    await boris.delete(`/api/pages/${old}`);
+    const theirs = await alice.createPage(await alice.personalWorkspace(), "Diary");
+    app.db.update(pages).set({ parentId: hotel }).where(eq(pages.id, theirs)).run();
+
+    const { runId, ids } = suggestAll([["trash_row", { pageId: rooms }], ["trash_row", { pageId: hotel }]]);
+    const shown = await changesOf(runId);
+    // Rooms, Room 1, Keys and its row; the one that is below the other says so, to be counted once.
+    expect(shown.map((c) => c.proposal.along)).toEqual([{ pages: 1, above: [hotel] }, { pages: 4, above: [] }]);
+    expect((await boris.get(`/api/ai/runs/${runId}/proposals/${ids[1]}/preview`)).json().proposal.along.pages).toBe(4);
+
+    // One more since: what was shown isn't what would go now.
+    await boris.createPage(team, "Bar", hotel);
+    const asked = shown.map((c) => ({ id: c.proposal.id, revision: c.revision }));
+    const first = (await press(runId, [asked[1]!])).json() as { changes: AiProposalPreview[]; left: unknown[] };
+    expect(first.left).toEqual([{ id: ids[1], reason: fr("error.aiProposalChanged") }]);
+    expect(first.changes[1]!.proposal.along!.pages).toBe(5);
+    // Looked at again, both go at one press: that the first one took a page away from the second is no change.
+    const done = (await press(runId)).json() as { changes: AiProposalPreview[]; left: unknown[] };
+    expect(done.left).toEqual([]);
+    expect(done.changes.map((c) => [c.proposal.status, c.proposal.along?.pages])).toEqual([["applied", 1], ["applied", 3]]);
+  });
+
+  it("don't tell somebody the pages below or above one that they can't read any more", async () => {
+    const inner = await boris.createPage(team, "Rooms", await boris.createPage(team, "Hotel"));
+    await boris.createPage(team, "Room 1", inner);
+    await share(inner, "editor");
+    const { runId } = suggestAll([["trash_row", { pageId: inner }]], undefined, aliceId);
+    // What is above it isn't shared with her.
+    expect((await changesOf(runId, alice))[0]!.proposal.along).toEqual({ pages: 1, above: [] });
+    await boris.delete(`/api/pages/${inner}/shares/${aliceId}`);
+    expect((await changesOf(runId, alice))[0]!.proposal).not.toHaveProperty("along");
+  });
+
   it("are dismissed together, but for those that are decided", async () => {
     const { runId, ids } = suggestAll([1, 2, 3, 4].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
     await boris.post(`/api/ai/runs/${runId}/proposals/${ids[0]}/apply`);

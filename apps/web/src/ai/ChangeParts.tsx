@@ -17,7 +17,7 @@ import { Markdown } from "../components/Markdown";
 import { formatDateString, formatValue } from "../database/format";
 import { onward } from "../lib/direction";
 import { withColon } from "../lib/labels";
-import { changeLine } from "./changeText";
+import { changeLine, withBelow } from "./changeText";
 import { goToPage } from "./links";
 
 /** Small grey text, and red and amber text, that can be read in both themes. */
@@ -179,14 +179,14 @@ export function ProposalPreviewBody({ preview }: { preview: AiProposalPreview })
       )}
       {open && preview.problem && <p className={RED}>{preview.problem}</p>}
       {preview.changes.map((change, i) => (
-        <Change key={i} change={change} open={open} added={i < proposal.added} />
+        <Change key={i} change={change} open={open} added={i < proposal.added} below={withBelow(proposal.along?.pages)} />
       ))}
     </div>
   );
 }
 
-/** `open`: it can still be applied, so what would be lost stands out. `added`: a row that is there already. */
-function Change({ change, open, added }: { change: AiProposalChange; open: boolean; added: boolean }) {
+/** `open`: it can still be applied, so what would be lost stands out. `added`: a row that is there already. `below`: what goes to the trash with it. */
+function Change({ change, open, added, below }: { change: AiProposalChange; open: boolean; added: boolean; below: string }) {
   const box = "rounded-md border border-neutral-200 p-2 dark:border-neutral-700";
   switch (change.kind) {
     case "page":
@@ -280,6 +280,7 @@ function Change({ change, open, added }: { change: AiProposalChange; open: boole
       return (
         <p className={box}>
           {change.icon} {change.title || t("common.untitled")}
+          {below}
         </p>
       );
     case "reminder":
