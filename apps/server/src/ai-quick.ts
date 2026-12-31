@@ -74,6 +74,7 @@ import {
   webAsked,
   webGuard,
   weekday,
+  withNouns,
   withoutWeb,
   wordsOf,
   wordsTyped,
@@ -1605,18 +1606,26 @@ function addedView(app: FastifyInstance, userId: string, stored: typeof aiRunPro
   return { proposal, place: proposal.place, changes, overwrites: 0, problem: null, revision: "", web: false };
 }
 
-/**
- * Where a conversation wrote to last: the pages its texts were added to, those its new pages are below, and the databases of its rows, the last one
- * first. What waits for a press counts, as that is where it would go.
- */
-function lastPlacesOf(db: Db, userId: string, conversation: Conversation, answer: string): string[] {
-  const written = storedBefore(db, userId, conversation, answer, ["open", "applied"], ["append_to_page", "create_page", "add_database_row"]);
-  const ids = written.flatMap(({ proposal }) => {
-    const { parentId } = proposal.arguments as { parentId?: unknown };
-    const place = proposal.tool === "create_page" ? parentId : proposal.targetId;
-    return typeof place === "string" && !isTakenBack(undoView(proposal).undo) ? [place] : [];
-  });
-  return [...new Set(ids)].slice(0, LAST_PLACES);
+/** Where a conversation wrote to, of each the last one first. */
+interface LastPlaces {
+  /** The pages its notes went to. */
+  notes: string[];
+  /** The page it had made last, unless several were made at once. */
+  made: string | null;
+  /** The databases of its rows, and the pages that its new pages are below. */
+  others: string[];
+}
+/** What waits for a press counts, as that is where it would go; of a page that is made only one that is there. */
+function lastPlacesOf(db: Db, userId: string, conversation: Conversation, answer: string): LastPlaces {
+  const written = (...tools: ChatTool[]) =>
+    storedBefore(db, userId, conversation, answer, ["open", "applied"], tools).flatMap(({ proposal }) => (isTakenBack(undoView(proposal).undo) ? [] : [proposal]));
+  const placesIn = (of: ReturnType<typeof written>) => {
+    const ids = of.map((one) => (one.tool === "create_page" ? (one.arguments as { parentId?: unknown }).parentId : one.targetId));
+    return [...new Set(ids.filter((id): id is string => typeof id === "string"))].slice(0, LAST_PLACES);
+  };
+  const [last, before] = written("create_page", "use_template").filter((one) => one.status === "applied" && one.appliedRef);
+  // By themselves: thirty pages made in one answer would leave none of the others.
+  return { notes: placesIn(written("append_to_page")), made: last && last.runId !== before?.runId ? last.appliedRef : null, others: placesIn(written("create_page", "add_database_row")) };
 }
 
 /** The notes that a conversation added to a page, as they are compared (notesIn), but for what was undone. */
@@ -2463,7 +2472,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const span = { today, from: shiftDate(today, -AI_QUICK_LIMITS.daysBack), to: shiftDate(today, AI_QUICK_LIMITS.daysAhead) };
   const open = input.page?.id ?? input.openPageId;
   const current = open && getPageRole(db, userId, open) ? open : null;
-  const typedNow = wordsTyped(question);
+  const typedNow = withNouns(wordsTyped(question), locale);
   const words = wordsOf(question);
   const askedFor = fold(question);
 
@@ -2830,10 +2839,13 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Where the conversation wrote to can be written to again, however long the message is. A place whose title may not be given is offered by its
     // ref under the app's own words, as the page that is open is: nothing that stands there is read for a note.
     const conversation = { chatId, last };
-    const wentTo = acts && everything ? lastPlacesOf(db, userId, conversation, answerId).filter((id) => atLeast(readable.role(id), "editor") && !places.lost(id)) : [];
+    const went: LastPlaces = acts && everything ? lastPlacesOf(db, userId, conversation, answerId) : { notes: [], made: null, others: [] };
+    const wentTo = [...new Set([...went.notes, ...(went.made ? [went.made] : []), ...went.others])].filter((id) => atLeast(readable.role(id), "editor") && !places.lost(id));
     const lastUnnamed = new Set(
       wentTo.filter((id) => {
         if (id === current || readable.chain(id)[0]?.kind === "database") return false;
+        // That a note went there once is no reason for every later one to wait, wherever it goes.
+        if (quiet && !fitted.has(id) && !isGivenAnyway(places.page(id))) return true;
         const wasLeft = outsideLeft.has(id);
         if (may(id)) return false;
         if (!wasLeft) outsideLeft.delete(id);
@@ -2890,18 +2902,20 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // A place that found no room here keeps its ref, and can't be named in a change.
     state.targets.tell([...targets.filter((target) => target.kind === "row"), ...listed.listed]);
     for (const target of listed.listed) if (target.kind === "database") giveWords(given, places.names(target.id));
-    // The refs of these places, the last one first, and how that one ends: the form that a note takes there is no text of it.
-    const wentRefs = wentTo.flatMap((id) => (targets.some((target) => target.id === id && (target.kind === "row" || listed.listed.includes(target))) ? (refs.get(id) ?? []) : []));
-    const lastPage = wentTo.find((id) => refs.get(id) === wentRefs[0] && readable.chain(id)[0]?.kind !== "database");
-    const ends = new Map(wentTo.flatMap((id) => (readable.chain(id)[0]?.kind === "database" ? [] : [[id, endOf(app, id)] as const])));
-    const lastEnd = lastPage ? ends.get(lastPage) : null;
-    const wentSaid = wentRefs.length
-      ? [
-          `In this conversation their notes went to ${wentRefs[0]}${wentRefs.length > 1 ? `, and before that to ${wentRefs.slice(1).join(" and ")}` : ""}.` +
-            (lastEnd?.list ? ` ${wentRefs[0]} ends in ${ENDS_IN[lastEnd.list]}.` : "") +
-            (lastEnd ? " What stands there already is left out by the app: it needn't be looked up for a note." : ""),
-        ]
-      : [];
+    // The refs of these places, and how the page that the next note goes to ends: the form that a note takes there is no text of it.
+    const refsOf = (ids: readonly string[]) => ids.flatMap((id) => (targets.some((target) => target.id === id && (target.kind === "row" || listed.listed.includes(target))) ? (refs.get(id) ?? []) : []));
+    const [noted, made, others] = [refsOf(went.notes), refsOf(went.made && !went.notes.includes(went.made) ? [went.made] : []), refsOf(went.others)];
+    const ends = new Map([...went.notes, ...(went.made ? [went.made] : [])].flatMap((id) => (wentTo.includes(id) ? [[id, endOf(app, id)] as const] : [])));
+    const [notesRef] = [...noted, ...made];
+    const notesEnd = ends.get([...ends.keys()].find((id) => refs.get(id) === notesRef) ?? "");
+    const wentLines = [
+      ...(noted.length ? [`In this conversation their notes went to ${noted[0]}${noted.length > 1 ? `, and before that to ${noted.slice(1).join(" and ")}` : ""}.`] : []),
+      ...(made.length ? [noted.length ? `The page ${made[0]} was made in it, too.` : `In this conversation the page ${made[0]} was made: what they note next without naming a place is most likely for it.`] : []),
+      ...(notesEnd?.list ? [`${notesRef} ends in ${ENDS_IN[notesEnd.list]}.`] : []),
+      ...(notesEnd ? ["What stands there already is left out by the app: it needn't be looked up for a note."] : []),
+      ...(others.length ? [`New rows and pages went to ${others.join(" and ")}.`] : []),
+    ];
+    const wentSaid = wentLines.length ? [wentLines.join(" ")] : [];
 
     /** The parts of the material, in their order. Some speak of looking things up, where that can be done (`look`): that is known last. */
     const parts: (string | ((look: boolean) => string[]))[] = [];
