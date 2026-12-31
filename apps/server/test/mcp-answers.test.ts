@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
@@ -238,6 +239,65 @@ describe("refusals", () => {
     const made = await tool("create_database", { spaceId: hotel, title: "Jobs", columns: [{ name: "State", type: "status", options: ["New"] }, { name: "Kind", type: "select", options: ["A"] }] });
     expect(made.optionsLeftOut).toEqual(["State"]);
   });
+});
+
+it("makes a table whose title was asked for as a text column with one such column", async () => {
+  const tool = await agent();
+  const { id: databaseId, columns } = await tool("create_database", { spaceId: hotel, title: "Repairs", columns: [{ name: "nom", type: "text" }, { name: "Status", type: "status" }, { name: "Room", type: "text" }] });
+  expect(columns.map((c: { name: string; type: string }) => [c.name, c.type])).toEqual([["Nom", "title"], ["Status", "status"], ["Room", "text"]]);
+  const { id } = await tool("add_database_row", { databaseId, values: { Nom: "Boiler" } });
+  expect((await tool("read_page", { pageId: id })).title).toBe("Boiler");
+});
+
+it("can take back what an agent wrote, with the version listed right after it", async () => {
+  const tool = await agent();
+  const pageId = await boris.createPage(hotel, "Rules");
+  ok(await boris.put(`/api/pages/${pageId}/content`, { markdown: "Open until ten." }));
+  await tool("replace_page_content", { pageId, markdown: "Open until nine." });
+  await tool("append_to_page", { pageId, markdown: "Children only with an adult." });
+  const text = async () => ok(await boris.get(`/api/pages/${pageId}/content`)).markdown;
+  for (const [n, before] of [[0, "Open until nine."], [1, "Open until ten."]] as const) {
+    const { versions } = await tool("list_page_versions", { pageId });
+    // The restored one is a version too, on top of those there were.
+    const wrote = versions.filter((v: { agent: string | null; restoredFrom: string | null }) => v.agent && !v.restoredFrom)[n];
+    await tool("restore_page_version", { pageId, versionId: versions[versions.indexOf(wrote) + 1].id });
+    expect((await text()).trim()).toBe(before);
+  }
+});
+
+it("lists its tools in the shape that the clients demand", async () => {
+  // The library that the client of the protocol checks with. Claude's API takes the draft of 2020, the tools name that of draft 7.
+  const load = createRequire(createRequire(import.meta.url).resolve("@modelcontextprotocol/sdk/client/index.js"));
+  const [Draft7, Draft2020] = [load("ajv").default, load("ajv/dist/2020.js").default];
+  ok(await boris.put("/api/admin/settings", { imageImports: true }));
+  const { tools } = await (await connect(await newToken([personal, hotel]))).listTools();
+  expect(new Set(tools.map((t) => t.name)).size).toBe(tools.length);
+  for (const { name, title, description, inputSchema } of tools) {
+    // ChatGPT takes 64 letters and Claude 128, "mcp__" and the name of the server among them.
+    expect(name).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
+    expect(title, name).toBeTruthy();
+    // Claude Code cuts at 4,096 characters.
+    expect(description!.length, name).toBeLessThan(4_000);
+    expect(inputSchema.type, name).toBe("object");
+    for (const key of ["anyOf", "oneOf", "allOf", "not", "enum"]) expect(inputSchema, name).not.toHaveProperty(key);
+    const { $schema: _draft, ...schema } = inputSchema as Record<string, unknown>;
+    for (const Ajv of [Draft7, Draft2020]) {
+      const ajv = new Ajv({ strict: true, strictTypes: true, strictRequired: true, validateFormats: false });
+      expect(() => ajv.compile(schema), name).not.toThrow();
+    }
+    const look = (part: unknown, path: string) => {
+      if (!part || typeof part !== "object") return;
+      const { type, properties, items } = part as { type?: string; properties?: Record<string, object>; items?: unknown };
+      if (type === "array") expect(items, path).toBeTruthy();
+      if (properties && type === "object")
+        for (const [key, value] of Object.entries(properties)) {
+          expect(key, path).toMatch(/^[a-zA-Z0-9_.-]{1,64}$/);
+          expect(Object.keys(value).some((k) => ["type", "anyOf", "oneOf", "const", "enum"].includes(k)), `${path}.${key} says what it takes`).toBe(true);
+        }
+      for (const [key, inner] of Object.entries(part)) look(inner, `${path}.${key}`);
+    };
+    look(inputSchema, name);
+  }
 });
 
 it("says of every tool whether it reads, overwrites, can be repeated and leaves the server", async () => {

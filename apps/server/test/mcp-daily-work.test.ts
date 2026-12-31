@@ -230,6 +230,18 @@ describe("reminders", () => {
     expect(ok(await boris.get("/api/reminders")).reminders.map((r: { text: string }) => r.text)).toEqual(["Call the bank"]);
   });
 
+  it("that were put off are told with the time they go off at, and not with their first date", async () => {
+    const tool = await agent();
+    const { key } = await tool("add_reminder", { text: "Call the bank", at: "2027-06-15T09:00", timeZone: "Europe/Berlin" });
+    const until = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    app.db.update(reminders).set({ remindAt: new Date(Date.now() - 3600_000), snoozedUntil: new Date(until) }).where(eq(reminders.id, key.slice(2))).run();
+    const { todos } = await tool("list_todos", { dueTo: until.slice(0, 10) });
+    expect(todos).toMatchObject([{ kind: "reminder", text: "Call the bank", putOff: true, remindAt: until }]);
+    expect(todos[0]).not.toHaveProperty("date");
+    const { pageId, text } = todos[0];
+    expect((await tool("check_todo", { today: until.slice(0, 10), todos: [{ pageId, key, text }] })).results).toEqual([{ text, ok: true }]);
+  });
+
   it("on the date of a to-do are that to-do", async () => {
     const page = await boris.createPage(hotel, "Work");
     const reminds = date("2098-12-30", { remindAt: "2098-12-30T08:00:00.000Z", remindUser: await boris.id() });
