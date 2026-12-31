@@ -50,6 +50,7 @@ import { adminRoutes } from "./routes/admin.js";
 import { invitationRoutes } from "./routes/invitations.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
 import { pageRoutes } from "./routes/pages.js";
+import { trashRoutes } from "./routes/trash.js";
 import { ownWordsRoutes } from "./routes/own-words.js";
 import { linkedDatabaseViewRoutes } from "./routes/linked-database-views.js";
 import { dashboardWidgetRoutes } from "./routes/dashboard-widgets.js";
@@ -586,9 +587,10 @@ export async function buildApp(opts: {
   // Deletions take the files of what they deleted: from the data folder before answering (quick), from a bucket in
   // the background (it has to be listed).
   app.addHook("onSend", async (req, reply, payload) => {
-    if (req.method !== "DELETE" || reply.statusCode >= 400) return payload;
+    if (SAFE_METHODS.has(req.method) || reply.statusCode >= 400) return payload;
     const url = routedPath(req.url);
-    if (url !== "/api/auth/me" && !CLEANS_FILES.some((r) => r.test(url))) return payload;
+    const deletes = req.method === "DELETE" ? url === "/api/auth/me" || CLEANS_FILES.some((r) => r.test(url)) : url === "/api/trash/delete";
+    if (!deletes) return payload;
     const cleaning = cleanOrphanFiles(opts.db, opts.config.dataDir).catch((err) => req.log.warn({ err }, "Couldn't remove the files of deleted pages"));
     if (fileStore(opts.config.dataDir).kind === "folder") await cleaning;
     return payload;
@@ -612,6 +614,7 @@ export async function buildApp(opts: {
   await app.register(invitationRoutes, { prefix: "/api/invitations" });
   await app.register(workspaceRoutes, { prefix: "/api/workspaces" });
   await app.register(pageRoutes, { prefix: "/api/pages" });
+  await app.register(trashRoutes, { prefix: "/api/trash" });
   await app.register(ownWordsRoutes, { prefix: "/api/pages" });
   await app.register(linkedDatabaseViewRoutes, { prefix: "/api/pages" });
   await app.register(dashboardWidgetRoutes, { prefix: "/api/pages" });

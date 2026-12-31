@@ -150,6 +150,31 @@ export interface TrashedPage {
   deletedAt: string;
 }
 
+/** `error` of the 404 for a page in the trash, itself or with a page above it. `details` are InTrash. Only the app is told, and only who could read the page. */
+export const IN_TRASH = "in_trash";
+/** `error` of the 404 for a page that was deleted for good. Only the app is told, and only members of the space it was in. */
+export const PAGE_DELETED = "page_deleted";
+
+/** A page in the trash, as what still leads to it names it. */
+export interface InTrash {
+  kind: PageKind;
+  /** Those of the page a synced block lives in, for one of these. */
+  title: string;
+  icon: string | null;
+  /** What to restore for the page to be there again: itself, or the page above it that was moved to the trash. */
+  restoreId: string;
+  mayRestore: boolean;
+}
+
+/** How many entries of the trash are restored, or deleted for good, with one request. */
+export const TRASH_AT_ONCE_MAX = 500;
+export const trashEntriesInput = z.object({ ids: z.array(z.string().min(1)).min(1).max(TRASH_AT_ONCE_MAX) });
+/** `failed`: the entries that stayed as they were, each with why. */
+export interface TrashResult {
+  done: number;
+  failed: { id: string; reason: string }[];
+}
+
 /** Longest title of a page, in characters. */
 export const TITLE_MAX = 500;
 export const titleSchema = z.string().max(TITLE_MAX);

@@ -12,6 +12,8 @@ import { requireUser } from "./http.js";
  * - "page": a page, a row or a database was given another title or icon, or was locked or unlocked, so that open tabs show
  *   it as it is now; also sent to the person who applied a change an AI run suggested, for the row or database changed
  *   (ai-proposals.ts);
+ * - "trash": a page, a row or a database went to the trash, came back from it, or was deleted for good there, so that what
+ *   leads to it, or to a page below it, is shown as it is now. Null: any of them, after more than fit in single messages;
  * - "ai_run": one of the person's AI runs moved on (a step, its status, the text being written), see ai-runs.ts.
  * Only the fact that something changed is sent, never what: the tab asks for it with its usual access checks.
  */
@@ -19,7 +21,11 @@ export type LiveEvent =
   | { type: "pages"; workspaceId: string }
   | { type: "access" }
   | { type: "page"; pageId: string }
+  | { type: "trash"; pageId: string | null }
   | { type: "ai_run"; runId: string };
+
+/** How many pages that went to the trash together, or left it, a space is told of one by one. */
+const TRASHED_ONE_BY_ONE = 100;
 
 /** An open tab's connection. */
 interface Stream {
@@ -41,13 +47,15 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
   const changedUsers = new Set<string>();
   const renamedSpaces = new Set<string>();
   const changedPages = new Set<string>();
+  /** By their space, which one that was deleted can't be asked for any more. */
+  const trashedPages = new Map<string, Set<string>>();
   let timer: NodeJS.Timeout | null = null;
 
   const flush = () => {
     timer = null;
     try {
       if (clients.size) tell();
-      for (const told of [changedSpaces, changedUsers, renamedSpaces, changedPages]) told.clear();
+      for (const told of [changedSpaces, changedUsers, renamedSpaces, changedPages, trashedPages]) told.clear();
     } catch (err) {
       // Nothing waits for the timer: an error thrown in it would end the server, as when the disk fails for a moment. What
       // wasn't told is kept, and told with the next change; an open tab that hears of the same change twice only asks twice.
@@ -76,6 +84,10 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
       audiences.set(row.workspaceId, people);
       for (const { userId } of people) send(userId, { type: "page", pageId });
     }
+    for (const [workspaceId, ids] of trashedPages) {
+      const people = audiences.get(workspaceId) ?? (audience.all(workspaceId, workspaceId) as { userId: string }[]);
+      for (const pageId of ids.size > TRASHED_ONE_BY_ONE ? [null] : ids) for (const { userId } of people) send(userId, { type: "trash", pageId });
+    }
   }
 
   const changed = (kind: string, id: string | null) => {
@@ -86,6 +98,11 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
     return null;
   };
   sqlite.function("whispmind_changed", { deterministic: false, varargs: false }, changed);
+  sqlite.function("whispmind_trashed", { deterministic: false, varargs: false }, (workspaceId: string, id: string) => {
+    trashedPages.set(workspaceId, (trashedPages.get(workspaceId) ?? new Set()).add(id));
+    timer ??= setTimeout(flush, 150);
+    return null;
+  });
 
   // Temporary triggers: they live with this connection, and need no migration.
   const tree = "title, icon, parent_id, position, deleted_at, workspace_id, kind";
@@ -102,6 +119,11 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
       BEGIN SELECT whispmind_changed('page', NEW.id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_page_lock AFTER UPDATE OF locked ON main.pages WHEN OLD.locked IS NOT NEW.locked
       BEGIN SELECT whispmind_changed('page', NEW.id); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS live_page_trash AFTER UPDATE OF deleted_at ON main.pages
+      WHEN NEW.kind <> 'block' AND (OLD.deleted_at IS NULL) <> (NEW.deleted_at IS NULL)
+      BEGIN SELECT whispmind_trashed(NEW.workspace_id, NEW.id); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS live_page_trash_emptied AFTER DELETE ON main.pages WHEN OLD.kind <> 'block' AND OLD.deleted_at IS NOT NULL
+      BEGIN SELECT whispmind_trashed(OLD.workspace_id, OLD.id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_space_rename AFTER UPDATE OF name ON main.workspaces
       BEGIN SELECT whispmind_changed('renamed', NEW.id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS live_member_insert AFTER INSERT ON main.workspace_members

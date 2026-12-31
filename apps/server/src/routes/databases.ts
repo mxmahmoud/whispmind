@@ -145,8 +145,8 @@ import { completeReceipt, digest, findReceipt, markConflict, markCore, priorResu
 export { attachmentHeader } from "../http.js";
 import { attachmentHeader } from "../http.js";
 
-function requireDatabase(db: Db, userId: string, id: string, min: PageRole, opts: { structure?: boolean } = {}) {
-  const access = requirePageRole(db, userId, id, min);
+function requireDatabase(db: Db, userId: string, id: string, min: PageRole, opts: { structure?: boolean; shownTo?: FastifyRequest } = {}) {
+  const access = requirePageRole(db, userId, id, min, { shownTo: opts.shownTo });
   if (access.page.kind !== "database") throw notFound();
   // Columns, views and row templates of a locked database stay as they are (its rows can still be filled in).
   if (opts.structure) assertUnlocked(access.page);
@@ -541,7 +541,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   // With `view` and `shown` too (and the reader's `tz`): only the first rows of that linked view, if it can be sliced.
   app.get<{ Params: { id: string }; Querystring: { page?: string; block?: string; importDiagnostics?: string; view?: string; shown?: string; tz?: string } }>("/:id", async (req, reply) => {
     const user = requireUser(req);
-    const { page, role } = requireDatabase(db, user.id, req.params.id, "viewer");
+    const { page, role } = requireDatabase(db, user.id, req.params.id, "viewer", { shownTo: req });
     const canRead = canReadAs(db, user.id);
     let linked: DatabaseData["linked"];
     if (req.query.page && req.query.block) {

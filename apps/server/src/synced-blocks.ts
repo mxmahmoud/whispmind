@@ -15,7 +15,8 @@ import { readContent, writeContent, type Collab, type ProseMirrorNode } from "./
  * The content lives in a hidden page of its own (kind "block"), child of the page where the block was made, so that
  * live editing, history, permissions, the trash and the desktop sync work as for any page. Each page that shows it
  * holds a node `syncedBlock { sourceId }`, whose view edits that hidden page. Reading a copy needs access to the page
- * where the content lives: anyone else sees "No access to this content".
+ * where the content lives: anyone else sees that it is deleted or not shared with them, and in exports and public pages
+ * "No access to this content".
  */
 export const SYNCED_NODE = "syncedBlock";
 

@@ -8,6 +8,7 @@ import { HttpError, notFound, parseBody } from "../http.js";
 import { verifyPassword } from "../auth/password.js";
 import { isExpired, requireOpen, setUnlockCookie, tooManyAttempts, unlockLimiter } from "../public-access.js";
 import { getChain, isTrashed, linkReaches } from "../permissions.js";
+import { withoutDeadLines } from "../dead-lines.js";
 import { publicContent } from "../synced-blocks.js";
 import { getPageMeta, leftElsewhere, listDescendants, inTree, toSummary } from "../pages.js";
 import { enrichRows, listProperties, listViews, loadDatabase, toRow } from "../databases.js";
@@ -60,6 +61,15 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   /** Whether the page is reachable through this link: the same test as for who reads what a step writes (readersOf). */
   const inScope = (link: typeof publicLinks.$inferSelect, pageId: string) => linkReaches(db, link, pageId);
 
+  /** Whether the link leads to a page but for the trash: its name was published, and may stay where it stands in a sentence. */
+  const inTrashOf = (link: typeof publicLinks.$inferSelect, pageId: string) => {
+    const chain = getChain(db, pageId);
+    return isTrashed(chain) && linkReaches(db, link, pageId, chain.map((c) => ({ ...c, deletedAt: null })));
+  };
+
+  /** What the visitors of a link get of stored content (see sanitize), without the lines that only lead to a page that is gone. */
+  const published = (link: typeof publicLinks.$inferSelect, content: ProseMirrorNode, untitled?: string) => sanitize(link, withoutDeadLines(db, content), untitled);
+
   /**
    * Makes stored content safe to publish: links to pages outside the link's scope lose their title,
    * and files are served through the public link instead of the private API. `untitled`: what such a link says instead.
@@ -73,6 +83,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     if (attrs && (node.type === "pageLink" || node.type === "pageMention")) {
       const pageId = typeof attrs.pageId === "string" ? attrs.pageId : null;
       if (!pageId || !inScope(link, pageId)) {
+        if (pageId && inTrashOf(link, pageId)) return { type: "text", text: String(attrs.title || t("common.untitled")) };
         attrs.pageId = null;
         attrs.title = untitled;
       }
@@ -153,7 +164,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       cover: p.cover?.replace(/^\/api\/attachments\//, `/api/public/${link.token}/attachments/`) ?? null,
       coverPosition: p.coverPosition,
       coverCredit: p.coverCredit ?? null,
-      content: p.contentJson ? sanitize(link, publicContent(db, link, p.id, p.contentJson as ProseMirrorNode)) : null,
+      content: p.contentJson ? published(link, publicContent(db, link, p.id, p.contentJson as ProseMirrorNode)) : null,
       row,
     };
   };
@@ -198,7 +209,7 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       for (const r of matches) {
         if (r.template || r.kind === "block") continue;
         const content = db.select({ json: pages.contentJson }).from(pages).where(eq(pages.id, r.id)).get()?.json as ProseMirrorNode | null | undefined;
-        addShown.run(found.push(r) - 1, r.title, content ? prosemirrorToText(sanitize(link, content, "")).trim() : "");
+        addShown.run(found.push(r) - 1, r.title, content ? prosemirrorToText(published(link, content, "")).trim() : "");
         // Enough of them: the others have less to do with these words.
         if (found.length === MOST_LOOKED_AT || (found.length % SITE_SEARCH_LIMIT === 0 && search().length === SITE_SEARCH_LIMIT)) break;
       }

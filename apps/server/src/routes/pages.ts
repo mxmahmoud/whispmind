@@ -38,7 +38,6 @@ import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import {
   CAN_CREATE_ROOT_PAGES,
   getChain,
-  getPageRole,
   getWorkspaceRole,
   inCircle,
   isTrashed,
@@ -48,7 +47,6 @@ import {
   requirePageRole,
   requireWorkspaceRole,
   sharedWith,
-  type ChainEntry,
 } from "../permissions.js";
 import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary, type PageMeta } from "../pages.js";
 import { COVER_IMAGE_TYPES, READ_AGAIN_HEADER, t } from "@whispmind/shared";
@@ -56,12 +54,12 @@ import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree, copyTreeCounted } from "../templates.js";
 import { oneCallAtATime } from "../image-import.js";
 import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
+import { deleteForGood, restoreFromTrash, unlinkDeleted } from "../trash.js";
 import { syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
 import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from "../history.js";
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
 import { currentTokenScope } from "../api-tokens.js";
-import { assertUnique } from "../unique-constraints.js";
 import { CONTENT_FIELD, editContent, hasLinkLine, yDocToProsemirrorJSON, linkChildPage, unlinkChildPage, readContent, readDoc, replaceRootBlocks, setProsemirrorJSON, writeContent, type ProseMirrorNode } from "../collab.js";
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
@@ -407,7 +405,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
 
   app.get<{ Params: { id: string }; Querystring: { visit?: string } }>("/:id", async (req) => {
     const user = requireUser(req);
-    const { page, chain, role } = requirePageRole(db, user.id, req.params.id, "viewer");
+    const { page, chain, role } = requirePageRole(db, user.id, req.params.id, "viewer", { shownTo: req });
     const isMember = getWorkspaceRole(db, user.id, page.workspaceId) !== null;
     let visibleFrom = chain.length; // ancestors at index < visibleFrom are visible
     if (!isMember) {
@@ -576,30 +574,6 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   }
 
-  /** Brings a page back from the trash; the caller has checked that this person may. */
-  function outOfTrash(req: FastifyRequest, user: { id: string }, page: PageMeta, chain: ChainEntry[]) {
-    if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.notInTrash"));
-    // If an ancestor is itself in the trash, the page comes back at the root of its workspace. So does a page of a circle, which
-    // nothing in the space leads to: what was the circle is then below it.
-    const parentTrashed = isTrashed(chain.slice(1)) || inCircle(chain);
-    db.transaction((tx) => {
-      // A row comes back into its database only if its values still respect the database's unique constraints:
-      // while it was in the trash, another row may have taken one of them.
-      if (page.kind === "row" && page.parentId && !page.template && !parentTrashed) {
-        const stored = tx.select({ props: pages.props }).from(pages).where(eq(pages.id, page.id)).get();
-        assertUnique(db, page.parentId, page.id, (stored?.props ?? {}) as Record<string, unknown>, null, (rowId) => getPageRole(db, user.id, rowId) !== null);
-      }
-      letGoOfOtherSpaces(tx, page);
-      tx.update(pages)
-        .set({ deletedAt: null, deletedBy: null, ...(parentTrashed ? { parentId: null } : {}) })
-        .where(eq(pages.id, page.id))
-        .run();
-      if (parentTrashed) placeAmongSiblings(tx, getPageMeta(tx, page.id)!, undefined);
-    });
-    audit(db, req, { action: "page.restored", target: pageTarget(page) });
-    return { ok: true };
-  }
-
   app.delete<{ Params: { id: string } }>("/:id", async (req) => {
     const user = requireUser(req);
     return toTrash(req, user, requirePageRole(db, user.id, req.params.id, "full").page);
@@ -608,7 +582,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string } }>("/:id/restore", async (req) => {
     const user = requireUser(req);
     const { page, chain } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
-    return outOfTrash(req, user, page, chain);
+    restoreFromTrash(app, req, user, page, chain);
+    return { ok: true };
   });
 
   // How the server undoes a change of the assistant, or makes it again (ai-undo.ts): a page or row which that change made, or moved
@@ -646,20 +621,15 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       // Not while that is in the trash itself: it would come back at the top of the space, where they may not add pages.
       editsAbove(user.id, page);
     }
-    return outOfTrash(req, user, page, chain);
+    restoreFromTrash(app, req, user, page, chain);
+    return { ok: true };
   });
 
   app.delete<{ Params: { id: string } }>("/:id/permanent", async (req) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "full", { includeTrashed: true });
-    if (!page.deletedAt) throw new HttpError(400, "not_trashed", t("error.trashFirst"));
-    const ids = subtreeIds(db, page);
-    db.transaction((tx) => {
-      letGoOfOtherSpaces(tx, page, { forGood: true });
-      // One value for all of them: a statement takes no more than 32,766.
-      tx.delete(pages).where(sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`).run();
-    });
-    audit(db, req, { action: "page.deleted", target: { type: "page", id: page.id, label: page.title }, details: { pages: ids.length } });
+    deleteForGood(app, req, page);
+    await unlinkDeleted(app, [page]);
     return { ok: true };
   });
 

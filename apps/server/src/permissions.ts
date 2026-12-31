@@ -1,9 +1,11 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { atLeast, maxRole, PAGE_ROLES, WORKSPACE_ROLE_TO_PAGE_ROLE, type PageKind, type PageRole, type WorkspaceRole } from "@whispmind/shared";
+import type { FastifyRequest } from "fastify";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { atLeast, IN_TRASH, maxRole, PAGE_DELETED, PAGE_ROLES, t, WORKSPACE_ROLE_TO_PAGE_ROLE, type InTrash, type PageKind, type PageRole, type WorkspaceRole } from "@whispmind/shared";
 import type { ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
-import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages, publicLinks, users } from "./db/schema.js";
-import { notFound } from "./http.js";
+import { effectivePagePermissions, effectiveWorkspaceMembers, groupMembers, pages, publicLinks, syncChanges, users } from "./db/schema.js";
+import { HttpError, notFound } from "./http.js";
+import { isInternal } from "./internal.js";
 import { getPageMeta, leftElsewhere } from "./pages.js";
 import { currentTokenScope, scopeAllows } from "./api-tokens.js";
 import { isExpired } from "./public-access.js";
@@ -391,14 +393,42 @@ export function readableChildren(db: Db, userId: string, parentId: string, ids: 
 }
 
 /**
+ * The 404 for a page that a person can't open, for the requests with which the app reads what a page leads to. Whoever could open it but
+ * for the trash is told that it is there, and what brings it back. Of a page deleted for good, the members of the space it was in are told
+ * so: they could open every page there. Everybody else gets what they get for any page that isn't shared with them, and so do API tokens
+ * and the server's own requests, the assistant's among them.
+ */
+export function noSuchPage(db: Db, req: Pick<FastifyRequest, "tokenScope" | "headers">, userId: string, pageId: string, chain = getChain(db, pageId)): HttpError {
+  if (req.tokenScope || isInternal(req.headers)) return notFound();
+  const [page] = chain;
+  if (!page) {
+    const last = db
+      .select({ workspaceId: syncChanges.workspaceId, deleted: syncChanges.deleted })
+      .from(syncChanges)
+      .where(and(eq(syncChanges.entityId, pageId), eq(syncChanges.entity, "page")))
+      .orderBy(desc(syncChanges.seq))
+      .limit(1)
+      .get();
+    return last?.deleted && last.workspaceId && getWorkspaceRole(db, userId, last.workspaceId) ? new HttpError(404, PAGE_DELETED, t("error.notFound")) : notFound();
+  }
+  // Restored while a page above it is in the trash as well, a page comes back at the top of its space: the nearest one is enough.
+  const at = chain.findIndex((c) => c.deletedAt !== null);
+  if (at < 0 || !roleFromChain(db, userId, chain)) return notFound();
+  // The hidden page of a synced block has no name of its own.
+  const { kind, title, icon } = page.kind === "block" ? (chain[1] ?? page) : page;
+  const details: InTrash = { kind, title, icon, restoreId: chain[at]!.id, mayRestore: roleFromChain(db, userId, chain.slice(at)) === "full" };
+  return new HttpError(404, IN_TRASH, t("error.notFound"), details);
+}
+
+/**
  * Throws 404 (never 403, so existence is not leaked) unless the user has at least `min` on the page.
  * Returns the page row, its chain and the user's role. A page that an earlier version left below one of another space names no parent: it
- * is no subpage of that one, and no row of that database (see leftElsewhere in pages.ts).
+ * is no subpage of that one, and no row of that database (see leftElsewhere in pages.ts). `shownTo`: the request, where the app reads the
+ * page to show it (see noSuchPage).
  */
-export function requirePageRole(db: Db, userId: string, pageId: string, min: PageRole, opts: { includeTrashed?: boolean } = {}) {
+export function requirePageRole(db: Db, userId: string, pageId: string, min: PageRole, opts: { includeTrashed?: boolean; shownTo?: FastifyRequest } = {}) {
   const chain = getChain(db, pageId);
-  if (chain.length === 0) throw notFound();
-  if (!opts.includeTrashed && isTrashed(chain)) throw notFound();
+  if (chain.length === 0 || (!opts.includeTrashed && isTrashed(chain))) throw opts.shownTo ? noSuchPage(db, opts.shownTo, userId, pageId, chain) : notFound();
   const role = roleFromChain(db, userId, chain);
   if (!atLeast(role, "viewer")) throw notFound();
   if (!atLeast(role, min)) throw notFound();

@@ -877,27 +877,31 @@ export async function linkChildPage(collab: Collab, db: Db, parentId: string, pa
   );
 }
 
-/** Whether a top-level block is a line holding only a link to the page. */
-function isLinkLine(node: unknown, pageId: string): boolean {
-  if (!(node instanceof Y.XmlElement) || node.nodeName !== "paragraph" || node.length !== 1) return false;
-  const link = node.get(0);
-  return link instanceof Y.XmlElement && link.nodeName === "pageLink" && link.getAttribute("pageId") === pageId;
+/** The page that a block leads to when it is a line with only a link: spaces beside it don't count, "/page" writes one. */
+export function linkLineTo(node: ProseMirrorNode): string | null {
+  if (node.type !== "paragraph") return null;
+  const [link, ...more] = (node.content ?? []).filter((child) => child.type !== "text" || child.text?.trim());
+  return link?.type === "pageLink" && !more.length && typeof link.attrs?.pageId === "string" ? link.attrs.pageId : null;
 }
 
-/** Whether a page's content has a line with only a link to `pageId`. */
-export function hasLinkLine(collab: Collab, db: Db, parentId: string, pageId: string): boolean {
-  const content = readContent(collab, db, parentId).content ?? [];
-  return content.some((n) => n.type === "paragraph" && n.content?.length === 1 && n.content[0]!.type === "pageLink" && n.content[0]!.attrs?.pageId === pageId);
+/** Whether a page's content has a line with only a link to one of these pages. */
+export function hasLinkLine(collab: Collab, db: Db, parentId: string, ...pageIds: string[]): boolean {
+  const wanted = new Set<string | null>(pageIds);
+  return (readContent(collab, db, parentId).content ?? []).some((node) => wanted.has(linkLineTo(node)));
 }
 
-/** Removes the lines holding only a link to a page that moved out of this one (links within text stay). */
-export async function unlinkChildPage(collab: Collab, db: Db, parentId: string, pageId: string) {
+/** Removes the lines holding only a link to one of these pages, which moved out of this one or are gone (links within text stay). */
+export async function unlinkChildPage(collab: Collab, db: Db, parentId: string, ...pageIds: string[]) {
   if (isLocked(db, parentId)) return;
-  if (!hasLinkLine(collab, db, parentId, pageId)) return;
+  if (!hasLinkLine(collab, db, parentId, ...pageIds)) return;
+  const wanted = new Set<string | null>(pageIds);
   await editContent(collab, db, parentId, (d) =>
     d.transact(() => {
       const fragment = d.getXmlFragment(CONTENT_FIELD);
-      for (let i = fragment.length - 1; i >= 0; i--) if (isLinkLine(fragment.get(i), pageId)) fragment.delete(i, 1);
+      for (let i = fragment.length - 1; i >= 0; i--) {
+        const block = fragment.get(i);
+        if (block instanceof Y.XmlElement && block.nodeName === "paragraph" && wanted.has(linkLineTo(yToJson(block)[0]!))) fragment.delete(i, 1);
+      }
     }),
     null,
   );
