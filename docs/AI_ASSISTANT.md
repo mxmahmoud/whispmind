@@ -455,6 +455,8 @@ without asking the model. "Apply the paint on Monday" is a task.
   and why the others wait: "One change waits for your press: Something from outside was read for it."
 - **Only what you have seen counts**: the changes of the newest answer, as they stand there when you send the word, or stood when
   you began to speak. What has changed since stays open.
+- **What waits further up**: when the newest answer has no changes and only says that something waits already under an earlier
+  one, the word is about what it names, and nothing else that waits there. "Undo that" then takes that back.
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
@@ -1432,6 +1434,8 @@ are not reachable with API tokens):
     a `note`, when a later reply wrote changes that weren't made: the last one counts.
   - `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was undone because others had
     added to it), and `asks` (the answer is a question back).
+  - `speaksOf { changes: [{ answer, change }] }`: the answer has no changes and says that these of earlier answers wait. A
+    typed or spoken "apply" is about them; the message kept has them as `speaksOf`.
   - `consent { consent: { kind: "web", host, queries, pages, of } }`: the answer stops here and waits for the person.
     Only `timing` follows; before it, a `final` with an empty text takes back what was written. `queries` are the
     searches it wants to make, which would go to the search service at `host`; `pages` the hosts of the typed addresses
@@ -1940,6 +1944,9 @@ result, the lines around the texts included:
   otherwise the model writes `"instead": "C1"` beside `tool`: that counts for a change of the same tool at the same place
   that holds at least as many rows, cells or lines. A name that it wasn't given counts for nothing. Rows and lines of an open
   change that are made without a press by a newer one are taken out of it (`takeOut`): its revision is another one then.
+- **An answer without changes that says that something waits** names those changes (`speaksOf`), and the results of their
+  answers hold which these are and when that was (`spokenOf`). By `byWords` these can be applied from then on although there is a newer answer
+  with changes, until the next one comes; "undo that" is about them once they were applied since.
 - **The last places of the conversation can always be written to**, as long as the person may edit them: the last three pages
   that its texts went to; the page it had made last, unless several were made at once; and the last three of the databases of its
   rows and the pages its new pages are below. One line names them by their refs, the pages of the notes before the others, and
@@ -2283,7 +2290,7 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `byWord` (`true` when a word in the chat is enough to apply it), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
-| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. With `byWords: true`, the person said or typed it and pressed nothing: only what [a word is enough for](#apply-by-a-word) is applied, of the newest answer of the conversation that has changes, and `press` of the others in `left` says why they take a press: a reason as in `waits`, or `replaces`. |
+| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. With `byWords: true`, the person said or typed it and pressed nothing: only what [a word is enough for](#apply-by-a-word) is applied, of the newest answer of the conversation that has changes or of what an answer after it says waits, and `press` of the others in `left` says why they take a press: a reason as in `waits`, or `replaces`. |
 | `POST /api/ai/runs/:id/dismiss` | the owner, in the app | Dismisses several: `{ ids }`. Answers `{ changes }`. |
 | `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (taken back for good: nothing is left to make again, or its time is over) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
 | `POST /api/ai/runs/:id/proposals/:pid/trash` | the owner, in the app | Moves pages or rows to the trash that an undo left, all the same. Body: `{ pages: [{ id, revision }] }`, as `stays` gave them. |

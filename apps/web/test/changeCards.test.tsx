@@ -971,6 +971,39 @@ describe("several changes of an answer that wait", () => {
       expect(note()).toBe("");
     });
 
+    it("applies those further up that the newest answer says wait, and none beside them", async () => {
+      let undo = () => {};
+      const Talk = ({ changes }: { changes: AiProposalPreview[] }) => {
+        const [undone, setUndone] = React.useState(false);
+        undo = () => setUndone(true);
+        const talk = [{ role: "user" }, { role: "assistant", answer: "a1", changes }, { role: "user" }, { role: "assistant", content: "Rooms 1 and 2 were waiting already.", speaksOf: [{ answer: "a1", change: "n1" }, { answer: "a1", change: "n2" }, { answer: "a1", change: "n9" }] }];
+        typed = useByWord(undone ? [...talk, { role: "user" }, { role: "assistant", content: "Taken back.", answer: "a1", changes }] : talk);
+        return (
+          <>
+            <ChangeCards answer="a1" changes={changes} />
+            <p data-note>{typed.note}</p>
+          </>
+        );
+      };
+      server.changes = [newPage(1), newPage(2, { waits: ["outside"] }), newPage(3)];
+      server.press = { n2: ["outside"] };
+      await draw(<Talk changes={server.changes} />);
+      await enter("Apply them");
+      expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n2", revision: "r-n2" }], byWords: true } }]);
+      expect([state(), note()]).toEqual(["1 done, 2 still wait for you", "One change is done. One change waits for your press: Something from outside was read for it."]);
+      // The cards are out of sight, so it is said that all is done; and there is nothing left to apply.
+      server.press = {};
+      await enter("Apply");
+      expect([note(), typed.takes("Apply")]).toEqual(["Done.", false]);
+      expect(state()).toBe("2 done, 1 still waits for you");
+      // "Undo that" brings a message with the same changes: what was said before isn't true of it.
+      server.changes = server.changes.slice(0, 2);
+      qc.setQueryData([...aiRunKey("a1"), "changes"], server.changes);
+      await React.act(async () => undo());
+      await settled();
+      expect(note()).toBe("");
+    });
+
     it("says what went wrong", async () => {
       await chat([newPage(1), newPage(2)]);
       server.refuse["/ai/runs/a1/apply"] = Response.json({ error: "internal", message: "The server failed." }, { status: 500 });

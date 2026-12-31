@@ -313,6 +313,12 @@ describe("what the chat shows", () => {
     expect(mapMessages(undefined)).toEqual([]);
     // A quick answer: its changes are asked for by its id.
     expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true, asks: false }])).toEqual([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true }]);
+    // What an answer without changes says waits further up, as it came and as it is kept: by ids alone.
+    const speaksOf = [{ answer: "a1", change: "c1" }];
+    const said = { type: "speaksOf", changes: [...speaksOf, { answer: 5, change: "c2" }, null] };
+    expect(chatAnswer(`${head({ way: "quick", v: 2, sources: [], help: [] })}Milk waits.${event(said)}`, true)).toMatchObject({ text: "Milk waits.", speaksOf });
+    const kept = answerData({ content: "Milk waits.", way: "quick", speaksOf: [...said.changes, { answer: "<a>", change: "c3" }] });
+    expect([kept.speaksOf, mapMessages([kept])[0].speaksOf]).toEqual([speaksOf, speaksOf]);
     // And the note that stands under them.
     expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." }, { role: "assistant", content: "Done.", way: "quick", note: 5 }])).toEqual([
       { role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." },

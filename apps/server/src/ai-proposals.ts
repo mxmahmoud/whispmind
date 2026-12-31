@@ -615,7 +615,7 @@ export function dismissProposal(app: FastifyInstance, userId: string, proposal: 
  * meanwhile is passed over. When the server stops, those that aren't made yet stay open as well.
  *
  * `byWords`: the person said so in the chat, and pressed nothing. What a word isn't enough for (pressReasons) stays open, and so does all of
- * an answer that has a newer one in its conversation.
+ * an answer that has a newer one in its conversation, but for what one after that has said waits here (`spokenOf`: ai-quick.ts).
  */
 export async function applyAnswer(
   app: FastifyInstance,
@@ -630,13 +630,14 @@ export async function applyAnswer(
   const chosen = chosenOf(db, run.id, asked);
   // What goes to the trash was shown with the number of pages below it: one of those that goes first, at this very press, is no change since.
   const counted = new Map(chosen.flatMap((p) => (p.tool === "trash_row" ? [[p.id, currentChange(app, user.id, proposalRun(run.result), p).revision]] : [])));
-  const older = byWords && hasNewer(db, user.id, run.id);
+  const { at = 0, changes: named = [] } = (run.result as { spokenOf?: { at: number; changes: string[] } } | null)?.spokenOf ?? {};
+  const [older, since] = [byWords && hasNewer(db, user.id, run.id), byWords && hasNewer(db, user.id, run.id, at)];
   for (const proposal of lowestFirst(db, chosen)) {
     // Those before it took their time: it may have been decided in another tab meanwhile.
     if (!isStillOpen(db, proposal.id) || wentAlong(db, user.id, proposal)) continue;
     // As things are now: a change before it may have changed them.
     const now = currentChange(app, user.id, proposalRun(run.result), proposal);
-    const same = !older && asked.find((one) => one.id === proposal.id)!.revision === (counted.get(proposal.id) ?? now.revision);
+    const same = !(named.includes(proposal.id) ? since : older) && asked.find((one) => one.id === proposal.id)!.revision === (counted.get(proposal.id) ?? now.revision);
     const reason = now.problem ?? (same ? null : t("error.aiProposalChanged"));
     if (reason !== null) {
       left.push({ id: proposal.id, reason });
@@ -697,10 +698,11 @@ type Suggestion = Pick<typeof aiRunProposals.$inferSelect, "id" | "tool" | "targ
 const pressText = (why: AiPressReason, { overwrites }: CurrentChange): string =>
   why === "replaces" ? t("ai.changes.overwrites", { count: overwrites }) : why === "problem" ? t("error.aiProposalOutdated") : t(`ai.waits.${why}`);
 
-/** Whether an answer with changes came after this one in its conversation: what the person says then is about that one. */
-const hasNewer = (db: Db, userId: string, runId: string): boolean =>
+/** Whether an answer with changes came after this one in its conversation, and after this moment (ms): what the person says then is about that one. */
+const hasNewer = (db: Db, userId: string, runId: string, after = 0): boolean =>
   !!db.get(
     sql`SELECT 1 FROM ai_runs r JOIN ai_runs this ON this.id = ${runId} WHERE r.user_id = ${userId} AND r.origin = 'chat' AND r.rowid > this.rowid
+        AND r.created_at > ${after}
         AND ((r.origin_id = this.origin_id AND r.origin_id <> ${NO_CONVERSATION}) OR json_extract(r.result, '$.after') = this.id)`,
   );
 

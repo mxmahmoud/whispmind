@@ -299,6 +299,10 @@ export function consentKept(consent) {
   return { kind: "web", host: typeof consent.host === "string" && consent.host ? consent.host.slice(0, 200) : null, queries: some(consent.queries), pages: some(consent.pages), of: consent.of };
 }
 
+/** The changes of earlier answers that an answer says wait, each by the id its answer keeps its changes under and its own. */
+const speaksOfKept = (list) =>
+  (Array.isArray(list) ? list : []).filter((one) => typeof one?.answer === "string" && ID.test(one.answer) && typeof one.change === "string" && ID.test(one.change)).slice(0, 100).map(({ answer, change }) => ({ answer, change }));
+
 /**
  * An answer as a message keeps it, from { content, error?, stopped?, sources?, help?, outside?, others? } and, of a quick one
  * (`way`), what came of it. `at`: when it was written. One that stopped to ask the person something (`consent`) keeps no
@@ -333,6 +337,8 @@ export function answerData(answer, at = Date.now()) {
           ...(typeof answer.note === "string" && answer.note ? { note: answer.note.slice(0, 2000) } : {}),
           ...(answer.steps ? { steps: true } : {}),
           ...(answer.asks ? { asks: true } : {}),
+          // It has no changes, and says that these of earlier answers wait: "apply it" is about them.
+          ...(speaksOfKept(answer.speaksOf).length ? { speaksOf: speaksOfKept(answer.speaksOf) } : {}),
           // What it looked up, how long that took (ms), and whether anything of it came from the web.
           ...(activity.length ? { activity } : {}),
           ...(Number.isFinite(answer.ms) && answer.ms >= 0 ? { ms: Math.round(answer.ms) } : {}),

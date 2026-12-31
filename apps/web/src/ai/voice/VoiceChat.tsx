@@ -36,6 +36,8 @@ export interface VoiceMessage extends Followed {
   unsure?: boolean;
   /** The id its changes are kept under. */
   answer?: string;
+  /** Without any, the changes of earlier answers that it says wait. */
+  speaksOf?: readonly { answer: string; change: string }[];
   /** The connection broke, and what became of the question is being asked; `broke` stays. */
   lost?: boolean;
   broke?: boolean;

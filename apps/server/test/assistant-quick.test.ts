@@ -662,13 +662,17 @@ describe("AI assistant: quick answers", () => {
     expect(received.at(-1)!.messages.at(-1)!.content).toContain('C1: new rows: "Bread", "Tomatoes" in "Shopping"');
     reply = saying("Bread and cheese go on the list.", rows("Bread", "Cheese"));
     const third = await followed({ chatId, question: "Bread and cheese, please" });
-    expect([named(third.parts), third.error, third.text]).toEqual([["Bread and cheese go on the list.", "changing", "unsaid", waits(2, "Bread, Cheese"), "final", "timing"], null, waits(2, "Bread, Cheese")]);
+    expect([named(third.parts), third.error, third.text]).toEqual([["Bread and cheese go on the list.", "changing", "unsaid", waits(2, "Bread, Cheese"), "final", "speaksOf", "timing"], null, waits(2, "Bread, Cheese")]);
     // Whole, for the chat: it waits for no card.
     expect(third.shown).toMatchObject({ whole: true, error: null, text: third.text });
     expect(third.shown).not.toHaveProperty("changing");
     const kept = (await messagesOf(chatId)).at(-1)!;
     expect(kept.content).toBe(third.text);
     expect(kept).not.toHaveProperty("answer");
+    // "Apply it" is about these cards, so the message keeps which they are: of both answers.
+    const cards = (await messagesOf(chatId)).flatMap((m) => (typeof m.answer === "string" ? [m.answer] : []));
+    expect((kept.speaksOf as { answer: string }[]).map((one) => one.answer)).toEqual(cards);
+    expect(third.shown.speaksOf).toEqual(kept.speaksOf);
     // Where conversations aren't kept, by the last answer that the browser names.
     const messages = (question: string) => [{ role: "user", content: "Hello" }, { role: "assistant", content: "Hello!" }, { role: "user", content: question }];
     reply = saying("Bread goes on the list.", rows("Bread"));
@@ -692,13 +696,13 @@ describe("AI assistant: quick answers", () => {
     expect([named(one.parts), one.events[0]]).toEqual([["Ich hake „Äpfel“ auf der Einkaufsliste ab.", "changing", "changes", "timing"], { type: "changing" }]);
     reply = saying(words, tick);
     const two = await followed({ chatId, question: "Hak Äpfel ab." });
-    expect([named(two.parts), two.events[0]]).toEqual([[words, "changing", "unsaid", waits, "final", "timing"], { type: "changing", unsure: true }]);
+    expect([named(two.parts), two.events[0]]).toEqual([[words, "changing", "unsaid", waits, "final", "speaksOf", "timing"], { type: "changing", unsure: true }]);
     expect([two.shown.text, two.shown.whole, (await messagesOf(chatId)).at(-1)!.content]).toEqual([waits, true, waits]);
     // It goes on after a lookup: the text that follows stands without the words, too.
     received = [];
     reply = (res, seen) => (received.length === 1 ? write(res, `${words}\n<${seen.act}>${JSON.stringify({ ...tick(seen), tools: [{ table: "Einkaufsliste" }] })}`) : write(res, "Auf der Liste stehen die Äpfel."));
     const three = await followed({ chatId, question: "Hak Äpfel ab, und lies mir die Liste vor" });
-    expect(named(three.parts)).toEqual([words, "changing", "unsaid", "tools", "tool", `Auf der Liste stehen die Äpfel.\n\n${waits}`, "final", "sources", "timing"]);
+    expect(named(three.parts)).toEqual([words, "changing", "unsaid", "tools", "tool", `Auf der Liste stehen die Äpfel.\n\n${waits}`, "final", "sources", "speaksOf", "timing"]);
     expect([three.shown.text, (await messagesOf(chatId)).at(-1)!.content]).toEqual(Array(2).fill(`Auf der Liste stehen die Äpfel.\n\n${waits}`));
     // A chat from before the update has the app's words as its error, and keeps none of the model's.
     reply = saying(words, tick);

@@ -1639,6 +1639,8 @@ const consentOf = (consent) => {
   const texts = (list, most) => (Array.isArray(list) ? list.filter((x) => typeof x === "string" && x.trim()).slice(0, 8).map((x) => x.trim().slice(0, most)) : []);
   return { kind: "web", host: typeof consent.host === "string" && consent.host ? consent.host.slice(0, 200) : null, queries: texts(consent.queries, 200), pages: texts(consent.pages, 200), of: consent.of };
 };
+/** The changes of earlier answers that one without any says wait: each by the id of its answer and its own. "Apply it" is about them then. */
+const speaksOfIn = (list) => (Array.isArray(list) ? list.filter((one) => typeof one?.answer === "string" && typeof one.change === "string").map(({ answer, change }) => ({ answer, change })) : []);
 /** A lookup whose result has not come. */
 const isRunning = (row) => row.state === "running";
 
@@ -1720,6 +1722,8 @@ const loopAnswer = (sent) => {
       now.text = event.text;
       since = false;
       delete now.changing;
+    } else if (event.type === "speaksOf") {
+      now.speaksOf = speaksOfIn(event.changes);
     } else if (event.type === "asks") {
       // One that asks back is whole: what was being written beside the question is dropped.
       now.asks = true;
@@ -1961,6 +1965,7 @@ export const mapMessages = (list, texts = null) =>
       ...(typeof m.note === "string" && m.note ? { note: m.note } : {}),
       ...(m.steps ? { steps: true } : {}),
       ...(m.asks ? { asks: true } : {}),
+      ...(speaksOfIn(m.speaksOf).length ? { speaksOf: speaksOfIn(m.speaksOf) } : {}),
       // One that looked things up by itself: what it looked into, how long that took, whether anything of it came from
       // the web, and the question it stopped with, while that waits for the person. Once another question has followed,
       // the server keeps only that it had asked: the message then says that nothing was looked up.
@@ -2120,7 +2125,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     if (chat && typeof chat === "object" && "web" in chat) S.web = chat.web ? { host: typeof chat.web === "object" ? (chat.web.host ?? null) : searchHost() } : null;
   };
   /** What a message that stopped with a question does not take along when its answer goes on: that comes anew. What it changed before stays. */
-  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "there", "unsent", "unasked", "byWords", "spoken"];
+  const ANEW = ["speaksOf", "consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "there", "unsent", "unasked", "byWords", "spoken"];
   const goingOn = (paused, fields) => ({ ...Object.fromEntries(Object.entries(paused).filter(([name]) => !ANEW.includes(name))), ...fields, activity: [] });
   /** A message whose question to the person is no longer asked. */
   const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
@@ -2617,7 +2622,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       /** What came besides the text. */
       const beside = (now) => {
         const fields = {};
-        for (const name of ["way", "v", "written", "changing", "unsure", "answer", "changes", "note", "steps", "asks", "consent", "ms"]) if (now[name]) fields[name] = now[name];
+        for (const name of ["way", "v", "written", "changing", "unsure", "answer", "changes", "note", "steps", "asks", "speaksOf", "consent", "ms"]) if (now[name]) fields[name] = now[name];
         if (now.sources?.length) fields.sources = now.sources;
         if (now.help?.length) fields.help = now.help;
         // What an answer that looks things up is doing changes back and forth; any other is thought about until something of it comes.

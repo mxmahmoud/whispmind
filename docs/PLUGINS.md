@@ -270,11 +270,12 @@ while (!end) {
   `finish` then ends the answer, with a sentence of the server's on that. With `false` there was nothing to keep, and
   the answer failed. While a reply is read, `reader.written()` says how many of its changes are written. Both came with
   version 6.6.0.
-- **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes (`answer`),
-  its `sources`, what it looked up (`activity`), `web: true` once anything of the web was read, and what it read that
-  isn't the person's own (`outside`, `others`). Copy it after every `next`: an answer that fails or is left later may
-  have changed something by then. `given` of what `ai.quick` resolves with holds the last two before the first reply,
-  for an answer that is stopped in it. Give `web`, `outside` and `others` back with the answer in the `history` of later
+- **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes
+  (`answer`), or those of earlier answers that it only says wait (`speaksOf`, for `ui.ai.useByWord`), its `sources`,
+  what it looked up (`activity`), `web: true` once anything of the web was read, and what it read that isn't the
+  person's own (`outside`, `others`). Copy it after every `next`: an answer that fails or is left later may have
+  changed something by then. `given` of what `ai.quick` resolves with holds the last two before the first reply, for
+  an answer that is stopped in it. Give `web`, `outside` and `others` back with the answer in the `history` of later
   questions: what is changed after an answer that read the web waits to be confirmed.
 - **`finish()`** resolves with `text` (a sentence of the server's that ends the answer, mostly empty), the `events` that
   were not handed to `emit` (`sources`, `undone`, `asks`, `timing`, and `final` with the whole text when the core took
@@ -583,7 +584,7 @@ dark themes included):
     or said. It never stands for "always", which takes a press.
   - `plainConsent(message)`: whether a message is a yes or a no and nothing more. Where `consentWords` says `"yes"` and
     this is false, as in those versions, hand the person's words on with their yes (`said` of `whispmind.ai.quick`).
-  - `useByWord(messages)`, a hook for the text field of such a chat (`messages`: `{ role, pending, answer, changes }`, the newest
+  - `useByWord(messages)`, a hook for the text field of such a chat (`messages`: `{ role, pending, answer, changes, speaksOf }`, the newest
     last): `takes(words)` says whether what is typed applies what the newest answer suggests ("apply all"), `apply()` does it
     where a word is enough, and `note` says what stayed open and why, until that is decided. No model is asked. The voice chat
     does the same with what is said, by itself.

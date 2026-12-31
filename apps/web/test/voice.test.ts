@@ -3350,6 +3350,24 @@ describe("the microphone and the speech service", () => {
       await v.leave();
     });
 
+    it("applies what waits under earlier answers, where the newest one says so", async () => {
+      const sent = server();
+      const v = await talk();
+      const before = [asks, pool({ askId: "a1", content: "Milk.", answer: "c1", changes: [row("p1"), row("p2")] }), asks, pool({ askId: "a2", content: "Eggs.", answer: "c2", changes: [row("p3")] }), asks];
+      await v.shows(before.slice(0, -1));
+      v.c.onAsk = () => ((v.c.messages = [...before, pool({ askId: "a3", pending: true })]), true);
+      await v.say("Milk and eggs are missing");
+      await v.shows([...before, pool({ askId: "a3", content: "Milk and eggs were waiting already.", speaksOf: [{ answer: "c1", change: "p1" }, { answer: "c2", change: "p3" }] })]);
+      // It asks nothing: a yes is none to a question.
+      expect(v.spoken).toEqual(["Milk and eggs were waiting already."]);
+      await v.pass(2000);
+      await v.say("Apply it");
+      await v.pass(100);
+      expect(sent).toEqual([["c1", [["p1", "r-p1"]], true], ["c2", [["p3", "r-p3"]], true]]);
+      expect([v.c.asked, v.spoken.slice(1)]).toEqual([["Milk and eggs are missing"], ["Done.", "Say “undo” to take it back."]]);
+      await v.leave();
+    });
+
     it("says how many are done, and why the others take a press", async () => {
       server([{ id: "p2", reason: "…", press: ["outside"] }, { id: "p3", reason: "…", press: ["trash", "untrusted"] }]);
       const v = await talk();

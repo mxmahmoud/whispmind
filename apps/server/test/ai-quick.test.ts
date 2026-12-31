@@ -4308,10 +4308,11 @@ describe("what waits already", () => {
   });
 
   it("makes no card at all when nothing else is left: the answer says so, and the model is told", async () => {
-    await first();
+    const waiting = await first();
     const before = answersKept();
     const got = await answer("Put bread and tomatoes on the shopping list", adds([row("Bread"), row("Tomatoes")]), chat);
-    expect([got.changes, got.events, got.text, got.kept.answer]).toEqual([[], [{ type: "final", text: waits(2, "Bread, Tomatoes") }], waits(2, "Bread, Tomatoes"), undefined]);
+    const speaksOf = { type: "speaksOf", changes: [{ answer: waiting.answer, change: waiting.changes[0]!.proposal.id }] };
+    expect([got.changes, got.events, got.text, got.kept.answer]).toEqual([[], [{ type: "final", text: waits(2, "Bread, Tomatoes") }, speaksOf], waits(2, "Bread, Tomatoes"), undefined]);
     expect(answersKept()).toBe(before);
     const said = (turn: QuickTurn) => unfenced(results(turn)).filter((line) => line.startsWith("Change "));
     const told = await talk("Put bread on the shopping list, and what is on it?", [(seen) => ({ ...adds([row("Bread")])(seen), tools: [{ table: "Shopping" }] }), "It is empty."], chat);
@@ -4450,7 +4451,7 @@ describe("what waits already", () => {
     // A short answer to something else that they asked stays, and so does a text of its own.
     for (const [question, text] of [["Hak Äpfel ab. Was steht noch auf der Liste?", "Noch Milch."], ["Hak Äpfel ab und sag mir, was noch fehlt", "Noch Milch."], ["Hak Äpfel ab.", "Ein langer Text. ".repeat(20).trim()]] as const) {
       const got = await talk(question, [tick(text)], v2);
-      expect([got.events, got.end.text, got.end.events.map((e) => e.type)], question).toEqual([[], waits(1, "Äpfel"), ["timing"]]);
+      expect([got.events, got.end.text, got.end.events.map((e) => e.type)], question).toEqual([[], waits(1, "Äpfel"), ["speaksOf", "timing"]]);
     }
   });
 
@@ -4727,6 +4728,45 @@ describe("a newer change", () => {
     ok(await boris.post(`/api/ai/runs/${second.answer}/proposals/${second.changes[0]!.proposal.id}/apply`, {}));
     await answer("No, in the old street, on Saturday", set({ Place: "Old street", When: shiftDate(today(), 4) }), chat);
     expect(await now(second)).toEqual([["applied"]]);
+  });
+
+  it("is made by a word also further up, once an answer has said that it waits there, and taken back by one", async () => {
+    const name = await titleColumn(base);
+    const add = (...titles: string[]) => (seen: Seen) => ({ changes: [change("add_database_row", { database: seen.ref("Appointments"), rows: titles.map((one) => ({ values: { [name]: one } })) })] });
+    const byWord = async (got: Answered) => ok(await boris.post(`/api/ai/runs/${got.answer}/apply`, { proposals: got.changes.map((c) => ({ id: c.proposal.id, revision: c.revision })), byWords: true })).json().left.length as number;
+    const twoThings = (seen: Seen) => ({ changes: [...add("Plumber")(seen).changes, set({ Place: "Main street" })(seen).changes[0]!] });
+    const plumber = await answer("Put the plumber into my appointments, and the dentist is in the main street", twoThings, chat);
+    const painter = await answer("And the painter", add("Painter"), chat);
+    // There is a newer answer, which a word would be about.
+    expect([await byWord(plumber), await titles(base)]).toEqual([2, ["Dentist"]]);
+    const again = await answer("The plumber belongs into my appointments", add("Plumber"), { ...chat, v: 2 });
+    const of = [{ answer: plumber.answer, change: plumber.changes[0]!.proposal.id }];
+    expect([again.changes, again.text, again.kept.speaksOf]).toEqual([[], tIn("en", "ai.quick.waiting", { count: 1, items: "Plumber" }), of]);
+    expect(again.events).toContainEqual({ type: "speaksOf", changes: of });
+    // Said again beside something new, that is what a word is about.
+    expect((await answer("The plumber and the cook", add("Plumber", "Cook"), { chatId: "chat-2" })).kept.speaksOf).toBeUndefined();
+
+    ok(await boris.post(`/api/ai/runs/${painter.answer}/proposals/${painter.changes[0]!.proposal.id}/apply`, {}));
+    // Nothing was said of the street that waits beside it.
+    expect([await byWord(plumber), await titles(base), await now(plumber)]).toEqual([1, ["Dentist", "Painter", "Plumber"], [["applied"], ["open"]]]);
+    // "Undo that" is about what was made last, and not about the newest answer that has changes.
+    expect((await quick("Undo that", chat)).said).toMatchObject({ text: tIn("en", "ai.quick.undone"), events: [{ type: "undone", answer: plumber.answer }] });
+    expect(await titles(base)).toEqual(["Dentist", "Painter"]);
+    expect((await quick("Redo that", chat)).said).toMatchObject({ events: [{ type: "redone", answer: plumber.answer }] });
+
+    // Two that wait under two answers go together, both ways; and what comes after that is newer again.
+    const tiler = await answer("The tiler belongs into my appointments", add("Tiler"), chat);
+    const roofer = await answer("The roofer, too", add("Roofer"), chat);
+    const both = await answer("Tiler and roofer", add("Tiler", "Roofer"), chat);
+    expect(both.kept.speaksOf?.map((one) => one.answer).sort()).toEqual([tiler.answer, roofer.answer].sort());
+    expect([await byWord(tiler), await byWord(roofer), (await titles(base)).length]).toEqual([0, 0, 5]);
+    expect((await quick("Undo that", chat)).said).toMatchObject({ text: tIn("en", "ai.quick.undone") });
+    expect((await titles(base)).sort()).toEqual(["Dentist", "Painter", "Plumber"]);
+    const glazier = await answer("The glazier belongs into my appointments", add("Glazier"), chat);
+    const mason = await answer("And the mason", add("Mason"), chat);
+    await answer("The glazier belongs into my appointments", add("Glazier"), chat);
+    await answer("And the gardener", add("Gardener"), chat);
+    expect([await byWord(glazier), await byWord(mason)]).toEqual([1, 1]);
   });
 
   it("of a page with the same title, a text that holds all lines, or the same rows", async () => {
@@ -5308,6 +5348,8 @@ describe("an answer that says what is true", () => {
     await talk("So are eggs", [add("Eggs")], chat);
     const waits = await talk("Did you note the milk?", ["Yes, I've added it to the list."], chat);
     expect([waits.steps, waits.end.text]).toEqual([["end"], say("ai.quick.stillWaits", { count: 2 })]);
+    // "Apply it" is about these two then.
+    expect([waits.end.kept.speaksOf?.length, none.end.kept.speaksOf]).toEqual([2, undefined]);
     // Spoken without a mark, and with something else that was made meanwhile.
     await atOnce(true);
     await talk("The cellar key is missing", [jot("Cellar key is missing", "The key goes into your notes.")], { ...chat, openPageId: notes });
