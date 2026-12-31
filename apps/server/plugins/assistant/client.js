@@ -4586,7 +4586,7 @@ export async function activate(whispmind) {
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
         // Why something stayed open that was to be applied by a word.
-        byWord?.note && !talking && h("div", { className: "ai-notice ai-hint", role: "alert", "data-assistant-by-word": "" }, h("span", null, byWord.note)),
+        byWord?.note && !talking && h("div", { className: "ai-notice ai-hint", role: "alert", style: { margin: "0 0 8px" }, "data-assistant-by-word": "" }, h("span", null, byWord.note)),
         voiceProblem && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-voice-problem": "" }, h("span", null, voiceProblem)),
         long && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-long": "" }, h("span", null, fill(T.questionLong, { max: MAX_QUESTION.toLocaleString(whispmind.locale) }))),
         // Everything said is sent the way a typed question is, and everything answered is a message above. A yes or a no
