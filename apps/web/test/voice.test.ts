@@ -3085,8 +3085,21 @@ describe("the microphone and the speech service", () => {
     await act(async () => void (pressNode(v.large()), await settle()));
     await v.say("And the cellar key is missing");
     const row = v.box.querySelector("[data-voice-waiting]")!;
-    expect([row.querySelector("p")!.textContent, row.querySelector("button")!.textContent]).toEqual(["Right after this: And the cellar key is missing", "Discard"]);
+    expect([row.firstChild!.textContent, row.querySelector("button")!.textContent]).toEqual(["Right after this: And the cellar key is missing", "Discard"]);
     expect(row.getAttribute("class")!.split(" ")).not.toContain("flex-wrap");
+    await v.leave();
+  });
+
+  it("sets two sentences that wait apart from each other", async () => {
+    const v = await talk();
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("Write it all down");
+    for (const words of ["The cellar key is missing", "The bulbs too"]) {
+      await act(async () => void (pressNode(v.large()), await settle()));
+      await v.say(words);
+      await v.pass(100);
+    }
+    expect(v.box.querySelector("[data-voice-waiting]")!.querySelectorAll("li").map((li) => [li.textContent, li.getAttribute("dir")])).toEqual([["The cellar key is missing", "auto"], ["The bulbs too", "auto"]]);
     await v.leave();
   });
 

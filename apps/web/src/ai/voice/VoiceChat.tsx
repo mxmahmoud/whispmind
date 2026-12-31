@@ -220,12 +220,23 @@ function Working({ since, onCancel }: { since: number; onCancel: () => void }) {
  * Words that were said and are not sent yet, with what can be done with them. `beside`: that stands at the end of the line, also where it
  * is narrow. Below the words it would come to the very place that was pressed to say them, and a second press there is meant to say more.
  */
-function Words({ label, text, beside = false, children, ...data }: { label: string; text: string; beside?: boolean; children: ReactNode }) {
+function Words({ label, texts, beside = false, children, ...data }: { label: string; texts: readonly string[]; beside?: boolean; children: ReactNode }) {
   return (
     <div {...data} className={`flex w-full items-center justify-center gap-x-2 gap-y-1 ${beside ? "" : "flex-wrap"}`}>
-      <p className="max-h-20 min-w-0 overflow-y-auto break-words text-neutral-600 dark:text-neutral-300">
-        <span className="font-medium">{label}</span> <span dir="auto">{text}</span>
-      </p>
+      <div className="max-h-20 min-w-0 overflow-y-auto break-words text-neutral-600 dark:text-neutral-300">
+        <span className="font-medium">{label}</span>{" "}
+        {texts.length > 1 ? (
+          <ul className="list-disc ps-5">
+            {texts.map((text, i) => (
+              <li key={i} dir="auto">
+                {text}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span dir="auto">{texts[0]}</span>
+        )}
+      </div>
       <span className="flex shrink-0 gap-2">{children}</span>
     </div>
   );
@@ -432,7 +443,7 @@ export function VoiceChat(props: VoiceChatProps) {
         {choose && state === "paused" ? t("ai.voice.chooseLanguage") : heard}
       </p>
       {held && (
-        <Words data-voice-held label={t("ai.voice.held")} text={held}>
+        <Words data-voice-held label={t("ai.voice.held")} texts={[held]}>
           <button type="button" onClick={pressed(() => chat?.release(true))} className={SMALL}>
             {t("ai.voice.send")}
           </button>
@@ -442,7 +453,7 @@ export function VoiceChat(props: VoiceChatProps) {
         </Words>
       )}
       {waiting.length > 0 && (
-        <Words data-voice-waiting beside label={t("ai.voice.next")} text={waiting.join(" ")}>
+        <Words data-voice-waiting beside label={t("ai.voice.next")} texts={waiting}>
           <button type="button" onClick={pressed(() => chat?.forget())} className={SMALL}>
             {t("ai.voice.forget")}
           </button>
