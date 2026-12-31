@@ -166,7 +166,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 ### Pages and editor
 
 - Page tree (subpages, drag and drop, icons), cover images (uploaded, linked or found in free photo libraries),
-  trash with restore, favorites at the top of the sidebar.
+  trash with restore (also several entries at once), favorites at the top of the sidebar.
 - Pages are private by default: share a page with a user (inherited by subpages), or through a revocable read-only public link, optionally protected by a password and an end date.
   A public page and its subpages can be published as a mini-site, with a search, its own colour and a domain of
   its own. See [docs/EDITOR.md](docs/EDITOR.md#mini-sites).

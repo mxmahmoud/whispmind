@@ -57,6 +57,17 @@ top of their own (`letGoOfOtherSpaces`); only rows and synced blocks of the spac
 Pages in the trash are invisible. Every route that touches a page goes through it, and so do the websocket, public
 links, search results and exports. The tests in `apps/server/test/permissions.test.ts` and `security.test.ts` cover it.
 
+A page that can't be opened answers 404, whatever the reason. The three routes with which the app shows what a page leads to
+(`GET /api/pages/:id`, `/api/databases/:id` and `/api/synced-blocks/:id`) say more in that answer to those who may know
+(`noSuchPage`): `in_trash`, with the title and what to restore, to whoever could read the page but for the trash, and
+`page_deleted` to members of the space that a page deleted for good was in. API tokens, the assistant and everybody else get
+`not_found`. No text is changed when a page goes to the trash or comes back: links are only drawn otherwise in the
+meantime (`editor/trashedLines.ts`, `components/InTrash.tsx`), and `dead-lines.ts` leaves lines out of public pages and
+exports. The event `trash` tells open tabs which page went or came, and each reads again what shows that page or one below it.
+Only a page deleted for good takes its line out of the page it was in. The app restores and deletes for good with `POST
+/api/trash/restore` and `/api/trash/delete` (`{ "ids": [ … ] }`, up to 500), which check each entry by itself and answer
+`{ "done", "failed": [{ "id", "reason" }] }`; tokens can't use them. `trash.test.ts` covers it.
+
 Three things sit beside it:
 
 - **Public links and public forms** (`routes/public.ts`, `routes/buttons.ts`) serve people without an account, and
