@@ -87,6 +87,7 @@ import { guestForbidden, guestsAllowed, isGuest } from "../guests.js";
 import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../gallery-previews.js";
 import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
+import { limitRemindersIn } from "../reminders.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
 import { buttonsIn, checkButtons, sameSteps } from "../step-targets.js";
@@ -1324,7 +1325,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     // The row's page content, given at once through the API, as Markdown or as the editor's JSON. Read before the row is made:
     // refused, it leaves none. Buttons come with JSON only, and stay in the token's spaces as on any page.
     const content = json !== undefined ? readSentContent(json, user.id) : typeof md === "string" && md.trim() ? parseSentMarkdown(md.slice(0, 2_000_000)) : null;
-    if (content && json !== undefined) checkButtons(db, user.id, buttonsIn(content), { databaseId: database.id });
+    if (content && json !== undefined) {
+      checkButtons(db, user.id, buttonsIn(content), { databaseId: database.id });
+      limitRemindersIn(db, user.id, content.content);
+    }
     let id: string = randomUUID();
     const check = writeCheck(req.headers);
     /** Links the row on the other side too, as its cells say; gives the ids of the other rows written. */

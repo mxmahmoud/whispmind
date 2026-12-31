@@ -8,7 +8,7 @@ import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CUSTOM_REMINDERS_MAX, type AgentActivity } from "@whispmind/shared";
 import { writeContent, type ProseMirrorNode } from "../src/collab.js";
-import { attachments, reminders, users } from "../src/db/schema.js";
+import { attachments, pages, reminders, users } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 /** What an assistant is asked for every day: to-dos, reminders, files and comments. */
@@ -238,6 +238,44 @@ describe("reminders", () => {
     expect(ok(await boris.get("/api/reminders")).reminders).toHaveLength(1);
     const { todos } = await (await agent())("list_todos");
     expect(todos).toEqual([expect.objectContaining({ kind: "todo", text: "Order towels", remindAt: "2098-12-30T08:00:00.000Z" })]);
+  });
+
+  it("have the same limits on the dates that an agent writes into pages as the editor's JSON", async () => {
+    const me = await boris.id();
+    const line = (n: number, by = me): ProseMirrorNode => {
+      const remindAt = new Date(Date.UTC(2098, 0, 1, 8, n)).toISOString();
+      return { type: "paragraph", content: [text(`Round ${n} `), date("2098-01-01", { reminder: 0, remindAt, remindUser: by })] };
+    };
+    const lines = (from: number, to: number, by = me) => ({ type: "doc", content: Array.from({ length: to - from }, (_, i) => line(from + i, by)) });
+    const count = async () => ok(await boris.get("/api/reminders")).reminders.length;
+    const page = await boris.createPage(hotel, "Rounds");
+    const tool = await agent();
+    for (const args of [{ pageId: page, content: lines(0, 31) }, { spaceId: hotel, title: "New", content: lines(0, 31) }])
+      expect(await refused(tool("pageId" in args ? "append_to_page" : "create_page", args))).toContain("at most 30 new reminders a minute");
+    expect(app.db.select({ title: pages.title }).from(pages).all().map((p) => p.title)).not.toContain("New");
+    // Somebody else's are none, and neither is a date without one.
+    const mias = await mia.id();
+    await tool("append_to_page", { pageId: page, content: lines(0, 40, mias) });
+    expect([await count(), ok(await mia.get("/api/reminders")).reminders.length]).toEqual([0, 0]);
+
+    await tool("replace_page_content", { pageId: page, content: lines(0, 28) });
+    expect(await count()).toBe(28);
+    // What is there already is no new one, moved to another line or put into other words either.
+    const same = lines(0, 28).content.reverse().map((node) => ({ ...node, content: [text("Walk "), node.content![1]!] }));
+    await tool("replace_page_content", { pageId: page, content: { type: "doc", content: same } });
+    // Two are left of this minute, whichever way they are set.
+    await tool("add_reminder", { text: "Call the bank", at, timeZone: "Europe/Berlin", pageId: page });
+    expect(await refused(tool("append_to_page", { pageId: page, content: lines(30, 32) }))).toContain("at most 30");
+    await tool("append_to_page", { pageId: page, content: lines(30, 31) });
+    expect(await refused(tool("add_reminder", { text: "And the baker", at, timeZone: "Europe/Berlin", pageId: page }))).toContain("at most 30");
+    expect(await count()).toBe(30);
+    // The person's own editor, and another connection, have their own.
+    const row = (n: number) => ({ id: randomUUID(), mentionId: randomUUID(), pageId: page, userId: me, source: "mention" as const, date: "2098-02-01", remindAt: new Date(Date.UTC(2098, 1, 1, 8, n)), text: "x" });
+    app.db.insert(reminders).values(Array.from({ length: CUSTOM_REMINDERS_MAX - 31 }, (_, n) => row(n))).run();
+    const other = await agent();
+    expect(await refused(other("append_to_page", { pageId: await boris.createPage(hotel, "Full"), content: lines(40, 42) }))).toContain("as many open reminders as there may be");
+    ok(await boris.post("/api/reminders", { text: "Mine", date: at, remindAt: "2099-01-15T08:00:00.000Z", pageId: page }));
+    expect(await refused(other("add_reminder", { text: "One more", at, timeZone: "Europe/Berlin", pageId: page }))).toContain("as many open reminders as there may be");
   });
 
   it("are refused with a reason for a time that is over, a zone or day there isn't, and an inbox out of reach", async () => {

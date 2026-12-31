@@ -1,16 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
-import { appName, atLeast, DAY_REMINDER_HOUR, iconText, REMINDER_TEXT_MAX, tIn, zonedInstant, type EmailKind, type Locale, type Reminder } from "@whispmind/shared";
+import { appName, atLeast, CUSTOM_REMINDERS_MAX, DAY_REMINDER_HOUR, iconText, REMINDER_TEXT_MAX, t, tIn, zonedInstant, type EmailKind, type Locale, type Reminder } from "@whispmind/shared";
+import { currentTokenScope } from "./api-tokens.js";
 import type { Db } from "./db/index.js";
 import { pages, pushSubscriptions, reminders, users } from "./db/schema.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 import { mayStillEnter } from "./guests.js";
+import { HttpError } from "./http.js";
 import { noteQuiet, quietEntries } from "./notifications.js";
 import { once } from "./once.js";
 import { getPageRole, pageReader } from "./permissions.js";
+import { rateLimiter } from "./rate-limiter.js";
 import type { Writers } from "./writers.js";
 
 interface Found {
@@ -114,6 +117,42 @@ export function syncReminders(db: Db, pageId: string, content: ProseMirrorNode |
 }
 
 type ReminderRow = typeof reminders.$inferSelect;
+
+/** The new reminders that an app or agent sets in a minute, at most: those that people add themselves have the same limit, on their route. */
+export const AGENT_REMINDERS = 30;
+const agentReminders = rateLimiter(AGENT_REMINDERS);
+
+/**
+ * Refuses a person's new reminder when they have as many open ones as there may be. Of a token's (`fresh` of them, and `more` than there were), those
+ * on dates in pages that are still to come count as well, and so many a minute are taken: it could write any number of dates otherwise.
+ */
+export function limitReminders(db: Db, userId: string, fresh = 1, more = fresh) {
+  if (fresh <= 0) return;
+  const scope = currentTokenScope();
+  const added = eq(reminders.source, "custom");
+  const counted = scope ? or(added, gt(reminders.remindAt, new Date())) : added;
+  const open = db
+    .select({ n: count() })
+    .from(reminders)
+    .where(and(eq(reminders.userId, userId), counted, isNull(reminders.dismissedAt)))
+    .get()!.n;
+  if (open + more > CUSTOM_REMINDERS_MAX) throw new HttpError(409, "too_many_reminders", t("reminders.tooMany", { count: CUSTOM_REMINDERS_MAX }));
+  if (scope && agentReminders(scope.tokenId, undefined, fresh) !== true) throw new HttpError(429, "too_many_requests", t("error.tooManyRequests"), { remindersPerMinute: AGENT_REMINDERS });
+}
+
+/** The same for what a token writes into a page, in place of the blocks `before`: a reminder that was there for the same time is no new one. */
+export function limitRemindersIn(db: Db, userId: string, blocks: readonly ProseMirrorNode[] | undefined, before: readonly ProseMirrorNode[] = []) {
+  if (!currentTokenScope()) return;
+  const [now, was] = [blocks ?? [], before].map((content) => findReminders({ type: "doc", content: [...content] }).filter((r) => r.userId === userId)) as [Found[], Found[]];
+  const there = new Map<number, number>();
+  for (const { remindAt } of was) there.set(remindAt.getTime(), (there.get(remindAt.getTime()) ?? 0) + 1);
+  const fresh = now.filter(({ remindAt }) => {
+    const left = there.get(remindAt.getTime()) ?? 0;
+    there.set(remindAt.getTime(), left - 1);
+    return left <= 0;
+  });
+  limitReminders(db, userId, fresh.length, now.length - was.length);
+}
 
 /** The moment of a day, or of a day and a time, on the clock of a zone. A day alone is at the hour of the app's own reminders. */
 export function remindsAt(date: string, zone: string): Date {

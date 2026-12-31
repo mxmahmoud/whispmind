@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
-import { and, count, eq, isNull } from "drizzle-orm";
-import { atLeast, CUSTOM_REMINDERS_MAX, pushSubscriptionInput, reminderInput, reminderPatch, SNOOZE_MAX_DAYS, snoozeInput, t } from "@whispmind/shared";
+import { and, eq } from "drizzle-orm";
+import { atLeast, pushSubscriptionInput, reminderInput, reminderPatch, SNOOZE_MAX_DAYS, snoozeInput, t } from "@whispmind/shared";
 import { z } from "zod";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { hashToken } from "../auth/tokens.js";
 import { pages, pushSubscriptions, reminders } from "../db/schema.js";
-import { CUSTOM_PREFIX, listReminders, reminderOut } from "../reminders.js";
+import { CUSTOM_PREFIX, limitReminders, listReminders, reminderOut } from "../reminders.js";
 import { deviceNotices } from "../device-notices.js";
 import { capture, ensureInbox } from "../inbox.js";
 import { guestForbidden, isGuest } from "../guests.js";
@@ -46,12 +46,7 @@ export const reminderRoutes: FastifyPluginAsync = async (app) => {
     // Guests have no inbox: their reminders are about a page shared with them.
     if (!input.pageId && isGuest(user)) throw guestForbidden();
     if (input.pageId) requirePageRole(db, user.id, input.pageId, "viewer");
-    const open = db
-      .select({ n: count() })
-      .from(reminders)
-      .where(and(eq(reminders.userId, user.id), eq(reminders.source, "custom"), isNull(reminders.dismissedAt)))
-      .get()!.n;
-    if (open >= CUSTOM_REMINDERS_MAX) throw new HttpError(409, "too_many_reminders", t("reminders.tooMany", { count: CUSTOM_REMINDERS_MAX }));
+    limitReminders(db, user.id);
     let pageId = input.pageId;
     if (!pageId) {
       const inboxId = ensureInbox(db, user.id);

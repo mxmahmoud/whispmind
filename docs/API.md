@@ -900,7 +900,9 @@ other requests here need a native session. `GET /api/reminders` lists those not 
 the person added), `snoozedUntil` and `due`, and `quiet: true` when it went off while the person was a guest and guests were turned
 off: no device shows it afterwards. `POST /api/reminders` `{ "text", "date", "remindAt", "pageId"? }` adds one about a
 page you can read; without `pageId` it adds a note with the text to your inbox and the reminder is about that note
-(guests must give a page). You can have 500 not done yet and add 30 a minute. `PATCH` and `DELETE /api/reminders/:id`
+(guests must give a page). You can have 500 not done yet and add 30 a minute. With a token, new reminders on dates that it
+writes into a page as `content` count too, and so do those on dates that are still to come: more are refused with
+`429 too_many_requests` or `409 too_many_reminders`, and nothing is written. `PATCH` and `DELETE /api/reminders/:id`
 change or delete a reminder you added; a reminder set on a date in a page answers `409 reminder_follows_page`, so
 change the date in the page instead. `POST /api/reminders/:id/snooze` `{ "until" }` puts any reminder off until a time
 in the future, at most a year ahead, even one that was sent or done. `POST /api/reminders/:id/dismiss` marks it done.

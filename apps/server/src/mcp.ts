@@ -131,7 +131,9 @@ const refusalText = ({ message, status, code, details }: ApiError) => {
   if (code === "invalid_value" && type && CELL_FORMS[type]) return `${message} It takes ${CELL_FORMS[type]}; null empties it.`;
   if (code === "ambiguous_person" && people) return `${message} Give the id of the one that is meant: ${JSON.stringify(people)} (spaces are those they are in).`;
   if (code === "unknown_user") return `${message} list_spaces with includeMembers says who is in the spaces this connection reaches.`;
-  if (code === "too_many_reminders") return "Nothing was set: the person has as many open reminders as there may be. Marking some as done makes room (list_todos has them, check_todo does it): ask which.";
+  if (status === 429 && details && typeof details === "object" && "remindersPerMinute" in details)
+    return `Nothing was written: a connection sets at most ${details.remindersPerMinute} new reminders a minute, those on dates in a page included. Leave the reminders out, or go on in a minute.`;
+  if (code === "too_many_reminders") return "Nothing was set or written: the person has as many open reminders as there may be, or would have. Marking some as done makes room (list_todos has them, check_todo does it): ask which.";
   if (code === "row_move") return `${message} It stays in its database: a status such as Archived, with a view that filters it out, puts it aside. For another database, copy it there with add_database_row and move the old one to the trash.`;
   if (code === "too_many_blocks") return `${message} Nothing was written. append_to_page adds a part.`;
   if (code === "task_changed") return "This to-do isn't there any more as it was given: its page changed. Nothing was checked. list_todos with its pageId says how it is now.";
