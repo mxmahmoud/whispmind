@@ -123,11 +123,11 @@ always get the administrator's level. Whatever the effort, a request counts as o
 
 The chat's setting, or what a person chose for the conversation, counts for every answer of the chat. Earlier versions
 answered quick questions at **Fast** unless something else was chosen: that is gone. Only a spoken question is still
-answered at **Fast**, unless an effort was chosen in that very conversation: a new one takes the effort chosen last over
-for what you type, not for what you say. A person's choice also sets how often the model may be asked for one answer, and
-so how many rounds of looking up it has: 3 times with **Fast**, 5 with **Standard**, 8 with **Thorough** or **Maximum**,
-and 20 seconds for all its lookups together, 45 with **Thorough** or **Maximum**. A spoken question for which no effort
-was chosen has the bounds of **Fast**. Each of these requests counts as one.
+answered at **Fast**, unless another effort was chosen in that very conversation. A person's choice also sets how often
+the model may be asked for one answer, and so how many rounds of looking up it has: 3 times with **Fast**, 5 with
+**Standard**, 8 with **Thorough** or **Maximum**, and 20 seconds for all its lookups together, 45 with **Thorough** or
+**Maximum**. A spoken question for which no effort was chosen has the bounds of **Fast**. Each of these requests counts as
+one.
 
 When a service or model refuses the effort (HTTP 400 naming it), or the larger limit of the highest effort, the
 request is sent once more without it and the refusal is remembered for that address and model until the settings
