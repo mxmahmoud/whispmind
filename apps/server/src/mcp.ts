@@ -266,17 +266,50 @@ const includeFileProperties = z.boolean().optional().describe("Return exact orde
 const includeRowRevision = z.boolean().optional().describe("Return an opaque revision for guarded bulk updates; omit to preserve the default projection.");
 
 /**
- * What a tool takes, or one entry of a list it takes. A name it doesn't know is refused, with those it knows: left out in
- * silence, a filter that was misspelt would widen a search, and the agent would take the answer for what it asked.
+/** The names that an object takes, for a refusal of one it doesn't. */
+const namesOf = (shape: object): z.core.$ZodErrorMap => (issue) => {
+  if (issue.code !== "unrecognized_keys") return undefined;
+  const known = Object.keys(shape);
+  return `Unknown argument ${issue.keys.join(", ")} (${known.length ? `known here: ${known.join(", ")}` : "none is taken here"})`;
+};
+
+/** What `only` made of a schema: those of the whole server are asked for with every request. */
+const strictly = new WeakMap<object, z.ZodType>();
+
+ * What a tool takes, refusing a name it doesn't know, with those it knows: left out in silence, a filter that was misspelt would widen a
+ * search, a routine whose days were would run on others, and the agent would take the answer for what it asked. It goes for the entries of
+ * lists and for settings within others, too, which the app's own schemas pass over.
  */
-const only = <S extends z.ZodRawShape>(shape: S) =>
-  z.strictObject(shape, {
-    error: (issue) => {
-      if (issue.code !== "unrecognized_keys") return undefined;
-      const known = Object.keys(shape);
-      return `Unknown argument ${issue.keys.join(", ")} (${known.length ? `known here: ${known.join(", ")}` : "none is taken here"})`;
-    },
-  });
+function only<T extends z.ZodType>(schema: T): T {
+  const known = strictly.get(schema);
+  if (known) return known as T;
+  const { def } = (schema as unknown as z.core.$ZodTypes)._zod;
+  /** The schema with other parts, and all else it has: its checks and its description. */
+  const withParts = (parts: object): T => {
+    const made = schema.clone({ ...def, ...parts } as never);
+    const about = schema.meta();
+    return (about ? made.meta(about) : made) as T;
+  };
+  const inside = <P extends z.core.$ZodType>(part: P) => only(part as unknown as z.ZodType) as unknown as P;
+  let made = schema;
+  switch (def.type) {
+    case "object":
+      made = withParts({ shape: Object.fromEntries(Object.entries(def.shape).map(([name, part]) => [name, inside(part)])), catchall: def.catchall ?? z.never(), error: def.error ?? namesOf(def.shape) });
+      break;
+    case "array":
+      made = withParts({ element: inside(def.element) });
+      break;
+    case "optional":
+    case "nullable":
+    case "default":
+      made = withParts({ innerType: inside(def.innerType) });
+      break;
+    case "union":
+      made = withParts({ options: def.options.map(inside) });
+  }
+  strictly.set(schema, made);
+  return made;
+}
 
 /**
  * The steps an agent may write: adding a row, changing the current row and creating a page. Calling an address (webhook)
@@ -284,9 +317,7 @@ const only = <S extends z.ZodRawShape>(shape: S) =>
  * downloads images for import_images_from_urls only once an administrator has turned image imports on.) So do steps
  * that tell people or ask the AI, the pages and databases an AI step reads, and `access`: who may change a routine.
  */
-const automationStep = z.discriminatedUnion("type", [only(buttonStepSchema.options[0].shape), only(buttonStepSchema.options[1].shape), only(buttonStepSchema.options[2].shape)]);
-/** As in the app, but refusing a setting it doesn't know: a routine whose day was left out in silence would run on another one. */
-const automationTrigger = z.discriminatedUnion("type", automationTriggerSchema.options.map((one) => only(one.shape)) as unknown as typeof automationTriggerSchema.options);
+const automationStep = z.discriminatedUnion("type", [buttonStepSchema.options[0], buttonStepSchema.options[1], buttonStepSchema.options[2]]);
 
 /** What an automation may have besides its trigger and steps. */
 const automationOptions = {
@@ -382,7 +413,7 @@ const cellValues = z
   .describe(
     'Cell values by column name: text, number, true/false, a date as {"start": "2026-11-15"} or {"start": "2026-11-15T09:00"}, with "end" for a period, an option name for a select or a status, a list of names for a multi-select, a list of exact names (or user ids, or me) for a person (list_spaces with includeMembers says who there is), row ids for a relation, attachment ids of the row (from upload_attachment) for a file column, coordinates as text ("48.85837, 2.29448") for a place; null empties a cell.',
   );
-const filterSchema = only({
+const filterSchema = z.object({
   column: z.string().describe("Column name."),
   operator: z
     .string()
@@ -883,7 +914,7 @@ function buildServer(
         filters: z.array(filterSchema).max(20).optional(),
         filterMode: z.enum(["and", "or"]).optional(),
         sorts: z
-          .array(only({ column: z.string(), direction: z.enum(["asc", "desc"]) }))
+          .array(z.object({ column: z.string(), direction: z.enum(["asc", "desc"]) }))
           .max(5)
           .optional(),
         viewId: z.string().optional().describe("Use a view's filters and sorts instead."),
@@ -926,7 +957,7 @@ function buildServer(
         databaseId: id("database"),
         groupBy: z.string().min(1).max(200).optional().describe("Property ID or name. Required unless `measures` is given."),
         measures: z
-          .array(only({ propertyId: z.string().min(1).max(200).describe("Property ID or name."), fn: z.enum(CALC_FUNCTIONS) }))
+          .array(z.object({ propertyId: z.string().min(1).max(200).describe("Property ID or name."), fn: z.enum(CALC_FUNCTIONS) }))
           .min(1)
           .max(5)
           .optional(),
@@ -1726,7 +1757,7 @@ function buildServer(
       inputSchema: {
         todos: z
           .array(
-            only({
+            z.object({
               pageId: id("page"),
               key: z.string().min(1).max(200),
               text: z.string().max(2000).describe("As list_todos gave it."),
@@ -2005,7 +2036,7 @@ function buildServer(
         title: z.string().max(500),
         columns: z
           .array(
-            only({
+            z.object({
               name: z.string().min(1).max(100),
               type: z.enum(["text", "number", "currency", "percent", "checkbox", "date", "select", "multi_select", "status", "person", "url", "email", "phone", "file", PLACE]).describe("place: where something is, as coordinates, for a map; needs the Map plugin."),
               options: z
@@ -2114,7 +2145,8 @@ function buildServer(
       description: "Declares which values must not repeat across the rows of a database. `constraints` replaces the whole list (an empty list removes them): at most 5, each of 1 to 3 properties of type text, number, select, url, email or phone, unique together; `caseInsensitive` and `trim` (both default true) apply to text-like values. Empty values are never compared. Refused while rows already share a value that a new constraint forbids: the answer lists the groups of rows (at most 100 groups) so they can be fixed first. Once set, any write (single, bulk, buttons, automations, type conversion) that would repeat a value is refused with unique_violation, naming the constraint and the row that already uses it; in bulk, that item is rejected and the others carry on. A duplicated row leaves the constrained cells empty. Properties a constraint reads cannot be deleted or retyped until it is removed. get_database_schema returns the constraints.",
       inputSchema: {
         databaseId: id("database"),
-        constraints: z.array(only({
+        constraints: z.array(z.object({
+          id: z.string().optional().describe("As get_database_schema gave it, for one that stays; it changes nothing."),
           propertyIds: z.array(id("property")).min(1).max(3).describe("Property IDs, unique together."),
           caseInsensitive: z.boolean().optional(),
           trim: z.boolean().optional(),
@@ -2152,7 +2184,7 @@ function buildServer(
         databaseId: id("database"),
         name: z.string().max(100).optional(),
         enabled: z.boolean().optional().describe("Default true."),
-        trigger: automationTrigger,
+        trigger: automationTriggerSchema,
         steps: z.array(automationStep).min(1).max(20),
         ...automationOptions,
       },
@@ -2171,7 +2203,7 @@ function buildServer(
         automationId: id("automation"),
         name: z.string().max(100).optional(),
         enabled: z.boolean().optional(),
-        trigger: automationTrigger.optional(),
+        trigger: automationTriggerSchema.optional(),
         steps: z.array(automationStep).min(1).max(20).optional(),
         ...automationOptions,
       },

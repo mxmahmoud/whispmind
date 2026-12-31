@@ -70,6 +70,16 @@ describe("arguments", () => {
       expect(said, name).toContain("Unknown argument nonsense");
       const [first] = Object.keys(inputSchema.properties ?? {});
       expect(said, name).toContain(first ? `known here: ${first}` : "none is taken here");
+      // Nothing within them is open to other names either.
+      const open: string[] = [];
+      const look = (part: unknown, path: string): void => {
+        if (!part || typeof part !== "object") return;
+        const { type, properties, additionalProperties } = part as Record<string, unknown>;
+        if (type === "object" && properties && additionalProperties !== false) open.push(path);
+        for (const [key, inner] of Object.entries(part)) look(inner, `${path}.${key}`);
+      };
+      look(inputSchema, name);
+      expect(open).toEqual([]);
     }
   });
 
@@ -84,6 +94,36 @@ describe("arguments", () => {
     expect(await refused(tool("create_database_automation", { databaseId: id, trigger: schedule, steps: [{ ...steps[0], row: {} }] }))).toContain("Unknown argument row");
     expect((await tool("list_database_automations", { databaseId: id })).automations).toEqual([]);
     expect((await tool("create_database_automation", { databaseId: id, trigger: { ...schedule, weekdays: [1] }, steps })).automation.trigger.weekdays).toEqual([1]);
+  });
+
+  it("are refused within settings of others, too", async () => {
+    const tool = await agent();
+    const { id: databaseId } = await tasks(tool);
+    const { properties } = await tool("get_database_schema", { databaseId });
+    const idOf = (name: string) => properties.find((p: { name: string }) => p.name === name).id as string;
+    const steps = [{ type: "add_row", databaseId, values: {} }];
+    const schedule = { type: "schedule", frequency: "daily", time: "09:00", timeZone: "Europe/Vienna", startDate: "2027-01-04" };
+    const routine = (trigger: object, conditions?: object[]) => refused(tool("create_database_automation", { databaseId, trigger, steps, conditions }));
+    // Passed over, this one would run at ten every day.
+    expect(await routine({ ...schedule, alsoAt: [{ time: "10:00", days: [1] }] })).toMatch(/Unknown argument days \(known here: time, frequency, weekdays, monthDay\) at trigger\.alsoAt/);
+    expect(await routine({ ...schedule, alsoAt: [{ time: "10:00", weekdays: [1] }] })).toContain("Weekdays need the frequency weekly");
+    expect(await routine({ type: "date_reached", propertyId: idOf("Due"), offset: { n: 1, unit: "days", after: true } })).toContain("Unknown argument after");
+    expect(await routine({ type: "manual" }, [{ type: "weather", is: "rain", days: 2, place: { name: "Here", latitude: 47, longitude: 15 } }])).toContain("Unknown argument days");
+    expect((await tool("list_database_automations", { databaseId })).automations).toEqual([]);
+    expect(await refused(tool("create_database_property", { databaseId, name: "Floor", type: "select", config: { options: [{ id: "a", name: "First", colour: "red" }] } }))).toContain("Unknown argument colour");
+    const view = (config: object) => tool("create_database_view", { databaseId, name: "Open", type: "table", config });
+    expect(await refused(view({ columns: [{ propertyId: idOf("Who"), visible: false }] }))).toContain("known here: propertyId, width, hidden, wrap");
+    expect((await view({ columns: [{ propertyId: idOf("Who"), hidden: true }] })).config.columns).toEqual([{ propertyId: idOf("Who"), hidden: true }]);
+  });
+
+  it("may be a constraint as it was read", async () => {
+    const tool = await agent();
+    const { id: databaseId, columns } = await tool("create_database", { spaceId: hotel, title: "Rooms", columns: [{ name: "Number", type: "text" }, { name: "Key", type: "text" }] });
+    const [, number, key] = columns.map((c: { id: string }) => c.id);
+    await tool("set_database_unique_constraints", { databaseId, constraints: [{ propertyIds: [number] }] });
+    const read = async () => (await tool("get_database_schema", { databaseId })).uniqueConstraints as { id: string; propertyIds: string[] }[];
+    await tool("set_database_unique_constraints", { databaseId, constraints: [...(await read()), { propertyIds: [key] }] });
+    expect((await read()).map((c) => c.propertyIds)).toEqual([[number], [key]]);
   });
 
   it("of the search go by the names of the other tools and by their older ones", async () => {

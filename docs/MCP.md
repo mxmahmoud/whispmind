@@ -130,7 +130,7 @@ The runtime tool catalogue (`tools/list`) and its input schemas are the authorit
 
 ### Arguments, refusals and people
 
-A tool refuses an argument it doesn't know, and says which it knows: nothing is done, rather than something else than was asked. That holds for the entries of its lists, too. Ids are named alike in all tools (`spaceId`, `pageId`, `databaseId`…). `search` also takes the names it had at first, `space_id`, `database_id`, `author_id` and `edited_since`.
+A tool refuses an argument it doesn't know, and says which it knows: nothing is done, rather than something else than was asked. That holds for the entries of its lists and for settings within others, too. Ids are named alike in all tools (`spaceId`, `pageId`, `databaseId`…). `search` also takes the names it had at first, `space_id`, `database_id`, `author_id` and `edited_since`.
 
 A refusal says what would be right: the columns of the database for one that isn't there, the choices of the column (the first 30) for an unknown one, the form of a value that doesn't fit. In the bulk tools, a rejected item has the reason in words as `message`, once for each reason. What doesn't exist and what the connection doesn't reach get the same answer. A row can't be moved to another database: copy it there and move the old one to the trash.
 
