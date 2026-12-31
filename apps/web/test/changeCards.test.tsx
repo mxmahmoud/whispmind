@@ -1,7 +1,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatDateString, intlLocale, LOCALES, setLocaleResolver, t, type AiOwnRun, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
+import { formatDateString, intlLocale, LOCALES, setLocaleResolver, t, type AiChangeLeft, type AiOwnRun, type AiPressReason, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -33,6 +33,7 @@ vi.mock("../src/lib/session", async () => {
 import { aiRunsApi } from "../src/ai/api";
 import { MyAiActivity, useAiActivity } from "../src/ai/AiActivity";
 import { ApplyAtOnce } from "../src/ai/ApplyAtOnce";
+import { useByWord } from "../src/ai/byWord";
 import { ChangeCards } from "../src/ai/ChangeCards";
 import { ApplyAll } from "../src/ai/ChangeList";
 import { changeLine, changeText, stateText } from "../src/ai/changeText";
@@ -172,7 +173,7 @@ let qc: QueryClient;
 let box: FakeNode;
 let leave = async () => {};
 /** The changes as the server has them, and what it is asked. */
-let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[]; marks: Record<string, number>; fails: string[] };
+let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[]; marks: Record<string, number>; fails: string[]; /** What a word isn't enough for. */ press: Record<string, AiPressReason[]> };
 let asked: { path: string; body?: unknown }[];
 let clock: number;
 
@@ -183,7 +184,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [], marks: {}, fails: [] };
+  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [], marks: {}, fails: [], press: {} };
   asked = [];
   questions.length = 0;
   clock = 1_900_000_000_000;
@@ -218,13 +219,14 @@ beforeEach(() => {
     if (page) return Response.json({ marks: server.marks[page] ?? 0 });
     // Several at one press: what isn't as it was shown stays open and says why.
     if (!pid && (what === "apply" || what === "dismiss")) {
-      const { proposals, ids } = JSON.parse(init.body!) as { proposals?: { id: string; revision: string }[]; ids?: string[] };
-      const left: { id: string; reason: string }[] = [];
+      const { proposals, ids, byWords } = JSON.parse(init.body!) as { proposals?: { id: string; revision: string }[]; ids?: string[]; byWords?: true };
+      const left: AiChangeLeft[] = [];
       for (const one of server.changes) {
         const { id } = one.proposal;
         const shown = proposals?.find((p) => p.id === id);
         if (one.proposal.status !== "open" || (!shown && !ids?.includes(id))) continue;
         if (shown && shown.revision !== one.revision) left.push({ id, reason: "Something has changed here." });
+        else if (byWords && server.press[id]) left.push({ id, reason: "It takes a press.", press: server.press[id] });
         else if (shown && server.fails.includes(id)) set(id, { status: "failed", error: "You may not write here.", waits: [] });
         else set(id, what === "apply" ? { status: "applied", undo: "ready", waits: [] } : { status: "dismissed", waits: [] });
       }
@@ -917,6 +919,65 @@ describe("several changes of an answer that wait", () => {
     await leave();
     await draw(<ProposalList runId="a1" proposals={[server.changes[1]!.proposal]} />);
     expect(box.querySelector("[data-ai-went-along]")!.textContent).toContain("Old list 1");
+  });
+
+  describe("told to apply them in the text field", () => {
+    let typed: ReturnType<typeof useByWord>;
+    const Field = ({ changes }: { changes: AiProposalPreview[] }) => {
+      typed = useByWord([{ role: "user" }, { role: "assistant", answer: "a1", changes }]);
+      return (
+        <>
+          <ChangeCards answer="a1" changes={changes} />
+          <p data-note>{typed.note}</p>
+        </>
+      );
+    };
+    const chat = async (changes: AiProposalPreview[]) => {
+      server.changes = changes;
+      await draw(<Field changes={changes} />);
+    };
+    const enter = async (words: string) => {
+      expect([words, typed.takes(words)]).toEqual([words, true]);
+      await React.act(async () => typed.apply());
+      await settled();
+    };
+    const note = () => box.querySelector("[data-note]")!.textContent;
+
+    it("sends those that are open as they are shown, but for what was unticked, and says so to the server", async () => {
+      await chat([newPage(1), newPage(2), newPage(3)]);
+      for (const words of ["Apply the paint on Monday", "Yes", "What is left?"]) expect([words, typed.takes(words)]).toEqual([words, false]);
+      await tick("n2");
+      await enter("Apply all");
+      expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n3", revision: "r-n3" }], byWords: true } }]);
+      expect(state()).toBe("2 done, 1 still waits for you");
+      // All that was asked for is made: the cards say so.
+      expect(note()).toBe("");
+      // Only what was unticked is left.
+      await enter("Übernehmen");
+      expect([asked.length, note()]).toEqual([1, "One change is waiting for your press."]);
+      await click("Apply");
+      expect([state(), note()]).toEqual(["Done", ""]);
+      // Nothing waits any more: the words are a message like any other.
+      expect(typed.takes("Apply")).toBe(false);
+    });
+
+    it("says what takes a press, and why, until that is decided", async () => {
+      await chat([newPage(1), newPage(2, { waits: ["outside"] })]);
+      server.press = { n2: ["outside"] };
+      await enter("Apply them all");
+      expect(state()).toBe("1 done, 1 still waits for you");
+      expect(note()).toBe("One change is done. One change waits for your press: Something from outside was read for it.");
+      await click("Dismiss");
+      expect(note()).toBe("");
+    });
+
+    it("says what went wrong", async () => {
+      await chat([newPage(1), newPage(2)]);
+      server.refuse["/ai/runs/a1/apply"] = Response.json({ error: "internal", message: "The server failed." }, { status: 500 });
+      await enter("Apply");
+      expect(note()).toBe("The server failed.");
+      expect(state()).toBe("Not done yet: 2 changes wait for you");
+    });
   });
 
   it("leave open what has changed since, unticked and with the reason, while the others are made", async () => {

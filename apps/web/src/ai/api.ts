@@ -61,9 +61,15 @@ export const aiRunsApi = {
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/apply`, { method: "POST", body: { revision } }),
   dismissProposal: (runId: string, proposalId: string) =>
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/dismiss`, { method: "POST" }),
-  /** Applies several at one press, as they are on screen. What has changed since, or can't be made, stays open: `left` says why. */
-  applySome: (answer: string, shown: readonly AiProposalPreview[]) =>
-    api<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }>(`/ai/runs/${id(answer)}/apply`, { method: "POST", body: { proposals: shown.map((c) => ({ id: c.proposal.id, revision: c.revision })) } }),
+  /**
+   * Applies several at one press, as they are on screen. What has changed since, or can't be made, stays open: `left` says why. `byWords`: the
+   * person said so, and pressed nothing.
+   */
+  applySome: (answer: string, shown: readonly AiProposalPreview[], byWords = false) =>
+    api<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }>(`/ai/runs/${id(answer)}/apply`, {
+      method: "POST",
+      body: { proposals: shown.map((c) => ({ id: c.proposal.id, revision: c.revision })), ...(byWords ? { byWords } : {}) },
+    }),
   dismissSome: (answer: string, shown: readonly AiProposalPreview[]) =>
     api<{ changes: AiProposalPreview[] }>(`/ai/runs/${id(answer)}/dismiss`, { method: "POST", body: { ids: shown.map((c) => c.proposal.id) } }),
   /** What a quick answer changed or would change, as it is now, also while AI runs are turned off; null: gone. */

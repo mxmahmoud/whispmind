@@ -3,7 +3,7 @@ import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { formatDateString, setLocaleResolver, tIn, type Locale } from "@whispmind/shared";
+import { formatDateString, setLocaleResolver, tIn, type AiPressReason, type AiProposalPreview, type Locale } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -12,6 +12,7 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
+import { aiRunsApi } from "../src/ai/api";
 import { keepAwake } from "../src/ai/voice/awake";
 import { createVoiceChat, LONG_MS, NOTHING_MS, THINKS_MS, WRITES_MS, type Refusal, type VoiceAnswer, type VoiceChatOptions } from "../src/ai/voice/chat";
 import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Turn } from "../src/ai/voice/ear";
@@ -346,7 +347,7 @@ describe("the voice chat", () => {
   });
 
   /** What it says of its own while an answer is worked on. */
-  const says = (key: Parameters<typeof tIn>[1], params?: Record<string, string>) => `read ${tIn("en", key, params)}`;
+  const says = (key: Parameters<typeof tIn>[1], params?: Record<string, string | number>) => `read ${tIn("en", key, params)}`;
 
   it("lets what is said during the work wait, says so once, and sends it as one question when the answer is there", async () => {
     let free = false;
@@ -672,12 +673,12 @@ describe("the voice chat", () => {
     s.clear();
     const waits = ["Add to Shopping: Milk.", "Add to Shopping: Eggs.", "Add to Shopping: Bread."];
     s.answer({ done: true, changes: 5, waits });
-    expect(s.log).toEqual([...waits.map((w) => `read ${w}`), "read And 2 more.", "read There are 5 suggested changes. Each is only made when you press Apply.", "end of text"]);
+    expect(s.log).toEqual([...waits.map((w) => `read ${w}`), "read And 2 more.", "read There are 5 suggested changes. Each is only made when you press the button.", "end of text"]);
     s.mouth().onDone();
     await s.say("And the tasks");
     s.clear();
     s.answer({ text: "The tasks can be tidied up.", done: true, changes: 1 });
-    expect(s.log).toEqual(["read The tasks can be tidied up.", "read One change is waiting for you to press Apply.", "end of text"]);
+    expect(s.log).toEqual(["read The tasks can be tidied up.", "read One change is waiting for your press.", "end of text"]);
     s.chat.end();
   });
 
@@ -1182,19 +1183,188 @@ describe("the voice chat", () => {
     s.chat.end();
   });
 
-  it("applies no suggested change by a word: it says that they wait for a press, and what is said next is one more question", async () => {
-    const s = scene();
-    await s.chat.start();
-    await s.say("Move the date to Friday");
-    s.clear();
-    s.answer({ text: "The date can move.", done: true, changes: 2 });
-    expect(s.log).toEqual(["read The date can move.", "read There are 2 suggested changes. Each is only made when you press Apply.", "end of text"]);
-    s.mouth().onDone();
-    // "Apply it", said aloud, is handed over as any words are.
-    s.clear();
-    await s.say("Apply it");
-    expect(s.log).toEqual(["ask Apply it"]);
-    s.chat.end();
+  describe("when a suggested change waits", () => {
+    /** What was made of an "apply it", when the test says so. */
+    let made: (said: string[]) => void = () => {};
+    const waiting = (over: Partial<VoiceChatOptions> = {}): ReturnType<typeof scene> => {
+      const s: ReturnType<typeof scene> = scene({ apply: () => (s.log.push("apply"), new Promise((resolve) => (made = resolve))), ...over });
+      return s;
+    };
+    const asks = says("ai.voice.shallI");
+    const suggested = async (s: ReturnType<typeof scene>, more: Partial<VoiceAnswer> = {}) => {
+      await s.chat.start();
+      await s.say("Note that the salt is low");
+      s.clear();
+      s.answer({ text: "I'll add the salt.", done: true, changes: 1, byWord: true, ...more });
+    };
+
+    it("asks whether to go ahead, applies it at a yes or an \"apply it\", and sends no question", async () => {
+      for (const words of ["Yes", "Ja, bitte", "Apply it", "Übernehmen"]) {
+        const s = waiting();
+        await suggested(s);
+        expect(s.log).toEqual(["read I'll add the salt.", "read There is a suggested change.", asks, "end of text"]);
+        s.mouth().onDone();
+        s.clear();
+        await s.say(words);
+        expect([words, s.log, s.state(), s.chat.shown().heard]).toEqual([words, ["apply"], "thinking", words]);
+        made(["Done.", undo]);
+        await settle();
+        expect(s.log.slice(1)).toEqual(["read Done.", `read ${undo}`, "end of text"]);
+        s.mouth().onDone();
+        expect(s.state()).toBe("listening");
+        s.clear();
+        // The question is answered: another yes is no answer to it.
+        await s.say("Yes");
+        expect(s.log).toEqual(["ask Yes"]);
+        // The next time only the question.
+        s.answer({ text: "I'll add the oil.", done: true, changes: 1, byWord: true });
+        expect(s.log.slice(1)).toEqual(["read I'll add the oil.", asks, "end of text"]);
+        s.chat.end();
+      }
+    });
+
+    it("takes a yes for one only once the voice has asked, and to its end; an \"apply it\" needs no question", async () => {
+      // Interrupted before it had asked.
+      const s = waiting();
+      await suggested(s);
+      s.mouth().onStart();
+      s.chat.press();
+      s.clear();
+      await s.say("Yes");
+      expect(s.log).toEqual(["ask Yes"]);
+      s.chat.end();
+      const told = waiting();
+      await suggested(told);
+      told.mouth().onStart();
+      told.chat.press();
+      told.clear();
+      await told.say("Apply it");
+      expect(told.log).toEqual(["apply"]);
+      told.chat.end();
+      // Nothing that a word is enough for: it says so, and asks nothing.
+      const pressed = waiting();
+      await suggested(pressed, { byWord: false });
+      expect(pressed.log.slice(1)).toEqual([says("ai.voice.changes", { count: 1 }), "end of text"]);
+      pressed.mouth().onDone();
+      pressed.clear();
+      await pressed.say("Yes");
+      expect(pressed.log).toEqual(["ask Yes"]);
+      pressed.chat.end();
+    });
+
+    it("leaves it at a no, and hands on what says more", async () => {
+      const s = waiting();
+      await suggested(s);
+      s.mouth().onDone();
+      s.clear();
+      await s.say("No, thanks");
+      expect(s.log).toEqual([says("ai.voice.wont"), "end of text"]);
+      s.mouth().onDone();
+      s.clear();
+      await s.say("Yes, but on Friday");
+      expect(s.log).toEqual(["ask Yes, but on Friday"]);
+      s.chat.end();
+    });
+
+    it("hears none of its own last words as an answer, and the same words a moment later", async () => {
+      const s = waiting();
+      await s.chat.start();
+      await s.say("Note that the salt is low");
+      s.answer({ text: "Shall I apply it?", done: true });
+      s.mouth().onDone();
+      s.clear();
+      await s.say("apply it");
+      expect([s.log, s.state()]).toEqual([["listen"], "listening"]);
+      await vi.advanceTimersByTimeAsync(1600);
+      s.clear();
+      await s.say("Apply it");
+      expect(s.log).toEqual(["apply"]);
+      made(["Done."]);
+      await settle();
+      s.mouth().onDone();
+      // Any other words that end a question are an answer to it.
+      await s.say("When shall we meet?");
+      s.answer({ text: "On Monday or on Friday?", done: true });
+      s.mouth().onDone();
+      s.clear();
+      await s.say("On Friday");
+      expect(s.log).toEqual(["ask On Friday"]);
+      s.chat.end();
+    });
+
+    it("does nothing at words that began during the work, and asks for them again", async () => {
+      const s = waiting();
+      await s.chat.start();
+      await s.say("Note that the salt is low");
+      s.chat.press();
+      s.clear();
+      s.begins();
+      s.answer({ text: "I'll add the salt.", done: true, changes: 1, byWord: true });
+      await s.say("Übernehmen");
+      s.mouth().onDone();
+      expect(s.log).not.toContain("apply");
+      expect(s.log).toContain(says("ai.voice.sayAgain", { words: "Übernehmen" }));
+      // What it said last is no question any more.
+      s.mouth().onDone();
+      s.clear();
+      await s.say("Yes");
+      expect(s.log).toEqual(["ask Yes"]);
+      s.chat.end();
+    });
+
+    it("takes a yes for the web where the answer asks for that, and only an \"apply it\" for the changes", async () => {
+      const s = waiting();
+      await s.chat.start();
+      await s.say("Note the salt, and find out when the pool opens");
+      s.answer({ consent: { words: "pool" }, changes: 1, byWord: true });
+      expect(s.log).not.toContain(asks);
+      s.mouth().onDone();
+      s.clear();
+      await s.say("Apply it");
+      expect(s.log).toEqual(["apply"]);
+      made(["Done."]);
+      await settle();
+      s.mouth().onDone();
+      s.clear();
+      await s.say("Yes");
+      expect(s.log).toEqual(["ask Yes"]);
+      s.chat.end();
+    });
+
+    it("asks nothing when the next question follows at once, and an \"apply it\" about nothing is a question", async () => {
+      const s = waiting();
+      await s.chat.start();
+      await s.say("Note that the salt is low");
+      s.chat.press();
+      await s.say("And the oil");
+      s.mouth().onQuiet!();
+      s.clear();
+      s.answer({ text: "I'll add the salt.", done: true, changes: 1, byWord: true });
+      expect(s.log).toEqual(["drop", says("ai.voice.changes", { count: 1 }), "end of text"]);
+      s.chat.end();
+      const none = scene({ apply: () => null });
+      await none.chat.start();
+      none.clear();
+      await none.say("Apply it");
+      expect(none.log).toEqual(["ask Apply it"]);
+      none.chat.end();
+    });
+
+    it("says nothing over somebody who goes on speaking", async () => {
+      const s = waiting();
+      await suggested(s);
+      s.mouth().onDone();
+      await s.say("Yes");
+      s.chat.press();
+      s.begins();
+      s.clear();
+      made(["Done."]);
+      await settle();
+      expect([s.log, s.state()]).toEqual([[], "listening"]);
+      await s.say("And the oil");
+      expect(s.log).toEqual(["ask And the oil"]);
+      s.chat.end();
+    });
   });
 
   it("listens again when the conversation took what was said and shows no answer to it, and rests when the answer is gone", async () => {
@@ -2906,6 +3076,7 @@ describe("the microphone and the speech service", () => {
     return {
       c,
       box,
+      client,
       spoken,
       pass,
       large,
@@ -3090,6 +3261,115 @@ describe("the microphone and the speech service", () => {
     await v.leave();
   });
 
+  describe("told to apply what waits", () => {
+    const row = (id: string, over: object = {}, proposal: object = {}) =>
+      ({
+        proposal: { id, tool: "add_database_row", status: "open", undo: null, waits: ["off"], ...proposal },
+        place: { kind: "database", id: "d1", title: "Shopping", icon: null },
+        changes: [{ kind: "row", cells: [], markdown: "" }],
+        overwrites: 0,
+        problem: null,
+        revision: `r-${id}`,
+        byWord: true,
+        ...over,
+      }) as unknown as AiProposalPreview;
+    const made = (c: AiProposalPreview): AiProposalPreview => ({ ...c, proposal: { ...c.proposal, status: "applied", undo: "ready", waits: [] } });
+    /** The server: what each request asked for, and what it leaves open and why. */
+    const server = (left: { id: string; reason: string; press?: AiPressReason[] }[] = []) => {
+      const sent: unknown[] = [];
+      vi.spyOn(aiRunsApi, "applySome").mockImplementation(async (answer, shown, byWords) => {
+        sent.push([answer, shown.map((c) => [c.proposal.id, c.revision]), byWords]);
+        return { changes: shown.map((c) => (left.some((one) => one.id === c.proposal.id) ? c : made(c))), left };
+      });
+      return sent;
+    };
+    afterEach(() => void vi.restoreAllMocks());
+    const noted = async (v: Awaited<ReturnType<typeof talk>>, changes: AiProposalPreview[], more: Partial<VoiceMessage> = {}) => {
+      v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+      await v.say("Put milk and eggs on the list");
+      await v.shows([asks, pool({ content: "Milk and eggs.", answer: "c1", changes, ...more })]);
+    };
+
+    it("applies them at a yes, without a question to the assistant, and says what came of it", async () => {
+      const sent = server();
+      const v = await talk();
+      await noted(v, [row("p1"), row("p2")]);
+      expect(v.spoken).toEqual(["Milk and eggs.", "There are 2 suggested changes.", "Shall I do it like that?"]);
+      const hint = () => v.box.querySelector("[data-voice-hint]")!.textContent;
+      expect(hint()).toBe("Say yes or no.");
+      await v.pass(2000);
+      await v.say("Yes, please");
+      await v.pass(100);
+      expect(sent).toEqual([["c1", [["p1", "r-p1"], ["p2", "r-p2"]], true]]);
+      expect(v.c.asked).toEqual(["Put milk and eggs on the list"]);
+      expect(v.spoken.slice(3)).toEqual(["Done.", "Say “undo” to take it back."]);
+      expect([v.state(), hint()]).toEqual(["listening", "Say something. It is sent when you pause."]);
+      // Once more: they are made, and no model is asked for them again.
+      await v.pass(2000);
+      await v.say("Apply it");
+      await v.pass(100);
+      expect([v.spoken.slice(5), sent.length, v.c.asked.length]).toEqual([["Done."], 1, 1]);
+      await v.leave();
+    });
+
+    it("says how many are done, and why the others take a press", async () => {
+      server([{ id: "p2", reason: "…", press: ["outside"] }, { id: "p3", reason: "…", press: ["trash", "untrusted"] }]);
+      const v = await talk();
+      await noted(v, [row("p1"), row("p2", { byWord: undefined }), row("p3", { byWord: undefined })]);
+      await v.pass(2000);
+      await v.say("Apply all");
+      await v.pass(100);
+      expect(v.spoken.slice(3)).toEqual(["One change is done.", "2 changes wait for your press: Something from outside was read for it. It moves something to the trash.", "Say “undo” to take it back."]);
+      await v.leave();
+    });
+
+    it("applies them as they were shown when the person began to speak, and nothing of an answer that came since", async () => {
+      const sent = server([{ id: "p1", reason: "…" }]);
+      const v = await talk();
+      await noted(v, [row("p1")]);
+      await v.pass(2000);
+      const speak = async (words: string, meanwhile: VoiceMessage[]) => {
+        v.c.words = words;
+        level = 0.2;
+        await v.pass(500);
+        await v.shows(meanwhile);
+        await act(async () => void (pressNode(v.large()), await vi.advanceTimersByTimeAsync(10)));
+        level = 0.001;
+        await v.pass(100);
+      };
+      await speak("Apply it", [asks, pool({ content: "Milk and eggs.", answer: "c1", changes: [row("p1", { revision: "another" })] })]);
+      expect(sent).toEqual([["c1", [["p1", "r-p1"]], true]]);
+      expect(v.spoken.slice(3)).toEqual(["One change waits for your press: Something has changed there in the meantime."]);
+      // Typed meanwhile, say.
+      await speak("Apply it", [asks, pool({ content: "Milk and eggs.", answer: "c1", changes: [row("p1")] }), asks, pool({ askId: "a2", content: "Bread.", answer: "c2", changes: [row("p9")] })]);
+      expect([sent.length, v.c.asked.slice(1)]).toEqual([1, ["Apply it"]]);
+      await v.leave();
+      // A yes is one to the answer that the voice has asked about, and to none that stands there by now.
+      const w = await talk();
+      await noted(w, [row("p1")]);
+      await w.shows([...w.c.messages, asks, pool({ askId: "a2", content: "Bread.", answer: "c2", changes: [row("p9")] })]);
+      await w.pass(2000);
+      await w.say("Yes");
+      expect([sent.length, w.c.asked.slice(1)]).toEqual([1, ["Yes"]]);
+      await w.leave();
+    });
+
+    it("leaves alone what the person has unticked, and asks the assistant where nothing waits", async () => {
+      const sent = server();
+      const v = await talk();
+      await noted(v, [row("p1"), row("p2")]);
+      v.client.setQueryData(["ai-ticks", "c1"], { p2: { on: false, revision: "r-p2" } });
+      await v.pass(2000);
+      await v.say("Apply it");
+      await v.pass(100);
+      expect(sent).toEqual([["c1", [["p1", "r-p1"]], true]]);
+      await v.shows([asks, pool({ content: "There is nothing to do.", answer: undefined })]);
+      await v.say("Apply it");
+      expect([sent.length, v.c.asked.slice(1)]).toEqual([1, ["Apply it"]]);
+      await v.leave();
+    });
+  });
+
   it("sets two sentences that wait apart from each other", async () => {
     const v = await talk();
     v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
@@ -3103,7 +3383,7 @@ describe("the microphone and the speech service", () => {
     await v.leave();
   });
 
-  it("says that a press on Apply is missing only of what a press can make", async () => {
+  it("says that a press is missing only of what a press can make", async () => {
     const waiting = { proposal: { id: "p1", tool: "add_database_row", status: "open", undo: null, waits: ["off"] }, place: { id: "d1", title: "Shopping", kind: "database" }, changes: [], problem: null };
     const past = { proposal: { id: "p2", tool: "add_reminder", status: "open", undo: null, waits: ["problem"] }, place: null, changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08T08:00" }], problem: "Choose a time in the future." };
     const heard = async (...changes: object[]) => {
@@ -3116,7 +3396,9 @@ describe("the microphone and the speech service", () => {
     };
     const never = [`Remind you on ${formatDateString("2030-01-08T08:00")}: Call the plumber.`, "Something couldn't be changed. The chat says why."];
     expect(await heard(past)).toEqual(never);
-    expect(await heard(past, waiting)).toEqual([...never, "There is a suggested change. It is only made when you press Apply."]);
+    expect(await heard(past, waiting)).toEqual([...never, "There is a suggested change. It is only made when you press the button."]);
+    // Where a word is enough, as the server says of each, it asks for that word.
+    expect(await heard(past, { ...waiting, byWord: true })).toEqual([...never, "There is a suggested change.", "Shall I do it like that?"]);
   });
 
   it("says that it looks on the web when the answer shows a search or a page of the web at work, and that it takes longer", async () => {
@@ -3567,7 +3849,7 @@ describe("the microphone and the speech service", () => {
       }) as unknown as NonNullable<VoiceMessage["changes"]>[number];
     await v.say("Put what is missing on the list");
     await v.shows([asks, pool({ answer: "a1", changes: ["Milk", "Eggs", "Bread", "Jam"].map(waiting) })]);
-    expect(v.spoken).toEqual(["Add to Shopping: Milk.", "Add to Shopping: Eggs.", "Add to Shopping: Bread.", "And one more.", "There are 4 suggested changes. Each is only made when you press Apply."]);
+    expect(v.spoken).toEqual(["Add to Shopping: Milk.", "Add to Shopping: Eggs.", "Add to Shopping: Bread.", "And one more.", "There are 4 suggested changes. Each is only made when you press the button."]);
     await v.leave();
   });
 

@@ -64,6 +64,9 @@ const setTicks = (qc: QueryClient, answer: string, which: readonly AiProposalPre
 export const untickLeft = (qc: QueryClient, answer: string, now: readonly AiProposalPreview[], left: readonly AiChangeLeft[]) =>
   setTicks(qc, answer, now.filter((c) => left.some((one) => one.id === c.proposal.id)), false);
 
+/** Whether the person took the tick away from it themselves, or it stayed open at a press. */
+export const isUnticked = (qc: QueryClient, answer: string, c: AiProposalPreview): boolean => qc.getQueryData<Ticks>(ticksOf(answer).queryKey)?.[c.proposal.id]?.on === false;
+
 /** `none`: nothing is known of what the changes rest on, so none is ticked at first. */
 function isTicked(c: AiProposalPreview, all: readonly AiProposalPreview[], ticks: Ticks, none = false): boolean {
   if (!canBeMade(c)) return false;

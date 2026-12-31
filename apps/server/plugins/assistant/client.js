@@ -4182,6 +4182,7 @@ export async function activate(whispmind) {
     // answers read aloud, which need a voice but no microphone. `ai` never changes: the hook is called always or never.
     const voice = ai?.voice?.canVoice(info?.voice) ? ai.voice : null;
     const canListen = ai?.voice?.useCanRead ? ai.voice.useCanRead(info?.voice) : false;
+    const byWord = ai?.useByWord ? ai.useByWord(S.messages) : null;
     const [talking, setTalking] = React.useState(false);
     const [voiceProblem, setVoiceProblem] = React.useState(null);
     // What the voice command is doing, and whether what was said waits in the field to be looked over.
@@ -4256,6 +4257,8 @@ export async function activate(whispmind) {
     const blocked = !canAnswer || full;
     /** What words say to the assistant's question, while one waits: "yes" or "no", else null. */
     const answerIn = (words) => (canAnswer && S.messages[S.messages.length - 1]?.consent ? (ai?.consentWords?.(words.trim()) ?? null) : null);
+    /** Whether typed words say that what the newest answer suggests is to be applied, "apply all": the app does that itself, and asks no model. */
+    const applyIn = (words) => !S.running && !S.loading && !S.busy && !!byWord?.takes(words);
     // The one way to ask, where the server knows it and the app has the cards for what an answer changes: the assistant
     // looks things up by itself, and changes what it is asked to. Otherwise a direct answer, which does neither.
     const quickOn = !!info?.configured && !!info.quick && !!ai?.ChangeCards;
@@ -4288,9 +4291,17 @@ export async function activate(whispmind) {
      * web, a yes or a no is the answer to that, in whatever language it is said: it is sent as a press on the card would
      * be, and no question is added to the conversation. What is said with it goes along, unless the app knows that it was
      * nothing more than the yes or the no. A yes by words counts for the conversation, never for good. `early`: it was said before
-     * the assistant had asked, and is no answer to that, whatever its words are.
+     * the assistant had asked, and is no answer to that, whatever its words are. What applies the suggested changes is no question
+     * either; the voice chat sees to that itself.
      */
     const submit = async (question, spoken = false, early = false) => {
+      if (!spoken && applyIn(question)) {
+        setDraft("");
+        setToCheck(false);
+        stick.current = true;
+        await byWord.apply();
+        return true;
+      }
       const said = early ? null : answerIn(question);
       if (!said) return ask(question, spoken);
       const words = question.trim();
@@ -4419,7 +4430,7 @@ export async function activate(whispmind) {
     const withSettings = withAtOnce || withWeb || !!ai?.AboutMeLink;
     // A long voice command may get there. Nothing of it is left out unsaid.
     const long = draft.trim().length > MAX_QUESTION;
-    const toSend = !!draft.trim() && !long && (!blocked || !!answerIn(draft));
+    const toSend = !!draft.trim() && !long && (!blocked || !!answerIn(draft) || applyIn(draft));
     /** What is in the field, unless it is too long, or more words are on their way to it. */
     const sendDraft = () => void (command === "off" && !long && submit(draft));
 
@@ -4574,11 +4585,13 @@ export async function activate(whispmind) {
               h("button", { type: "button", className: "ai-btn", "data-assistant-again": "", onClick: () => void ask(S.notice.question, false, undefined, S.notice.answerOf) }, T.askAgain),
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
+        // Why something stayed open that was to be applied by a word.
+        byWord?.note && !talking && h("div", { className: "ai-notice ai-hint", role: "alert", "data-assistant-by-word": "" }, h("span", null, byWord.note)),
         voiceProblem && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-voice-problem": "" }, h("span", null, voiceProblem)),
         long && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-long": "" }, h("span", null, fill(T.questionLong, { max: MAX_QUESTION.toLocaleString(whispmind.locale) }))),
         // Everything said is sent the way a typed question is, and everything answered is a message above. A yes or a no
-        // to the assistant's own question, whether it may look something up on the web, is taken from what is said. Nothing
-        // else that is said presses a button: a suggested change waits for the hand of the person.
+        // to the assistant's own question, whether it may look something up on the web, is taken from what is said. "Apply it" is dealt
+        // with by the voice chat, and never comes here where something waits.
         voice &&
           talking &&
           h(voice.VoiceChat, {

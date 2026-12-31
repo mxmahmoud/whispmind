@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Mic, MicOff, Send, VolumeX, X, type LucideIcon } from "lucide-react";
 import { consentWords, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
 import { forInputMethod } from "../../lib/focus";
 import { aiRunsApi } from "../api";
+import { applyByWord, useOnScreen, type OnScreen } from "../byWord";
 import { addedAgain, addsAgain, changesNothing, changeText } from "../changeText";
 import { changesKey } from "../UndoChange";
 import { keepAwake } from "./awake";
@@ -146,6 +147,7 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
     lost: m.lost,
     broke: m.broke,
     changes: waiting.length,
+    byWord: waiting.some((c) => c.byWord),
     waits: text.trim() ? [] : waiting.slice(0, NAMED).map((c) => `${changeText(c, language)}.`),
     made: ofChanges(whole, language),
     undo: whole.changes?.some(canBeUndone) ? spoken("ai.voice.undo", undefined, language) : undefined,
@@ -162,7 +164,7 @@ const askedIn = (messages: VoiceMessage[]): string | null => {
 /** Whether the newest answer waits to be allowed to look something up. */
 const waitsIn = (messages: VoiceMessage[]) => askedIn(messages) !== null;
 
-const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null, aside: false, since: null, waiting: [], muted: false, held: "" };
+const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null, aside: false, since: null, waiting: [], muted: false, held: "", offers: false };
 const nothing = () => () => {};
 
 const WORDS: Record<VoiceState, () => string> = {
@@ -187,8 +189,8 @@ function pressOf({ state, aside, muted }: VoiceShown, waits: boolean): { label: 
 }
 
 /** What can be done or said now, below what was heard. */
-function hintOf({ state, muted, since }: VoiceShown, waits: boolean): string {
-  if (state === "listening") return t(since !== null ? "ai.voice.meanwhile" : waits ? "ai.voice.yesOrNo" : "ai.voice.hint");
+function hintOf({ state, muted, since, offers }: VoiceShown, waits: boolean): string {
+  if (state === "listening") return t(since !== null ? "ai.voice.meanwhile" : waits || offers ? "ai.voice.yesOrNo" : "ai.voice.hint");
   if (muted) return t("ai.voice.mutedHint");
   // Not while what was said is being understood: a press beside the buttons doesn't take that back.
   return state === "speaking" || (state === "thinking" && since !== null) ? t("ai.voice.tap") : "";
@@ -252,6 +254,11 @@ const ROUND = "flex h-11 min-w-11 items-center justify-center gap-2 rounded-full
 export function VoiceChat(props: VoiceChatProps) {
   const now = useRef(props);
   now.current = props;
+  const qc = useQueryClient();
+  /** The changes of the newest answer, as the cards show them, and as they did when the person began to speak: only of those can they have spoken. */
+  const onScreenNow = useRef<OnScreen | null>(null);
+  onScreenNow.current = useOnScreen(props.messages);
+  const meant = useRef<OnScreen | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   /** Finds the answer to what was said last, by its id, also when it goes on after it had stopped to ask something. */
@@ -309,7 +316,17 @@ export function VoiceChat(props: VoiceChatProps) {
           change();
           return true;
         },
-        onSpeech: () => void (knew.current = askedIn(now.current.messages)),
+        onSpeech: () => {
+          knew.current = askedIn(now.current.messages);
+          meant.current = onScreenNow.current;
+        },
+        apply: (agreed) => {
+          const { current: shown } = meant;
+          if (!shown || shown.answer !== onScreenNow.current?.answer || !(now.current.free?.() ?? true)) return null;
+          if (agreed && shown.answer !== follow.current!.of(now.current.messages)?.message.answer) return null;
+          const doing = applyByWord(qc, shown, language);
+          return doing && doing.then(({ said, undo }) => [...said, ...(undo ? [spoken("ai.voice.undo", undefined, language)] : [])]);
+        },
         ask: (question, before) => {
           const { messages } = now.current;
           const early = before || (waitsIn(messages) && askedIn(messages) !== knew.current);

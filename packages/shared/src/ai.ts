@@ -58,6 +58,14 @@ export const AI_QUICK = "quick";
 export const AI_WAIT_REASONS = ["off", "there", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
 export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
 
+/**
+ * Why a word of the person's isn't enough to apply a change of a quick answer, and it takes a press: as for AiWaitReason, but for that they
+ * are asked each time or that there are many, which a word settles; "untrusted" also where somebody else can read what it writes in a space
+ * they trust.
+ * - replaces: a value that is there now would be lost.
+ */
+export type AiPressReason = Exclude<AiWaitReason, "off" | "many"> | "replaces";
+
 /** A space that would have to be trusted for a change not to wait. */
 export interface AiTrustSpace {
   id: string;
@@ -711,6 +719,8 @@ export interface AiRunProposalView {
 export interface AiChangeLeft {
   id: string;
   reason: string;
+  /** With `byWords`: a press would do, and a word isn't enough. */
+  press?: AiPressReason[];
 }
 
 /** GET /api/ai/changes: a change that was applied, in the list of its owner. */
@@ -766,6 +776,8 @@ export interface AiProposalPreview {
   overwrites: number;
   /** The run read web pages: to label the change as based on content of the web. */
   web: boolean;
+  /** Of an open change of a quick answer: a word of the person's in the chat is enough to apply it, as things are. */
+  byWord?: true;
   /** Why it can't be applied as things are (rights, a lock, columns that changed), to show as is; null when it can. */
   problem: string | null;
   /**

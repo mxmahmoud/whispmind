@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   AI_QUICK_LIMITS,
@@ -20,6 +20,7 @@ import {
   zonedInstant,
   type AiCellEffect,
   type AiChangeLeft,
+  type AiPressReason,
   type AiProposalCell,
   type AiProposalPlace,
   type AiProposalPreview,
@@ -35,8 +36,8 @@ import { rowDay } from "./ai-databases.js";
 import { scopeOfSources, type ChangeCheck } from "./ai-recipes.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import { noteOutside, readsOutside } from "./ai-outside.js";
-import { databaseOfRow, heldView, trash, trashAllTheSame, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
-import type { Waits } from "./ai-waits.js";
+import { databaseOfRow, heldView, NO_CONVERSATION, trash, trashAllTheSame, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
+import { waitOf, type AskedChange, type Waits } from "./ai-waits.js";
 import { noteRead, spacesNamed, trustedSpaces, untrusted } from "./ai-words.js";
 import { aiRunTarget, audit } from "./audit.js";
 import { prosemirrorToText, readContent } from "./collab.js";
@@ -621,6 +622,9 @@ export function dismissProposal(app: FastifyInstance, userId: string, proposal: 
  * revision that was on their screen. One that has changed since, or can't be made any more, stays open and doesn't hold up the others:
  * `left` says why. So does one that would replace a value by now, as its revision is another one then. One that somebody has decided
  * meanwhile is passed over. When the server stops, those that aren't made yet stay open as well.
+ *
+ * `byWords`: the person said so in the chat, and pressed nothing. What a word isn't enough for (pressReasons) stays open, and so does all of
+ * an answer that has a newer one in its conversation.
  */
 export async function applyAnswer(
   app: FastifyInstance,
@@ -628,24 +632,31 @@ export async function applyAnswer(
   run: { id: string; result: unknown },
   asked: readonly { id: string; revision: string }[],
   req: FastifyRequest | null = null,
+  byWords = false,
 ): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }> {
   const { db } = app;
   const left: AiChangeLeft[] = [];
   const chosen = chosenOf(db, run.id, asked);
   // What goes to the trash was shown with the number of pages below it: one of those that goes first, at this very press, is no change since.
   const counted = new Map(chosen.flatMap((p) => (p.tool === "trash_row" ? [[p.id, currentChange(app, user.id, proposalRun(run.result), p).revision]] : [])));
+  const older = byWords && hasNewer(db, user.id, run.id);
   for (const proposal of lowestFirst(db, chosen)) {
     // Those before it took their time: it may have been decided in another tab meanwhile.
     if (!isStillOpen(db, proposal.id) || wentAlong(db, user.id, proposal)) continue;
     // As things are now: a change before it may have changed them.
     const now = currentChange(app, user.id, proposalRun(run.result), proposal);
-    const reason = now.problem ?? (asked.find((one) => one.id === proposal.id)!.revision === (counted.get(proposal.id) ?? now.revision) ? null : t("error.aiProposalChanged"));
+    const same = !older && asked.find((one) => one.id === proposal.id)!.revision === (counted.get(proposal.id) ?? now.revision);
+    const reason = now.problem ?? (same ? null : t("error.aiProposalChanged"));
     if (reason !== null) {
       left.push({ id: proposal.id, reason });
       continue;
     }
+    let press = byWords ? pressReasons(db, user.id, run.result, proposal, now) : [];
+    // Asked once more as it is written, with all that it writes to.
+    const atOnce: AtOnce = (written) => ({ why: (press = pressReasons(db, user.id, run.result, proposal, now, written)).filter((one) => one !== "replaces"), places: [] });
     try {
-      await applyProposal(app, user, proposal, now, req);
+      const { status } = press.length ? proposal : await applyProposal(app, user, proposal, now, req, byWords ? atOnce : undefined);
+      if (press.length && status === "open") left.push({ id: proposal.id, reason: pressText(press[0]!, now), press });
     } catch (err) {
       // Decided in another tab at this very moment.
       if (!(err instanceof HttpError && err.code === "proposal_decided")) throw err;
@@ -653,6 +664,54 @@ export async function applyAnswer(
   }
   return { changes: changesOf(app, user.id, run.id, run.result), left };
 }
+
+/** What the rules of ai-waits.ts look at in a change. */
+export function askedOf(tool: ChatTool, change: Change | null, targetId: string | null, db: Db, userId: string): AskedChange {
+  const args = (change?.args ?? {}) as { rows?: { values: Record<string, unknown> }[]; values?: Record<string, unknown>; databaseId?: string; parentId?: string };
+  const isSpace = tool === "use_template" || (tool === "create_page" && !args.parentId);
+  const columns = args.rows ? args.rows.flatMap((row) => Object.keys(row.values)) : Object.keys(args.values ?? {});
+  const chain = targetId && !isSpace ? getChain(db, targetId) : [];
+  return {
+    tool,
+    // The note of a reminder goes to their inbox, which others may read: a new one, made for it, is theirs alone.
+    placeId: tool === "add_reminder" ? findInbox(db, userId) : isSpace ? null : targetId,
+    spaceId: isSpace ? targetId : null,
+    databaseId: tool === "add_database_row" || tool === "update_database_row" ? (args.databaseId ?? null) : null,
+    columns: [...new Set(columns)],
+    rows: args.rows?.length ?? (tool === "update_database_row" || tool === "trash_row" ? 1 : 0),
+    possible: !!change && !isTrashed(chain),
+  };
+}
+
+/**
+ * Why a word isn't enough to apply an open suggestion, as things are now; nothing when it is. A microphone may hear somebody else, or a
+ * radio: so a word applies only what adds, can be taken back, is read by nobody but the person, in whatever space, and rests on nothing that
+ * a stranger or somebody they don't trust may have written. That they are asked each time, or that there are many, is what the word is for.
+ * `written`: as waitOf has it.
+ */
+function pressReasons(db: Db, userId: string, result: unknown, { id, tool, targetId }: Suggestion, now: CurrentChange, written: readonly string[] = []): AiPressReason[] {
+  if (!isChatTool(tool)) return ["problem"];
+  // Only an answer of the chat knows what it was given (`outside`).
+  const { outside, web } = (result ?? {}) as { outside?: unknown; web?: unknown };
+  const { why, others } = waitsIn(result);
+  const asked = { ...askedOf(tool, now.change, targetId, db, userId), there: !!why[id]?.includes("there") };
+  const read = { outside: outside !== false || web === true, others: untrusted(others, trustedSpaces(db, userId)) };
+  const waits = waitOf(db, { userId, applies: true, ...read, trusted: new Set(), changes: [asked] }, asked, written);
+  const reasons = waits.why.filter((one) => one !== "off" && one !== "many");
+  return now.overwrites ? [...reasons, "replaces"] : reasons;
+}
+type Suggestion = Pick<typeof aiRunProposals.$inferSelect, "id" | "tool" | "targetId">;
+
+/** The same in a sentence. */
+const pressText = (why: AiPressReason, { overwrites }: CurrentChange): string =>
+  why === "replaces" ? t("ai.changes.overwrites", { count: overwrites }) : why === "problem" ? t("error.aiProposalOutdated") : t(`ai.waits.${why}`);
+
+/** Whether an answer with changes came after this one in its conversation: what the person says then is about that one. */
+const hasNewer = (db: Db, userId: string, runId: string): boolean =>
+  !!db.get(
+    sql`SELECT 1 FROM ai_runs r JOIN ai_runs this ON this.id = ${runId} WHERE r.user_id = ${userId} AND r.origin = 'chat' AND r.rowid > this.rowid
+        AND ((r.origin_id = this.origin_id AND r.origin_id <> ${NO_CONVERSATION}) OR json_extract(r.result, '$.after') = this.id)`,
+  );
 
 /**
  * The suggestions in their order, but for what goes to the trash: among these, a page goes before the one it is below. Else it would be
@@ -800,13 +859,15 @@ export function proposalRun(result: unknown): ProposalRun {
 /** What a suggestion does, as its owner looks at it: as things are now or, once it is applied, as it was made. */
 export function previewOf(app: FastifyInstance, userId: string, result: unknown, proposal: typeof aiRunProposals.$inferSelect): AiProposalPreview {
   const run = proposalRun(result);
-  const { change: _change, ...shown } = currentChange(app, userId, run, proposal);
+  const now = currentChange(app, userId, run, proposal);
+  const { change: _change, ...shown } = now;
   const made = { changes: shown.changes.map((change) => asMade(change, writtenCells(proposal), wroteNothing(proposal))), overwrites: 0, problem: null };
   return {
     proposal: proposalView(app, userId, proposal, waitsIn(result)),
     ...shown,
     ...(proposal.status === "applied" ? made : {}),
     web: run.web,
+    ...(proposal.status === "open" && !pressReasons(app.db, userId, result, proposal, now).length ? { byWord: true as const } : {}),
   };
 }
 
