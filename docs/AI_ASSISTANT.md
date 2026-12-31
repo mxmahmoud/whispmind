@@ -479,28 +479,32 @@ as a model easily writes it all again when you say "go ahead": the first list is
 bread is closed by itself: you needn't dismiss it. This holds within one conversation, for a card that is still open, and
 only when the new change is really there, waiting for you or made at once. The app closes a card when the new one covers all
 of it: the same cells of a row, a page with the same title at the same place (not one that only says less), a text with
-every line of the older one, or rows with the same titles and days. So a page that is made at once is no longer on the list
-that waited for it. Where the title or the day is what you put right ("a day later"), the assistant says which card it
-means; the app closes that only when the new one is for the same place and holds as much, so that nothing of a list is lost
-when you correct one line of it. What was applied is never touched, and what you want otherwise can be asked for again.
+every line of the older one, or rows with the same titles and days. Two times on one day are two appointments, unless you
+begin with a "no" ("No, at three"). So a page that is made at once is no longer on the list that waited for it. Of a list of
+rows or a text of which only a part is made at once, the card keeps the rest, so that a press adds nothing twice. Where the
+title or the day is what you put right ("a day later"), the assistant says which card it means; the app closes that only when
+the new one is for the same place and holds as much, so that nothing of a list or of a page's text is lost when you correct
+one line of it. What was applied is never touched, and what you want otherwise can be asked for again.
 
 When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
 the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
 "I tick off the apples" would sound as if it were done. Where a part was made, the assistant's words stay.
 
 **Notes go where the earlier ones went.** Say "write into my notes that the light flickers", and what you note after that goes to
-the same page, also when you don't name it: the assistant is told where the notes of this conversation went, the last three
-pages and databases. It makes a page, a row or a heading of its own only when you ask for one.
+the same page, also when you don't name it: the assistant is told which pages the notes of this conversation went to, the last
+three of them, whatever was put into a table or made in between. A page that was made in the conversation ("make a page for
+the tour") takes notes in the same way. It makes a page, a row or a heading of its own only when you ask for one.
 
 - **A note takes the form of the page.** Where the page ends in a list, each note becomes an item of it: a bullet, a box to tick
-  or the next number. A heading that you didn't ask for goes; one that says what the notes are about ("Room 4") stays as an item
-  above them. A longer text, a table, code, a text with several headings or what you ask for as a paragraph is added as it was
-  written, and so is everything on a page that doesn't end in a list.
+  or the next number, also when the assistant wrote another kind of list and you didn't ask for that one. A heading that you
+  didn't ask for goes; one that says what the notes are about ("Room 4", a day) stays as an item above them. A longer text,
+  a table, code, a text with several headings or what you ask for as a paragraph is added as it was written, and so is
+  everything on a page that doesn't end in a list.
 - **No line twice.** A line that stands there already is left out, and the line under the change names it ("Order towels is on the page
   already"); by voice the answer says so. That counts for the list that the page ends in, whoever wrote it, and for what this
   conversation added since the last heading. Only the same words count, whatever their case and accents. What you have
-  ticked is done, and is added again. So is a line that stands under another heading or another day. Say "add it anyway", and
-  it is added a second time.
+  ticked is done, and is added again. So is a line that stands under another heading or another day, on the page or in the same
+  note. Say "add it anyway", and it is added a second time.
 - **A page that counts as from outside** takes further notes, too: the assistant is told only that there is such a page, and
   neither its title nor its text. It is the app that compares the lines. So the note doesn't wait for that.
 
@@ -1027,8 +1031,9 @@ for them. A conversation is about a page or about everything.
   answer broke off after what it had written or changed. A question that you ask again in the same words is given once.
 - The model gets the last 20 questions of the conversation and their answers with each new question, 12,000 characters at
   most: the last four of each cut to 1,500 characters, those before them to 400 (the last two of 700 each for Ollama or a
-  model on your own network; ten questions where conversations aren't kept). A question is given all of these. When you ask for something to be done,
-  an answer that rests on the web or on another text from outside is given again only where your message may be about it,
+  model on your own network; ten questions where conversations aren't kept; less where a small
+  [context window](#how-much-context-a-model-of-your-own-has) is set). A question is given all of these. When you ask for
+  something to be done, an answer that rests on the web or on another text from outside is given again only where your message may be about it,
   such as "write that down", and what is changed after it waits for your press. In place of one that is left out, the
   model is told so.
 - An answer that waits for your yes or no to the web is kept as that: its card is there when the conversation is opened
@@ -1057,7 +1062,7 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   yes, which **Always** gives for the questions to come (see [Looking things up on the
   web](#looking-things-up-on-the-web)).
 - A question of the chat goes to the AI service with the last 40 messages of the conversation (12,000 characters at most),
-  what became of the changes in it, by their titles and first lines (3,500 characters at most),
+  what became of the changes in it, by their titles and first lines (4,500 characters at most),
   the date, the time and your time zone, the open page (14,000 characters in a conversation about that page, 7,000 in one
   about everything: of a longer one its beginning and its end; of a database, the counts over all its rows and the rows nearest in time), up to 60
   rows (those due or happening from 14 days back to 60 days ahead, still to be done, or whose title fits your words;
@@ -1897,10 +1902,12 @@ result, the lines around the texts included:
   With the question, and again after a lookup that changes it, the model is told whether a change written now is made at
   once or waits. Words that say that something is done are compared with what the server knows. With changes of this
   answer that all wait, the server adds to a spoken answer that it isn't done yet. Without a change in the reply, they
-  may be true of an earlier answer: of a note, when a change that was made in this conversation holds most of its words
-  (and the same number, where both have one); of a question, unless what it asks about is known to wait, or nothing was
+  may be true of an earlier answer: of a note, when a change that was made in this conversation holds all of its words
+  and numbers (one word more may be what is new); of a question, unless what it asks about is known to wait, or nothing was
   made at all. Otherwise a note is asked for once more, as above, and the answer ends with what is true: how many
-  changes of earlier answers wait, or that nothing was changed. What is compared is told to no model.
+  changes of earlier answers wait, or that nothing was changed. A yes to "did you note the cellar?" where no change has that
+  word is asked about once more, too: the model then says in which words it stands there, or that it doesn't. What is compared
+  is told to no model.
 - **Words that only announce a lookup** are no answer: the model is told once that nothing was looked up, and called
   again. The second time the answer ends with the server's sentence that nothing came of it. For a spoken question the
   model is told to write nothing before its lookups.
@@ -1925,14 +1932,21 @@ result, the lines around the texts included:
 - **A newer change closes the open one that it covers** (`covered` in `ai-quick.ts`), once it is made or waits itself. The older one gets the
   status `dismissed`, and the result of its answer holds by which answer it was replaced (`replacedBy`: the id of the change and
   that of the answer). Covered is what the new changes of one answer hold all of: the cells of a row by their columns, a new page
-  by its place and title (one that holds only a part of the older one's text covers nothing), a text by its lines, new rows by
-  title and day. A row with `"again": true` covers none. For what the person wants
+  by its place and title (one that holds only a part of the older one's text covers nothing), a text by its lines (one without
+  a line, such as a heading, by itself), new rows by title and day, and by their time where both have one and the message
+  doesn't begin with a no. A row with `"again": true` covers none. For what the person wants
   otherwise the model writes `"instead": "C1"` beside `tool`: that counts for a change of the same tool at the same place
-  that holds at least as many rows, cells or lines. A name that it wasn't given counts for nothing.
-- **The last places of the conversation can always be written to**: the pages its texts went to, those its new pages are
-  below, and the databases of its rows, the last three, as long as the person may edit them. One line names them by their
-  refs, and says which kind of list the last page ends in. A page that counts as from outside, or that others write in, is
-  offered as "(a page they noted in before)", without its title and text, so that nothing of it is given.
+  that holds at least as many rows, cells or lines. A name that it wasn't given counts for nothing. Rows and lines of an open
+  change that are made without a press by a newer one are taken out of it (`takeOut`): its revision is another one then.
+- **The last places of the conversation can always be written to**, as long as the person may edit them: the last three pages
+  that its texts went to; the page it had made last, unless several were made at once; and the last three of the databases of its
+  rows and the pages its new pages are below. One line names them by their refs, the pages of the notes before the others, and
+  says which kind of list the first of these ends in. A page is offered as "(a page they noted in before)", without its title
+  and text, when it counts as from outside, or when others write in it and its title alone would make the change wait.
+- **Where a context window is set**, the longer a conversation goes on, the less it may take from the rest: its messages get a
+  sixteenth of a call (the last question and its answer always, cut if need be), the changes that wait a thirty-second, and
+  those that are made a forty-eighth. Where the titles of what is made would leave no room to look anything up, only their
+  number is said.
 - **A text for a page is fitted to it** (`ai-additions.ts`) before it is kept: to the list that the page ends in, without a heading that wasn't asked for
   and without the lines that stand there or wait. These lines are kept with the answer (`stands` in its result) and named in its note, or in
   the text of a spoken answer (`told`). `"again": true` beside `markdown` adds them all the same, and right after such an answer the
