@@ -129,12 +129,13 @@ export function SidebarLayout({
     });
   }, []);
   // What has the focus may be out of reach now, in the sidebar or as the button that brought it back: the other button takes it over.
-  // The browser only drops it once this has run.
+  // The browser only drops it once this has run. In a narrow window nothing moves, and an open drawer keeps the focus.
   useLayoutEffect(() => {
     const focused = document.activeElement;
-    if (!focused || !(collapsed ? aside.current?.contains(focused) : focused.matches("[data-menu-button]"))) return;
-    const buttons = collapsed ? content.current?.querySelectorAll<HTMLElement>("[data-menu-button]") : aside.current?.querySelectorAll<HTMLElement>("[data-sidebar-toggle]");
-    [...(buttons ?? [])].find((button) => button.offsetParent)?.focus({ preventScroll: true });
+    const button = aside.current?.querySelector<HTMLElement>("[data-sidebar-toggle]");
+    if (!focused || !button?.offsetParent || !(collapsed ? aside.current?.contains(focused) : focused.matches("[data-menu-button]"))) return;
+    const menu = () => [...(content.current?.querySelectorAll<HTMLElement>("[data-menu-button]") ?? [])].find((other) => other.offsetParent);
+    (collapsed ? menu() : button)?.focus({ preventScroll: true });
   }, [collapsed]);
   // Ctrl+\ (⌘\ on a Mac) puts the sidebar away or brings it back.
   useEffect(() => {

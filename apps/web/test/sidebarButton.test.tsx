@@ -33,18 +33,21 @@ beforeEach(async () => {
   vi.stubGlobal("localStorage", { getItem: (key: string) => stored[key] ?? null, setItem: (key: string, value: string) => void (stored[key] = value), removeItem: () => {} });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   // Where an element is drawn: nowhere if it is not shown on a wide screen.
-  Object.defineProperty(FakeNode.prototype, "offsetParent", { configurable: true, get(this: FakeNode) { return wide(this) ? doc.body : null; } });
+  Object.defineProperty(FakeNode.prototype, "offsetParent", { configurable: true, get(this: FakeNode) { return (narrow ? !this.matches("[data-sidebar-toggle]") : wide(this)) ? doc.body : null; } });
   const { createRoot } = await import("react-dom/client");
   root = createRoot(doc.body as unknown as Element) as typeof root;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  narrow = false;
   setTabsUser(null);
   delete (FakeNode.prototype as { offsetParent?: unknown }).offsetParent;
   vi.unstubAllGlobals();
 });
 
 const classes = (node: FakeNode) => (node.getAttribute("class") ?? "").split(" ");
+/** A narrow window: the sidebar is the drawer of a phone there, without its button. */
+let narrow = false;
 /** Whether an element is shown on a wide screen, by itself and by all it is in. */
 const wide = (node: FakeNode | null): boolean => !node || (!classes(node).includes("md:hidden") && (!classes(node).includes("hidden") || classes(node).some((name) => /^md:(flex|block)$/.test(name))) && wide(node.parentNode));
 const one = (selector: string) => doc.body.querySelector(selector)!;
@@ -98,6 +101,14 @@ it("hands the focus on to the button that is in sight", async () => {
   expect(doc.activeElement).toBe(one("input"));
   await pressKeys();
   expect(doc.activeElement).toBe(one("input"));
+});
+
+it("leaves the focus in the open drawer of a narrow window, which the keys don't put away", async () => {
+  narrow = true;
+  await draw(<MenuButton />);
+  one("a").focus();
+  await pressKeys();
+  expect(doc.activeElement).toBe(one("a"));
 });
 
 it("stands in the tab bar while that is on, and in the page otherwise", async () => {
