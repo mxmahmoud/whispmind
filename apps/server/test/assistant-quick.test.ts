@@ -827,7 +827,7 @@ describe("AI assistant: an answer that looks things up", () => {
       expect([received.length, (await used()) - before]).toEqual([2, 2]);
       // The same as before, with a line of the app's behind it: a message without a text is sent to no service.
       const [first, second] = received.map((call) => call.messages);
-      expect(second).toEqual([...first!.slice(0, -1), { role: "user", content: `${first!.at(-1)!.content}\n\n(From the app: your last reply was empty. Write the answer now.)` }]);
+      expect(second).toEqual([...first!.slice(0, -1), { role: "user", content: `${first!.at(-1)!.content}\n\n(From the app: your last reply was empty. Answer now, or look up what is still missing.)` }]);
       expect(received[1]!.system).toBe(received[0]!.system);
     }
     // Empty once more, it ends as before: with the error that says so, after two calls.
@@ -3388,6 +3388,22 @@ describe("AI assistant: an answer that goes on without its reader", () => {
     }
     expect((await boris.post(`${A}/stop`, {})).statusCode).toBe(400);
     expect(await stop({ askId: "never-asked-0001" })).toBe(0);
+  });
+
+  it("asks no more for an empty reply once it was stopped, before the reply was over or while it is asked for again", async () => {
+    await enable();
+    for (const asked of [1, 2]) {
+      const [before, at, askId] = [await used(), slowly(""), newId()];
+      const got = await leaving({ askId, messages: [{ role: "user", content: "What is planned?" }] });
+      await waitFor(() => at.asked === 1);
+      if (asked === 2) at.finish[0]!("");
+      await waitFor(() => at.asked === asked);
+      expect(await stop({ askId })).toBe(1);
+      at.finish.at(-1)!("");
+      await waitFor(() => got.over);
+      await settle();
+      expect([at.asked, (await used()) - before], String(asked)).toEqual([asked, asked]);
+    }
   });
 
   it("ends the request to the service when it is stopped before the first byte, and keeps no error", async () => {

@@ -1781,8 +1781,8 @@ function cameToNothing(answer: string): boolean {
   }
   return false;
 }
-/** What stands behind the last message once a reply to it was empty. */
-const EMPTY_REPLY = "(From the app: your last reply was empty. Write the answer now.)";
+/** What stands behind the last message once a reply to it was empty. `look`: whether something can still be looked up. */
+const emptyReply = (look: boolean) => `(From the app: your last reply was empty. ${look ? "Answer now, or look up what is still missing." : "Write the answer now."})`;
 /** What the model is told of something it asked for that wasn't looked up, in the app's own words. */
 const NOT_RUN = {
   unknown: "This is no lookup: use one of the forms you were given.",
@@ -2948,7 +2948,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       callsMost++;
       app.log.info("A reply of the assistant's model was empty: it is asked once more");
       const sent = messages.at(-1)!;
-      messages[messages.length - 1] = { ...sent, content: `${sent.content}\n\n${EMPTY_REPLY}` };
+      messages[messages.length - 1] = { ...sent, content: `${sent.content}\n\n${emptyReply(!lastCall)}` };
       return went("again");
     }
     if ((lost || (wordless && !texts.length)) && !corrected && replies < callsMost && !signal.aborted) {

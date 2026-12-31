@@ -1314,12 +1314,12 @@ describe("what an answer looks up", () => {
 
   it("asks the model once more when a reply holds nothing at all, also after the last call it may have, but not when it was stopped", async () => {
     await planner();
-    const EMPTY = "(From the app: your last reply was empty. Write the answer now.)";
+    const empty = (say: string) => `(From the app: your last reply was empty. ${say})`;
     const got = await talk("When does the pool open?", ["", "At nine."], { v: 2 });
     expect([got.steps, got.shown, got.end.text]).toEqual([["again", "end"], ["", "At nine."], ""]);
     // Nothing is added but a line at the end of what it was sent: no empty message of its own.
     expect(got.turn.messages).toHaveLength(1);
-    expect(got.turn.messages[0]!.content.endsWith(`When does the pool open?\n\n${EMPTY}`)).toBe(true);
+    expect(got.turn.messages[0]!.content.endsWith(`When does the pool open?\n\n${empty("Answer now, or look up what is still missing.")}`)).toBe(true);
     expect(got.end.events.at(-1)).toMatchObject({ type: "timing", turns: 2 });
     // Once in an answer; spaces are nothing either, and thoughts alone.
     expect((await talk("When does the pool open?", [" \n", "", "Never asked."])).steps).toEqual(["again", "end"]);
@@ -1328,7 +1328,7 @@ describe("what an answer looks up", () => {
     expect((await talk("When does the pool open?", ["", "At nine."], { turns: 1 })).steps).toEqual(["again", "end"]);
     const looked = await talk("When does the pool open?", [looking({ table: "Appointments" }), "", looking({ days: { from: today(), to: today() } }), "At nine."], { turns: 3 });
     expect(looked.steps).toEqual(["again", "again", "again", "end"]);
-    expect(looked.turn.messages[2]!.content.endsWith(EMPTY)).toBe(true);
+    expect(looked.turn.messages[2]!.content.endsWith(empty("Answer now, or look up what is still missing."))).toBe(true);
     const stop = new AbortController();
     stop.abort();
     expect((await replying(await quick("When does the pool open?"), ["", "Never asked."], { signal: stop.signal })).steps).toEqual(["end"]);
