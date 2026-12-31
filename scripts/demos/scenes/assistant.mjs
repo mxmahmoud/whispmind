@@ -9,7 +9,7 @@ import { by, t } from "../lib/words.mjs";
 
 // Room for the whole list in the chat: the German one is higher. The list goes to the lower edge.
 const { width, height, rows, widths } = by({
-  en: { width: 860, height: 516, rows: 7, widths: [100, 124, 120] },
+  en: { width: 940, height: 564, rows: 9, widths: [122, 148, 146] },
   de: { width: 990, height: 594, rows: 9, widths: [130, 160, 150] },
 });
 const SERVICE = `${process.env.SERVICE ?? "http://wm-service:9000"}/v1`;
@@ -22,6 +22,8 @@ await api("PUT", "/api/admin/settings", { aiRuns: true });
 await api("PATCH", "/api/admin/plugins/assistant", { enabled: true, values: { provider: "openai", address: SERVICE, model: "demo" } });
 // With a public form in the space, the list has three more lines on why it waits: this clip does without it.
 await api("DELETE", `/api/databases/${w.walk.id}/form`);
+// Ada trusts the others of the hotel's space: what she asked to delete is ticked then, and one press is left.
+await api("PUT", `/api/ai/spaces/${w.hotel}`, { trusted: true });
 const now = await page.evaluate(() => Date.now());
 const bookings = await addBookings(api, w, { now, rows, widths });
 // What seed.mjs deleted would stand in the trash above the bookings.
@@ -74,7 +76,7 @@ ask.say(t("It asks before it deletes"));
 await ask.hold(2.2);
 ask.hidden = false;
 // On the lower right of the button, so that its word stays readable.
-await ask.click(apply, 0.5, { dx: by({ en: 44, de: 64 }), dy: 8 });
+await ask.click(apply, 0.5, { dx: by({ en: 76, de: 96 }), dy: 8 });
 for (const name of ["Nora", "Felix"]) await until(ask, `${name} leaves the list`, async () => !(await row(name).isVisible()));
 ask.say(t("Gone from the list …"));
 await ask.move(aside, 0.4);
