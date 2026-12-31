@@ -235,9 +235,10 @@ export const de: Catalogue = {
   "ai.admin.guests": "Der Chat darf auch für Gäste Änderungen machen",
   "ai.admin.guestsHelp":
     "Bittet ein Gast im Chat um eine Änderung, wird sie dort gemacht, wo er bearbeiten darf. Dafür muss auch das Plugin „KI-Assistent“ Gäste zulassen. Gäste nutzen nie das Web.",
-  "ai.admin.intro": "Was die KI außer Antworten noch darf: Änderungen machen, im Web suchen und für Routinen arbeiten.",
+  "ai.admin.intro":
+    "Was die KI außer Antworten noch darf: Änderungen machen, im Web suchen und für Routinen arbeiten. Ihre Arbeit für eine Routine heißt KI-Ausführung.",
   "ai.admin.introMore":
-    "Was die KI für eine Routine tut, ist eine KI-Ausführung: mehrere Schritte und Modellaufrufe auf dem Server, die auch weiterlaufen, wenn niemand zusieht. Dienst, Modell, Schlüssel, Aufwand, Suchdienst und das tägliche Anfragelimit stellst du im Plugin „KI-Assistent“ ein.",
+    "Eine KI-Ausführung besteht aus mehreren Schritten und Modellaufrufen auf dem Server und läuft auch weiter, wenn niemand zusieht. Dienst, Modell, Schlüssel, Aufwand, Suchdienst und das tägliche Anfragelimit stellst du im Plugin „KI-Assistent“ ein.",
   "ai.admin.keepDays": "Details aufbewahren (Tage)",
   "ai.admin.keepDaysHelp": "Danach wird gelöscht, was fertige Ausführungen gelesen und in ihren Schritten notiert haben. Die Antworten bleiben.",
   "ai.admin.limits": "Limits",

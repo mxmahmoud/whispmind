@@ -236,9 +236,9 @@ export const tr: Catalogue = {
   "ai.admin.guestsHelp":
     "Açıkken, bir misafirin sohbette istediği değişiklik, misafirin düzenleyebildiği yerlerde yapılır. Yapay zekâ asistanı eklentisinin de misafirlere izin vermesi gerekir. Misafirler webi asla kullanamaz.",
   "ai.admin.intro":
-    "Yapay zekânın yanıt vermenin ötesinde yapabilecekleri: değişiklik yapmak, webde arama yapmak ve rutinler için çalışmak.",
+    "Yapay zekânın yanıt vermenin ötesinde yapabilecekleri: değişiklik yapmak, webde arama yapmak ve rutinler için çalışmak. Bir rutin için yaptığı işe yapay zekâ çalıştırması denir.",
   "ai.admin.introMore":
-    "Rutinin işi bir yapay zekâ çalıştırmasıdır: sunucuda, birkaç model çağrısıyla ilerleyen ve kimse bakmazken de süren adımlar. Hizmet, model, anahtar, düşünme düzeyi, arama hizmeti ve günlük istek sınırları Yapay zekâ asistanı eklentisinden ayarlanır.",
+    "Bir yapay zekâ çalıştırması sunucuda birkaç adımda, birkaç model çağrısıyla ilerler ve kimse bakmazken de sürer. Hizmet, model, anahtar, düşünme düzeyi, arama hizmeti ve günlük istek sınırları Yapay zekâ asistanı eklentisinden ayarlanır.",
   "ai.admin.keepDays": "Çalıştırma ayrıntılarının saklanacağı gün sayısı",
   "ai.admin.keepDaysHelp": "Bu süre dolunca, biten çalıştırmalara okuması için verilenler ve adımlarında alınan notlar silinir. Yanıtlar kalır.",
   "ai.admin.limits": "Sınırlar",

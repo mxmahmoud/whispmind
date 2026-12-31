@@ -227,9 +227,10 @@ export const it: Catalogue = {
   "ai.admin.guests": "Consenti alla chat di fare modifiche anche per gli ospiti",
   "ai.admin.guestsHelp":
     "L'assistente può modificare ciò che un ospite gli chiede nella chat, ma solo dove l'ospite può modificare. Anche il plugin Assistente IA deve ammettere gli ospiti. Gli ospiti non usano mai il web.",
-  "ai.admin.intro": "Ciò che l'IA può fare oltre a rispondere: fare modifiche, cercare sul web e lavorare per le routine.",
+  "ai.admin.intro":
+    "Ciò che l'IA può fare oltre a rispondere: fare modifiche, cercare sul web e lavorare per le routine. Il suo lavoro per una routine si chiama esecuzione di IA.",
   "ai.admin.introMore":
-    "Il lavoro di una routine è un'esecuzione di IA: passaggi sul server, con più chiamate al modello, che proseguono anche se nessuno guarda. Servizio, modello, chiave, impegno, servizio di ricerca e limiti giornalieri di richieste si impostano nel plugin Assistente IA.",
+    "Un'esecuzione di IA si svolge in più passaggi sul server, con più chiamate al modello, e prosegue anche se nessuno guarda. Servizio, modello, chiave, impegno, servizio di ricerca e limiti giornalieri di richieste si impostano nel plugin Assistente IA.",
   "ai.admin.keepDays": "Conserva i dettagli per (giorni)",
   "ai.admin.keepDaysHelp": "Dopo, viene eliminato ciò che le esecuzioni terminate hanno ricevuto da leggere e ciò che i loro passaggi hanno annotato. Le risposte restano.",
   "ai.admin.limits": "Limiti",

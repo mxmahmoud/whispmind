@@ -107,6 +107,8 @@ describe("Administration › AI", () => {
     expect(html).toContain("from a plugin, or from a tab that was open before the update. A person can also start at most 6 an hour and have 2 under way.");
     expect(html).toContain("The answers and web searches of the chat count toward the daily request limits of the AI assistant plugin instead.");
     expect(html).toContain("What the AI may do beyond answering: make changes, search the web and work for routines.");
+    // What a run is called, which the switches and limits below speak of, isn't behind the sign.
+    expect(html.split("data-help-sign")[1]).toContain("Its work for a routine is called an AI run.</p>");
     // No language still says that only runs use the web, or that the chat starts runs.
     for (const locale of LOCALES) {
       const said = (key: MessageKey) => tIn(locale, key, { perHour: 6, open: 2 });
@@ -115,6 +117,7 @@ describe("Administration › AI", () => {
       expect(said("ai.admin.runsPerDayHelp"), locale).toMatch(/plugin|eklenti|المكوّن/i);
       expect(said("ai.admin.runsPerDayMore"), locale).not.toMatch(/[{}]/);
       expect(said("ai.admin.intro"), locale).toMatch(/web|الويب/i);
+      expect(said("ai.admin.intro"), locale).toMatch(/AI run\.|KI-Ausführung\.|exécution d'IA\.|ejecución de IA\.|esecuzione di IA\.|yapay zekâ çalıştırması denir\.|«عملية تشغيل للذكاء الاصطناعي»\./);
     }
   });
 

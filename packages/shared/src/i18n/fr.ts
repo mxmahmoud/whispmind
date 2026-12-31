@@ -232,9 +232,10 @@ export const fr: Messages = {
   "ai.admin.guests": "Autoriser aussi le chat à faire des modifications pour les invités",
   "ai.admin.guestsHelp":
     "Le chat peut alors modifier, à la demande d'un invité, ce que cet invité a le droit de modifier. Le plugin Assistant IA doit aussi accepter les invités. Les invités n'utilisent jamais le web.",
-  "ai.admin.intro": "Ce que l'IA peut faire au-delà de répondre : modifier, chercher sur le web et travailler pour les routines.",
+  "ai.admin.intro":
+    "Ce que l'IA peut faire au-delà de répondre : modifier, chercher sur le web et travailler pour les routines. Son travail pour une routine s'appelle une exécution d'IA.",
   "ai.admin.introMore":
-    "Le travail d'une routine est une exécution d'IA : des étapes sur le serveur, avec plusieurs appels au modèle, qui se poursuivent quand personne ne regarde. Le service, le modèle, la clé, l'effort, le service de recherche et les limites quotidiennes de demandes se règlent dans le plugin Assistant IA.",
+    "Une exécution d'IA se fait en plusieurs étapes sur le serveur, avec plusieurs appels au modèle, et se poursuit quand personne ne regarde. Le service, le modèle, la clé, l'effort, le service de recherche et les limites quotidiennes de demandes se règlent dans le plugin Assistant IA.",
   "ai.admin.keepDays": "Jours de conservation des détails",
   "ai.admin.keepDaysHelp": "Ensuite, ce que les exécutions terminées ont reçu à lire et ce que leurs étapes ont noté est supprimé. Les réponses restent.",
   "ai.admin.limits": "Limites",
