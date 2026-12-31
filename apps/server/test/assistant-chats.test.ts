@@ -7,7 +7,7 @@ import { pages } from "../src/db/schema.js";
 import { RECORDS_MAX_BYTES } from "../src/plugins.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 // @ts-expect-error plain JavaScript plugin
-import { ANSWER_ROOM, answerData, ASKED_WEB, chatTitle, consentKept, MAX_CHAT_MESSAGES, turns, turnsRead } from "../plugins/assistant/chats.js";
+import { ANSWER_ROOM, answerData, ASKED_WEB, chatTitle, consentKept, CUT_OFF, MAX_CHAT_MESSAGES, newestAnswer, NO_ANSWER, NO_WORDS, turns, turnsRead } from "../plugins/assistant/chats.js";
 // @ts-expect-error plain JavaScript plugin
 import { DROP_MARK, ERROR_MARK, recorded, SOURCES_MARK, storedAnswer, THINK_MARK } from "../plugins/assistant/server.js";
 
@@ -198,7 +198,7 @@ describe("AI assistant: conversations kept on the server", () => {
     expect((await chatOf(boris, chat.id)).chat.count).toBe(4);
   });
 
-  it("keeps an answer the person stopped, and an error, and leaves failed turns out of what the model is given", async () => {
+  it("keeps an answer the person stopped, and an error, and tells the model that no answer came to a question that failed", async () => {
     await enable({ provider: "openai", address: `${base}/v1`, askWorkspace: true });
     const page = await boris.createPage(await boris.personalWorkspace(), "Notes");
     const chat = await newChat(boris, { scope: "page", pageId: page });
@@ -244,17 +244,23 @@ describe("AI assistant: conversations kept on the server", () => {
     expect(kept[3].error).toBeUndefined();
     expect((await chatOf(boris, chat.id)).chat.busy).toBe(false);
 
-    // The next question goes with the stopped answer, not with the one that failed.
+    // The next question goes with the stopped answer, and with the one that failed: "try again" may be about it.
     reply = answerWith("Suite.");
     const third = await boris.post(`${A}/chat`, { chatId: chat.id, question: "Troisième ?", text: "Texte." });
     expect(third.statusCode, third.body).toBe(200);
     const sent = modelCalls().pop()!.body.messages;
     expect(sent.map((m: { role: string; content: string }) => [m.role, m.content.replace(/^<page-[\s\S]*?\n\n/, "")])).toEqual([
       ["system", expect.any(String)],
+      ["user", "Première ?"],
+      ["assistant", NO_ANSWER],
       ["user", "Deuxième ?"],
       ["assistant", "Début "],
       ["user", "Troisième ?"],
     ]);
+    // Asked again in the same words, it is given once.
+    expect((await boris.post(`${A}/chat`, { chatId: chat.id, question: "Première ?", text: "Texte." })).statusCode).toBe(200);
+    const again = modelCalls().pop()!.body.messages as { content: string }[];
+    expect([again.filter((m) => m.content.endsWith("Première ?")).length, again.some((m) => m.content === NO_ANSWER)]).toEqual([1, false]);
   }, 20_000);
 
   it("ends the request to the service when the person leaves before its first byte, and keeps that it was stopped", async () => {
@@ -500,7 +506,7 @@ describe("AI assistant: what is kept of an answer", () => {
     for await (const _ of broken) void _;
   });
 
-  it("titles a conversation after its first question, and gives the model only the turns that were answered", () => {
+  it("titles a conversation after its first question, and gives the model the turns that were answered, or that failed", () => {
     expect(chatTitle("\n  Combien   coûte la toiture ?\nEt le reste ?")).toBe("Combien coûte la toiture ?");
     const long = `${"mot ".repeat(30)}fin`;
     expect(chatTitle(long).length).toBeLessThanOrEqual(80);
@@ -518,13 +524,31 @@ describe("AI assistant: what is kept of an answer", () => {
         { role: "user", content: "4" },
         { role: "assistant", content: "   " },
         { role: "user", content: "5" },
+        { role: "assistant", content: "cinq en", error: "Coupé" },
+        { role: "user", content: "6" },
+        { role: "assistant", content: "", way: "quick", answer: "a1" },
+        { role: "user", content: "7" },
       ]),
     ).toEqual([
       { role: "user", content: "1" },
       { role: "assistant", content: "un" },
+      { role: "user", content: "2" },
+      { role: "assistant", content: NO_ANSWER },
       { role: "user", content: "3" },
       { role: "assistant", content: "trois en partie" },
+      { role: "user", content: "5" },
+      { role: "assistant", content: `cinq en\n\n${CUT_OFF}` },
+      { role: "user", content: "6" },
+      { role: "assistant", content: NO_WORDS },
     ]);
+    // Asked again, now or later on, the one that failed is given once.
+    const failed = [{ role: "user", content: "2" }, { role: "assistant", content: "", error: "Refusé", way: "quick" }];
+    expect(turns([...failed, { role: "user", content: " 2 " }, { role: "assistant", content: "deux" }])).toEqual([{ role: "user", content: " 2 " }, { role: "assistant", content: "deux" }]);
+    expect(turns([failed[0], { role: "assistant", content: "", way: "quick", cut: true, made: false }])).toEqual([{ role: "user", content: "2" }, { role: "assistant", content: NO_ANSWER }]);
+    expect([turns(failed, "2"), turns(failed, "Encore")]).toEqual([[], [{ role: "user", content: "2" }, { role: "assistant", content: NO_ANSWER }]]);
+    // Those are the app's own words, and nothing that the person could go on from ("add it anyway").
+    expect(turnsRead(failed)).toEqual([{ role: "user", content: "2" }, { role: "assistant", content: NO_ANSWER, outside: false }]);
+    expect(newestAnswer([{ role: "user", content: "1" }, { role: "assistant", content: "un", answer: "a1" }, ...failed])).toBe("a1");
   });
 
   it("keeps the question an answer stopped with in place of its text, and tells the model that the assistant had asked", () => {
@@ -557,8 +581,8 @@ describe("AI assistant: what is kept of an answer", () => {
     expect(turns(list)).toEqual([asked, { role: "assistant", content: ASKED_WEB }, { role: "user", content: "And the list?" }, { role: "assistant", content: "Milk." }]);
     // With what each had read, which is known of the one that asked too.
     expect(turnsRead(list)).toEqual([asked, { role: "assistant", content: ASKED_WEB, outside: false }, { role: "user", content: "And the list?" }, { role: "assistant", content: "Milk.", outside: false }]);
-    // One that failed is left out, whatever it had asked.
-    expect(turns([asked, { ...waiting, error: "Refused" }])).toEqual([]);
+    // One that failed says so, whatever it had asked.
+    expect(turns([asked, { ...waiting, error: "Refused" }])).toEqual([asked, { role: "assistant", content: NO_ANSWER }]);
     // Once another question has followed, the message says only that it had asked: the model is told the same.
     const { consent: _, ...once } = { ...waiting, asked: "web" };
     expect(turns([asked, once, ...list.slice(2)])).toEqual(turns(list));
