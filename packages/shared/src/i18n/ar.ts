@@ -1320,8 +1320,8 @@ export const ar: Catalogue = {
     other: "استُبعد {count} اقتراح لأنها بانتظار الموافقة في نتيجة سابقة.",
   },
   "automation.aiAddField": "إضافة قيمة",
-  "automation.aiCost":
-    "تعمل الخطوة في الخلفية وتُحتسب ضمن حدودك اليومية، وتعمل الخطوات التالية بعد انتهائها. يُرسَل ما تقرؤه إلى خدمة الذكاء الاصطناعي المعدّة لهذا الخادم.",
+  "automation.aiCost": "يُرسَل ما تقرؤه الخطوة إلى خدمة الذكاء الاصطناعي المعدّة لهذا الخادم. وتُحتسب الخطوة ضمن حدودك اليومية.",
+  "automation.aiCostMore": "تعمل الخطوة في الخلفية، وتعمل الخطوات التالية بعد انتهائها.",
   "automation.aiDepth": "العمق",
   "automation.aiDepth.checked": "مع المراجعة والتصحيح",
   "automation.aiDepth.quick": "سريع",
@@ -1344,8 +1344,8 @@ export const ar: Catalogue = {
   "automation.aiFieldType.url": "عنوان ويب",
   "automation.aiFieldsHint": "يمكن للخطوات التالية استخدام هذه القيم: «إدراج قيمة»، ثم «من الذكاء الاصطناعي».",
   "automation.aiInstructions": "تعليمات للذكاء الاصطناعي",
-  "automation.aiInstructionsHint":
-    "صِف المطلوب. لا يمكن هنا إدراج سوى «اليوم» و«الآن»، لأن محتوى الصف يُقرأ على أنه بيانات لا تعليمات. اختر أدناه ما يمكن للخطوة قراءته.",
+  "automation.aiInstructionsHint": "صِف المطلوب. اختر أدناه ما يمكن للخطوة قراءته.",
+  "automation.aiInstructionsMore": "لا يمكن هنا إدراج سوى «اليوم» و«الآن»، لأن محتوى الصف يُقرأ على أنه بيانات لا تعليمات.",
   "automation.aiNoDatabase": "اختر قاعدة البيانات التي تضيف إليها خطوة الذكاء الاصطناعي الصفوف.",
   "automation.aiNoService": "لم تُعدّ أي خدمة ذكاء اصطناعي بعد، لذا تُتخطى الخطوة إلى أن يضيف المسؤول خدمة.",
   "automation.aiRemoveField": "إزالة هذه القيمة",
@@ -1358,8 +1358,8 @@ export const ar: Catalogue = {
   "automation.aiRowUrlHint": "تتطلب قراءة عنوان ويب الوصول إلى الويب، ويسمح به المسؤول. لا يُقرأ أي عنوان ما دامت استمارة عامة تطلب هذا العمود.",
   "automation.aiRowUrlNone": "بلا عمود",
   "automation.aiRowsDatabase": "إضافة الصفوف إلى",
-  "automation.aiRowsHint":
-    "يملأ الذكاء الاصطناعي الأعمدة الأخرى، وتُستبعد الصفوف الموجودة في قاعدة البيانات. يمكن للخطوات التالية استخدام عدد الصفوف المضافة وأسمائها.",
+  "automation.aiRowsHint": "يملأ الذكاء الاصطناعي الأعمدة الأخرى، وتُستبعد الصفوف الموجودة في قاعدة البيانات.",
+  "automation.aiRowsMore": "يمكن للخطوات التالية استخدام عدد الصفوف المضافة وأسمائها.",
   "automation.aiRowsValues": "قيم تحددها أنت، وهي نفسها في كل صف",
   "automation.aiRunHide": "إخفاء تشغيل الذكاء الاصطناعي",
   "automation.aiRunRows": {
@@ -4775,7 +4775,6 @@ export const ar: Catalogue = {
   "routine.when.columns": "هذه الأعمدة فقط (دون اختيار: أي عمود)",
   "routine.when.dateHint": "العنصر المتكرر يُحتسب مرة واحدة، عند أول تاريخ له.",
   "routine.when.days": "الأيام",
-  "routine.when.help": "المساعدة",
   "routine.when.manualHint": "لا يعمل إلا عندما تختار «{button}».",
   "routine.when.noDatabaseLater": "لربطه بقاعدة بيانات، أنشئ روتينًا جديدًا.",
   "routine.when.nthTime": "الوقت {n}",

@@ -10,7 +10,7 @@ vi.mock("../src/lib/api", async (original) => ({ ...(await original<object>()), 
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: standIn.user }) }));
 vi.mock("../src/lib/confirm", () => ({ askConfirm: (message: string) => standIn.confirm(message), showAlert: (message: string) => standIn.alert(message) }));
 
-import { propsOf } from "./fakeDom";
+import { inSight, propsOf } from "./fakeDom";
 import { RoutineEditor } from "../src/routines/RoutineEditor";
 import {
   all, automation, choose, chosen, click, draw, one, radio, radios, rows, section, settled, setup, standIn, store, teardown, toggleRow, type,
@@ -129,14 +129,13 @@ describe("the five choices", () => {
 });
 
 describe("help on a phone", () => {
-  it("waits behind a button, for the calendar and for a date", async () => {
+  it("waits behind the help sign, for the calendar and for a date", async () => {
     for (const [choice, key] of [["change", "routine.when.calendarHint"], ["date", "routine.when.dateHint"]] as const) {
       setup({ small: true });
       await create("db1");
       await choose(radio(choice));
-      expect(section("when").textContent).not.toContain(t(key));
-      await click(one("[data-routine-help]"));
-      expect(section("when").textContent).toContain(t(key));
+      expect(inSight(section("when"))).not.toContain(t(key));
+      expect(one("[data-help-text]").textContent).toBe(t(key));
       await teardown();
     }
     setup();
@@ -146,7 +145,7 @@ describe("help on a phone", () => {
     await create("db1");
     await choose(radio("change"));
     expect(section("when").textContent).toContain(t("routine.when.calendarHint"));
-    expect(all("[data-routine-help]")).toHaveLength(0);
+    expect(all("[data-help-sign]")).toHaveLength(0);
   });
 });
 

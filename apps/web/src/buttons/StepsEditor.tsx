@@ -1252,7 +1252,7 @@ function WebhookAddress({ children }: { children: ReactNode }) {
   const rule = policy && t(!policy.enabled ? "button.webhooksOff" : policy.privateNetworks ? "button.webhookPolicyAllowed" : "button.webhookPolicyBlocked");
   return (
     <>
-      <BehindInfo help={rule}>{children}</BehindInfo>
+      <BehindInfo about={t("button.webhookUrl")} help={rule}>{children}</BehindInfo>
       {policy && !policy.enabled && (
         <p className="text-xs text-amber-700 dark:text-amber-400" data-webhooks-off>
           {t("routine.step.webhooksOff")}

@@ -1,6 +1,7 @@
-import { useId, useState, type ComponentProps, type ReactNode } from "react";
-import { Info, Plus, X } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+import { Plus, X } from "lucide-react";
 import { t } from "@whispmind/shared";
+import { HelpSign } from "../components/HelpSign";
 import { dirFor } from "../lib/direction";
 
 // What an open step of a routine shares with the rows of the overlay around it. The button editor draws none of this.
@@ -81,36 +82,18 @@ export function PersonChip({ name, onRemove }: { name: string; onRemove: () => v
 }
 
 /**
- * Help longer than a line, behind a button at the end of the field it is about (as "When" has it on a phone). Without
- * help there is no button, and the field stays the same one when the help comes later.
+ * Help longer than a line, behind the help sign at the end of the field it is about (as "When" has it on a phone). Without
+ * help there is no sign, and the field stays the same one when the help comes later.
  */
-export function BehindInfo({ help, children }: { help?: ReactNode; children: ReactNode }) {
-  const [shown, setShown] = useState(false);
-  const id = useId();
+export function BehindInfo({ about, help, children }: { about: string; help?: ReactNode; children: ReactNode }) {
   return (
-    <div>
-      <div className="flex items-start gap-1">
-        <div className="min-w-0 flex-1">{children}</div>
-        {help && (
-          // Beside the field, not beside the name above it.
-          <button
-            type="button"
-            className={`mt-4.5 ${SIGN}`}
-            aria-label={t("routine.when.help")}
-            title={t("routine.when.help")}
-            aria-expanded={shown}
-            aria-controls={shown ? id : undefined}
-            onClick={() => setShown(!shown)}
-            data-routine-help
-          >
-            <Info size={16} aria-hidden />
-          </button>
-        )}
-      </div>
-      {help && shown && (
-        <div id={id} className={`mt-1 space-y-1 ${HINT}`}>
-          {help}
-        </div>
+    <div className="flex items-start gap-1">
+      <div className="min-w-0 flex-1">{children}</div>
+      {help && (
+        // Beside the field, not beside the name above it.
+        <span className="mt-4.5 flex h-11 items-center md:h-8.5">
+          <HelpSign about={about}>{help}</HelpSign>
+        </span>
       )}
     </div>
   );

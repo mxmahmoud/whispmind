@@ -18,6 +18,7 @@ import {
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { aiInfoQuery } from "../ai/hooks";
+import { LineWithHelp } from "../components/HelpSign";
 import { Button, Select } from "../components/ui";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { ownColumns } from "../routines/rowsFound";
@@ -103,7 +104,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
       {text}
     </label>
   );
-  const hint = (text: string) => <p className="text-xs text-neutral-500 dark:text-neutral-400">{text}</p>;
+  const hint = (text: ReactNode) => <p className="text-xs text-neutral-500 dark:text-neutral-400">{text}</p>;
   const warning = (text: string) => (
     <p className="text-xs text-amber-700 dark:text-amber-400" role="note">
       {text}
@@ -120,16 +121,23 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
   const resultHint = { text: "automation.aiTextHint", fields: "automation.aiFieldsHint", rows: "automation.aiRowsHint" } as const;
   const settings = (children: ReactNode) =>
     compact ? (
-      <BehindInfo
-        help={
-          <>
-            <p>{t(resultHint[output.kind])}</p>
-            <p>{t("automation.aiCost")}</p>
-          </>
-        }
-      >
-        {children}
-      </BehindInfo>
+      <>
+        <BehindInfo
+          about={t("automation.aiResult")}
+          help={
+            <>
+              <span className="mb-1.5 block">
+                {t(resultHint[output.kind])} {output.kind === "rows" && t("automation.aiRowsMore")}
+              </span>
+              <span className="block">{t("automation.aiCostMore")}</span>
+            </>
+          }
+        >
+          {children}
+        </BehindInfo>
+        {/* What goes to another service, and what is counted, stays in sight. */}
+        {hint(t("automation.aiCost"))}
+      </>
     ) : (
       children
     );
@@ -139,7 +147,13 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
       {problem && warning(t(problem))}
       <div className="space-y-1">
         {label(t("automation.aiInstructions"), instructions)}
-        {hint(t(compact ? "routine.what.onlyTodayNow" : "automation.aiInstructionsHint"))}
+        {hint(
+          compact ? (
+            t("routine.what.onlyTodayNow")
+          ) : (
+            <LineWithHelp about={t("automation.aiInstructions")} text={t("automation.aiInstructionsHint")} more={t("automation.aiInstructionsMore")} />
+          ),
+        )}
       </div>
 
       {!hideSources &&
@@ -353,7 +367,8 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
               <RowsFound key={output.databaseId} value={output} onChange={setOutput} database={target} />
             </div>,
           )}
-          {!compact && hint(t("automation.aiRowsHint"))}
+          {!compact &&
+            hint(<LineWithHelp about={t("automation.aiResult.rows")} text={t("automation.aiRowsHint")} more={t("automation.aiRowsMore")} />)}
           {target && (
             <>
               <span className="block text-xs text-neutral-500 dark:text-neutral-400">{t("automation.aiRowsValues")}</span>
@@ -363,7 +378,8 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
         </div>
       )}
 
-      {!compact && hint(t("automation.aiCost"))}
+      {!compact &&
+        hint(<LineWithHelp about={t("button.step.ai")} text={t("automation.aiCost")} more={t("automation.aiCostMore")} />)}
     </div>
   );
 }
