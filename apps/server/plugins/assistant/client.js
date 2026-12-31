@@ -1777,8 +1777,7 @@ const ASKING = "whispmind-assistant-asking";
 const INFO_AGAIN = [5000, 15_000, 60_000];
 /** How long the app comes back to it (ms). */
 const BACK_WITHIN = 3_600_000;
-/** The effort last chosen for a conversation, and whether the administrator has dismissed the note on the effort setting. */
-const EFFORT = "whispmind-assistant-effort";
+/** Whether the administrator has dismissed the note on the effort setting. */
 const HINT = "whispmind-assistant-effort-hint";
 /** Set once a question was asked from this browser: the note on what is sent where is then behind its button. */
 const ASKED = "whispmind-assistant-asked";
@@ -1805,8 +1804,16 @@ const LEGACY_KEYS = [
   ["nootion-assistant-language", LAST_LANGUAGE],
 ];
 
+/** Once held the effort chosen last, for every new conversation: whoever had chosen "Maximum" one day waited for each answer from then on. */
+const LAST_EFFORT = "whispmind-assistant-effort";
+
 /** Moves each key saved under the former name to its new key (unless the new one is already set), then removes it. */
 function migrateStorage() {
+  try {
+    localStorage.removeItem(LAST_EFFORT);
+  } catch {
+    // No storage: nothing is kept.
+  }
   for (const [legacy, key] of LEGACY_KEYS) {
     try {
       const value = localStorage.getItem(legacy);
@@ -2036,10 +2043,10 @@ export function whenText(at, now, locale) {
  * that what was changed before stays, `texts.consentGone` that a question of
  * the assistant is no longer asked, `texts.restarted` and `texts.restartedChanged` that the server was started anew in the
  * middle of the answer, and that nothing was changed, or that what was stays; `describe(error)` puts an error in words;
- * `remember(effort)` keeps the effort chosen; `asking` keeps which question is being answered for the next time the app is
+ * `asking` keeps which question is being answered for the next time the app is
  * opened (`get()`, `set(value)`, null for none); `wait(ms)` is for tests.
  */
-export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, effort = "default", remember = () => {}, asking = { get: () => null, set: () => {} }, wait }) {
+export function createEngine({ api, stream, info, refresh = () => {}, onEnd = () => {}, texts, describe = messageOf, asking = { get: () => null, set: () => {} }, wait }) {
   const pause = wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   /** Those who wait to look again at an answer, to be called when that is worth it at once (see `wake`). */
   const sleepers = new Set();
@@ -2055,7 +2062,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
   const sessions = new Map();
   const listeners = new Set();
   let version = 0;
-  let lastEffort = effort;
   const bump = () => {
     version++;
     for (const l of [...listeners]) l();
@@ -2110,7 +2116,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     pageId: scope === "page" ? pageId : null,
     chatId: null,
     title: "",
-    effort: effortValue(info()?.efforts, lastEffort),
+    // Each conversation has its own: another one than this was chosen in it.
+    effort: "default",
     messages: [],
     running: false,
     loading: false,
@@ -2503,7 +2510,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
 
   /** What a request for this session carries, in a kept conversation or not. */
   function bodyOf(S, question, askId, data, history, kept) {
-    const more = { askId, effort: S.effort, ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
+    // A spoken question is answered at the fast effort, unless the person chose another one in this very conversation.
+    const more = { askId, effort: S.effort, ...(S.effort === "default" ? {} : { effortChosen: true }), ...(data.way === "quick" ? quickBody(S, data, kept) : {}) };
     if (kept) {
       return { chatId: S.chatId, question, ...more, ...(S.scope === "page" ? { title: data.title ?? "", text: data.text ?? "" } : {}) };
     }
@@ -2914,8 +2922,6 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     async setEffort(S, value) {
       if (!KNOWN_EFFORTS.includes(value)) return;
       S.effort = value;
-      lastEffort = value;
-      remember(value);
       bump();
       if (!S.chatId) return;
       try {
@@ -3546,20 +3552,6 @@ export async function activate(whispmind) {
           // The answer is found in the history.
         }
       },
-    },
-    effort: (() => {
-      try {
-        return localStorage.getItem(EFFORT) ?? "default";
-      } catch {
-        return "default";
-      }
-    })(),
-    remember: (value) => {
-      try {
-        localStorage.setItem(EFFORT, value);
-      } catch {
-        // Kept until the app is reloaded.
-      }
     },
     describe,
     // An answer that came while its conversation was not on screen: a dot on the round button until it is.
