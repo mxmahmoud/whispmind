@@ -160,7 +160,9 @@ import { getInstanceSettings } from "./settings.js";
  * Texts from outside (ai-outside.ts) are given at once only when the message is about them, whatever it asks and whoever presses: it names
  * their database, holds the whole title of the row or page, is about the open page, or asks about days or reminders. One such row makes
  * every change of the answer wait, and what is written after a press carries the mark on: rows that a routine brings from the web must
- * not do that to "what can you see?", nor to a note that shares a word with one of them. The rows that calendars and forms bring are given to no request at all while changes are made at once.
+ * not do that to "what can you see?", nor to a note that shares a word with one of them. While changes are made at once, a request that
+ * only may mean such a text isn't given it: not where the title is a single word, nor where it names a database of the person's own that
+ * will do, nor for a reminder. The rows that calendars and forms bring are then given to no request at all.
  *
  * So it is with earlier answers that rest on such texts. A question is given all of them, a request only when it points back at the last one in
  * plain words ("write that down", ai-back-words.ts), or is given such a text anyway. Where each change waits for a press, or it was about
@@ -1036,9 +1038,11 @@ const WORD_SIGN = "[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{N}
 const holdsName = (text: string, name: string): boolean =>
   new RegExp(`(?<!${WORD_SIGN})${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!${WORD_SIGN})`, "u").test(text);
 
-/** Words that mean the page that is open. French "ici" and Italian "qui" among them, not "qui" alone where a French question begins with it. */
+/** Words that mean the page that is open. */
 const OPEN_NAMED =
-  /(?<![\p{L}\p{N}])(?:this (?:page|list|table|database)|here|(?:diese[rnms]?|die offene|der offenen) (?:seite|liste|tabelle|datenbank)|hier|cette (?:page|liste)|ce tableau|ici|esta (?:pagina|lista|tabla)|aqui|questa (?:pagina|lista|tabella)|(?<!^)qui|qua|bu (?:sayfa|liste|tablo)\p{L}*|bura(?:ya|da|dan)?|هذه (?:الصفحه|القايمه)|هذا الجدول|هنا)(?![\p{L}\p{N}])/u;
+  /(?<![\p{L}\p{N}])(?:this (?:page|list|table|database)|(?:diese[rnms]?|die offene|der offenen) (?:seite|liste|tabelle|datenbank)|cette (?:page|liste)|ce tableau|esta (?:pagina|lista|tabla)|questa (?:pagina|lista|tabella)|bu (?:sayfa|liste|tablo)\p{L}*|هذه (?:الصفحه|القايمه)|هذا الجدول)(?![\p{L}\p{N}])/u;
+/** "Here", which may mean it, or the room somebody stands in. Not Italian "qui" at the start, where a French question begins with it. */
+const HERE_NAMED = /(?<![\p{L}\p{N}])(?:here|hier|ici|aqui|(?<!^)qui|qua|bura(?:ya|da|dan)?|هنا)(?![\p{L}\p{N}])/u;
 
 const TEMPLATE_WORDS = /template|vorlage|modele|plantilla|modello|sablon|قالب|قوالب/;
 
@@ -2290,11 +2294,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // anyway. A reminder is applied without one, whoever presses for the rest: the words of others must not be what makes it wait.
     const all = !reminds && toKnow;
     const askEach = !reminds && !applies;
+    /** Something is to be done, and at once: what only may be about a text from outside isn't given it, and can look it up. */
+    const quiet = !all && !askEach;
+    /** Something is to be done, and it asks to be told something as well: "What is on tomorrow? And add milk to the list." */
+    const asksToo = !toKnow && asksBeside(question);
     // Asked to do something, the words of others are given only when the question names a place of theirs, or nothing of the person's own
     // fits it: a reminder needs no place that would.
     const isMine = (id: string) => isOwn(places.page(id));
     const hasOwnNames = (id: string) => isOwn(places.names(id));
-    const ownFits = byName.some(hasOwnNames) || matches.some((p) => isMine(p.id));
+    const ownNamed = byName.some(hasOwnNames);
+    const ownFits = ownNamed || matches.some((p) => isMine(p.id));
     const spaces = db.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).where(inArray(workspaces.id, memberWorkspaceIds(db, userId))).all();
     /** Not the person's own, but in a database of theirs that the question names: an imported row, or one that a guest may write in. */
     const inNamed = (id: string) => !isMine(id) && !places.page(id).strangers && byName.includes(databaseOfRow(db, id) ?? "");
@@ -2303,7 +2312,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const says = (name: string) => fold(name).length >= 3 && askedFor.includes(fold(name));
     const namesOthers =
       matches.some((p) => p.kind === "row" && inNamed(p.id)) ||
-      (byName.length > 0 && !byName.some(hasOwnNames)) ||
+      (byName.length > 0 && !ownNamed) ||
       named.some((id) => !hasOwnNames(id)) ||
       spaces.some((space) => says(space.name) && !isOwn(places.space(space.id))) ||
       linked.some((id) => !isMine(id)) ||
@@ -2330,26 +2339,36 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const daysBefore = all && askedBefore !== undefined && (asksOfDays(askedBefore) || asksWhen(askedBefore));
     const when = all && asksWhen(question);
     const pointing = (all || !ownFits) && speaksOfSomething(question);
-    /** Whether the message is about the page that is open: it was asked about that page, or says so; and a question may be about whatever is in sight. */
-    const ofOpen = !!current && (!!input.page || all || OPEN_NAMED.test(askedFor));
     const openIsBase = !!current && readable.chain(current)[0]?.kind === "database";
-    /** Whether the open page shows it, and the message may be about that: a row of it or of a database on it, or a page below it. */
-    const isInSight = ({ parentId }: ChainEntry): boolean =>
-      ofOpen && (all || !ownFits) && !!parentId && (parentId === current ? openIsBase || !!input.page : !!input.page && onPage.includes(parentId));
-    const isNamed = (id: string) => byName.includes(id) || (named.includes(id) && holdsName(askedFor, fold(known.get(id)?.title ?? "")));
+    /**
+     * Whether the message is about the page that is open: it was asked about that page, or says so; and a question may be about whatever is in
+     * sight. "Here" is enough where nothing waits for it, and for a database, which can't be written to unread.
+     */
+    const ofOpen = !!current && (!!input.page || all || OPEN_NAMED.test(askedFor) || ((askEach || openIsBase) && HERE_NAMED.test(askedFor)));
     const fitted = new Set(matches.map((p) => p.id));
-    /** Whether the message holds a title, or nearly all of its words: one word that both have says nothing. */
-    const holdsTitle = (title: string): boolean => {
-      const [name, hit] = [fold(title), wordsHit(title, words)];
-      return (name.length >= 3 && askedFor.includes(name) && holdsName(askedFor, name)) || (hit > 1 && hit * 3 >= wordsOf(title).length * 2);
+    /** Whether the open page shows it, and the message may be about that: a row of it or of a database on it, or a page below it. */
+    const isInSight = ({ id, parentId }: ChainEntry): boolean =>
+      ofOpen && (all || !ownFits) && (!quiet || pointing || fitted.has(id)) && !!parentId && (parentId === current ? openIsBase || !!input.page : !!input.page && onPage.includes(parentId));
+    /** Whether the message names a database: by its whole title, or by a word of it, which one of their own that has it too means as well. */
+    const isNamed = (id: string) => (named.includes(id) && holdsName(askedFor, fold(known.get(id)?.title ?? ""))) || (byName.includes(id) && !(quiet && ownNamed && !hasOwnNames(id)));
+    /** Whether the message holds a title, or nearly all of its words: one word that both have says nothing, nor does a title of one word (`short`) for a request. */
+    const holdsTitle = (title: string, short = !quiet): boolean => {
+      const [name, long, hit] = [fold(title), wordsOf(title).length, wordsHit(title, words)];
+      return (name.length >= 3 && (short || long > 1) && askedFor.includes(name) && holdsName(askedFor, name)) || (hit > 1 && hit * 3 >= long * 2);
     };
     const isMeant = (id: string): boolean => {
       const [page] = readable.chain(id);
-      if (!page || ofDays || linked.includes(id) || (ofOpen && id === current)) return !!page;
-      if (page.kind === "database" ? isNamed(id) : holdsTitle(page.title)) return true;
+      if (!page || ofDays || linked.includes(id)) return !!page;
+      // A reminder that waited for a press might come too late, and needs no place: it is given them only where the message names one of others.
+      if (reminds && !namesOthers && !goesOn) return false;
+      if (ofOpen && id === current) return true;
+      // The open page can be written to unread, again and again: to name it, or to have written to it last, isn't to ask what stands there.
+      if (quiet && id === current && page.kind !== "database") return goesOn;
+      // What is to go into a database of their own may well be called like something elsewhere.
+      if (page.kind === "database" ? isNamed(id) : !(quiet && ownNamed) && holdsTitle(page.title)) return true;
       // Of a database that a request names, the rows that fit it; a question may be about any of them.
       if (page.kind === "row" && page.parentId && isNamed(page.parentId) && (all || fitted.has(id))) return true;
-      return isInSight(page) || ((when || goesOn) && fitted.has(id)) || (goesOn && before.includes(id)) || (daysBefore && before.includes(id)) || ((goesOn || pointing) && touched.includes(id));
+      return isInSight(page) || ((when || goesOn) && fitted.has(id)) || ((goesOn || daysBefore) && before.includes(id)) || ((goesOn || pointing) && touched.includes(id));
     };
     /** What was left out as it came from outside, and isn't what the message is about; and whether the name of an account was. */
     const outsideLeft = new Set<string>();
@@ -2442,12 +2461,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     /** Rows beyond those that were looked at, in databases that can't be named. */
     let unsaid = 0;
     /**
-     * Says how many rows and other places were left out as they came from outside, and how many of these fit the message. To a question the
-     * list isn't whole without them. A request mostly needs none: one that is looked up without need would make its changes wait after all.
+     * Says how many rows and other places were left out as they came from outside, and how many of these fit the message. To a question, be
+     * it beside something to be done, the list isn't whole without them. A request mostly needs none: one that is looked up without need
+     * would make its changes wait after all.
      */
     const outsideSaid = (look: boolean): string[] => {
       const left = [...outsideLeft].filter((id) => id !== current);
-      const others = left.filter((id) => readable.chain(id)[0]?.kind !== "row").length;
+      const kinds = left.map((id) => readable.chain(id)[0]?.kind);
+      const others = kinds.filter((kind) => kind !== "row").length;
       const rows = left.length - others + unsaid;
       const of = [
         ...(rows ? [`${rows} ${rows === 1 ? "row" : "rows"}`] : []),
@@ -2455,20 +2476,19 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
         ...(namesLeft ? ["names of people"] : []),
       ];
       if (!of.length) return [];
-      const fit = left.filter((id) => fitted.has(id)).length;
-      const said = `Left out here, as it came from outside (a file, the web, a calendar, a form, a guest) and the message doesn't name it: ${of.join(" and ")}.`;
-      const forQuestion = [
-        ...(rows ? [`The list of rows isn't whole without them: ${look ? "look up the days or the database before you say that nothing is on or that something isn't there" : "say so when it may matter"}.`] : []),
-        ...(fit ? [`${fit} of these ${fit === 1 ? "fits" : "fit"} the message, too${look ? ": look up what may be meant" : ""}.`] : []),
-      ];
+      const fit = left.filter((id) => fitted.has(id) || byName.includes(id)).length;
+      const said = `Left out here, as it came from outside (a file, the web, a calendar, a form, a guest) and the message doesn't clearly ask for it: ${of.join(" and ")}.`;
+      // Of a database whose name is left out, nobody has said how many rows it has.
+      const notWhole = rows || kinds.includes("database") ? [`The list of rows isn't whole without them: ${look ? "look up the days or the database before you say that nothing is on or that something isn't there" : "say so when it may matter"}.`] : [];
+      const forQuestion = fit ? [`${fit} of these ${fit === 1 ? "fits" : "fit"} the message, too${look ? ": look up what may be meant" : ""}.`] : [];
       const forRequest = look
         ? [
-            "What is only to be written down or added needs none of it: look it up only when the message is about something that is there already and isn't given here.",
+            "What is only to be written down or added needs none of it: look it up only when the message asks something, names a place that isn't given here, or is about something that is there already.",
             ...(fit ? [`${fit} of these ${fit === 1 ? "shares" : "share"} a word with the message, which may be chance.`] : []),
             ...(applies ? ["Changes that are written after such a lookup wait for the person's press."] : []),
           ]
         : [];
-      return [[said, ...(all ? forQuestion : forRequest)].join(" ")];
+      return [[said, ...(all || asksToo ? notWhole : []), ...(all ? forQuestion : forRequest)].join(" ")];
     };
     const leftOut = (look: boolean) => [
       ...(databases.some((d) => places.page(d.id).strangers && !inside.includes(d)) ? ["Rows of synced calendars and of forms are left out here."] : []),
@@ -2479,6 +2499,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       ...(current && !openIsGiven
         ? [
             `The page they have open is left out here, as ${openByRef ? "it holds texts from outside" : "other people write in it"}.` +
+              (openByRef && holdsTitle(readable.chain(current)[0]?.title ?? "", true) ? " The message holds its title." : "") +
               (openByRef && refs.has(current) ? ` What they want noted there can be added to it by its ref, ${refs.get(current)}, without reading it.` : "") +
               (look ? ` {"read":"${OPEN_PAGE}"} reads it.` : ""),
           ]
@@ -2517,11 +2538,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // Asked about them, they are told also that there are none: a model that isn't told goes on searching.
     const ofReminders = asksOfReminders(question);
     let left = sizes.found;
-    if ((ofReminders || asksOfDays(question)) && (everything || current)) {
+    const daysToo = asksToo && askedFor.split(PARTS).some((part) => asksOfDays(part));
+    if ((ofReminders || asksOfDays(question) || daysToo) && (everything || current)) {
       const reminders = reminderLines(app, userId, {
         places,
-        // The message is about them.
-        give: (words) => give(words, undefined, true),
+        // The message is about them. Beside something to be done, those that would make it wait are only said to be left out.
+        give: (words) => (all || ofReminders || !words.outside) && give(words, undefined, true),
         zone,
         now,
         room: Math.floor(sizes.found / 4),
@@ -2542,9 +2564,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     }
 
     // A question that names a database is answered from its table, as a lookup of it would bring it: counts over all its rows, and
-    // more rows than are near. Only when they ask to be told something: nothing is left out then, and what is given is noted. And
+    // more rows than are near. Only when they ask to be told something, be it beside something to be done: what is given is noted. And
     // only for a name that stands there as words of its own: "party" doesn't ask for the rows of "Art".
-    if (toKnow) {
+    if (toKnow || asksToo) {
       const title = (id: string) => fold(known.get(id)?.title ?? "");
       // The longest name first: a question about "Garden tasks" holds the name "Tasks" too.
       for (const id of named.filter((id) => holdsName(askedFor, title(id))).sort((a, b) => title(b).length - title(a).length).slice(0, 2)) {

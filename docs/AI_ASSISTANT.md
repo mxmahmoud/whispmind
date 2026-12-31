@@ -454,8 +454,11 @@ Such texts are read only when your message is about them. "What can you see?" or
 given the rows that a routine brought from the web this morning, and "What is on tomorrow?" is. So your notes don't wait
 because of something that merely stands beside them. A message is about such a text when it names its table, holds the
 title of the row or page, asks about a day, a time, your reminders or what is coming up, or is about the page you have
-open. The assistant is told that something was left out, and looks it up when it needs it. An answer that rests on such a
-text is passed over when you go on with something else; say "write that down" and it counts, and the change waits.
+open. While changes are made at once, less counts for what you ask to have done: "add milk to the shopping list" isn't
+given an imported page called "Milk", nor an imported table "Old shopping". A page that is open and came from outside takes
+your notes without being read. The assistant is told that something was left out, and looks it up when it needs it. An
+answer that rests on such a text is passed over when you go on with something else; say "write that down" and it counts,
+and the change waits.
 
 <a id="texts-of-your-own-that-count-as-from-outside"></a>
 
@@ -1835,11 +1838,20 @@ could, not by guessing at authors:
   - asks about a day, about reminders, or for what is ahead ("what is coming up?"), and by "when", about the rows that fit it;
   - is about the open page: the question was asked about that page, is asked while it is open, or says "here" or "this page".
 
-  Rows of calendars and forms are given to no request at all while changes are made at once. Everything else is counted in a note of
-  the server's ("Left out here, as it came from outside …: 12 rows"), and a lookup brings it. To a question the note says that the
-  list isn't whole without it; to a request, that what is only to be written down needs none of it, and that a change waits after
-  such a lookup. Of a page that is open and was left out, only the ref is given, under the server's own words in place of its title:
-  a note can be added to it unread, and doesn't wait for what stands there. `{"read":"open"}` reads it.
+  A request whose changes are made at once is given less, as each such text makes them wait:
+  - no row or page for a title of a single word, nor any row of a calendar or a form;
+  - where it names a database of the person's own, no other one for a word of its name, and no row or page elsewhere for its title;
+  - not the open page for the word "here", for its title, or because the last answer wrote to it: it can be written to unread (below), but
+    for a database, which is given for these words.
+
+  A reminder, which is made at once whoever presses for the rest, is given such a text only when the message names a place of others, or
+  was asked about the page.
+
+  Everything else is counted in a note of the server's ("Left out here, as it came from outside …: 12 rows"), and a lookup brings it.
+  To a question the note says that the list isn't whole without it; to a request, that what is only to be written down needs none of
+  it, and that a change waits after such a lookup; to a message that asks and orders, both. Of a page that is open and was left out,
+  only the ref is given, under the server's own words in place of its title, and whether the message holds that title: a note can be
+  added to it unread, and doesn't wait for what stands there. `{"read":"open"}` reads it.
 - **Earlier answers that rest on such texts** are given to a question. To a request, only when
   - the last answer is one of them and the message points back at it in one of a closed list of phrases in the app's languages
     ("write that down", `ai-back-words.ts`); a phrase that goes on with words of its own is a note and no such phrase, and so is one

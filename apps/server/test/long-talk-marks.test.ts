@@ -85,6 +85,7 @@ const holdsNews = (text: string) => NEWS.some((title) => text.includes(title));
 const MORE: Said[] = [
   { says: "Was gibt es bei den Nachrichten" },
   { says: "Schreib das auf", notes: "Handtücher werden teurer" },
+  { says: "das neue Kopfkissen fehlt noch hier in Zimmer zwei", notes: "Kopfkissen für Zimmer 2" },
 ];
 
 describe("a long spoken conversation beside rows from the web", () => {
@@ -116,7 +117,7 @@ describe("a long spoken conversation beside rows from the web", () => {
   });
 
   it("lets a note wait that is made of them, in plain words, and only that one", async () => {
-    const [asked, down, next] = await say([...MORE, EVENING[1]!]);
+    const [asked, down, next] = await say([MORE[0]!, MORE[1]!, EVENING[1]!]);
     expect(asked).toMatchObject({ outside: true, content: expect.stringContaining(NEWS[0]!) });
     expect(states([down!])).toEqual([[["open", ["outside"]]]]);
     expect(down!.outsideFrom).toEqual(asked!.outsideFrom);
@@ -127,10 +128,10 @@ describe("a long spoken conversation beside rows from the web", () => {
     const run = ((await who.get(`${A}/chats/${chatId}`)).json().messages as { answer?: string }[]).filter((m) => m.answer)[0]!.answer!;
     ok(await who.post(`/api/ai/runs/${run}/proposals/${proposal.id}/apply`, {}));
     expect(isOutside(app.db, notes)).toBe(true);
-    // Notes of their own go on to it all the same, unread: the page they speak them into is open.
-    const [more] = await say([EVENING[4]!]);
-    expect(states([more!])).toEqual([[["applied", []]]]);
-    expect((await lines()).at(-1)).toBe(EVENING[4]!.notes);
-    expect(holdsNews(givenFor([EVENING[4]!])[0]!)).toBe(false);
+    // Notes of their own go on to it all the same, one after the other and unread: the page they speak them into is open.
+    const own = [EVENING[4]!, MORE[2]!, EVENING[7]!];
+    expect(states(await say(own))).toEqual(own.map(() => [["applied", []]]));
+    expect((await lines()).slice(-own.length)).toEqual(written(own));
+    for (const text of givenFor(own)) expect(holdsNews(text), text).toBe(false);
   });
 });
