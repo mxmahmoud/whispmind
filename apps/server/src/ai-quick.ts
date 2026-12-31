@@ -2277,6 +2277,8 @@ const NOT_FOUND =
 
 /** The most characters of a reply that only says what is to change: a longer one is a text of its own, such as a draft. */
 const SAID_ALONE = 300;
+/** A reply that is no longer says little else than that something is done. */
+const CLAIM_ALONE = 120;
 
 /** Why a change waits for the person, as the model is told: the app's own words for each reason. */
 const WAITS_SAID: Record<AiWaitReason, string> = {
@@ -3715,8 +3717,6 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       if (looksFirst) leads.add(shown);
       if (passing) {
         noteActivity({ kind: "note", label: passing });
-    // Asked once more, it still says so: nobody but the person can tell whether it is there in other words.
-    else if (unsureOf && reminded && !signal.aborted) closing = t("ai.quick.notAmong");
         emit({ type: "tools", calls: [], note: passing });
       } else texts.push(shown);
       const again = reading.object() ? replyGiven(shown, reading.object()!) : cut(shown, SAID_ALONE);
@@ -3725,6 +3725,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       return went("again");
     }
     if ((unwritten || claims) && !signal.aborted) closing = claims ? trueInstead() : t("ai.quick.nothingChanged");
+    // It insists on what the app knows not to be so: nothing but the truth is left of a few such words, and a voice hasn't said them yet.
+    if (claims && !signal.aborted && shown.length <= CLAIM_ALONE && !asksToKnow(question)) takeBack(emit);
+    // Asked once more, it still says so: nobody but the person can tell whether it is there in other words.
+    else if (unsureOf && reminded && !signal.aborted) closing = t("ai.quick.notAmong");
     // Told to answer with what it has, it is given no more.
     if (!told || !asked.length || lastCall || replies >= callsMost || signal.aborted) {
       wanting = (asked.length > 0 || lost || announced) && !signal.aborted;
