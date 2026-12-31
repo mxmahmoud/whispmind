@@ -13,6 +13,7 @@ import { createMeter, KEPT_DAYS, priceOf, today } from "./usage.js";
 import { createSearch } from "./web.js";
 import {
   heardIn,
+  isOpenRouter,
   isSound,
   languageOf,
   listenMs,
@@ -2442,13 +2443,14 @@ export function activate(whispmind) {
 
   // The models a speech service has, for an administrator to choose from in the settings: asked only at their press, of the
   // service as it is saved. One without such a list, or with another kind of answer, has none to offer. `models`: only the names.
+  // `fits`: the list holds those for this use alone.
   whispmind.route("GET", "/voice/models", async ({ user, query }) => {
     if (user.role !== "admin") throw fail(403, "forbidden", "admins");
     const use = query.for === "speak" ? "speak" : "listen";
     const service = use === "speak" ? reading : hearing;
     if (!service || service.problem) throw fail(404, "not_enabled", "voiceOff");
     const list = (await askSpeech(user, service, "", modelsRequest(service, use), (res) => modelList(res.body.toString("utf8"), use))) ?? [];
-    return { models: list.map((m) => m.name), list };
+    return { models: list.map((m) => m.name), list, ...(isOpenRouter(service) ? { fits: true } : {}) };
   });
 
   // The answer as page blocks, when it is accepted.

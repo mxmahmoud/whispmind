@@ -14,6 +14,8 @@ export interface VoiceInfo {
   listen: "service" | "browser" | null;
   /** With a speech service: the browser's or the device's own recognition may be used as well. */
   own?: boolean;
+  /** With a speech service: told no language, it finds out by itself which one is spoken (`?lang=auto`). */
+  auto?: boolean;
   speak: "service" | "device";
   /** Where the speech service is that understands what is said. */
   host: string | null;

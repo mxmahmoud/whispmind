@@ -7,6 +7,7 @@ import { nowReading } from "./ListenButton";
 import { makeEar, readerHost, type VoiceRequest } from "./means";
 import { createMouth, readable } from "./mouth";
 import { asRecording } from "./recording";
+import type { ModelState } from "./rows";
 import { sleepSound, sound, wakeSound } from "./sound";
 import type { VoiceSetup } from "./VoiceStatus";
 
@@ -16,6 +17,8 @@ const KEPT = 5;
 /** What one service did: its model and where it is, how long it took, and what it understood or why it failed. */
 interface Step {
   by: string;
+  /** The usual model, where another one answered in its place. */
+  instead?: string;
   /** Not known of one that failed, or wasn't asked. */
   seconds?: number;
   text?: string;
@@ -45,9 +48,9 @@ const named = (...parts: (string | null | undefined)[]) => listText(parts.filter
 /**
  * Tries the speech services as they are saved, by the ways and the limits of the voice chat: one reads a sentence aloud, and
  * the other gets that very sound. Where none reads, the administrator says something. Nothing of it is kept but on screen.
- * `shown`: false while what is around it is closed, which ends a try as leaving the page does.
+ * `shown`: false while what is around it is closed, which ends a try as leaving the page does. `onTried`: one is over.
  */
-export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup; request: VoiceRequest; unsaved: boolean; shown: boolean }) {
+export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: VoiceSetup; request: VoiceRequest; unsaved: boolean; shown: boolean; onTried?: () => void }) {
   const [state, setState] = useState<State>("off");
   const [tries, setTries] = useState<Tried[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -88,8 +91,17 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
       if (signal.aborted) return;
       setTries((all) => (all[0]?.id === id ? [{ ...all[0], ...step }, ...all.slice(1)] : [{ id, ...step }, ...all].slice(0, KEPT)));
     };
-    const reader = named(voice.models?.speak, voice.models?.voice, readerHost(voice));
-    const listener = named(voice.models?.listen, voice.host);
+    const { listen = [], speak = [] } = voice.rows ?? {};
+    /** Which model answered, as it says itself. One that fails is known where it is the only one: else what is said names each of them. */
+    const answered = (row: ModelState[], usual: string | null | undefined, model: string | null | undefined, ...more: (string | null | undefined)[]) => ({
+      by: named(model ?? (row.length > 1 ? null : usual), ...more),
+      ...(model && row.length > 1 && model !== row[0]!.model ? { instead: row[0]!.model } : {}),
+    });
+    const reader = (model?: string | null) => {
+      const voiceOf = speak.find((one) => one.model === model)?.voice;
+      return answered(speak, voice.models?.speak, model, model && speak.length ? voiceOf : speak.length > 1 ? null : voice.models?.voice, readerHost(voice));
+    };
+    const listener = (model?: string | null) => answered(listen, voice.models?.listen, model, voice.host);
 
     const readAndHear = async () => {
       show("asking");
@@ -98,12 +110,14 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
       let data: ArrayBuffer;
       let recording: Blob;
       try {
-        data = await readable((await request("/voice/speech", { method: "POST", body: { text: sentence }, signal })).arrayBuffer());
+        const res = await request("/voice/speech", { method: "POST", body: { text: sentence }, signal });
+        data = await readable(res.arrayBuffer());
         const seconds = took(from);
         recording = await readable(asRecording(data));
-        put({ read: { by: reader, seconds } });
+        const model = res.headers.get("x-voice-model");
+        put({ read: { ...reader(model && decodeURIComponent(model)), seconds } });
       } catch (e) {
-        return put({ read: { by: reader, problem: reason(e) }, ...(hears && { heard: { by: listener, skipped: t("ai.admin.voiceTrySkipped") } }) });
+        return put({ read: { ...reader(), problem: reason(e) }, ...(hears && { heard: { ...listener(), skipped: t("ai.admin.voiceTrySkipped") } }) });
       }
       if (signal.aborted) return;
       show("speaking");
@@ -131,10 +145,10 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
         // Silent again, and the text isn't there yet: it says what it waits for.
         void played.then(() => waits && show("writing"));
         try {
-          const { text } = await readable((await request("/voice/text", { method: "POST", body: recording, signal })).json() as Promise<{ text: string }>);
-          put({ heard: { by: listener, seconds: took(since), text } });
+          const { text, model } = await readable((await request("/voice/text", { method: "POST", body: recording, signal })).json() as Promise<{ text: string; model?: string }>);
+          put({ heard: { ...listener(model), seconds: took(since), text } });
         } catch (e) {
-          put({ heard: { by: listener, problem: reason(e) } });
+          put({ heard: { ...listener(), problem: reason(e) } });
         }
         waits = false;
       }
@@ -143,8 +157,15 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
 
     const sayAndHear = async () => {
       let sent = 0;
+      let model: string | undefined;
       // The service itself, and not the phone that may stand in for it.
-      const ear = makeEar({ ...voice, own: false }, (path, init) => ((sent = Date.now()), request(path, init)));
+      const ear = makeEar({ ...voice, own: false }, async (path, init) => {
+        sent = Date.now();
+        const res = await request(path, init);
+        // What hears only hands on the text.
+        model = ((await res.clone().json().catch(() => null)) as { model?: string } | null)?.model;
+        return res;
+      });
       signal.addEventListener("abort", ear.close);
       show("starting");
       try {
@@ -160,10 +181,10 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
         const text = await turn.text;
         // Silence is sent nowhere.
         if (!sent) return setProblem(t("ai.admin.voiceTryNothing"));
-        put({ heard: { by: listener, seconds: (Date.now() - sent) / 1000, text } });
+        put({ heard: { ...listener(model), seconds: (Date.now() - sent) / 1000, text } });
       } catch (e) {
         if (signal.aborted) return;
-        if (sent) put({ heard: { by: listener, problem: reason(e) } });
+        if (sent) put({ heard: { ...listener(), problem: reason(e) } });
         else setProblem(reason(e));
       }
     };
@@ -172,6 +193,7 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
       await (reads ? readAndHear() : sayAndHear());
     } finally {
       stop();
+      onTried?.();
     }
   };
 
@@ -217,6 +239,7 @@ function StepLine({ label, step }: { label: string; step: Step }) {
         {step.seconds !== undefined && <> · {t("ai.admin.voiceTrySeconds", { seconds: numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(step.seconds) })}</>}
         <span className="text-neutral-500 [overflow-wrap:anywhere] dark:text-neutral-400"> · {step.by}</span>
       </p>
+      {step.instead && <p className="text-amber-700 [overflow-wrap:anywhere] dark:text-amber-400">{t("ai.admin.voiceTryInstead", { model: step.instead })}</p>}
       {step.problem ? (
         <p className="text-red-600 [overflow-wrap:anywhere] dark:text-red-400">{step.problem}</p>
       ) : step.skipped ? (

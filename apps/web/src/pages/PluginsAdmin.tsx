@@ -259,9 +259,9 @@ function PluginRow({
   related?: ReactNode;
   /**
    * What stands below a setting (`at`, called `label`), if anything: `typed` are the changes not saved yet, `onChoose` fills
-   * the setting in. It stays drawn while the row is closed, and is not `shown` then.
+   * the setting in, or the one named `key`. It stays drawn while the row is closed, and is not `shown` then.
    */
-  below?: (form: { at: string; label: string; shown: boolean; typed: Values; onChoose: (value: string) => void }) => ReactNode;
+  below?: (form: { at: string; label: string; shown: boolean; typed: Values; onChoose: (value: string, key?: string) => void }) => ReactNode;
   /** Set when the address names this plugin, to the key of the visit: the row opens and the page moves to it. */
   reveal?: string;
   onRevealed: (reveal: string) => void;
@@ -355,7 +355,7 @@ function PluginRow({
             {p.settings.map((s) => (
               <Fragment key={s.key}>
                 <SettingField setting={s} current={p.values[s.key]} value={values[s.key]} droppedBy={dropping(s)} onChange={(v) => change(s.key, v)} />
-                {below?.({ at: s.key, label: s.label, shown: open, typed: values, onChoose: (v) => change(s.key, v) })}
+                {below?.({ at: s.key, label: s.label, shown: open, typed: values, onChoose: (v, key = s.key) => change(key, v) })}
               </Fragment>
             ))}
             <div className="flex items-center gap-3">

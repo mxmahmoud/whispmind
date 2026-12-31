@@ -541,13 +541,13 @@ describe("what administrators see", () => {
     vi.spyOn(dns, "lookup").mockImplementation(((_name: string, _options: object, done: (e: null, list: object[]) => void) => done(null, [{ address: "127.0.0.1", family: 4 }])) as unknown as typeof dns.lookup);
     await enable({ voiceAddress: router.base.replace("127.0.0.1", "openrouter.ai"), voiceKey: KEY });
     const list = async (use: string) => (await boris.get(`${A}/voice/models?for=${use}`)).json();
-    expect(await list("listen")).toEqual({ models: [HEARS, "cohere/transcribe-2", WHISPER], list: [{ name: HEARS, free: true }, { name: "cohere/transcribe-2" }, { name: WHISPER }] });
+    expect(await list("listen")).toEqual({ models: [HEARS, "cohere/transcribe-2", WHISPER], list: [{ name: HEARS, free: true }, { name: "cohere/transcribe-2" }, { name: WHISPER }], fits: true });
     expect((await list("speak")).list).toEqual([{ name: FISH, free: true }, { name: FISH_3, free: true }, { name: HEYGEN, free: true, voices: VOICES }, { name: "hexgrad/kokoro-82m", voices: ["af_alloy", "af_bella"] }]);
     expect(router.asked.map(({ path, key }) => [path, key])).toEqual([["/models?output_modalities=transcription", `Bearer ${KEY}`], ["/models?output_modalities=speech", `Bearer ${KEY}`]]);
     // Any other service is asked for its list as ever.
     await enable({ voiceAddress: router.base, voiceKey: KEY });
     models();
-    await list("speak");
+    expect(await list("speak")).not.toHaveProperty("fits");
     expect(router.asked.map(({ path }) => path)).toEqual(["/models"]);
   });
 });

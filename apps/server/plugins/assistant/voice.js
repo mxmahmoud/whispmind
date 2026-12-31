@@ -439,7 +439,7 @@ export function plainer({ status, about }, { words, names }) {
 }
 
 /** Whether this is OpenRouter, which lists its speech models only when asked for them. */
-const isOpenRouter = (service) => new URL(service.base).hostname === "openrouter.ai";
+export const isOpenRouter = (service) => new URL(service.base).hostname === "openrouter.ai";
 const KIND_OF_USE = { listen: "transcription", speak: "speech" };
 
 /** The request for the list of a service's models for a use. Not every service has one: what it says then is no failure (`optional`). */

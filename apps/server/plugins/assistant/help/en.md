@@ -427,7 +427,8 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant). For the voice, one speech service can understand and another read aloud;
-  "Try the speech service" there tests them.
+  "Try the speech service" there tests them. Each takes several models, separated by commas: the next one is asked when the
+  one before fails.
 
 ## Talking with the assistant
 
