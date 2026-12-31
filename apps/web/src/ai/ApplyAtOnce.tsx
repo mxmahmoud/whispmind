@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { t, type AiProposalPreview, type PublicUser } from "@whispmind/shared";
+import { CheckSetting } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { api } from "../lib/api";
 import { AI_RUNS_KEY } from "../lib/live";
@@ -145,22 +146,22 @@ export function ApplyAtOnce() {
   const qc = useQueryClient();
   const { on, save } = useAtOnce();
   const [waited, setWaited] = useState<readonly Waited[]>([]);
-  const help = useId();
   const turn = (to: boolean) => {
     setWaited(to ? waitedOnScreen(qc) : []);
     save.mutate(to);
   };
   return (
     <div className="text-sm">
-      <label className="flex items-start gap-2">
-        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600" checked={on} aria-describedby={help} onChange={(e) => turn(e.target.checked)} data-ai-at-once />
-        <span>
-          {t("ai.atOnce.label")}
-          <span id={help} className="mt-0.5 block text-xs text-neutral-600 dark:text-neutral-400">
-            {t("ai.atOnce.help")}
-          </span>
-        </span>
-      </label>
+      <CheckSetting
+        small
+        plain
+        label={t("ai.atOnce.label")}
+        help={t("ai.atOnce.help")}
+        more={t("ai.atOnce.helpMore")}
+        checked={on}
+        onChange={(e) => turn(e.target.checked)}
+        data-ai-at-once
+      />
       <ErrorText error={save.error} />
       {on && !save.isPending && waited.length > 0 && <StillWaiting waited={waited} />}
       {/* Whom one trusts makes no difference while one is asked each time. */}

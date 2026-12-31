@@ -29,10 +29,14 @@ const parts = files.flatMap(([name, source]) =>
     ...[...source.matchAll(/<HelpSign about=(?:\{[^\n]*?\}|"[^"]*")>(.*?)<\/HelpSign>/gs)].map((m) => m[1]!),
   ].map((part) => ({ name, part, keys: [...part.matchAll(/"([\w.]+)"/g)].map((m) => m[1]!).filter((key) => key in en) })),
 );
-const behind = new Set(parts.flatMap(({ keys }) => keys));
+/** In a list of settings, the part behind the sign is named beside the other texts of the setting. */
+const listed = sources.flatMap((source) => [...source.matchAll(/\bmore: "([\w.]+)"/g)].map((m) => m[1]!));
+const behind = new Set([...parts.flatMap(({ keys }) => keys), ...listed]);
 
 /** Where what is behind it is not named on the spot, and what it is: look at the texts themselves, there. */
 const FROM_ELSEWHERE = [
+  "admin/AiAdmin.tsx: field.more, help[field.key]", // of the lists of settings there, which name it (`listed`)
+  "admin/AiAdmin.tsx: setting.more",
   "buttons/AiStepEditor.tsx: resultHint[output.kind]", // how the next steps use the result: aiTextHint, aiFieldsHint, aiRowsHint
   "buttons/StepParts.tsx: help", // of BehindInfo itself
   "buttons/StepsEditor.tsx: rule", // which addresses a webhook may call; that webhooks are off is in sight beside it
@@ -60,6 +64,15 @@ const BEHIND = [
   "admin.updateCheckMore",
   "admin.webhookPrivateMore",
   "admin.webhooksMore",
+  "ai.activity.helpMore",
+  "ai.admin.enableMore",
+  "ai.admin.introMore",
+  "ai.admin.minutesMore",
+  "ai.admin.runsPerDayMore",
+  "ai.admin.usageMore",
+  "ai.admin.webMore",
+  "ai.atOnce.helpMore",
+  "ai.usage.helpMore",
   "automation.aiCostMore",
   "automation.aiInstructionsMore",
   "automation.aiRowsMore",
@@ -86,11 +99,11 @@ const BEHIND = [
 
 /** What has to stay in sight, and why. */
 const IN_SIGHT = {
-  "goes to another service": ["admin.weatherHelp", "admin.updateCheckHelp", "ai.about.sent", "ai.admin.webHelp", "ai.voice.consent", "ai.voice.consentPhone", "automation.aiCost", "coverAdmin.help", "coverAdmin.openverseHelp", "sync.intro"],
-  "lets people make the server do something, or takes trust": ["admin.imageImportsHelp", "admin.webhookPrivateHelp", "ownWords.tickHelp", "plugins.help", "sso.linkByEmailHelp"],
-  "who can see or do it": ["button.notifyHint", "button.publicLinkHint", "button.publicRunsAs", "dbForm.adminEnableHelp", "devices.intro", "group.adminHelp", "guest.adminHelp", "guest.inviteHelp", "share.publicHelp", "site.adminEnableHelp", "site.enableHelp", "tokens.intro"],
-  "can't be undone": ["account.deleteAccountHelp", "account.emptySpaceHelp", "admin.deleteUnusedFilesHelp", "backup.help", "ownWords.means", "plugins.passwordDropped", "twoFactor.recoveryHelp"],
-  "an error or a state": ["admin.backupFilesInBucket", "button.publicClosed", "button.webhookPolicyOff", "dbForm.stopped", "plugins.installOff", "reminders.notifyAppHeld", "routine.step.webhooksOff", "share.leftOutAuthor", "share.leftOutEditors", "sync.held"],
+  "goes to another service, or counts there": ["admin.weatherHelp", "admin.updateCheckHelp", "ai.about.sent", "ai.admin.callsHelp", "ai.admin.runsPerDayHelp", "ai.admin.usageHelp", "ai.admin.webHelp", "ai.voice.consent", "ai.voice.consentPhone", "automation.aiCost", "coverAdmin.help", "coverAdmin.openverseHelp", "sync.intro"],
+  "lets people make the server do something, or takes trust": ["admin.imageImportsHelp", "admin.webhookPrivateHelp", "ai.admin.automationsHelp", "ai.atOnce.help", "ai.trust.plain", "ownWords.tickHelp", "plugins.help", "sso.linkByEmailHelp"],
+  "who can see or do it": ["ai.about.private", "ai.admin.guestsHelp", "ai.usage.help", "button.notifyHint", "button.publicLinkHint", "button.publicRunsAs", "dbForm.adminEnableHelp", "devices.intro", "group.adminHelp", "guest.adminHelp", "guest.inviteHelp", "share.publicHelp", "site.adminEnableHelp", "site.enableHelp", "tokens.intro"],
+  "can't be undone": ["account.deleteAccountHelp", "account.emptySpaceHelp", "admin.deleteUnusedFilesHelp", "ai.activity.deleteConfirm", "ai.admin.enableHelp", "ai.admin.keepDaysHelp", "backup.help", "ownWords.means", "plugins.passwordDropped", "twoFactor.recoveryHelp"],
+  "an error or a state": ["admin.backupFilesInBucket", "button.publicClosed", "button.webhookPolicyOff", "dbForm.stopped", "plugins.installOff", "reminders.notifyAppExpect", "reminders.notifyAppHeld", "routine.step.webhooksOff", "share.leftOutAuthor", "share.leftOutEditors", "sync.held"],
   "has to be typed or done exactly": ["admin.imageImportHostsHelp", "admin.importMaxHelp", "mcp.claudeAi", "notion.step1", "notion.step2", "notion.step3", "site.domainHelp"],
 } as const satisfies Record<string, MessageKey[]>;
 
@@ -127,8 +140,9 @@ describe("the texts behind the help sign", () => {
 
   it("don't warn of anything", () => {
     setLocaleResolver(() => "en");
-    const warns = /\b(anyone|everybody|everyone|trust|for good|can't be undone|is sent|are sent|costs?|someone else)\b/i;
-    expect(BEHIND.filter((key) => warns.test(t(key as MessageKey)))).toEqual([]);
+    const warns = /\b(anyone|everybody|everyone|trust|for good|can't be undone|is sent|are sent|costs?|counts? (?:as one request|toward)|someone else)\b/i;
+    // It says what waits all the same, unless one trusts a space: what that means stands where one does so (ai.trust.plain).
+    expect(BEHIND.filter((key) => warns.test(t(key as MessageKey)))).toEqual(["ai.atOnce.helpMore"]);
   });
 
   it("don't begin with a word for something that only the line before them names", () => {

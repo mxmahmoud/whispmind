@@ -205,8 +205,9 @@ export const tr: Catalogue = {
     "Tüm yapay zekâ çalıştırmalarınız silinsin mi? Yanıtları ve önerilen değişiklikler, sohbetlerinizden de kalıcı olarak silinir. Süren çalıştırmalar durdurulur. Uyguladığınız değişiklikler kalır.",
   "ai.activity.deleteConfirm":
     "Bu çalıştırma silinsin mi? Yanıtı ve önerilen değişiklikleri, ait olduğu sohbetten de kalıcı olarak silinir. Sürüyorsa durdurulur. Uyguladığınız değişiklikler kalır.",
-  "ai.activity.help":
-    "Yapay zekânın sizin için adım adım yürüttüğü işler: rutinlerinizin yapay zekâ adımları ve sohbette daha önce adım adım yanıtlanan sorular. Buradan kaynaklarına dönebilir, onları durdurabilir ve silebilirsiniz.",
+  "ai.activity.help": "Yapay zekânın sizin için adım adım yürüttüğü işler, örneğin rutinlerinizin yapay zekâ adımları.",
+  "ai.activity.helpMore":
+    "Sohbette daha önce adım adım yanıtlanan sorular da listededir. Her çalıştırmanın kaynağına dönebilir, onu durdurabilir ve silebilirsiniz.",
   "ai.activity.latest": "Yalnızca en yeni {count} çalıştırma listelenir.",
   "ai.activity.none": "Henüz yapay zekâ çalıştırması yok.",
   "ai.activity.title": "Yapay zekâ hareketleri",
@@ -227,19 +228,24 @@ export const tr: Catalogue = {
   "ai.admin.denyHelp": "Her satıra bir alan adı, alt alan adları dahil. İzin verilenler arasında olsalar bile asla okunmazlar.",
   "ai.admin.enable": "Yapay zekâ çalıştırmalarına izin ver",
   "ai.admin.enableHelp":
-    "Açıkken sohbet, kişinin istediği değişiklikleri yapabilir ve aşağıdaki anahtarlar geçerli olur. Kapalıyken sohbet yalnızca yanıt verir, webde hiçbir şey aranmaz, hiçbir çalıştırma başlamaz ve bitmemiş olanlar iptal edilir. Herkes kendi eski çalıştırmalarını yine okuyup silebilir.",
+    "Açıkken sohbet, kişinin istediği değişiklikleri yapabilir ve aşağıdaki anahtarlar geçerli olur. Kapatılınca bitmemiş çalıştırmalar iptal edilir.",
+  "ai.admin.enableMore":
+    "Kapalıyken sohbet yalnızca yanıt verir, webde hiçbir şey aranmaz ve hiçbir çalıştırma başlamaz. Herkes kendi eski çalıştırmalarını yine okuyup silebilir.",
   "ai.admin.fromPlugin": "Asistanın neleri değiştirebileceği, webde neleri arayabileceği ve yapay zekâ çalıştırmalarının sınırları: Yönetim › Yapay zekâ",
   "ai.admin.guests": "Sohbet misafirler için de değişiklik yapabilsin",
   "ai.admin.guestsHelp":
     "Açıkken, bir misafirin sohbette istediği değişiklik, misafirin düzenleyebildiği yerlerde yapılır. Yapay zekâ asistanı eklentisinin de misafirlere izin vermesi gerekir. Misafirler webi asla kullanamaz.",
   "ai.admin.intro":
-    "Yapay zekânın yanıt vermenin ötesinde neler yapabileceğini burada belirleyin: kişinin sohbette istediğini değiştirmek, webde arama yapmak ve rutinler için çalışmak. Rutinin işi bir yapay zekâ çalıştırmasıdır: sunucuda, birkaç model çağrısıyla ilerleyen ve kimse bakmazken de süren adımlar. Hizmet, model, anahtar, düşünme düzeyi, arama hizmeti ve günlük istek sınırları Yapay zekâ asistanı eklentisinden ayarlanır.",
+    "Yapay zekânın yanıt vermenin ötesinde yapabilecekleri: değişiklik yapmak, webde arama yapmak ve rutinler için çalışmak.",
+  "ai.admin.introMore":
+    "Rutinin işi bir yapay zekâ çalıştırmasıdır: sunucuda, birkaç model çağrısıyla ilerleyen ve kimse bakmazken de süren adımlar. Hizmet, model, anahtar, düşünme düzeyi, arama hizmeti ve günlük istek sınırları Yapay zekâ asistanı eklentisinden ayarlanır.",
   "ai.admin.keepDays": "Çalıştırma ayrıntılarının saklanacağı gün sayısı",
   "ai.admin.keepDaysHelp": "Bu süre dolunca, biten çalıştırmalara okuması için verilenler ve adımlarında alınan notlar silinir. Yanıtlar kalır.",
   "ai.admin.limits": "Sınırlar",
   "ai.admin.minutes": "Çalıştırma başına dakika",
-  "ai.admin.minutesHelp":
-    "Bir çalıştırmanın ne kadar süre çalışabileceği. Bekleme süresi (sırasını, yapay zekâ hizmetini veya yeniden denemeyi beklerken) sayılmaz. Daha yüksek düşünme düzeyine daha fazla süre tanınır, en fazla {max} dakika.",
+  "ai.admin.minutesHelp": "Bir çalıştırmanın ne kadar süre çalışabileceği. Bekleme süresi sayılmaz.",
+  "ai.admin.minutesMore":
+    "Bir çalıştırma sırasını, yapay zekâ hizmetini veya yeniden denemeyi bekler. Daha yüksek düşünme düzeyinde daha fazla süre alır, en fazla {max} dakika.",
   "ai.admin.parallel": "Eşzamanlı çalıştırma",
   "ai.admin.parallelHelp": "Sunucunun tamamı için; diğerleri sırasını bekler.",
   "ai.admin.pluginLink": "Yapay zekâ asistanı eklentisinin ayarları",
@@ -250,7 +256,9 @@ export const tr: Catalogue = {
   "ai.admin.runsNone": "Henüz çalıştırma yok.",
   "ai.admin.runsPerDay": "Kişi başı günlük çalıştırma",
   "ai.admin.runsPerDayHelp":
-    "Bir kişinin sohbetleri için 24 saatte, bir eklentinin veya güncellemeden önce açılmış bir sekmenin başlattığı çalıştırmalar. Bir kişi ayrıca saatte en fazla {perHour} çalıştırma başlatabilir ve aynı anda en fazla {open} çalıştırması sürebilir. Sohbetin yanıtları çalıştırma başlatmaz: yanıtlar da yaptıkları her web araması da Yapay zekâ asistanı eklentisinde belirlenen günlük istek sınırlarına dahildir.",
+    "Bir kişinin sohbetleri için 24 saatte başlatılan çalıştırmalar. Sohbetin yanıtları ve web aramaları ise Yapay zekâ asistanı eklentisindeki günlük istek sınırlarına dahildir.",
+  "ai.admin.runsPerDayMore":
+    "Çalıştırmaları bir eklenti veya güncellemeden önce açılmış bir sekme başlatır. Bir kişi ayrıca saatte en fazla {perHour} çalıştırma başlatabilir ve aynı anda en fazla {open} çalıştırması sürebilir.",
   "ai.admin.searchError.bad_address": "adresi okunamıyor. Adres https:// veya http:// ile başlar.",
   "ai.admin.searchError.bad_answer": "yanıtı kullanılamıyor.",
   "ai.admin.searchError.engines": "arama motorlarının hiçbiri yanıt vermedi ({detail}).",
@@ -282,7 +290,9 @@ export const tr: Catalogue = {
   "ai.admin.usageDays": { one: "{count} gün", other: "{count} gün" },
   "ai.admin.usageEveryone": "Herkes",
   "ai.admin.usageHelp":
-    "Yapay zekâ hizmetinin her kişi için okuduğunu ve yazdığını bildirdiği miktar: hizmetlerin ücretlendirmede esas aldığı sözcük parçaları. Hiçbir şey tahmin edilmez; yalnızca sayılar {days} gün saklanır. Yapay zekâ asistanı eklentisine yazılan fiyatlarla yaklaşık maliyet de gösterilir.",
+    "Yapay zekâ hizmetinin her kişi için okuyup yazdığını bildirdiği token sayısı: hizmetlerin ücretlendirmede esas aldığı sözcük parçaları.",
+  "ai.admin.usageMore":
+    "Hiçbir şey tahmin edilmez; yalnızca sayılar {days} gün saklanır. Yapay zekâ asistanı eklentisine yazılan fiyatlarla yaklaşık maliyet de gösterilir.",
   "ai.admin.usageNone": "Henüz hiçbir şey sayılmadı.",
   "ai.admin.usagePrice": "Fiyatlarınıza göre son {days} günde yaklaşık {sum} (önbellekten okunan girdi de tam sayılır).",
   "ai.admin.usageReadWritten": "Okunan / yazılan",
@@ -366,11 +376,14 @@ export const tr: Catalogue = {
   "ai.admin.voiceWhy.voice": "Ayarlardaki ses bu modelde yok",
   "ai.admin.web": "Sohbet ve rutinler webde arama yapıp sayfa okuyabilsin",
   "ai.admin.webHelp":
-    "Açıkken arama sözcükleri ve sayfa adresleri bu sunucunun dışına çıkar. Sohbette önce her kişiye sorulur, kişi “Her zaman” diyebilir; rutin ise webi, yazarı onun için açtıysa kullanır. Arama hizmeti Yapay zekâ asistanı eklentisinden seçilir; sohbetteki her arama günlük bir istek sayılır. Misafirler webi hiçbir zaman kullanamaz.",
+    "Açıkken arama sözcükleri ve sayfa adresleri bu sunucunun dışına çıkar. Sohbette önce her kişiye sorulur ve her arama günlük bir istek sayılır. Misafirler webi hiçbir zaman kullanamaz.",
+  "ai.admin.webMore":
+    "Sohbetteki soruya “Her zaman” yanıtı da verilebilir. Bir rutin webi, yazarı bunu onun için açtıysa kullanır. Arama hizmeti Yapay zekâ asistanı eklentisinden seçilir.",
   "ai.admin.worked": "çalışma süresi {time}",
   "ai.assistant": "Yapay zekâ asistanı",
-  "ai.atOnce.help":
-    "Bu durumda sohbette istedikleriniz, başka bir onay beklemeden yapılır ve 30 gün boyunca geri alabilirsiniz. Büyük değişiklikler ve başkalarının fark edeceği değişiklikler yine onayınızı bekler. Başkalarının okuyabildiği değişiklikler ile başkalarının yazmış olabileceği bir şey okunarak hazırlananlar da öyle; ancak alana güveniyorsanız beklemez. Webde okunan bir şeye dayanan değişiklik her zaman bekler.",
+  "ai.atOnce.help": "Bu durumda sohbette istedikleriniz, başka bir onay beklemeden yapılır ve 30 gün boyunca geri alabilirsiniz.",
+  "ai.atOnce.helpMore":
+    "Büyük değişiklikler ve başkalarının fark edeceği değişiklikler yine onayınızı bekler. Başkalarının okuyabildiği değişiklikler ile başkalarının yazmış olabileceği bir şey okunarak hazırlananlar da öyle; ancak alana güveniyorsanız beklemez. Webde okunan bir şeye dayanan değişiklik her zaman bekler.",
   "ai.atOnce.label": "Asistanın değişikliklerini hemen uygula",
   "ai.atOnce.no": "Sormaya devam et",
   "ai.atOnce.offer": "Bundan sonra bunun gibi değişiklikler hemen yapılsın mı? Her birini geri alabilirsiniz.",
@@ -701,7 +714,8 @@ export const tr: Catalogue = {
   "ai.trust.title":
     "Bu alanlarda ve buralardan metin okunduktan sonra da. Başkaları bu alanları okuyabiliyor, buralara yazabiliyor veya bir zamanlar yazabiliyordu:",
   "ai.usage.help":
-    "Asistana sorduğunuz sorular ve rutinlerinizin çalıştırmaları, token olarak: yapay zekâ hizmetlerinin ücretlendirmede esas aldığı sözcük parçaları. Yalnızca bu sayılar {days} gün saklanır. Yöneticiler de görür.",
+    "Tokenlar, yapay zekâ hizmetlerinin ücretlendirmede esas aldığı sözcük parçalarıdır. Bu sayıları yöneticiler de görür.",
+  "ai.usage.helpMore": "Asistana sorduğunuz sorular ve rutinlerinizin çalıştırmaları sayılır. Yalnızca sayılar {days} gün saklanır.",
   "ai.usage.month": "Son {days} gün: {used}.",
   "ai.usage.title": "Yapay zekâ kullanımınız",
   "ai.usage.today": "Asistan, bugün: {used}.",

@@ -84,26 +84,36 @@ describe("Administration › AI", () => {
 
   it("says what each switch opens for the chat, which goes by them as routines do", () => {
     const html = render(AiAdmin, {}, adminData(true, { configured: true, web: null }));
-    const help = (key: string) => new RegExp(`data-ai-setting="${key}"[^>]*/>(?:<span[^>]*>)+([^<]*)</span><span[^>]*>([^<]*)<`).exec(html)!.slice(1);
+    /** Of a switch: its name, the line in sight, and what waits behind the help sign, if anything. */
+    const help = (key: string) => {
+      const own = html.split(`data-ai-setting="${key}"`)[1]!.split("data-ai-setting=")[0]!;
+      const [name, line] = [...own.matchAll(/<label[^>]*>([^<]*)<\/label>/g)].map((m) => m[1]!);
+      return [name, line, /data-help-text="true"[^>]*>([^<]*)</.exec(own)?.[1]];
+    };
     // The first switch is the one the chat's changes and its use of the web hang on, not only the runs of routines.
-    expect(help("aiRuns")).toEqual(["Allow AI runs", expect.stringMatching(/^The chat may then make the changes a person asks for.* Off: the chat only answers, nothing is looked up on the web, no run starts/)]);
+    expect(help("aiRuns")).toEqual([
+      "Allow AI runs",
+      expect.stringMatching(/^The chat may then make the changes a person asks for.* cancels the runs/),
+      expect.stringMatching(/^Off: the chat only answers, nothing is looked up on the web and no run starts/),
+    ]);
     // The web is the chat's too: each person is asked there, and a search counts as a request of the day.
-    const [web, webHelp] = help("aiWeb");
+    const [web, webHelp, webMore] = help("aiWeb");
     expect(web).toBe("Let the chat and routines search and read the web");
-    expect(webHelp).toContain("In the chat each person is asked first, and may answer “Always”");
-    expect(webHelp).toContain("each search of the chat counts as one request of the day");
-    expect(help("aiRunGuests")[0]).toBe("Let the chat make changes for guests too");
+    expect(webHelp).toContain("In the chat each person is asked first, and each search there counts as one request of the day. Never for guests.");
+    expect(webMore).toContain("may also answer “Always”");
+    // Who may do what stays in sight as a whole.
+    expect(help("aiRunGuests")).toEqual(["Let the chat make changes for guests too", t("ai.admin.guestsHelp"), undefined]);
     // The chat starts no run any more: what bounds its answers and searches is named where the runs of a day are set.
-    expect(html).toContain("by a plugin or by a tab that was open before the update. A person can also start at most 6 an hour and have 2 under way.");
-    expect(html).toContain("The answers of the chat start none: they count toward the daily request limits set in the AI assistant plugin, and so does each of their web searches.");
-    expect(html).toContain("Set here what the AI may do beyond answering: change what a person asks for in the chat, look things up on the web, and work for routines.");
+    expect(html).toContain("from a plugin, or from a tab that was open before the update. A person can also start at most 6 an hour and have 2 under way.");
+    expect(html).toContain("The answers and web searches of the chat count toward the daily request limits of the AI assistant plugin instead.");
+    expect(html).toContain("What the AI may do beyond answering: make changes, search the web and work for routines.");
     // No language still says that only runs use the web, or that the chat starts runs.
     for (const locale of LOCALES) {
       const said = (key: MessageKey) => tIn(locale, key, { perHour: 6, open: 2 });
       expect(said("ai.admin.web"), locale).toMatch(/chat|discussion|sohbet|محادثة/i);
-      expect(said("ai.admin.webHelp"), locale).toMatch(/Always|Immer|Toujours|Siempre|Sempre|Her zaman|دائمًا/);
+      expect(said("ai.admin.webMore"), locale).toMatch(/Always|Immer|Toujours|Siempre|Sempre|Her zaman|دائمًا/);
       expect(said("ai.admin.runsPerDayHelp"), locale).toMatch(/plugin|eklenti|المكوّن/i);
-      expect(said("ai.admin.runsPerDayHelp"), locale).not.toMatch(/[{}]/);
+      expect(said("ai.admin.runsPerDayMore"), locale).not.toMatch(/[{}]/);
       expect(said("ai.admin.intro"), locale).toMatch(/web|الويب/i);
     }
   });

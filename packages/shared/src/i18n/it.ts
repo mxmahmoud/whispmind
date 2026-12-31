@@ -200,8 +200,9 @@ export const it: Catalogue = {
   "ai.activity.deleteAll": "Elimina tutto",
   "ai.activity.deleteAllConfirm": "Eliminare tutte le tue esecuzioni di IA? Le risposte e le modifiche suggerite vengono eliminate per sempre, anche dalle tue chat. Quelle in corso vengono fermate. Le modifiche applicate restano.",
   "ai.activity.deleteConfirm": "Eliminare questa esecuzione? La risposta e le modifiche suggerite vengono eliminate per sempre, anche dalla chat a cui appartiene. Un'esecuzione in corso viene fermata. Le modifiche applicate restano.",
-  "ai.activity.help":
-    "Ciò su cui l'IA lavora passo per passo per te: i passaggi IA delle tue routine e le domande precedenti della chat. Da qui puoi tornare al punto in cui sono nate, fermarle ed eliminarle.",
+  "ai.activity.help": "Ciò su cui l'IA lavora passo per passo per te, come i passaggi IA delle tue routine.",
+  "ai.activity.helpMore":
+    "Nell'elenco ci sono anche le domande precedenti della chat elaborate passo per passo. Puoi tornare al punto in cui è nata ogni esecuzione, fermarla ed eliminarla.",
   "ai.activity.latest": "Sono elencate solo le {count} più recenti.",
   "ai.activity.none": "Ancora nessuna esecuzione di IA.",
   "ai.activity.title": "Attività dell'IA",
@@ -219,17 +220,23 @@ export const it: Catalogue = {
   "ai.admin.denyHelp": "Un dominio per riga, sottodomini compresi. Non vengono mai letti, anche se indicati come consentiti.",
   "ai.admin.enable": "Consenti le esecuzioni di IA",
   "ai.admin.enableHelp":
-    "Così la chat può fare le modifiche che le vengono chieste, e le opzioni qui sotto hanno effetto. Se disattivato, la chat risponde soltanto, non si cerca nulla sul web, non parte nessuna esecuzione e quelle non terminate vengono annullate. Ognuno può comunque leggere ed eliminare le proprie esecuzioni precedenti.",
+    "Così la chat può fare le modifiche che le vengono chieste, e le opzioni qui sotto hanno effetto. Se lo disattivi, le esecuzioni non terminate vengono annullate.",
+  "ai.admin.enableMore":
+    "Se disattivato, la chat risponde soltanto, non si cerca nulla sul web e non parte nessuna esecuzione. Ognuno può comunque leggere ed eliminare le proprie esecuzioni precedenti.",
   "ai.admin.fromPlugin": "Cosa può modificare e cercare sul web l'assistente, e i limiti delle esecuzioni di IA: Amministrazione › IA",
   "ai.admin.guests": "Consenti alla chat di fare modifiche anche per gli ospiti",
   "ai.admin.guestsHelp":
     "L'assistente può modificare ciò che un ospite gli chiede nella chat, ma solo dove l'ospite può modificare. Anche il plugin Assistente IA deve ammettere gli ospiti. Gli ospiti non usano mai il web.",
-  "ai.admin.intro": "Qui imposti cosa può fare l'IA oltre a rispondere: modificare nella chat ciò che le viene chiesto, cercare sul web e lavorare per le routine. Il lavoro di una routine è un'esecuzione di IA: passaggi sul server, con più chiamate al modello, che proseguono anche se nessuno guarda. Servizio, modello, chiave, impegno, servizio di ricerca e limiti giornalieri di richieste si impostano nel plugin Assistente IA.",
+  "ai.admin.intro": "Ciò che l'IA può fare oltre a rispondere: fare modifiche, cercare sul web e lavorare per le routine.",
+  "ai.admin.introMore":
+    "Il lavoro di una routine è un'esecuzione di IA: passaggi sul server, con più chiamate al modello, che proseguono anche se nessuno guarda. Servizio, modello, chiave, impegno, servizio di ricerca e limiti giornalieri di richieste si impostano nel plugin Assistente IA.",
   "ai.admin.keepDays": "Conserva i dettagli per (giorni)",
   "ai.admin.keepDaysHelp": "Dopo, viene eliminato ciò che le esecuzioni terminate hanno ricevuto da leggere e ciò che i loro passaggi hanno annotato. Le risposte restano.",
   "ai.admin.limits": "Limiti",
   "ai.admin.minutes": "Minuti per esecuzione",
-  "ai.admin.minutesHelp": "Quanto a lungo può lavorare un'esecuzione. L'attesa (del proprio turno, del servizio di IA o prima di un nuovo tentativo) non conta. Un impegno maggiore ha più tempo, al massimo {max} minuti.",
+  "ai.admin.minutesHelp": "Quanto a lungo può lavorare un'esecuzione. L'attesa non conta.",
+  "ai.admin.minutesMore":
+    "Un'esecuzione attende il proprio turno, il servizio di IA o un nuovo tentativo. Con un impegno maggiore ha più tempo, al massimo {max} minuti.",
   "ai.admin.parallel": "Esecuzioni contemporanee",
   "ai.admin.parallelHelp": "Su tutto il server; le altre aspettano il proprio turno.",
   "ai.admin.pluginLink": "Impostazioni del plugin Assistente IA",
@@ -238,7 +245,9 @@ export const it: Catalogue = {
   "ai.admin.runsHelp": "Le ultime {count} esecuzioni di questo server: di chi sono e come procedono, mai cosa è stato chiesto o risposto.",
   "ai.admin.runsNone": "Ancora nessuna esecuzione.",
   "ai.admin.runsPerDay": "Esecuzioni per persona al giorno",
-  "ai.admin.runsPerDayHelp": "Esecuzioni avviate in 24 ore per le conversazioni di una persona, da un plugin o da una scheda già aperta prima dell'aggiornamento. Inoltre una persona può avviarne al massimo {perHour} all'ora e averne {open} in corso. Le risposte della chat non ne avviano: contano per i limiti giornalieri di richieste impostati nel plugin Assistente IA, come ogni loro ricerca sul web.",
+  "ai.admin.runsPerDayHelp": "Esecuzioni avviate in 24 ore per le conversazioni di una persona. Le risposte e le ricerche sul web della chat contano invece per i limiti giornalieri di richieste del plugin Assistente IA.",
+  "ai.admin.runsPerDayMore":
+    "Le esecuzioni vengono da un plugin o da una scheda già aperta prima dell'aggiornamento. Inoltre una persona può avviarne al massimo {perHour} all'ora e averne {open} in corso.",
   "ai.admin.searchError.bad_address": "il suo indirizzo non è leggibile. Inizia con https:// o http://.",
   "ai.admin.searchError.bad_answer": "la sua risposta non è utilizzabile.",
   "ai.admin.searchError.engines": "nessuno dei suoi motori di ricerca ha risposto ({detail}).",
@@ -269,7 +278,9 @@ export const it: Catalogue = {
   "ai.admin.usageChat": "Menu e chat",
   "ai.admin.usageDays": { one: "{count} giorno", other: "{count} giorni" },
   "ai.admin.usageEveryone": "Tutti",
-  "ai.admin.usageHelp": "Ciò che il servizio di IA dice di aver letto e scritto per ogni persona: pezzi di parole, in base ai quali i servizi fatturano. Nulla è stimato, e si conservano solo i numeri, per {days} giorni. Con i prezzi scritti nel plugin Assistente IA viene mostrato anche quanto è costato all'incirca.",
+  "ai.admin.usageHelp": "Ciò che il servizio di IA dice di aver letto e scritto per ogni persona, in token: pezzi di parole, in base ai quali i servizi fatturano.",
+  "ai.admin.usageMore":
+    "Nulla è stimato, e si conservano solo i numeri, per {days} giorni. Con i prezzi scritti nel plugin Assistente IA viene mostrato anche quanto è costato all'incirca.",
   "ai.admin.usageNone": "Ancora nessun utilizzo registrato.",
   "ai.admin.usagePrice": "Circa {sum} in {days} giorni ai tuoi prezzi (l'input in cache contato per intero).",
   "ai.admin.usageReadWritten": "Letti / scritti",
@@ -352,11 +363,14 @@ export const it: Catalogue = {
   "ai.admin.voiceWhy.voice": "non ha la voce impostata",
   "ai.admin.web": "Consenti alla chat e alle routine di cercare e leggere sul web",
   "ai.admin.webHelp":
-    "Le parole cercate e gli indirizzi delle pagine escono così da questo server. Nella chat l'assistente chiede prima il permesso a ogni persona, che può rispondere «Sempre»; una routine usa il web solo se chi l'ha creata lo ha attivato. Il servizio di ricerca si sceglie nel plugin Assistente IA, dove ogni ricerca della chat conta come una richiesta del giorno. Mai per gli ospiti.",
+    "Le parole cercate e gli indirizzi delle pagine escono così da questo server. Nella chat l'assistente chiede prima il permesso a ogni persona, e ogni ricerca vi conta come una richiesta del giorno. Mai per gli ospiti.",
+  "ai.admin.webMore":
+    "Nella chat si può anche rispondere «Sempre» alla domanda. Una routine usa il web solo se chi l'ha creata lo ha attivato. Il servizio di ricerca si sceglie nel plugin Assistente IA.",
   "ai.admin.worked": "lavoro: {time}",
   "ai.assistant": "Assistente IA",
-  "ai.atOnce.help":
-    "Ciò che chiedi nella chat viene fatto subito, senza altre conferme, e puoi annullarlo per 30 giorni. Le modifiche grandi, e quelle che altri noterebbero, aspettano comunque la tua conferma. Lo stesso vale, a meno che tu non ti fidi dello spazio, per quelle che altri possono leggere o che si basano su testi forse scritti da altri. Una modifica basata su qualcosa letto sul web aspetta sempre.",
+  "ai.atOnce.help": "Ciò che chiedi nella chat viene fatto subito, senza altre conferme, e puoi annullarlo per 30 giorni.",
+  "ai.atOnce.helpMore":
+    "Le modifiche grandi, e quelle che altri noterebbero, aspettano comunque la tua conferma. Lo stesso vale, a meno che tu non ti fidi dello spazio, per quelle che altri possono leggere o che si basano su testi forse scritti da altri. Una modifica basata su qualcosa letto sul web aspetta sempre.",
   "ai.atOnce.label": "Applica subito le modifiche dell'assistente",
   "ai.atOnce.no": "Continua a chiedermelo",
   "ai.atOnce.offer": "Vuoi che d'ora in poi le modifiche come questa vengano fatte subito? Potrai annullarle una per una.",
@@ -662,7 +676,9 @@ export const it: Catalogue = {
   "ai.trust.plain": "Chi scrive lì potrà così provocare una modifica con i suoi testi. Potrai sempre annullarla.",
   "ai.trust.readers": { one: "{count} altra persona può leggere qui", other: "{count} altre persone possono leggere qui" },
   "ai.trust.title": "Anche in questi spazi e dopo aver letto i testi che contengono. Altre persone possono leggerli o scriverci, o potevano farlo in passato:",
-  "ai.usage.help": "Le tue domande all'assistente e le esecuzioni delle tue routine, in token: pezzi di parole, in base ai quali i servizi di IA fatturano. Si conservano solo questi numeri, per {days} giorni. Li vedono anche gli amministratori.",
+  "ai.usage.help": "I token sono pezzi di parole, in base ai quali i servizi di IA fatturano. Anche gli amministratori vedono questi numeri.",
+  "ai.usage.helpMore":
+    "Si contano le tue domande all'assistente e le esecuzioni delle tue routine. Si conservano solo i numeri, per {days} giorni.",
   "ai.usage.month": "Ultimi {days} giorni: {used}.",
   "ai.usage.title": "Quanto usi l'IA",
   "ai.usage.today": "L'assistente, oggi: {used}.",

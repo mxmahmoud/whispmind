@@ -205,8 +205,9 @@ export const de: Catalogue = {
     "Alle deine KI-Ausführungen löschen? Ihre Antworten und Änderungsvorschläge werden endgültig gelöscht, auch aus deinen Chats. Was noch läuft, wird gestoppt. Änderungen, die du übernommen hast, bleiben.",
   "ai.activity.deleteConfirm":
     "Diese Ausführung löschen? Ihre Antwort und ihre Änderungsvorschläge werden endgültig gelöscht, auch aus dem zugehörigen Chat. Läuft sie noch, wird sie gestoppt. Änderungen, die du übernommen hast, bleiben.",
-  "ai.activity.help":
-    "Woran die KI für dich in Schritten arbeitet: die KI-Schritte deiner Routinen und frühere Fragen aus dem Chat. Du kannst von hier zur Quelle springen, Ausführungen stoppen und löschen.",
+  "ai.activity.help": "Woran die KI für dich in Schritten arbeitet, zum Beispiel an den KI-Schritten deiner Routinen.",
+  "ai.activity.helpMore":
+    "Auch frühere Fragen aus dem Chat, die in Schritten bearbeitet wurden, stehen in der Liste. Du kannst von hier zur Quelle springen, Ausführungen stoppen und löschen.",
   "ai.activity.latest": "Nur die neuesten {count} werden angezeigt.",
   "ai.activity.none": "Noch keine KI-Ausführungen.",
   "ai.activity.title": "KI-Aktivität",
@@ -227,19 +228,23 @@ export const de: Catalogue = {
   "ai.admin.denyHelp": "Eine Domain pro Zeile, Subdomains eingeschlossen. Sie werden nie gelesen, auch wenn sie als erlaubt eingetragen sind.",
   "ai.admin.enable": "KI-Ausführungen erlauben",
   "ai.admin.enableHelp":
-    "Ein: Der Chat darf Änderungen machen, um die ihn jemand bittet, und die Schalter darunter gelten. Aus: Der Chat antwortet nur, sucht nichts im Web, und neue Ausführungen starten nicht. Was noch läuft, wird abgebrochen. Eigene frühere Ausführungen kann man weiterhin lesen und löschen.",
+    "Der Chat darf dann Änderungen machen, um die ihn jemand bittet, und die Schalter darunter gelten. Beim Ausschalten wird abgebrochen, was noch läuft.",
+  "ai.admin.enableMore":
+    "Aus: Der Chat antwortet nur, sucht nichts im Web, und neue Ausführungen starten nicht. Eigene frühere Ausführungen kann man weiterhin lesen und löschen.",
   "ai.admin.fromPlugin": "Was der Assistent ändern und im Web suchen darf und welche Limits für KI-Ausführungen gelten: Administration › KI",
   "ai.admin.guests": "Der Chat darf auch für Gäste Änderungen machen",
   "ai.admin.guestsHelp":
     "Bittet ein Gast im Chat um eine Änderung, wird sie dort gemacht, wo er bearbeiten darf. Dafür muss auch das Plugin „KI-Assistent“ Gäste zulassen. Gäste nutzen nie das Web.",
-  "ai.admin.intro":
-    "Hier legst du fest, was die KI außer Antworten noch darf: im Chat Änderungen machen, um die jemand bittet, im Web suchen und für Routinen arbeiten. Was sie für eine Routine tut, ist eine KI-Ausführung: mehrere Schritte und Modellaufrufe auf dem Server, die auch weiterlaufen, wenn niemand zusieht. Dienst, Modell, Schlüssel, Aufwand, Suchdienst und das tägliche Anfragelimit stellst du im Plugin „KI-Assistent“ ein.",
+  "ai.admin.intro": "Was die KI außer Antworten noch darf: Änderungen machen, im Web suchen und für Routinen arbeiten.",
+  "ai.admin.introMore":
+    "Was die KI für eine Routine tut, ist eine KI-Ausführung: mehrere Schritte und Modellaufrufe auf dem Server, die auch weiterlaufen, wenn niemand zusieht. Dienst, Modell, Schlüssel, Aufwand, Suchdienst und das tägliche Anfragelimit stellst du im Plugin „KI-Assistent“ ein.",
   "ai.admin.keepDays": "Details aufbewahren (Tage)",
   "ai.admin.keepDaysHelp": "Danach wird gelöscht, was fertige Ausführungen gelesen und in ihren Schritten notiert haben. Die Antworten bleiben.",
   "ai.admin.limits": "Limits",
   "ai.admin.minutes": "Minuten pro Ausführung",
-  "ai.admin.minutesHelp":
-    "So lange darf eine Ausführung arbeiten. Wartezeiten (bis sie dran ist, auf den KI-Dienst oder vor einem neuen Versuch) zählen nicht. Mit höherem Aufwand gibt es mehr Zeit, höchstens {max} Minuten.",
+  "ai.admin.minutesHelp": "So lange darf eine Ausführung arbeiten. Wartezeiten zählen nicht.",
+  "ai.admin.minutesMore":
+    "Eine Ausführung wartet, bis sie dran ist, auf den KI-Dienst oder vor einem neuen Versuch. Mit höherem Aufwand bekommt sie mehr Zeit, höchstens {max} Minuten.",
   "ai.admin.parallel": "Gleichzeitige Ausführungen",
   "ai.admin.parallelHelp": "Auf dem ganzen Server. Weitere warten, bis sie dran sind.",
   "ai.admin.pluginLink": "Einstellungen des Plugins „KI-Assistent“",
@@ -250,7 +255,9 @@ export const de: Catalogue = {
   "ai.admin.runsNone": "Noch keine Ausführungen.",
   "ai.admin.runsPerDay": "Ausführungen pro Person und Tag",
   "ai.admin.runsPerDayHelp":
-    "So viele Ausführungen dürfen in 24 Stunden für die Chats einer Person starten, durch ein Plugin oder einen Tab, der schon vor dem Update offen war. Pro Stunde sind es höchstens {perHour}, gleichzeitig höchstens {open}. Normale Antworten im Chat sind keine Ausführungen: Sie zählen wie jede Websuche zum täglichen Anfragelimit im Plugin „KI-Assistent“.",
+    "So viele Ausführungen dürfen in 24 Stunden für die Chats einer Person starten. Antworten und Websuchen im Chat zählen stattdessen zum täglichen Anfragelimit im Plugin „KI-Assistent“.",
+  "ai.admin.runsPerDayMore":
+    "Die Ausführungen kommen von einem Plugin oder von einem Tab, der schon vor dem Update offen war. Pro Stunde kann eine Person höchstens {perHour} starten, und gleichzeitig laufen höchstens {open}.",
   "ai.admin.searchError.bad_address": "Seine Adresse ist ungültig. Sie muss mit https:// oder http:// beginnen.",
   "ai.admin.searchError.bad_answer": "Er hat keine brauchbare Antwort gegeben.",
   "ai.admin.searchError.engines": "Keine seiner Suchmaschinen hat geantwortet ({detail}).",
@@ -282,7 +289,9 @@ export const de: Catalogue = {
   "ai.admin.usageDays": { one: "{count} Tag", other: "{count} Tage" },
   "ai.admin.usageEveryone": "Alle",
   "ai.admin.usageHelp":
-    "Wie viele Tokens der KI-Dienst nach eigener Angabe für jede Person gelesen und geschrieben hat. Tokens sind Wortteile, nach denen solche Dienste abrechnen. Nichts ist geschätzt, und nur die Zahlen werden {days} Tage lang aufbewahrt. Wenn du im Plugin „KI-Assistent“ Preise einträgst, siehst du auch die ungefähren Kosten.",
+    "Was der KI-Dienst nach eigener Angabe für jede Person gelesen und geschrieben hat, in Tokens: Wortteilen, nach denen Dienste abrechnen.",
+  "ai.admin.usageMore":
+    "Nichts ist geschätzt, und nur die Zahlen werden {days} Tage lang aufbewahrt. Wenn du im Plugin „KI-Assistent“ Preise einträgst, siehst du auch die ungefähren Kosten.",
   "ai.admin.usageNone": "Noch nichts gezählt.",
   "ai.admin.usagePrice": "Etwa {sum} in {days} Tagen zu deinen Preisen (Eingaben aus dem Cache voll gerechnet).",
   "ai.admin.usageReadWritten": "Gelesen / geschrieben",
@@ -368,11 +377,15 @@ export const de: Catalogue = {
   "ai.admin.voiceWhy.voice": "Es hat die eingestellte Stimme nicht",
   "ai.admin.web": "Chat und Routinen dürfen das Web durchsuchen und lesen",
   "ai.admin.webHelp":
-    "Suchbegriffe und Seitenadressen verlassen dann diesen Server. Im Chat wird jede Person zuerst gefragt und kann auch „Immer“ wählen. Eine Routine nutzt das Web nur, wenn die Person, die sie erstellt hat, das eingeschaltet hat. Den Suchdienst wählst du im Plugin „KI-Assistent“; jede Suche im Chat zählt dort als eine Anfrage des Tages. Nie für Gäste.",
+    "Suchbegriffe und Seitenadressen verlassen dann diesen Server. Im Chat wird jede Person zuerst gefragt, und jede Suche zählt dort als eine Anfrage des Tages. Nie für Gäste.",
+  "ai.admin.webMore":
+    "Im Chat kann man auf die Frage auch mit „Immer“ antworten. Eine Routine nutzt das Web nur, wenn die Person, die sie erstellt hat, das eingeschaltet hat. Den Suchdienst wählst du im Plugin „KI-Assistent“.",
   "ai.admin.worked": "{time} gearbeitet",
   "ai.assistant": "KI-Assistent",
   "ai.atOnce.help":
-    "Der Assistent erledigt dann sofort, worum du ihn im Chat bittest, ohne dass du noch einmal bestätigen musst. Du kannst es 30 Tage lang rückgängig machen. Große Änderungen und solche, die andere bemerken würden, warten weiterhin auf deine Bestätigung. Auch Änderungen, die andere lesen können oder für die Texte gelesen wurden, die vielleicht von anderen stammen, warten, außer du vertraust dem Bereich. Eine Änderung, die auf etwas aus dem Web beruht, wartet immer.",
+    "Der Assistent erledigt dann sofort, worum du ihn im Chat bittest, ohne dass du noch einmal bestätigen musst. Du kannst es 30 Tage lang rückgängig machen.",
+  "ai.atOnce.helpMore":
+    "Große Änderungen und solche, die andere bemerken würden, warten weiterhin auf deine Bestätigung. Auch Änderungen, die andere lesen können oder für die Texte gelesen wurden, die vielleicht von anderen stammen, warten, außer du vertraust dem Bereich. Eine Änderung, die auf etwas aus dem Web beruht, wartet immer.",
   "ai.atOnce.label": "Änderungen des Assistenten sofort übernehmen",
   "ai.atOnce.no": "Weiterhin nachfragen",
   "ai.atOnce.offer": "Soll ich solche Änderungen ab jetzt sofort machen? Du kannst jede davon rückgängig machen.",
@@ -701,8 +714,9 @@ export const de: Catalogue = {
   "ai.trust.plain": "Wer dort schreibt, kann mit seinem Text eine Änderung auslösen. Du kannst sie rückgängig machen.",
   "ai.trust.readers": { one: "{count} weitere Person kann hier lesen", other: "{count} weitere Personen können hier lesen" },
   "ai.trust.title": "Auch in diesen Bereichen und wenn Texte daraus gelesen wurden. Andere können dort lesen oder schreiben oder konnten es früher:",
-  "ai.usage.help":
-    "Deine Fragen an den Assistenten und die Ausführungen deiner Routinen, gezählt in Tokens. Das sind Wortteile, nach denen KI-Dienste abrechnen. Nur diese Zahlen werden {days} Tage lang aufbewahrt. Auch Administratoren sehen sie.",
+  "ai.usage.help": "Tokens sind Wortteile, nach denen KI-Dienste abrechnen. Auch Administratoren sehen diese Zahlen.",
+  "ai.usage.helpMore":
+    "Gezählt werden deine Fragen an den Assistenten und die Ausführungen deiner Routinen. Nur die Zahlen werden {days} Tage lang aufbewahrt.",
   "ai.usage.month": "Letzte {days} Tage: {used}.",
   "ai.usage.title": "Deine KI-Nutzung",
   "ai.usage.today": "Der Assistent, heute: {used}.",

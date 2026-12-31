@@ -2,7 +2,7 @@ import { act, createElement, type FunctionComponent } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES, setLocaleResolver, t, type Locale } from "@whispmind/shared";
-import { FakeDocument, propsOf, type FakeNode } from "./fakeDom";
+import { FakeDocument, inSight, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
 // The tokens of the AI: to each person their own numbers in the account, to administrators everyone's, with a sum of money
@@ -85,7 +85,8 @@ describe("the tokens of the AI", () => {
     expect(box.textContent).toContain("The assistant, today: 3 requests, 2,000 tokens read, 100 written.");
     expect(box.textContent).toContain("Last 30 days: 7 requests, 12,000 tokens read, 1,100 written.");
     expect(box.textContent).toContain("For 1 request of the last 30 days the AI service gave no count");
-    expect(box.textContent).toContain("kept, for 35 days. Administrators see them too.");
+    expect(inSight(box)).toContain("Administrators see these numbers too.");
+    expect(box.textContent).toContain("Only the numbers are kept, for 35 days.");
     expect(box.textContent).not.toContain("$");
   });
 
