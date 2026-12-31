@@ -6,14 +6,25 @@ import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
 // What a quick answer changed or would change, as cards under it: what they say, Undo and Redo, Apply and Dismiss, why one
-// waits, the offer to have changes made at once, and the list of the last days in the account.
+// waits, several that wait in one list with a press for all that are ticked, the offer to have changes made at once, and the
+// list of the last days in the account.
 
 vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>;
   g.document = { querySelector: () => null, documentElement: {} };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
-vi.mock("../src/ai/Sheet", () => ({ Sheet: ({ title, children }: { title: string; children: React.ReactNode }) => <div data-dialog={title}>{children}</div> }));
+vi.mock("../src/ai/Sheet", () => ({
+  Sheet: ({ title, children, footer }: { title: string; children: React.ReactNode; footer?: React.ReactNode }) => (
+    <div data-dialog={title}>
+      {children}
+      <div data-footer>{footer}</div>
+    </div>
+  ),
+}));
+/** What the person was asked, and says yes to. */
+const questions = vi.hoisted(() => [] as string[]);
+vi.mock("../src/lib/confirm", () => ({ askConfirm: async (text: string) => (questions.push(text), true), showAlert: async () => {} }));
 vi.mock("../src/lib/session", async () => {
   const { useQuery } = await import("@tanstack/react-query");
   return { useSession: () => ({ user: useQuery<PublicUser | null>({ queryKey: ["me"], queryFn: () => null, enabled: false }).data ?? null }) };
@@ -23,7 +34,8 @@ import { aiRunsApi } from "../src/ai/api";
 import { MyAiActivity, useAiActivity } from "../src/ai/AiActivity";
 import { ApplyAtOnce } from "../src/ai/ApplyAtOnce";
 import { ChangeCards } from "../src/ai/ChangeCards";
-import { changeLine, changeText } from "../src/ai/changeText";
+import { ApplyAll } from "../src/ai/ChangeList";
+import { changeLine, changeText, stateText } from "../src/ai/changeText";
 import { ProposalList } from "../src/ai/ProposalList";
 import { RunMode, StepsButton } from "../src/ai/RunMode";
 import { aiRunKey } from "../src/lib/live";
@@ -155,7 +167,7 @@ let qc: QueryClient;
 let box: FakeNode;
 let leave = async () => {};
 /** The changes as the server has them, and what it is asked. */
-let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[] };
+let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[]; marks: Record<string, number> };
 let asked: { path: string; body?: unknown }[];
 let clock: number;
 
@@ -166,8 +178,9 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [] };
+  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [], marks: {} };
   asked = [];
+  questions.length = 0;
   clock = 1_900_000_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => clock);
   vi.stubGlobal("fetch", async (url: string, init: { method?: string; body?: string } = {}) => {
@@ -189,7 +202,28 @@ beforeEach(() => {
       server.changes = server.changes.map((c) => (!id || c.proposal.id === id ? { ...c, proposal: { ...c.proposal, ...over } } : c));
       return id ? { proposal: server.changes.find((c) => c.proposal.id === id)!.proposal } : { changes: server.changes, left: [] };
     };
-    if (path === "/auth/me") return Response.json({ user: (server.me = { ...server.me, ...(JSON.parse(init.body!) as object) }) });
+    if (path === "/auth/me") {
+      server.me = { ...server.me, ...(JSON.parse(init.body!) as object) };
+      // Once it is on, that they are asked first is no reason any more.
+      if (server.me.applyAiChanges) server.changes = server.changes.map((c) => ({ ...c, proposal: { ...c.proposal, waits: c.proposal.waits.filter((why) => why !== "off") } }));
+      return Response.json({ user: server.me });
+    }
+    const page = /^\/pages\/(\w+)\/outside$/.exec(path)?.[1];
+    if (page && init.method === "DELETE") return Response.json({ marks: server.marks[page], still: !delete server.marks[page] });
+    if (page) return Response.json({ marks: server.marks[page] ?? 0 });
+    // Several at one press: what isn't as it was shown stays open and says why.
+    if (!pid && (what === "apply" || what === "dismiss")) {
+      const { proposals, ids } = JSON.parse(init.body!) as { proposals?: { id: string; revision: string }[]; ids?: string[] };
+      const left: { id: string; reason: string }[] = [];
+      for (const one of server.changes) {
+        const { id } = one.proposal;
+        const shown = proposals?.find((p) => p.id === id);
+        if (one.proposal.status !== "open" || (!shown && !ids?.includes(id))) continue;
+        if (shown && shown.revision !== one.revision) left.push({ id, reason: "Something has changed here." });
+        else set(id, what === "apply" ? { status: "applied", undo: "ready", waits: [] } : { status: "dismissed", waits: [] });
+      }
+      return Response.json({ changes: server.changes, ...(proposals ? { left } : {}) });
+    }
     const space = /^\/ai\/spaces\/(\w+)$/.exec(path)?.[1];
     if (space) server.spaces = server.spaces.map((s) => (s.id === space ? { ...s, ...(JSON.parse(init.body!) as { trusted: boolean }) } : s));
     if (path.startsWith("/ai/spaces")) return Response.json({ spaces: server.spaces });
@@ -438,7 +472,7 @@ describe("the changes under a quick answer", () => {
   });
 
   it("is dismissed, and can't be applied when something is in the way", async () => {
-    await cards([change("p1", { status: "open", waits: ["off", "problem"] }, { problem: "The page is locked." }), change("p2", { status: "open", waits: ["off"] })]);
+    await cards([change("p1", { status: "open", waits: ["off", "problem"] }, { problem: "The page is locked." })]);
     expect(box.textContent).toContain("The page is locked.");
     expect(button("Apply")!.hasAttribute("disabled")).toBe(true);
     await click("Dismiss");
@@ -491,17 +525,17 @@ describe("the changes under a quick answer", () => {
     const home = { id: "w1", name: "Household" };
     server.spaces = [{ ...home, people: 1, readers: 0, guests: false, trusted: false }];
     const waiting = (over: Partial<AiRunProposalView>) => change("p1", { status: "open", waits: ["untrusted"], trust: [home], ...over });
-    await cards([waiting({}), { ...waiting({}), proposal: { ...waiting({}).proposal, id: "p2" } }]);
+    await cards([waiting({})]);
     expect(box.querySelector("[data-ai-waits]")!.textContent).toBe(`Waits for your press. ${t("ai.waits.untrusted")}`);
-    // Once for the answer, with the plain sentence.
+    // With the plain sentence.
     const offer = () => box.querySelector("[data-ai-trust-offer]");
     expect(offer()!.textContent).toBe(`${t("ai.trust.plain")}Trust Household`);
     server.changes = server.changes.map((c) => ({ ...c, proposal: { ...c.proposal, waits: [], trust: [] } }));
     await click("Trust Household");
     expect(asked).toEqual([{ path: "/ai/spaces/w1", body: { trusted: true } }]);
-    // This one still waits for its press, and says no more why.
+    // This one still waits for its press, and says that nothing else holds it back.
     expect(offer()).toBeNull();
-    expect(box.querySelector("[data-ai-waits]")).toBeNull();
+    expect(box.querySelector("[data-ai-waits]")!.textContent).toBe("Waits for your press. Nothing stands in the way any more.");
     expect(button("Apply")).toBeTruthy();
     expect(doc.activeElement).not.toBe(doc.body);
     await leave();
@@ -512,14 +546,14 @@ describe("the changes under a quick answer", () => {
       // Nobody else sees a reminder, or one's own list: it waits only for what was read, and says no more than that.
       [{ trust: [], onlyRead: true }, "ai.waits.untrustedRead"],
       [{ waits: ["outside"], trust: [] }, "ai.waits.outside"],
-      [{ waits: ["off", "untrusted"] }, null],
-    ] as [Partial<AiRunProposalView>, "ai.waits.untrusted" | "ai.waits.untrustedRead" | "ai.waits.outside" | null][]) {
+      [{ waits: ["off", "untrusted"] }, "ai.waits.off"],
+    ] as [Partial<AiRunProposalView>, "ai.waits.untrusted" | "ai.waits.untrustedRead" | "ai.waits.outside" | "ai.waits.off"][]) {
       server.me.applyAiChanges = !over.waits?.includes("off");
       await cards([waiting(over)]);
       expect(offer()).toBeNull();
-      expect(box.querySelector("[data-ai-waits]")?.textContent ?? null).toBe(says && `Waits for your press. ${t(says)}`);
+      expect(box.querySelector("[data-ai-waits]")!.textContent).toBe(`Waits for your press. ${t(says)}`);
       // The setting comes first: only with it does trust make a difference.
-      expect(!!box.querySelector("[data-ai-at-once-offer]")).toBe(says === null);
+      expect(!!box.querySelector("[data-ai-at-once-offer]")).toBe(says === "ai.waits.off");
       await leave();
     }
   });
@@ -588,7 +622,8 @@ describe("the changes under a quick answer", () => {
   it("offers once to have such changes made at once, and keeps the answer", async () => {
     const waiting = [change("p1", { status: "open", waits: ["off"] })];
     await cards(waiting);
-    expect(box.querySelector("[data-ai-waits]")).toBeNull();
+    // It says why it waits, also when only the person's own choice holds it back.
+    expect(box.querySelector("[data-ai-waits]")!.textContent).toBe("Waits for your press. You are asked before each change.");
     expect(box.querySelector("[data-ai-at-once-offer]")).toBeTruthy();
     await click("Keep asking me");
     expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
@@ -598,13 +633,17 @@ describe("the changes under a quick answer", () => {
     expect(box.querySelector("[data-ai-at-once-offer]")).toBeNull();
     await leave();
 
+    // The yes was said under this change: it is made too.
     localStorage.removeItem("whispmind-ai-at-once");
     await cards(waiting);
     await click("Yes, make them at once");
-    expect(asked).toEqual([{ path: "/auth/me", body: { applyAiChanges: true } }]);
+    expect(asked).toEqual([
+      { path: "/auth/me", body: { applyAiChanges: true } },
+      { path: "/ai/runs/a1/apply", body: { proposals: [{ id: "p1", revision: "r-p1" }] } },
+    ]);
     expect(qc.getQueryData<PublicUser>(["me"])!.applyAiChanges).toBe(true);
-    // From now on: this one still waits for its press.
-    expect(button("Apply")).toBeTruthy();
+    expect(box.textContent).toContain("Added to Shopping: Milk, Bread");
+    expect(button("Undo")).toBeTruthy();
     await leave();
 
     // It would wait all the same: the setting is no help.
@@ -634,6 +673,391 @@ describe("the changes under a quick answer", () => {
     expect(box.textContent).not.toContain("Take the");
     await click("Preview");
     expect(box.querySelector("[data-dialog]")!.textContent).toContain("Take the tent.");
+  });
+});
+
+/** Several open changes, by what they are. */
+const home = { kind: "space", id: "w1", title: "Hotel", icon: null } as const;
+const newPage = (n: number, over: Partial<AiRunProposalView> = {}, rest: Partial<AiProposalPreview> = {}) =>
+  change(`n${n}`, { status: "open", tool: "create_page", targetId: "w1", waits: ["many"], ...over }, { place: home, changes: [{ kind: "page", title: `Room ${n}`, icon: null, markdown: `Notes on room ${n}` }], ...rest });
+const toTrash = (n: number, over: Partial<AiRunProposalView> = {}) =>
+  change(`t${n}`, { status: "open", tool: "trash_row", targetId: `x${n}`, waits: ["trash"], ...over }, { place: { kind: "page", id: `x${n}`, title: `Old list ${n}`, icon: null }, changes: [{ kind: "trash", title: `Old list ${n}`, icon: null, what: "page" }] });
+const ten = (one: (n: number) => AiProposalPreview) => Array.from({ length: 10 }, (_, i) => one(i + 1));
+
+describe("several changes of an answer that wait", () => {
+  const list = () => box.querySelector("[data-ai-change-list]");
+  const applies = () => box.querySelector("[data-ai-apply-ticked]")!;
+  const dismisses = () => box.querySelector("[data-ai-dismiss-ticked]")!;
+  const state = () => box.querySelector("[data-ai-state]")?.textContent;
+  const boxOf = (id: string) => box.all().find((n) => n.getAttribute("data-ai-tick") === id);
+  const isTicked = (id: string) => propsOf(boxOf(id)).checked as boolean;
+  const tick = async (id: string) => {
+    await React.act(async () => propsOf(boxOf(id)).onChange({ target: { checked: !isTicked(id) } }));
+    await settled();
+  };
+  const tickAll = async () => {
+    await React.act(async () => propsOf(box.querySelector("[data-ai-tick-all]")!).onChange());
+    await settled();
+  };
+  const pressIt = async (node: FakeNode) => {
+    clock += 1000;
+    await React.act(async () => press(node));
+    await settled();
+  };
+  const sent = () => asked.at(-1) as { path: string; body: { proposals?: { id: string; revision: string }[]; ids?: string[] } };
+
+  it("stand in one list, and one press applies all of them, or those that are ticked", async () => {
+    await cards([newPage(1)]);
+    // One alone is a card, as ever.
+    expect(list()).toBeNull();
+    expect(button("Apply")).toBeTruthy();
+    expect(state()).toBe("Not done yet: 1 change waits for you");
+    await leave();
+
+    await cards(ten(newPage));
+    expect(button("Apply")).toBeUndefined();
+    expect(state()).toBe("Not done yet: 10 changes wait for you");
+    // Why they wait is said once.
+    expect(box.querySelectorAll("[data-ai-waits]").map((n) => n.textContent)).toEqual(["Waits for your press. It changes a lot at a time (more than 20 rows or 5 changes)."]);
+    expect(applies().textContent).toBe("Apply all (10)");
+    expect(propsOf(applies())["aria-describedby"]).toBe(box.querySelector("[data-ai-waits]")!.getAttribute("id"));
+    await tick("n4");
+    expect(applies().textContent).toBe("Apply 9 of 10");
+    expect(dismisses().textContent).toBe("Dismiss 9");
+    await pressIt(applies());
+    expect(asked).toHaveLength(1);
+    expect(sent().path).toBe("/ai/runs/a1/apply");
+    expect(sent().body.proposals).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10].map((n) => ({ id: `n${n}`, revision: `r-n${n}` })));
+    // The one that is left is a card again, and those that are made are one line.
+    expect(state()).toBe("9 done, 1 still waits for you");
+    expect(list()).toBeNull();
+    expect(box.querySelectorAll("[data-ai-change]").map((n) => n.getAttribute("data-ai-change"))).toEqual(["open"]);
+    await click("Dismiss");
+    expect(state()).toBe("9 applied, 1 not");
+    expect(box.querySelectorAll("[data-ai-change]")).toHaveLength(0);
+    expect(button("Undo all")).toBeTruthy();
+  });
+
+  it("are one line afterwards, with Undo for all of them, and each by itself at a press", async () => {
+    await cards(ten(newPage));
+    await pressIt(applies());
+    expect(state()).toBe("Done");
+    expect(box.querySelectorAll("[data-ai-change]")).toHaveLength(0);
+    expect(doc.activeElement.getAttribute("data-ai-change-cards")).toBe("a1");
+    const more = button("Show all")!;
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    await click("Show all");
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(box.querySelectorAll("[data-ai-change]")).toHaveLength(10);
+    await click("Collapse");
+    // What stays when they are taken back is in sight, however short the rest is.
+    server.changes = server.changes.map((c) => (c.proposal.id === "n2" ? { ...c, proposal: { ...c.proposal, left: ["Room 2"] } } : c));
+    await click("Undo all");
+    expect(state()).toBe("Undone");
+    expect(box.querySelector("[data-ai-left]")!.textContent).toBe("This stayed as it was: Room 2.");
+    expect(box.querySelectorAll("[data-ai-change]")).toHaveLength(1);
+    await leave();
+    // Read again later, so many are one line at once: they were all pressed for.
+    await draw(<ChangeCards answer="a1" />);
+    expect(box.querySelectorAll("[data-ai-change]")).toHaveLength(1);
+    await leave();
+    // The few that were made at once are all listed: nobody has seen them yet.
+    await cards([change("p1"), change("p2")]);
+    expect(state()).toBe("Done");
+    expect(box.querySelectorAll("[data-ai-change]")).toHaveLength(2);
+    expect(button("Show all")).toBeUndefined();
+  });
+
+  it("start ticked where they only add, and are the person's to tick where something would go, or come twice", async () => {
+    const twice = change("p1", { status: "open", waits: ["off", "there"] }, { changes: [row("Milk")] });
+    const replaces = { ...moved({ status: "open", waits: ["off"] }, { overwrites: 1 }) };
+    const mixed = [newPage(1, { waits: ["off"] }), newPage(2, { waits: ["off"] }), toTrash(1, { waits: ["off", "trash"] }), { ...replaces, proposal: { ...replaces.proposal, id: "p2" } }, twice];
+    await cards(mixed);
+    expect(mixed.map((c) => isTicked(c.proposal.id))).toEqual([true, true, false, false, false]);
+    expect(applies().textContent).toBe("Apply 2 of 5");
+    expect(applies().getAttribute("class")).not.toContain("bg-red-700");
+    // A value that goes is shown beside the new one, and what is there already says so on its line alone. The line of the trash says it.
+    expect(box.querySelector("del")!.textContent).toBe("9:00");
+    expect(box.querySelectorAll("[data-ai-waits]").map((n) => n.textContent)).toEqual([`Waits for your press. ${t("ai.waits.off")}`, t("ai.waits.there")]);
+    await tick("p2");
+    expect(box.querySelector("[data-ai-list-foot]")!.textContent).toContain("1 value that is there now would be lost.");
+    expect(applies().getAttribute("class")).toContain("bg-red-700");
+    await tick("p2");
+    await tick("t1");
+    expect(applies().textContent).toBe("Apply 3, 1 of them to the trash");
+    expect(applies().getAttribute("class")).toContain("bg-red-700");
+    await tickAll();
+    expect(applies().textContent).toBe("Apply 5, 1 of them to the trash");
+    await tickAll();
+    expect(applies().hasAttribute("disabled")).toBe(true);
+    // Nothing is ticked: what is left over goes at one press.
+    expect(dismisses().textContent).toBe("Dismiss all");
+    await pressIt(dismisses());
+    expect(sent()).toEqual({ path: "/ai/runs/a1/dismiss", body: { ids: ["n1", "n2", "t1", "p2", "p1"] } });
+    expect(state()).toBe("Dismissed");
+  });
+
+  it("name how many go to the trash when an answer does nothing else, with every title in sight", async () => {
+    await cards(ten(toTrash));
+    expect(box.querySelectorAll("[data-ai-waits]").map((n) => n.textContent)).toEqual([`Waits for your press. ${t("ai.waits.trash")}`]);
+    expect(box.querySelectorAll("[data-ai-change-line]").map((n) => n.textContent)).toEqual(ten(toTrash).map((_, i) => `Move to the trash: Old list ${i + 1}`));
+    // Asking is what the list is for: there is no way to fold it.
+    expect(box.querySelector("[aria-expanded]")).toBeNull();
+    expect(applies().textContent).toBe("Move 10 items to the trash");
+    expect(applies().getAttribute("class")).toContain("bg-red-700");
+    await tick("t1");
+    expect(applies().textContent).toBe("Move 9 items to the trash");
+    await pressIt(applies());
+    expect(asked).toHaveLength(1);
+    expect(sent().body.proposals).toHaveLength(9);
+    await leave();
+    // Something from outside may have asked for it.
+    await cards(ten((n) => toTrash(n, { waits: ["trash", "outside"] })));
+    expect(applies().hasAttribute("disabled")).toBe(true);
+  });
+
+  it("show the beginning of each text that may be somebody else's, and tick none of those by themselves", async () => {
+    server.me.applyAiChanges = true;
+    const added = change("p1", { status: "open", tool: "append_to_page", targetId: "g1", waits: ["outside"] }, { place: { kind: "page", id: "g1", title: "Notes", icon: null }, changes: [{ kind: "append", end: "", markdown: "The pool opens at 7" }] });
+    const noted = change("p2", { status: "open", waits: ["outside"] }, { changes: [{ ...row("Sauna"), markdown: "Closed on Monday" } as AiProposalChange] });
+    await cards([newPage(1, { waits: ["outside"] }), added, noted]);
+    const texts = () => box.querySelectorAll("[data-ai-text]").map((n) => n.textContent);
+    expect(texts()).toEqual(["Notes on room 1", "The pool opens at 7", "Closed on Monday"]);
+    // The texts are there, and only then is there something to press.
+    expect(applies().hasAttribute("disabled")).toBe(true);
+    expect(() => press(applies())).toThrow("can't be pressed");
+    await tickAll();
+    expect(applies().textContent).toBe("Apply all (3)");
+    await pressIt(applies());
+    expect(state()).toBe("Done");
+    await leave();
+    // Of several rows each stands there with what it holds, and not only the names of the first ones.
+    const rows = ["1", "2", "3", "4", "5", "6"].map((n) => row(`Guest ${n}`, cell("Note", "text", null, `Says ${n}`, "fill")));
+    await cards([change("p1", { status: "open", waits: ["outside"] }, { changes: rows }), change("p2", { status: "open", waits: ["many"] }, { changes: rows })]);
+    expect(texts()).toEqual(["1", "2", "3", "4", "5", "6"].map((n) => `Guest ${n}Note:Says ${n}`));
+    await leave();
+    // The words of others in a space, and a change that rests on the web, whatever else is said of it.
+    await cards([newPage(1, { waits: ["untrusted"] }), newPage(2, { waits: [] }, { web: true })]);
+    expect(texts()).toHaveLength(2);
+    expect(applies().hasAttribute("disabled")).toBe(true);
+    await leave();
+    // The person's own: the title is enough, but what is added to a page has none.
+    await cards([newPage(1), { ...added, proposal: { ...added.proposal, waits: ["many"] } }]);
+    expect(texts()).toEqual(["The pool opens at 7"]);
+    expect(applies().textContent).toBe("Apply all (2)");
+  });
+
+  it("leave open what has changed since, unticked and with the reason, while the others are made", async () => {
+    await cards(ten(newPage));
+    server.changes = server.changes.map((c) => (["n3", "n7"].includes(c.proposal.id) ? { ...c, revision: "r-new" } : c));
+    await pressIt(applies());
+    expect(state()).toBe("8 done, 2 still wait for you");
+    expect(box.querySelectorAll("[data-ai-stayed-open]").map((n) => n.textContent)).toEqual(["Something has changed here.", "Something has changed here."]);
+    expect([isTicked("n3"), isTicked("n7")]).toEqual([false, false]);
+    await tickAll();
+    await pressIt(applies());
+    expect(sent().body.proposals).toEqual([{ id: "n3", revision: "r-new" }, { id: "n7", revision: "r-new" }]);
+    expect(state()).toBe("Done");
+  });
+
+  it("start anew when a change is another one than was ticked", async () => {
+    await cards([newPage(1), moved({ status: "open", waits: ["many"] })]);
+    await tick("n1");
+    await tick("p1");
+    expect([isTicked("n1"), isTicked("p1")]).toEqual([false, false]);
+    await tick("p1");
+    // By now it would replace something that nobody has ticked.
+    server.changes = [server.changes[0]!, { ...server.changes[1]!, revision: "r-new", overwrites: 1 }];
+    await React.act(async () => void qc.invalidateQueries({ queryKey: aiRunKey("a1") }));
+    await settled();
+    expect([isTicked("n1"), isTicked("p1")]).toEqual([false, false]);
+  });
+
+  it("can't take one that can't be made, which says why", async () => {
+    const locked = newPage(2, { waits: ["many", "problem"] }, { problem: "The page is locked." });
+    await cards([newPage(1), locked, newPage(3)]);
+    expect(boxOf("n2")!.hasAttribute("disabled")).toBe(true);
+    expect(box.textContent).toContain("The page is locked.");
+    await tickAll();
+    await tickAll();
+    expect(applies().textContent).toBe("Apply 2 of 3");
+    await pressIt(applies());
+    expect(sent().body.proposals!.map((p) => p.id)).toEqual(["n1", "n3"]);
+  });
+
+  it("are applied or dismissed one by one from the preview of each", async () => {
+    await cards([newPage(1), newPage(2), toTrash(1)]);
+    const look = (n: number) => box.querySelectorAll("[data-ai-preview]")[n]!;
+    expect(look(1).getAttribute("aria-label")).toBe("Preview: Create a page in Hotel: Room 2");
+    await pressIt(look(1));
+    expect(box.querySelector("[data-dialog]")!.textContent).toContain("Notes on room 2");
+    await click("Apply");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/n2/apply", body: { revision: "r-n2" } }]);
+    expect(box.querySelector("[data-dialog]")).toBeNull();
+    // It stands below as a card, with its own Undo; the others still wait.
+    expect(state()).toBe("1 done, 2 still wait for you");
+    expect(button("Undo")).toBeTruthy();
+    await pressIt(look(1));
+    await click("Dismiss");
+    expect(asked.at(-1)!.path).toBe("/ai/runs/a1/proposals/t1/dismiss");
+    expect(list()).toBeNull();
+    expect(button("Apply")).toBeTruthy();
+  });
+
+  it("are read again when the answer to the press was lost, and take no second press meanwhile", async () => {
+    await cards(ten(newPage));
+    server.lose = "reply";
+    await pressIt(applies());
+    expect(box.textContent).toContain("Checking whether this was done…");
+    expect(state()).toBe("Applying…");
+    await pressIt(applies());
+    expect(asked).toHaveLength(1);
+    await back();
+    expect(state()).toBe("Done");
+    expect(box.textContent).not.toMatch(/connection|offline/);
+  });
+
+  it("say what went wrong, and can be pressed again", async () => {
+    await cards(ten(newPage));
+    server.refuse["/ai/runs/a1/apply"] = Response.json({ error: "internal", message: "The server failed." }, { status: 500 });
+    await pressIt(applies());
+    expect(box.querySelector("[data-ai-list-foot]")!.textContent).toContain("The server failed.");
+    server.refuse = {};
+    await pressIt(applies());
+    expect(state()).toBe("Done");
+  });
+
+  it("are made with the yes to have such changes made at once: those that are ticked, and wait for nothing else", async () => {
+    await cards([newPage(1, { waits: ["off"] }), newPage(2, { waits: ["off"] }), newPage(3, { waits: ["off"] }), newPage(4, { waits: ["off", "shared"] })]);
+    await tick("n3");
+    await click("Yes, make them at once");
+    expect(asked.map((a) => a.path)).toEqual(["/auth/me", "/ai/runs/a1/apply"]);
+    expect(sent().body.proposals!.map((p) => p.id)).toEqual(["n1", "n2"]);
+    expect(state()).toBe("2 done, 2 still wait for you");
+    // Each says why it waits now.
+    expect(box.querySelectorAll("[data-ai-waits]").map((n) => n.textContent)).toEqual(["Nothing stands in the way any more.", t("ai.waits.shared")]);
+  });
+
+  it("are counted below the setting when it is turned on beside them, and applied by a press alone", async () => {
+    server.changes = [newPage(1, { waits: ["off"] }), newPage(2, { waits: ["off"] }), newPage(3, { waits: ["off"] }), toTrash(1, { waits: ["off", "trash"] })];
+    await draw(
+      <>
+        <ApplyAtOnce />
+        <ChangeCards answer="a1" />
+      </>,
+    );
+    const still = () => box.querySelector("[data-ai-still-waiting]");
+    expect(still()).toBeNull();
+    await React.act(async () => propsOf(box.querySelector("[data-ai-at-once]")!).onChange({ target: { checked: true } }));
+    await settled();
+    // The tick itself applies nothing.
+    expect(asked.map((a) => a.path)).toEqual(["/auth/me"]);
+    expect(still()!.textContent).toBe("3 suggestions still waitApply all (3)");
+    await pressIt(still()!.querySelector("button")!);
+    expect(sent().body.proposals!.map((p) => p.id)).toEqual(["n1", "n2", "n3"]);
+    expect(still()!.textContent).toBe("Done");
+    expect(state()).toBe("3 done, 1 still waits for you");
+  });
+
+  it("have the same button elsewhere on the screen, which goes by the ticks of the list", async () => {
+    server.changes = ten(newPage);
+    await draw(
+      <>
+        <ChangeCards answer="a1" />
+        <aside>
+          <ApplyAll answer="a1" />
+        </aside>
+      </>,
+    );
+    const other = () => box.querySelector("aside")!.querySelector("button");
+    await tick("n1");
+    expect(other()!.textContent).toBe("Apply 9 of 10");
+    await pressIt(other()!);
+    expect(sent().body.proposals!.map((p) => p.id)).not.toContain("n1");
+    expect(state()).toBe("9 done, 1 still waits for you");
+    await click("Dismiss");
+    expect(other()).toBeNull();
+  });
+
+  it("name their number, and what became of them, in every language", async () => {
+    const all = ten(newPage);
+    const seen = new Set<string>();
+    for (const l of LOCALES) {
+      locale = l;
+      await cards(all);
+      const [waiting, press, group] = [state()!, applies().textContent, list()!.getAttribute("aria-label")!];
+      for (const text of [waiting, press, group]) expect(text).toMatch(/10/);
+      // What is made is one short line everywhere.
+      const over = stateText(all.map((c, i) => ({ ...c.proposal, status: i ? "applied" : "dismissed", undo: i ? "ready" : null })));
+      expect(over).toMatch(/9/);
+      expect(over).toMatch(/1/);
+      seen.add([waiting, press, over].join());
+      await leave();
+      await cards(ten(toTrash));
+      expect(applies().textContent).toMatch(/10/);
+      await leave();
+    }
+    locale = "en";
+    expect(seen.size).toBe(LOCALES.length);
+  });
+});
+
+describe("what was read from outside for a change", () => {
+  afterEach(() => void (locale = "en"));
+  const read = [
+    { kind: "page", id: "s1", title: "Supplier prices", icon: null },
+    { kind: "row", id: "s2", title: "Fair", icon: null, database: "Events" },
+  ] as const;
+  const added = (over: Partial<AiRunProposalView> = {}) =>
+    change("p1", { status: "open", tool: "append_to_page", targetId: "g1", waits: ["outside"], outsideRead: [...read], ...over }, { place: { kind: "page", id: "g1", title: "Kitchen notes", icon: null }, changes: [{ kind: "append", end: "", markdown: "Flour is dearer" }] });
+
+  it("is named with the way there, with the comma of the language", async () => {
+    server.me.applyAiChanges = true;
+    await cards([added()]);
+    const names = () => box.querySelector("[data-ai-outside-read]")!;
+    expect(names().textContent).toBe("Read for it: Supplier prices, Fair (Events)");
+    expect(names().all().flatMap((n) => (n.nodeName === "A" ? [n.getAttribute("href")] : []))).toEqual(["/page/s1", "/page/s2"]);
+    await leave();
+    // Once for all of them where they stand in a list.
+    await cards([added(), { ...added(), proposal: { ...added().proposal, id: "p2" } }]);
+    expect(box.querySelectorAll("[data-ai-outside-read]")).toHaveLength(1);
+    await leave();
+    locale = "ar";
+    await cards([added()]);
+    expect(names().textContent).toBe("ما قُرئ: \u2068Supplier prices\u2069، \u2068Fair (Events)\u2069");
+    await leave();
+    // An answer of an earlier version doesn't say.
+    locale = "en";
+    await cards([added({ outsideRead: undefined })]);
+    expect(names()).toBeNull();
+  });
+
+  it("can be said to be one's own once the change is made, by a press and after a question", async () => {
+    server.me.applyAiChanges = true;
+    server.marks = { s1: 3, g1: 1 };
+    await cards([added()]);
+    const offer = () => box.querySelector("[data-own-words-offer]");
+    expect(offer()).toBeNull();
+    await click("Apply");
+    // The page that was read, and the one written into: not one that has no mark the person may take off.
+    expect(offer()!.all().flatMap((n) => (n.nodeName === "BUTTON" ? [n.textContent] : []))).toEqual(["“Supplier prices”: no longer count as from outside…", "“Kitchen notes”: no longer count as from outside…"]);
+    expect(questions).toEqual([]);
+    await click("“Supplier prices”: no longer count as from outside…");
+    expect(questions).toEqual([expect.stringContaining("3 pages and rows are marked")]);
+    expect(asked.at(-1)!.path).toBe("/pages/s1/outside");
+    expect(offer()!.textContent).not.toContain("Supplier prices");
+    // Read again later, it is no news any more: the page's menu has it.
+    await leave();
+    await draw(<ChangeCards answer="a1" />);
+    expect(offer()).toBeNull();
+    expect(button("Undo")).toBeTruthy();
+    await leave();
+    // Taken back, there is nothing of it left to say.
+    await cards([added()]);
+    await click("Apply");
+    expect(offer()).toBeTruthy();
+    await click("Undo");
+    expect(offer()).toBeNull();
   });
 });
 
@@ -692,6 +1116,37 @@ describe("a change of work in steps", () => {
     await back();
     expect(button("Undo")).toBeTruthy();
     expect(box.textContent).not.toMatch(/connection|offline/);
+  });
+
+  it("stands with the others that are open in one list, unticked and with its text, once that is known", async () => {
+    server.changes = [newPage(1, { waits: [] }), newPage(2, { waits: [] }), change("p3")];
+    const views = () => server.changes.map((c) => c.proposal);
+    let answer = () => {};
+    const answers = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/changes")) await new Promise<void>((go) => (answer = go));
+      return answers(url, init);
+    });
+    function List() {
+      const run = useQuery({ queryKey: aiRunKey("a1"), queryFn: () => aiRunsApi.run("a1"), initialData: { run: {}, proposals: views(), runsOn: true } as never, staleTime: Infinity });
+      return <ProposalList runId="a1" proposals={run.data?.proposals ?? []} />;
+    }
+    await draw(<List />);
+    // Nothing to press before what it would write is on the screen.
+    expect(box.querySelector("[data-ai-apply-ticked]")).toBeNull();
+    expect(button("Apply")).toBeUndefined();
+    vi.stubGlobal("fetch", answers);
+    await React.act(async () => answer());
+    await settled();
+    expect(box.querySelectorAll("[data-ai-text]").map((n) => n.textContent)).toEqual(["Notes on room 1", "Notes on room 2"]);
+    expect(box.querySelector("[data-ai-apply-ticked]")!.hasAttribute("disabled")).toBe(true);
+    // A run doesn't say why each waits.
+    expect(box.querySelector("[data-ai-waits]")).toBeNull();
+    await React.act(async () => propsOf(box.querySelector("[data-ai-tick-all]")!).onChange());
+    await settled();
+    await click("Apply all (2)");
+    expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n2", revision: "r-n2" }] } }]);
+    expect(box.querySelector("[data-ai-state]")!.textContent).toBe("Done");
   });
 
   it("is taken back in its list too, also while AI runs are off", async () => {

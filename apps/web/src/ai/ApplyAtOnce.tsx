@@ -1,12 +1,14 @@
 import { useId, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { t, type AiProposalPreview, type PublicUser } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
 import { api } from "../lib/api";
+import { AI_RUNS_KEY } from "../lib/live";
 import { useSession } from "../lib/session";
 import { aiRunsApi } from "./api";
+import { canBeMade, tickedOf } from "./ChangeList";
 import { addsAgain } from "./changeText";
-import { SMALL } from "./UndoChange";
+import { changesKey, SMALL } from "./UndoChange";
 
 /** Whether the person has what they ask for changed at once; kept on the server, and only changed by them, in the app. */
 function useAtOnce() {
@@ -17,7 +19,11 @@ function useAtOnce() {
   const save = useMutation({
     mutationFn: (on: boolean) => api<{ user: PublicUser }>("/auth/me", { method: "PATCH", body: { applyAiChanges: on } }),
     onMutate: (on) => setPressed(on),
-    onSuccess: (now) => void qc.setQueryData(["me"], now.user),
+    onSuccess: (now) => {
+      qc.setQueryData(["me"], now.user);
+      // What waits says why, which may be another reason now.
+      void qc.invalidateQueries({ queryKey: ["ai-run"] });
+    },
     onSettled: () => setPressed(null),
   });
   return { on: pressed ?? !!user?.applyAiChanges, userId: user?.id ?? "", save };
@@ -82,14 +88,62 @@ function TrustedSpaces() {
   );
 }
 
+/** Changes on the screen that waited only as the person is asked each time, by the answer they belong to. */
+type Waited = { answer: string; ids: string[] };
+
+function waitedOnScreen(qc: QueryClient): Waited[] {
+  return qc.getQueriesData<AiProposalPreview[]>({ queryKey: ["ai-run"], type: "active" }).flatMap(([key, changes]) => {
+    if (key[2] !== "changes" || !changes) return [];
+    const answer = String(key[1]);
+    const ids = tickedOf(qc, answer, changes).flatMap(({ proposal: p }) => (p.waits.length && p.waits.every((why) => why === "off") ? [p.id] : []));
+    return ids.length ? [{ answer, ids }] : [];
+  });
+}
+
+/** Once the setting was turned on beside the conversation: how many of those are still open, and one press for them. The tick itself applies nothing. */
+function StillWaiting({ waited }: { waited: readonly Waited[] }) {
+  const qc = useQueryClient();
+  const read = useQueries({ queries: waited.map(({ answer }) => ({ queryKey: changesKey(answer), queryFn: () => aiRunsApi.changes(answer) })) });
+  const open = waited.flatMap(({ answer, ids }, i) => {
+    const changes = (read[i]?.data ?? []).filter((c) => ids.includes(c.proposal.id) && canBeMade(c));
+    return changes.length ? [{ answer, changes }] : [];
+  });
+  const count = open.reduce((n, one) => n + one.changes.length, 0);
+  const apply = useMutation({
+    mutationFn: async (all: typeof open) => {
+      for (const { answer, changes } of all) await aiRunsApi.applySome(answer, changes);
+    },
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ["ai-run"] }), qc.invalidateQueries({ queryKey: AI_RUNS_KEY })]),
+  });
+  return (
+    <div className="ms-6 mt-2 space-y-1.5 empty:hidden" data-ai-still-waiting>
+      <p role="status" className="empty:hidden">
+        {count ? t("ai.changes.stillWait", { count }) : apply.isSuccess && t("ai.changes.state.done")}
+      </p>
+      {count > 0 && (
+        <Button type="button" className={SMALL} aria-disabled={apply.isPending || undefined} onClick={() => !apply.isPending && apply.mutate(open)}>
+          {t("ai.changes.applyAll", { count })}
+        </Button>
+      )}
+      <ErrorText error={apply.error} />
+    </div>
+  );
+}
+
 /** The setting, in the chat's settings and in the account. */
 export function ApplyAtOnce() {
+  const qc = useQueryClient();
   const { on, save } = useAtOnce();
+  const [waited, setWaited] = useState<readonly Waited[]>([]);
   const help = useId();
+  const turn = (to: boolean) => {
+    setWaited(to ? waitedOnScreen(qc) : []);
+    save.mutate(to);
+  };
   return (
     <div className="text-sm">
       <label className="flex items-start gap-2">
-        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600" checked={on} aria-describedby={help} onChange={(e) => save.mutate(e.target.checked)} data-ai-at-once />
+        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600" checked={on} aria-describedby={help} onChange={(e) => turn(e.target.checked)} data-ai-at-once />
         <span>
           {t("ai.atOnce.label")}
           <span id={help} className="mt-0.5 block text-xs text-neutral-600 dark:text-neutral-400">
@@ -98,6 +152,7 @@ export function ApplyAtOnce() {
         </span>
       </label>
       <ErrorText error={save.error} />
+      {on && !save.isPending && waited.length > 0 && <StillWaiting waited={waited} />}
       {/* Whom one trusts makes no difference while one is asked each time. */}
       {on && <TrustedSpaces />}
     </div>
@@ -153,8 +208,11 @@ function answered(): string[] {
   }
 }
 
-/** Under a change that waits only because the person hasn't turned the setting on: offers that, until they have answered. */
-export function AtOnceOffer({ changes }: { changes: readonly AiProposalPreview[] }) {
+/**
+ * Under a change that waits only because the person hasn't turned the setting on: offers that, until they have answered. `onTurnedOn`: the
+ * yes was said under these changes, and is meant for them too.
+ */
+export function AtOnceOffer({ changes, onTurnedOn }: { changes: readonly AiProposalPreview[]; onTurnedOn: () => void }) {
   const { on, userId, save } = useAtOnce();
   const [asks, setAsks] = useState(() => !answered().includes(userId));
   const answer = () => {
@@ -172,7 +230,18 @@ export function AtOnceOffer({ changes }: { changes: readonly AiProposalPreview[]
     <div className="space-y-1.5 rounded-md bg-violet-50 p-2 dark:bg-violet-950/40" data-ai-at-once-offer>
       <p>{t("ai.atOnce.offer")}</p>
       <div className="flex flex-wrap gap-1.5">
-        <Button type="button" className={SMALL} onClick={() => save.mutate(true, { onSuccess: answer })}>
+        <Button
+          type="button"
+          className={SMALL}
+          onClick={() =>
+            save.mutate(true, {
+              onSuccess: () => {
+                answer();
+                onTurnedOn();
+              },
+            })
+          }
+        >
           {t("ai.atOnce.yes")}
         </Button>
         <Button type="button" variant="ghost" className={SMALL} onClick={answer}>

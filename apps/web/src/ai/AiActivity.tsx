@@ -15,9 +15,9 @@ import { FOCUS_RING } from "../lib/nextFocus";
 import { Button, ErrorText } from "../components/ui";
 import { aiRunsApi } from "./api";
 import { ApplyAtOnce } from "./ApplyAtOnce";
+import { changeName, Place } from "./ChangeParts";
 import { effortName } from "./EffortPicker";
 import { AI_INFO_KEY, AI_SEEN_EVENT, aiInfoQuery, SAFETY_POLL_MS } from "./hooks";
-import { changeName, Place } from "./ProposalList";
 import { waitingKey } from "./runState";
 import { RECENT_CHANGES_KEY, UndoChange } from "./UndoChange";
 

@@ -20,7 +20,8 @@ vi.hoisted(() => {
 });
 
 import { Button, ErrorText } from "../src/components/ui";
-import { appliesAtOnce, giveFocusBack, ProposalItem, ProposalPreviewBody } from "../src/ai/ProposalList";
+import { ProposalPreviewBody } from "../src/ai/ChangeParts";
+import { appliesAtOnce, giveFocusBack, ProposalItem } from "../src/ai/ProposalList";
 import { watchRuns, WATCH_GAP_MS } from "../src/ai/hooks";
 import { RunCard, RunTimeline } from "../src/ai/RunCard";
 import { stepDetails } from "../src/ai/StepDetails";

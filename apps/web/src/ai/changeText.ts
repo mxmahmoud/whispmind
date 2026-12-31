@@ -1,5 +1,5 @@
 /** What a change of the assistant is, in one line: "Added to Shopping: milk, bread", or what it would do. No React here. */
-import { AI_UNDO_DAYS, DAY_REMINDER_HOUR, intlLocale, listText, t, tIn, type AiProposalPreview, type Locale, type MessageKey } from "@whispmind/shared";
+import { AI_UNDO_DAYS, DAY_REMINDER_HOUR, intlLocale, listText, t, tIn, type AiProposalPreview, type AiRunProposalView, type Locale, type MessageKey } from "@whispmind/shared";
 import { formatDateString, formatValue } from "../database/format";
 
 /** The line, with the part of it that opens the place, or what was made. */
@@ -40,6 +40,21 @@ export function changesNothing({ proposal, changes }: Pick<AiProposalPreview, "p
   return known && !proposal.undo && changes.length > 0 && changes.every((c) => c.kind === "cells" && c.cells.length > 0 && c.cells.every((cell) => cell.effect === "same"));
 }
 
+/** Whether a change was applied and taken back since. */
+export const isBack = ({ undo }: Pick<AiRunProposalView, "undo">): boolean => undo === "undone" || undo === "final";
+
+/** What became of the changes of an answer, by what they are now, whatever its words say of them: the line above them. */
+export function stateText(proposals: readonly Pick<AiRunProposalView, "status" | "undo">[]): string {
+  const all = proposals.length;
+  const count = proposals.filter((p) => p.status === "open" || p.status === "applying").length;
+  const done = proposals.filter((p) => p.status === "applied" && !isBack(p)).length;
+  if (count) return done ? t("ai.changes.state.some", { done, count }) : t("ai.changes.state.open", { count });
+  if (done === all) return t("ai.changes.state.done");
+  if (!done && proposals.every((p) => p.status === "applied")) return t("ai.changes.undone");
+  if (proposals.every((p) => p.status === "dismissed")) return t("ai.changes.status.dismissed");
+  return t("ai.changes.state.mixed", { done, left: all - done });
+}
+
 const LINES = ["add_database_row", "add_reminder", "append_to_page", "create_page", "trash_row", "update_database_row", "use_template"] as const;
 
 /** Whether an open change waits because it would add what is there already: the person is asked whether they want it twice. */
@@ -66,7 +81,7 @@ export function changeLine({ proposal, place: now, changes }: Pick<AiProposalPre
   const done = proposal.status === "applied";
   const made = changes[0];
   /** What was made or put in the trash isn't there to be opened. */
-  const back = proposal.undo === "undone" || proposal.undo === "final";
+  const back = isBack(proposal);
   // The page a change makes, or what it puts in the trash, may be known by its own name only.
   const title = made?.kind === "page" || made?.kind === "trash" ? named(made.title) : made?.kind === "template" ? made.name : "";
   const plain = { before: tool ? say(`ai.changes.tool.${tool}`) : say("ai.changes.tool.other"), link: "", href: null, after: proposal.summary ? `: ${proposal.summary}` : "" };
