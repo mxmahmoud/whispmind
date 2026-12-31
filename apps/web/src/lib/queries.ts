@@ -92,23 +92,25 @@ export async function pagesChanged(qc: QueryClient, id?: string) {
 /** What the server says of a page that can't be read as it is in the trash; null for any other answer. */
 export const inTrash = (error: unknown): InTrash | null => (error instanceof ApiError && error.code === IN_TRASH ? (error.details as InTrash) : null);
 
-/** Whether what a query reads comes and goes with a page: it is that page, one below it, or a block that lives in it. */
-function goesWith({ queryKey: [kind, id], state }: Query, pageId: string): boolean {
+/** Whether what a query reads comes and goes with one of these pages (null: any): it is that page, one below it, or a block that lives in it. */
+function goesWith({ queryKey: [kind, id], state }: Query, pageIds: ReadonlySet<string> | null): boolean {
   if (kind !== "page" && kind !== "database" && kind !== "database-row" && kind !== "synced-block") return false;
-  const { breadcrumb, host } = (state.data ?? {}) as { breadcrumb?: { id: string }[]; host?: { id: string } };
-  return id === pageId || inTrash(state.error)?.restoreId === pageId || host?.id === pageId || !!breadcrumb?.some((above) => above.id === pageId);
+  if (!pageIds) return true;
+  const { breadcrumb = [], host } = (state.data ?? {}) as { breadcrumb?: { id: string }[]; host?: { id: string } };
+  return [id as string, inTrash(state.error)?.restoreId, host?.id, ...breadcrumb.map((above) => above.id)].some((one) => one !== undefined && pageIds.has(one));
 }
 
 /**
- * Reads again what a page takes along that went to the trash, came back or was deleted for good: everything that leads there then says so,
+ * Reads again what pages take along that went to the trash, came back or were deleted for good: everything that leads there then says so,
  * or is a link again. Null: any page.
  */
-export async function trashChanged(qc: QueryClient, pageId: string | null) {
-  const concerned = qc.getQueryCache().findAll({ type: "active", predicate: (query) => pageId === null || goesWith(query, pageId) });
+export async function trashChanged(qc: QueryClient, pageIds: readonly string[] | null) {
+  const changed = pageIds && new Set(pageIds);
+  const concerned = qc.getQueryCache().findAll({ type: "active", predicate: (query) => goesWith(query, changed) });
   const pages = new Set(concerned.flatMap(({ queryKey: [kind, id] }) => (kind === "page" ? [id as string] : [])));
   await Promise.all([
     ...[...pages].map((id) => pagesChanged(qc, id)),
-    qc.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "page" && (pageId === null ? !!inTrash(query.state.error) : goesWith(query, pageId)) }),
+    qc.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "page" && goesWith(query, changed) }),
     qc.invalidateQueries({ queryKey: ["trash"] }),
     qc.invalidateQueries({ queryKey: ["recent"] }),
   ]);

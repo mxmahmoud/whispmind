@@ -156,11 +156,11 @@ describe("what leads to a page in the trash", () => {
     await push(at, at);
     expect(await told(alice, page)).toMatchObject({ error: IN_TRASH, title: "Attic", restoreId: page });
     app.liveEvents.flush();
-    expect(tab.splice(0)).toContainEqual({ type: "trash", pageId: page });
+    expect(tab.splice(0)).toContainEqual({ type: "trash", pageIds: [page] });
     await push(null, at + 1);
     ok(await alice.get(`/api/pages/${page}`));
     app.liveEvents.flush();
-    expect(tab).toContainEqual({ type: "trash", pageId: page });
+    expect(tab).toContainEqual({ type: "trash", pageIds: [page] });
     expect(textOf(parent)).toEqual(before);
   });
 });
@@ -207,29 +207,36 @@ describe("open tabs", () => {
       return aliceTab.splice(0).filter((event) => (event as { type: string }).type === "trash");
     };
     ok(await boris.post(`/api/databases/${database}/rows/delete`, { ids: [row] }));
-    expect(heard()).toEqual([{ type: "trash", pageId: row }]);
+    expect(heard()).toEqual([{ type: "trash", pageIds: [row] }]);
     for (const id of [page, database]) {
       await trash(id);
-      expect(heard()).toEqual([{ type: "trash", pageId: id }]);
+      expect(heard()).toEqual([{ type: "trash", pageIds: [id] }]);
     }
     expect((await many(boris, "restore", [page])).done).toBe(1);
-    expect(heard()).toEqual([{ type: "trash", pageId: page }]);
+    expect(heard()).toEqual([{ type: "trash", pageIds: [page] }]);
     await trash(page);
     heard();
     ok(await boris.delete(`/api/pages/${page}/permanent`));
-    expect(heard()).toEqual([{ type: "trash", pageId: page }]);
+    expect(heard()).toEqual([{ type: "trash", pageIds: [page] }]);
     expect(eveTab).toEqual([]);
   });
 
-  it("are told once for all of them when there are many", async () => {
+  it("are told once of all that go together, by name while there aren't too many", async () => {
     const database = ok(await boris.post("/api/databases", { workspaceId: team, parentId: null, title: "Tasks" })).json().database.id as string;
     for (let i = 0; i < 101; i++) await boris.post(`/api/databases/${database}/rows`, { title: `Task ${i}` });
     const ids = app.db.select({ id: pages.id }).from(pages).where(eq(pages.parentId, database)).all().map((row) => row.id);
     app.liveEvents.flush();
     const tab = openTab(await alice.id());
+    ok(await boris.post(`/api/databases/${database}/rows/delete`, { ids: ids.slice(0, 100) }));
+    app.liveEvents.flush();
+    expect(tab).toHaveLength(1);
+    expect((tab.splice(0)[0] as { pageIds: string[] }).pageIds.sort()).toEqual(ids.slice(0, 100).sort());
+    app.db.update(pages).set({ deletedAt: null }).where(eq(pages.parentId, database)).run();
+    app.liveEvents.flush();
+    tab.length = 0;
     ok(await boris.post(`/api/databases/${database}/rows/delete`, { ids }));
     app.liveEvents.flush();
-    expect(tab).toEqual([{ type: "trash", pageId: null }]);
+    expect(tab).toEqual([{ type: "trash", pageIds: null }]);
   });
 });
 

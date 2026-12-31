@@ -5,7 +5,7 @@ import { askAgainIn, askSession, leaveSession } from "./askServer";
 import { keys, pagesChanged, trashChanged } from "./queries";
 import { useSession } from "./session";
 
-type LiveEvent = { type: "pages"; workspaceId: string } | { type: "access" } | { type: "page"; pageId: string } | { type: "trash"; pageId: string | null } | { type: "ai_run"; runId: string };
+type LiveEvent = { type: "pages"; workspaceId: string } | { type: "access" } | { type: "page"; pageId: string } | { type: "trash"; pageIds: string[] | null } | { type: "ai_run"; runId: string };
 
 /** Query keys of AI runs: every list of runs starts with AI_RUNS_KEY, and one run is aiRunKey(id). */
 export const AI_RUNS_KEY = ["ai-runs"] as const;
@@ -114,7 +114,7 @@ export function useLiveEvents(signedIn: boolean) {
       // shown as it is now. A title that is being typed here stays (pageText.ts).
       else if (event.type === "page") void refreshPage(qc, event.pageId);
       // In the trash, out of it again, or gone from there: what leads to it says so, or is a link again.
-      else if (event.type === "trash") void trashChanged(qc, event.pageId);
+      else if (event.type === "trash") void trashChanged(qc, event.pageIds);
       // An AI run moved on: what shows it reads it again.
       else if (event.type === "ai_run") {
         void refreshRuns(event.runId);

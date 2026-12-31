@@ -12,8 +12,9 @@ import { requireUser } from "./http.js";
  * - "page": a page, a row or a database was given another title or icon, or was locked or unlocked, so that open tabs show
  *   it as it is now; also sent to the person who applied a change an AI run suggested, for the row or database changed
  *   (ai-proposals.ts);
- * - "trash": a page, a row or a database went to the trash, came back from it, or was deleted for good there, so that what
- *   leads to it, or to a page below it, is shown as it is now. Null: any of them, after more than fit in single messages;
+ * - "trash": pages, rows or databases went to the trash, came back from it, or were deleted for good there, so that what
+ *   leads to them, or to a page below them, is shown as it is now. All that went or came together make one message, as a tab
+ *   reads its lists again after each. Null: any of them, when there are too many to name;
  * - "ai_run": one of the person's AI runs moved on (a step, its status, the text being written), see ai-runs.ts.
  * Only the fact that something changed is sent, never what: the tab asks for it with its usual access checks.
  */
@@ -21,11 +22,11 @@ export type LiveEvent =
   | { type: "pages"; workspaceId: string }
   | { type: "access" }
   | { type: "page"; pageId: string }
-  | { type: "trash"; pageId: string | null }
+  | { type: "trash"; pageIds: string[] | null }
   | { type: "ai_run"; runId: string };
 
-/** How many pages that went to the trash together, or left it, a space is told of one by one. */
-const TRASHED_ONE_BY_ONE = 100;
+/** How many pages that went to the trash together, or left it, are named to a space. */
+const TRASHED_NAMED = 100;
 
 /** An open tab's connection. */
 interface Stream {
@@ -86,7 +87,7 @@ export function createLiveEvents(db: Db, log: { warn: (o: unknown, msg: string) 
     }
     for (const [workspaceId, ids] of trashedPages) {
       const people = audiences.get(workspaceId) ?? (audience.all(workspaceId, workspaceId) as { userId: string }[]);
-      for (const pageId of ids.size > TRASHED_ONE_BY_ONE ? [null] : ids) for (const { userId } of people) send(userId, { type: "trash", pageId });
+      for (const { userId } of people) send(userId, { type: "trash", pageIds: ids.size > TRASHED_NAMED ? null : [...ids] });
     }
   }
 

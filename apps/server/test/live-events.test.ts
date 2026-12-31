@@ -45,7 +45,7 @@ describe("live events", () => {
     expect(aliceTab.slice(1)).toEqual([
       { type: "pages", workspaceId: space },
       { type: "page", pageId: page },
-      { type: "trash", pageId: page },
+      { type: "trash", pageIds: [page] },
     ]);
   });
 

@@ -60,15 +60,24 @@ const changed = async (what: Promise<unknown>) => {
 describe("a page that went to the trash or left it", () => {
   it("has read again what shows it, or a page below it, or a block that lives in it", async () => {
     await open();
-    expect(await changed(trashChanged(qc, "garden"))).toEqual(["page/garden/linked", "page/shed/linked"]);
-    expect(await changed(trashChanged(qc, "house"))).toEqual(["page/attic/linked", "page/pool", "synced-block/rules"]);
-    expect(await changed(trashChanged(qc, "rooms"))).toEqual(["database/rooms"]);
-    expect(await changed(trashChanged(qc, "elsewhere"))).toEqual([]);
+    expect(await changed(trashChanged(qc, ["garden"]))).toEqual(["page/garden/linked", "page/shed/linked"]);
+    expect(await changed(trashChanged(qc, ["house"]))).toEqual(["page/attic/linked", "page/pool", "synced-block/rules"]);
+    expect(await changed(trashChanged(qc, ["rooms"]))).toEqual(["database/rooms"]);
+    expect(await changed(trashChanged(qc, ["elsewhere"]))).toEqual([]);
+  });
+
+  it("is one of several that went together: the lists are read once for all of them", async () => {
+    await open();
+    await shows(["trash", "space"], {});
+    await shows(["recent"], {});
+    read = [];
+    expect(await changed(trashChanged(qc, ["garden", "house", "rooms"]))).toEqual(["database/rooms", "page/attic/linked", "page/garden/linked", "page/pool", "page/shed/linked", "recent", "synced-block/rules", "trash/space"]);
   });
 
   it("is any page when there are too many to name", async () => {
     await open();
-    expect(await changed(trashChanged(qc, null))).toEqual(["database/rooms", "page/attic/linked", "page/garden/linked", "page/pool", "page/shed/linked"]);
+    // Also what was there until now: it may be among them.
+    expect(await changed(trashChanged(qc, null))).toEqual(["database/rooms", "database/tasks", "page/attic/linked", "page/garden/linked", "page/pool", "page/shed/linked", "synced-block/rules"]);
   });
 
   it("brings back databases and synced blocks too, when it is restored in this tab", async () => {
