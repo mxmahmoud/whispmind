@@ -4483,6 +4483,10 @@ describe("what waits already", () => {
     // What was undone isn't made any more.
     await quick("Undo that", chat);
     expect(await told("And cheese, too")).toBe('- new rows: "Bread", "Tomatoes" in "Shopping"');
+    // Nor is a title told of what is in the trash by now.
+    const bread = (await rowsOf(list)).find((one) => one.title === "Bread")!;
+    ok(await boris.delete(`/api/pages/${bread.id}`));
+    expect(seenIn(await quick("And cheese, too", chat)).text).not.toContain('"Bread"');
   });
 
   it("is told to the model with the next question, between the tags, and never so that more has to wait", async () => {
