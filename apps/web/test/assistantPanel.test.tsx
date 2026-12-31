@@ -1177,6 +1177,32 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("keeps the button behind the microphone while a command is spoken, or Discard would come to where a second press is to end it", async () => {
+    try {
+      const p = await drawnPanel();
+      const shown = () => [p.has("start"), !!p.sendButton()];
+      expect(shown()).toEqual([true, false]);
+      await act(async () => p.drawn.dictate.onState("starting"));
+      await act(async () => p.drawn.dictate.onState("on"));
+      // The first words come: Send, which is narrower, waits for the end.
+      await act(async () => p.drawn.dictate.onChange("Move the dentist"));
+      expect([shown(), p.drawn.start.disabled]).toEqual([[true, false], true]);
+      await act(async () => p.drawn.dictate.onState("writing"));
+      expect(shown()).toEqual([true, false]);
+      await act(async () => p.drawn.dictate.onState("off"));
+      expect([shown(), p.sendButton()!.isOff]).toEqual([[false, true], false]);
+      // More is said after what stands there: it was Send at the start, and stays so.
+      await act(async () => p.drawn.dictate.onState("starting"));
+      await act(async () => p.drawn.dictate.onChange(""));
+      expect(shown()).toEqual([false, true]);
+      await act(async () => p.drawn.dictate.onState("off"));
+      expect([shown(), p.drawn.start.disabled]).toEqual([[true, false], false]);
+      await p.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sends no question that is longer than the server takes, as a long voice command may be, and says so", async () => {
     try {
       const p = await drawnPanel();

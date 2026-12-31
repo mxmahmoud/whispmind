@@ -26,17 +26,19 @@ const CLICK_MS = 700;
 export interface VoiceButtonProps {
   voice: VoiceInfo;
   onStart: () => void;
+  disabled?: boolean;
   className?: string;
 }
 
 /** Begins the voice chat. The microphone is asked for by what it opens. */
-export function VoiceButton({ voice, onStart, className }: VoiceButtonProps) {
+export function VoiceButton({ voice, onStart, disabled, className }: VoiceButtonProps) {
   return (
     <button
       type="button"
       title={t("ai.voice.chat")}
       aria-label={t("ai.voice.chat")}
       className={className}
+      disabled={disabled}
       data-voice-start
       onClick={() => {
         stopReading();

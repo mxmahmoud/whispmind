@@ -4186,6 +4186,8 @@ export async function activate(whispmind) {
     const [voiceProblem, setVoiceProblem] = React.useState(null);
     // What the voice command is doing, and whether what was said waits in the field to be looked over.
     const [command, setCommand] = React.useState("off");
+    /** Nothing stood in the field when the command under way began: the button behind the microphone's stays the voice chat's until it is over. */
+    const [fromNothing, setFromNothing] = React.useState(false);
     const [ending, setEnding] = React.useState(null);
     const [toCheck, setToCheck] = React.useState(false);
     const [said, setSaid] = React.useState(0);
@@ -4651,7 +4653,9 @@ export async function activate(whispmind) {
               onProblem: setVoiceProblem,
               onState: (state) => {
                 setCommand(state);
-                if (state === "starting") setToCheck(false);
+                if (state !== "starting") return;
+                setToCheck(false);
+                setFromNothing(!draft.trim());
               },
               onEnding: setEnding,
               onLevel: (level) => meter.current?.style.setProperty("--voice-level", level.toFixed(2)),
@@ -4677,10 +4681,12 @@ export async function activate(whispmind) {
                 },
                 T.stop,
               )
-            : voice && !draft.trim() && !blocked
-              ? // With nothing typed there is nothing to send: the voice chat has the place.
+            : voice && !blocked && (command === "off" ? !draft.trim() : fromNothing)
+              ? // With nothing typed there is nothing to send: the voice chat has the place. It keeps it while a command is spoken, also once words
+                // come: Send is narrower, and "Discard" would move to where the microphone was pressed, and is pressed again to be done.
                 h(voice.VoiceButton, {
                   voice: info.voice,
+                  disabled: command !== "off",
                   className: "ai-btn ai-primary ai-voice",
                   onStart: () => {
                     setVoiceProblem(null);
