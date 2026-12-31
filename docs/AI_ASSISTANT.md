@@ -379,7 +379,8 @@ The chat also makes what you ask for: "Move the dentist to Friday at 3", "Add mi
 "Tick off the rent", "Remind me tomorrow at 8 to call the plumber". A row that is moved to another day keeps its time,
 and one with an end its length, also when you name a new time, unless you say otherwise.
 
-Under the answer stands a short card for each change:
+Under the answer stands a short card for each change, and above the cards one line that says how things are now, whatever
+the assistant wrote: "Not done yet: 2 changes wait for you", or "Done". It changes with every press.
 
 - **What was done**, in one line with a link to its place ("Added to Shopping: milk, bread"), and for cells the value
   before and the one after. **Undo** takes it back; then the same button is **Redo**, once. With several changes,
@@ -388,12 +389,30 @@ Under the answer stands a short card for each change:
   to the trash all the same** takes it away with them. The page behind the chat shows a change, and its undoing, at once.
   When a change writes only what is there already, the card says **Already so**: nothing was made, there is nothing to
   undo, and it asks for no press. A row is named with its date, so that two rows of the same name can be told apart.
-- **What waits for you**, with **Apply** and **Dismiss**. **Preview**, or **Details** once it is done, shows all of a new
-  page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied: the card
-  shows it as it is now, and you press again.
+- **What waits for you**, with **Apply** and **Dismiss**, and why it waits. **Preview**, or **Details** once it is done, shows
+  all of a new page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied:
+  the card shows it as it is now, and you press again. [Several that wait](#several-changes-at-one-press) stand in one list.
 - **What was left out**: when the assistant asked for more changes than could be used (a row that isn't in what it was
   given, a value that a column doesn't take, or more than ten changes at a time), a line under the cards says how many
   are missing. Look at the cards, and ask again for what isn't there.
+
+<a id="several-changes-at-one-press"></a>
+
+**Several changes at one press.** Two or more that wait stand in one list, each on a line with a box: **Apply all (10)**
+makes them all, and when you take a tick away, **Apply 9 of 10** makes the others. **Dismiss** beside it is for the ticked
+ones too, or for all while none is ticked. The buttons stay in sight below a long list. The eye at the end of a line shows
+all of that change, where you can also apply or dismiss it alone.
+
+- **Ticked from the start** is what only adds something. You tick yourself what replaces a value (the line shows the old one
+  and the new one), what goes to the trash, what is there already, and what others would be told of or could see. Where
+  something from outside was read, or a text of others in a space you don't trust, nothing is ticked and the first lines of
+  each text stand in the list; **Select all** ticks everything at once.
+- **When you ask only to delete something**, all of it is ticked, and the button is red and says how many go: "Move 10
+  items to the trash". Every title stands in the list, which can't be folded. That is the question before deleting.
+- **What has changed meanwhile** stays open, without its tick and with the reason, and so does what can't be made any more.
+  The others are made all the same.
+- **Afterwards** one line is left, "9 applied, 1 not", with **Undo all**. **Show all** lists them, each with its own **Undo**.
+  What couldn't be made, or stayed when it was taken back, is always in sight.
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
@@ -441,6 +460,9 @@ counts them as well. A guest is told of their own on the pages that are shared w
 At first every change but a reminder waits for your press. With **Apply the assistant's changes at once**, what you ask
 for in the chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under
 the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
+**Yes, make them at once** under a change makes that one too, and in a list those that are ticked and wait for nothing else.
+The tick in the settings makes nothing by itself: when suggestions on the screen waited only for it, "3 suggestions still
+wait" stands below it, with a button that applies them.
 Once it is on, the spaces in which others can read or write too, or once could write, stand below it, each with a tick:
 trust a space, and neither what is written there nor who reads there makes your changes wait. Under a change that waits
 for that reason, the chat offers the same with **Trust** and the name of the space. Some changes wait all the same, and
@@ -472,6 +494,11 @@ first what that means, as the mark can't be put back. What a calendar or a publi
 a guest can write in now. Do this only when you know what the texts say: they can then lead to changes that are made at
 once, also for others who can read them. The activity log of administrators has a line for each time.
 
+When a change waits because something from outside was read, the card names it: "Read for it: Supplier prices", with a link.
+Once you have applied it, the page you had it written into counts as from outside as well, and the chat offers **No longer
+count as from outside…** for both: press it when you wrote these texts yourself, or the next change that rests on them waits
+again.
+
 **A change is made where the assistant writes it**, before anything that it looks up in the same breath. "Add milk to
 the shopping list, and when does the swimming pool open?" adds the milk first: its card is there while the answer goes
 on to look up the opening hours. Whether such a change is made at once goes by what the assistant had read until then,
@@ -497,7 +524,7 @@ When the connection breaks before an answer is over, the server goes on with it 
 and a change that it had begun to make is made in any case. The chat says that the connection broke and that it is
 checking, and asks the server until it answers: then it shows what the server kept of the answer, with its changes, or
 says that nothing was changed. **Try again** asks the same question again, and what was done already isn't done twice.
-The same goes for **Apply**, **Undo** and **Redo**.
+The same goes for **Apply**, also for several at once, **Undo** and **Redo**.
 
 When an answer changed something and then failed, because the AI service refused to go on, say, **Try again** goes on
 with that answer, also after the conversation was closed and opened again: the assistant is told what was changed, and
@@ -1782,7 +1809,9 @@ cells of a row, a new page, and text at the end of a page. A change waits for a 
   given again;
 - it can't be made as things are.
 
-`waits` of the change says which of these hold, and `trust` which spaces the person could trust. With `untrusted`, `onlyRead` says
+`waits` of the change says which of these hold, without what is settled since (the setting was turned on, or the space trusted), and
+`trust` which spaces the person could trust. With `outside`, `outsideRead` names up to three pages that were read for it, as far as the
+person can read them, also once it is applied: for them alone, as a name is a text from outside too. With `untrusted`, `onlyRead` says
 that nobody else can read what the change writes: the card then speaks only of what was read. All of it is looked at again
 right before each change is made, as writing an answer can take minutes, and once more in the transaction that writes it: if it
 has to wait after all, nothing is written and the change is open again. Runs of routines never make changes this way.
@@ -1992,6 +2021,9 @@ earlier version worked out in steps, which never wrote anything itself.
 - Rows are added one after the other. If one is refused, those before it stay, and the suggestion says how many were
   added. A suggestion that couldn't be applied can't be tried again, but its preview stays, with the rows already added
   marked: the others can be copied from there.
+- Several of one run or answer can be applied by one request, in their order, each by the revision that was on the screen. One
+  whose revision is another one by then, or that can't be made as things are, stays open and holds up none of the others. So
+  what would replace a value only since another change was made isn't applied unseen.
 - The owner's open tabs show an applied change at once.
 - A change being applied when the server stops is marked as failed at the next start and isn't made again: part of it
   may be there.
@@ -2022,6 +2054,8 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
+| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. |
+| `POST /api/ai/runs/:id/dismiss` | the owner, in the app | Dismisses several: `{ ids }`. Answers `{ changes }`. |
 | `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (nothing is left to make again) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
 | `POST /api/ai/runs/:id/proposals/:pid/trash` | the owner, in the app | Moves pages or rows to the trash that an undo left, all the same. Body: `{ pages: [{ id, revision }] }`, as `stays` gave them. |
 | `POST /api/ai/runs/:id/undo`, `…/redo` | the owner, in the app | The same for all the changes of a run or of an answer of the chat, the last one first (redo: the first one first): `{ changes, left }`. |

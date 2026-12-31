@@ -445,6 +445,9 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
   "write that down" after an answer about them. A note about something else doesn't wait for them.
 - For files of your own, tick "I wrote this myself" at the import, or later "No longer count as from outside…" in the
   page's ⋯ menu.
+- Several changes that wait stand in one list with a box each: "Apply all" makes them at one press, "Apply 9 of 10" those that
+  are ticked. What replaces a value, goes to the trash or rests on something from outside isn't ticked at first. "Undo all"
+  takes them back. The line above says whether something is done yet.
 - What is there already and not done isn't added a second time by itself: the card says "Already in …". Press "Add
   again", or say "add it anyway". "Already so" means that nothing had to be changed.
 - "Stop" ends an answer; what it changed before stays, with "Undo".
