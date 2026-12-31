@@ -160,6 +160,33 @@ describe("to-dos", () => {
 
 describe("reminders", () => {
   const at = "2099-01-15T09:00";
+describe("to-dos in unusual places and times", () => {
+  it("are found on a page also when they are in a synced block made there", async () => {
+    const page = await boris.createPage(hotel, "Work");
+    const other = await boris.createPage(hotel, "Elsewhere");
+    await write(other, todo([text("Not here")]));
+    const block = ok(await boris.post(`/api/pages/${page}/synced-blocks`, { content: [{ type: "taskList", content: [todo([text("Order towels")])] }] })).id as string;
+    const tool = await agent([hotel]);
+    const { todos } = await tool("list_todos", { pageId: page });
+    expect(todos).toMatchObject([{ pageId: block, text: "Order towels" }]);
+    const { key, text: words } = todos[0];
+    expect((await tool("check_todo", { today: "2027-01-01", todos: [{ pageId: block, key, text: words }] })).results).toEqual([{ text: "Order towels", ok: true }]);
+  });
+
+  it("don't take a day there isn't, nor keep the server busy with the last one there is", async () => {
+    const page = await boris.createPage(hotel, "Work");
+    await write(page, todo([text("Water the plants")], { repeat: "1w:1" }));
+    const tool = await agent();
+    const [{ key, text: words }] = (await tool("list_todos")).todos;
+    const check = (today: string) => tool("check_todo", { today, todos: [{ pageId: page, key, text: words }] });
+    for (const today of ["2027-02-30", "2027-99-99"]) expect(await refused(check(today))).toContain("no such day");
+    expect((await boris.post("/api/tasks/check", { pageId: page, key, text: words, checked: true, today: "2027-99-99" })).statusCode).toBe(400);
+    const started = performance.now();
+    expect((await check("9999-12-31")).results).toEqual([{ text: words, ok: true, backOn: "10000-01-03" }]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
 
   it("are set on the person's clock, listed with the to-dos and marked as done", async () => {
     const tool = await agent();

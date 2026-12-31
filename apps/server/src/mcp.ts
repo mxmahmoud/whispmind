@@ -4,7 +4,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { appName, type Backlink, DEFAULT_APP_NAME, allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, pluginNodeName, type RelatedRow, type SearchResult, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, plainFileName, commentMentions, commentPlainText, type CommentThread, dayIn, isTimeZone, type Reminder, REMINDER_TEXT_MAX, TASKS_DONE_DAYS, type TaskEntry, tasksByDate, type TasksResponse, timeIn } from "@whispmind/shared";
+import { appName, type Backlink, DEFAULT_APP_NAME, allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, pluginNodeName, type RelatedRow, type SearchResult, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, isCalendarDay, plainFileName, commentMentions, commentPlainText, type CommentThread, dayIn, isTimeZone, type Reminder, REMINDER_TEXT_MAX, TASKS_DONE_DAYS, type TaskEntry, tasksByDate, type TasksResponse, timeIn } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { fenceBlock, fenceTag } from "./ai-fence.js";
 import { holdsMoreThan } from "./input-size.js";
@@ -353,8 +353,8 @@ const either = (now: string | undefined, older: string | undefined) => {
 };
 /** A number of days ("7d") or a date. */
 const editedSince = z.string().regex(/^(\d{1,4}d|\d{4}-\d{2}-\d{2})$/);
-/** A calendar day as the person sees it; the request behind the tool refuses a day that does not exist. */
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** A calendar day as the person sees it. */
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay, "There is no such day.");
 const markdown = z.string().max(2_000_000).describe("Content in Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, then </details> on a line of its own), <u>underline</u> and ==highlight== around whole words (\\= writes the sign itself).");
 /** The editor's JSON instead of Markdown: for what Markdown can't say. The routes check it (checkContent). */
 const editorContent = z

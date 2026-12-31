@@ -1,11 +1,11 @@
 import * as Y from "yjs";
-import { and, eq, gte, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, or, sql, type SQL } from "drizzle-orm";
 import { atLeast, dayString, isPlannedTask, nextTaskDay, parseTaskRepeat, TASKS_DONE_DAYS, tasksByDate, type PageRole, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { pages, pageTasks } from "./db/schema.js";
 import { CONTENT_FIELD, prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 import { groupIdsOf, memberWorkspaceIds, pageReader, sharedPageIdsOf } from "./permissions.js";
-import { idsBelow } from "./pages.js";
+import { blockOf, idsBelow } from "./pages.js";
 
 export interface FoundTask {
   position: number;
@@ -219,6 +219,8 @@ export function listTasks(
   // One value for all ids: a statement takes no more than 32,766, and everything below a shared page can be more.
   const inReach = (ids: string[], column: typeof pages.workspaceId | typeof pages.id) =>
     ids.length ? sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))` : undefined;
+  // The to-dos of a page are also those of the synced blocks made in it, which are hidden pages of their own.
+  const onPage = filters.pageId ? or(eq(pages.id, filters.pageId), and(blockOf(filters.pageId), eq(pages.kind, "block"))) : undefined;
   const read = (cond: SQL | undefined) => {
     const out: { task: TaskRow; title: string; icon: string | null; workspaceId: string; updatedAt: Date; locked: boolean }[] = [];
     for (const reach of [inReach(spaces, pages.workspaceId), inReach(sharedIds, pages.id)]) {
@@ -228,7 +230,7 @@ export function listTasks(
           .select(select)
           .from(pageTasks)
           .innerJoin(pages, eq(pages.id, pageTasks.pageId))
-          .where(and(reach, eq(pages.template, false), cond))
+          .where(and(reach, onPage, eq(pages.template, false), cond))
           .all(),
       );
     }
@@ -265,7 +267,6 @@ export function listTasks(
       if (seen.has(id)) continue;
       seen.add(id);
       if (filters.workspaceId && r.workspaceId !== filters.workspaceId) continue;
-      if (filters.pageId && r.task.pageId !== filters.pageId) continue;
       const mentionsMe = (r.task.mentions ?? []).some((m) => m === userId || (m.startsWith("group:") && myGroups.has(m.slice(6))));
       if (filters.mine && !mentionsMe) continue;
       if (filters.dated && !r.task.date) continue;
