@@ -3,6 +3,225 @@
 Traducción de las notas de versión de [CHANGELOG.md](../CHANGELOG.md), mostrada en la ventana «Novedades de Whispmind»
 tras una actualización. Una versión que falta aquí se muestra en inglés.
 
+## [6.6.0] - 2027-01-01
+
+Whispmind 6.6.0 trata de un asistente que recuerda adónde van tus notas y dice solo lo que es cierto. Las notas que das
+una tras otra van a la misma página, con la forma que tiene, y ninguna se escribe dos veces. «Hecho» significa hecho,
+una sugerencia corregida ocupa el lugar de la anterior, y para lo que solo añade algo basta con decir «Aplicar». Las
+aplicaciones y los agentes de IA que conectas por MCP te ayudan en el día a día: marcan tareas, leen archivos adjuntos,
+responden a comentarios, te recuerdan cosas y encargan una tarea a alguien por su nombre. El número 6.6.0 es propio de
+Whispmind, para una versión con novedades más grandes: la última versión de Nootion que incluye sigue siendo la 6.4.0.
+
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos, como antes de cada actualización.
+Tres pequeñas migraciones, de la 0094 a la 0096, tardan un momento. Nadie tiene que volver a iniciar sesión, y las
+aplicaciones conectadas siguen conectadas. Después de actualizar, recarga todas las pestañas abiertas. Las aplicaciones
+de la 6.5.0 siguen funcionando con el servidor nuevo; la aplicación de Android transmite los nombres y las palabras
+para el reconocimiento de voz a partir de la versión 6.6.0 de la aplicación. El asistente recibe más que antes de una
+conversación larga, así que cada pregunta envía allí hasta un tercio más al servicio de IA. Las aplicaciones y los
+agentes que ya están conectados reciben las herramientas nuevas con la actualización, dentro de los espacios que les
+diste: también los que solo pueden leer ven allí tus tareas, tus recordatorios y el texto de los archivos adjuntos.
+**Mi cuenta › Tokens de API** muestra lo que cambia cada uno, y es donde puedes desconectarlos.
+
+Si usas scripts o agentes de IA: una herramienta del servidor MCP rechaza un argumento que no conoce, cuando antes lo
+pasaba por alto, así que un cliente que envía argumentos de más tiene que dejar de hacerlo. `search` rechaza un espacio
+o una base de datos que no existe o que está fuera de su alcance, donde antes no encontraba nada. Un filtro que no se
+puede aplicar lo rechazan `query_database`, `aggregate_database` y `POST /api/databases/:id/query`, cuando antes
+volvían todas las filas. `download_attachment` da 64 KiB de una vez en lugar de 256 cuando no se indica `length`. Hay
+más herramientas marcadas porque sobrescriben algo, y puede que tu cliente te pregunte más a menudo. Una aplicación que
+conectes a partir de ahora empieza con **Solo lectura**: elige **Lectura y escritura** al permitirla si tiene que
+escribir. Un token escribe o cambia como máximo 20 comentarios por minuto, respuestas incluidas, y una dirección de
+subida termina cuando se revoca su token. En los plugins, una respuesta de `ai.quick` puede contener 30 cambios en
+lugar de 10 (docs/MCP.md, docs/API.md, docs/PLUGINS.md).
+
+Se puede volver a la 6.5.0, y no necesitas esa copia para ello. Los agentes pierden allí las herramientas nuevas, los
+comentarios ya no dicen qué aplicación los escribió, y la lista «Cambios hechos por aplicaciones» nombra los nuevos
+tipos de cambios con un código, como `activity.task.check`. Recarga entonces todas las pestañas abiertas.
+
+### Added
+
+- Asistente: las notas van a la página a la que fueron las anteriores de la conversación, también cuando no la vuelves
+  a nombrar y pidas lo que pidas entretanto. Toman la forma de la página: un elemento en una lista de viñetas, una
+  casilla entre otras casillas, el número siguiente, y ningún título que no hayas pedido (docs/AI_ASSISTANT.md,
+  [#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistente: una línea que ya está en la lista del final de la página, o que ha añadido esta conversación, no se añade
+  por segunda vez. La respuesta la nombra, también en el chat de voz; «añádela de todos modos» la añade. Lo que está
+  marcado como hecho, o está bajo otro día, se añade de nuevo
+  ([#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistente: di o escribe «Aplicar», y lo que espera bajo la última respuesta se hace enseguida, sin preguntar al
+  modelo. Tiene que ser el mensaje entero, en cualquiera de los idiomas de la aplicación. Basta para lo que solo añade
+  algo, no lo pueden leer otras personas y no se basa en nada de fuera. Para todo lo demás, la aplicación dice por qué
+  hace falta que pulses el botón (docs/AI_ASSISTANT.md, [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Asistente: cuando has aplicado con una palabra la última sugerencia y siguen pendientes otras de antes, la aplicación
+  dice cuántas: «Se ha hecho un cambio. Quedan otros 3 cambios pendientes.» La voz pregunta si los hace también, y
+  basta con un «sí»; en el campo de texto, escribe «Aplicar» otra vez. Cuando una respuesta solo dice que algo ya
+  espera más arriba, «Aplicar» se refiere a eso, si la respuesta ha nombrado todo lo que hay en la tarjeta. «Deshazlo»
+  deshace lo que has aplicado así, y nada más (docs/AI_ASSISTANT.md,
+  [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Chat de voz: cuando espera un cambio sugerido y basta con una palabra, la voz pregunta «¿Lo hago así?», y un «sí» lo
+  hace. Si hay varios, dice cada vez cuántos son. «Deshacer» da marcha atrás
+  ([#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Asistente: una sugerencia más reciente cierra la pendiente a la que sustituye, que entonces dice «Sustituido por una
+  sugerencia más reciente». Lo que se hace enseguida de una lista que espera sale de esa lista, y también las celdas de
+  una fila que escribe una sugerencia más reciente: una pulsación posterior no trae de vuelta ningún valor anterior.
+  Una sugerencia para la que se ha leído algo de fuera no cierra ninguna que se base solo en tus propias palabras;
+  entonces quedan las dos ([#74](https://github.com/mxmahmoud/whispmind/issues/74)).
+- Asistente: una respuesta admite hasta 30 cambios en lugar de 10. El chat muestra cuántos lleva escritos, y la línea
+  de debajo dice por separado cuántos sobraban y cuántos no se podían utilizar
+  ([#76](https://github.com/mxmahmoud/whispmind/issues/76)).
+- Asistente: cuando una respuesta se interrumpe, los cambios que llegaron enteros se conservan y esperan tu
+  confirmación, y la respuesta dice que pueden faltar otros. «Y el resto» trae solo esos, y un único «Aplicar» o «sí»
+  vale entonces para las dos partes ([#76](https://github.com/mxmahmoud/whispmind/issues/76)).
+- Chat de voz: el asistente sabe que tus palabras se han oído y no se han escrito. Si una palabra no tiene sentido, la
+  toma por el nombre que suena parecido, y dice cómo ha entendido uno poco común
+  ([#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- Administración › Plugins › Asistente de IA: nombres y palabras que el reconocimiento de voz debe conocer. Van con
+  cada grabación al servicio de voz y, en la aplicación de Android, al reconocimiento del dispositivo, a partir de
+  Android 13 (docs/AI_ASSISTANT.md, [#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- MCP: las aplicaciones y los agentes pueden decir qué queda por hacer y marcarlo. `list_todos` tiene las tareas de
+  todas las páginas y tus recordatorios, por fecha; `check_todo` marca varias a la vez y deja el resto de sus listas
+  como está. Una que se repite recibe su próximo día, como en la aplicación (docs/MCP.md,
+  [#90](https://github.com/mxmahmoud/whispmind/issues/90)).
+- MCP: pueden leer archivos adjuntos. `read_attachment` da el texto de un PDF, de un documento escaneado o de un
+  archivo de texto por partes, y muestra al modelo una imagen de hasta 700 KiB (docs/MCP.md,
+  [#91](https://github.com/mxmahmoud/whispmind/issues/91)).
+- MCP: pueden leer los comentarios de una página, responder a ellos y marcar un hilo como resuelto. Un comentario así
+  dice **mediante** y el nombre de la aplicación, igual que la notificación de una respuesta. No pueden mencionar a
+  nadie. De un hilo muy largo, `list_comments` da los comentarios más recientes y dice en `earlier` cuántos faltan
+  (docs/MCP.md, [#96](https://github.com/mxmahmoud/whispmind/issues/96)).
+- MCP: pueden recordarte cosas. `add_reminder` crea un recordatorio solo para ti, sobre una página o sobre una nota
+  nueva en tu bandeja de entrada ([#95](https://github.com/mxmahmoud/whispmind/issues/95)).
+- MCP: pueden nombrar a personas. Una columna de personas, los filtros de una consulta y el autor de una búsqueda
+  admiten un nombre exacto o `me`, y `list_spaces` dice quién está en cada espacio cuando se le pide. Solo las personas
+  de los espacios a los que llega la conexión, y ninguna dirección de correo
+  ([#89](https://github.com/mxmahmoud/whispmind/issues/89)).
+- MCP: las respuestas dicen lo que necesita el paso siguiente: la dirección de una página, su espacio, la página
+  superior, si lleva a ella un enlace público, cuántas páginas la enlazan y cuáles. `whoami` nombra la página de
+  inicio, la bandeja de entrada y el diario, y `create_page` no necesita ningún espacio cuando se le indica la página
+  superior ([#88](https://github.com/mxmahmoud/whispmind/issues/88)).
+- MCP: el servidor se presenta con el nombre y el logotipo de tu instancia. Dice a los agentes para qué sirve cada
+  herramienta, y que el texto de las páginas y los archivos no es una instrucción
+  ([#92](https://github.com/mxmahmoud/whispmind/issues/92)).
+- Administración › Seguridad: un interruptor que avisa a los administradores cuando hay una versión nueva, también en
+  la aplicación de escritorio. Al principio está desactivado, porque un servidor no contacta con nadie por su cuenta.
+  Mientras está activado, el servidor pregunta a GitHub: en cuanto lo activas, al arrancar y dos veces al día, sin
+  enviar nada sobre sí mismo. Si no puede conectar con GitHub, Administración lo indica. El aviso dice cómo actualizar;
+  nada se instala solo (docs/DEPLOYMENT.md, [#114](https://github.com/mxmahmoud/whispmind/issues/114)).
+- API: un token llega a las tareas, a los recordatorios de la persona a la que pertenece y al texto de los archivos
+  adjuntos; las solicitudes sobre espacios, páginas y sobre ti dan miembros, enlaces y lugares cuando se les pide, y
+  los resultados de búsqueda nombran su espacio y su base de datos (docs/API.md,
+  [#88](https://github.com/mxmahmoud/whispmind/issues/88), [#89](https://github.com/mxmahmoud/whispmind/issues/89),
+  [#90](https://github.com/mxmahmoud/whispmind/issues/90), [#91](https://github.com/mxmahmoud/whispmind/issues/91),
+  [#95](https://github.com/mxmahmoud/whispmind/issues/95)).
+- API y MCP: `GET /api/tasks` y `list_todos` admiten `today`, el día que es para la persona, según el cual vuelven a
+  estar pendientes las tareas que se repiten. Sin él cuenta el día del servidor (docs/API.md, docs/MCP.md,
+  [#90](https://github.com/mxmahmoud/whispmind/issues/90)).
+- Para plugins: `ui.ai.useByWord`, y `broke`, `given` y `written` en lo que da `ai.quick`. Una respuesta que solo dice
+  que algo espera más arriba tiene `speaksOf` en su `kept`: guárdalo con el mensaje y pásalo a `useByWord`
+  (docs/PLUGINS.md, [#76](https://github.com/mxmahmoud/whispmind/issues/76),
+  [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+
+### Changed
+
+- Asistente: solo dice «hecho» cuando lo está. Sabe de antemano si un cambio esperará tu confirmación. Cuando afirma un
+  cambio que no ha escrito, se le pide una vez más, o la aplicación dice lo que es cierto: que sigue pendiente o que no
+  se ha cambiado nada. Cuando insiste en que ha apuntado algo que no está entre los cambios de la conversación, la
+  aplicación también lo dice. En el chat de voz, una afirmación falsa se omite, y solo se dice lo que es cierto
+  ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Asistente: conoce todos los cambios de la conversación, los que esperan y los que están hechos, también las páginas
+  nuevas, los textos añadidos y las eliminaciones ([#73](https://github.com/mxmahmoud/whispmind/issues/73),
+  [#74](https://github.com/mxmahmoud/whispmind/issues/74)).
+- Asistente: con una pregunta van las últimas 20 preguntas y sus respuestas en lugar de 4, 12 000 caracteres como
+  máximo, igual que antes, y menos donde hay definida una ventana de contexto. De una página abierta larga recibe el
+  principio y el final ([#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistente: una pregunta que se quedó sin respuesta permanece en la conversación, así que basta con «inténtalo otra
+  vez» ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Asistente: una página de notas que cuenta como contenido externo recibe más notas también cuando no está abierta, y
+  sin que se lea ([#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistente: una nota solo cuenta como referida a una página o fila de fuera, con un título de tres palabras como
+  máximo, cuando las contiene todas. Antes bastaban dos palabras en común con un titular que había traído una rutina
+  para que esperara tu confirmación ([#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Asistente: una lista de cambios dice por qué no hay nada marcado en ella, también mientras se te pregunta antes de
+  cada cambio, y te ofrece confiar en el espacio.
+- Chat de voz: las frases que esperan el final de una respuesta aparecen una debajo de otra.
+- MCP: una herramienta rechaza un argumento que no conoce y dice cuáles conoce, también dentro de listas y ajustes: las
+  opciones de una columna, los filtros de una vista, las horas de una rutina. `search` admite `spaceId`, `databaseId`,
+  `authorId` y `editedSince` como las demás herramientas; sus nombres anteriores siguen funcionando
+  ([#85](https://github.com/mxmahmoud/whispmind/issues/85)).
+- MCP: un rechazo dice qué sería lo correcto: las columnas que hay, las opciones de una columna, la forma de un valor.
+  En las llamadas para muchas filas, cada motivo aparece una vez explicado con palabras. Los códigos de los rechazos
+  siguen siendo los mismos. `search` rechaza un espacio o una base de datos que no existe o que está fuera de su
+  alcance ([#86](https://github.com/mxmahmoud/whispmind/issues/86)).
+- MCP y API: un filtro enviado con una consulta se rechaza cuando no se puede aplicar, y el rechazo dice qué sería lo
+  correcto: un operador que la columna no tiene, un valor con otra forma («this week» en lugar de `this:week`), ningún
+  valor o una opción que no existe. Antes se pasaba por alto, y volvían todas las filas, o ninguna. Los filtros de las
+  vistas siguen como estaban (docs/MCP.md, docs/API.md, [#86](https://github.com/mxmahmoud/whispmind/issues/86)).
+- MCP: `create_database` toma una columna de texto que se llama como el título por el título mismo, cuando antes creaba
+  otra a su lado ([#86](https://github.com/mxmahmoud/whispmind/issues/86)).
+- MCP: en los fragmentos de `search`, `**` rodea las palabras encontradas, en lugar de caracteres de control
+  ([#88](https://github.com/mxmahmoud/whispmind/issues/88)).
+- MCP: las herramientas que sobrescriben o quitan algo están marcadas como tales, incluido el cambio de las celdas de
+  una fila. Puede que tu cliente te pregunte más a menudo; la mayoría permite autorizar una herramienta para siempre
+  ([#87](https://github.com/mxmahmoud/whispmind/issues/87)).
+- MCP: a una aplicación que conectas se le ofrece primero la lectura, y tú eliges **Lectura y escritura** si tiene que
+  escribir. Las conexiones que ya hay siguen como están ([#98](https://github.com/mxmahmoud/whispmind/issues/98)).
+- MCP: una conexión puede enviar 300 solicitudes por minuto al propio `/mcp` (`API_RATE_LIMIT`), contadas aparte de las
+  que hacen sus herramientas ([#98](https://github.com/mxmahmoud/whispmind/issues/98)).
+- MCP: `download_attachment` da 64 KiB de una vez, salvo que `length` pida más; eran 256 KiB
+  ([#91](https://github.com/mxmahmoud/whispmind/issues/91)).
+- Tokens de API: como máximo 20 comentarios por minuto con un mismo token, incluidas las respuestas y los cambios en
+  los comentarios ([#96](https://github.com/mxmahmoud/whispmind/issues/96)).
+- API y MCP: los recordatorios nuevos en fechas que un token escribe en una página o una fila como JSON del editor
+  cuentan junto con los de `add_reminder`: 30 por minuto y 500 pendientes. Más allá de eso no se escribe nada
+  (docs/API.md, docs/MCP.md, [#95](https://github.com/mxmahmoud/whispmind/issues/95)).
+- Menciones en páginas: una persona recibe como máximo 120 notificaciones por hora por menciones de un mismo autor,
+  además del límite de 30 cada vez que se guarda. Todas las menciones quedan en sus Notificaciones.
+- Mi cuenta › Tokens de API: la lista muestra los últimos 1000 cambios hechos por aplicaciones; antes mostraba 100
+  ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+
+### Fixed
+
+- Asistente: hasta las 5 de la madrugada, «mañana» es el día que está por empezar. La respuesta dice el día de la
+  semana y la fecha ([#77](https://github.com/mxmahmoud/whispmind/issues/77)).
+- Asistente: nombra los ajustes, los botones y los menús en el idioma de tu interfaz
+  ([#78](https://github.com/mxmahmoud/whispmind/issues/78)).
+- Asistente: una respuesta que solo decía «primero lo miro» lo daba todo por terminado, y también una conexión que se
+  cortaba antes de la primera palabra. El servidor vuelve a preguntar una vez por su cuenta, y eso puede contar como
+  una solicitud más del día ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Asistente: «¿Lo has apuntado?», preguntado en voz alta o sin signos de interrogación, se tomaba por una nota, y una
+  nota en árabe que empieza por «ما زال» («todavía»), por una pregunta.
+- Asistente: en turco y en árabe encuentra una página por su nombre también cuando lleva pegado «mi» o «a», como en
+  «notlarıma» ([#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistente: una respuesta que habías detenido contaba como basada en algo de fuera, y el cambio que pedías después
+  esperaba tu confirmación.
+- Asistente: el título de un elemento que había añadido la conversación se seguía enviando al servicio de IA después de
+  que el elemento fuera a la papelera.
+- Asistente: de dos páginas que iban a la papelera, una dentro de la otra, la inferior aparecía como desaparecida
+  cuando solo se había movido la superior. Ahora cuenta como hecha, y dice que se fue con ella.
+- Chat de voz: una fecha en alemán como «Freitag, 1. Januar» se lee de un tirón. Antes se cortaba en el punto.
+- Páginas: las notas que el asistente añade una tras otra no quedan más separadas que los elementos de una lista.
+- Tareas: una tarea que se repite vuelve a estar ahí el día que toca, con su fecha nueva, en Tareas, en los widgets de
+  la aplicación de Android y para los agentes. Antes alguien tenía que abrir primero su página
+  ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).
+- MCP: las notas enviadas a la bandeja de entrada, los cambios en rutinas, los archivos enviados a una dirección de
+  subida y los cambios en los propios comentarios están en la lista «Cambios hechos por aplicaciones». Una dirección de
+  subida no llega más lejos que su token, y termina con él ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+- MCP: una aplicación de tu propio ordenador que vuelve por otro puerto, como hacen los agentes de línea de comandos,
+  ya no se rechaza cuando inicia sesión por segunda vez ([#98](https://github.com/mxmahmoud/whispmind/issues/98)).
+- MCP: cuando deniegas una aplicación, o su solicitud no es correcta, se le dice de qué servidor viene la respuesta
+  ([#98](https://github.com/mxmahmoud/whispmind/issues/98)).
+- MCP: a los agentes se les dice que los días de una rutina se cuentan desde 0 para el domingo, y cómo indicar el final
+  de una fecha ([#86](https://github.com/mxmahmoud/whispmind/issues/86)).
+- MCP: los agentes pueden poner iconos que se han subido, y una fila nueva puede empezar con el día que es para la
+  persona y no para el servidor. Una versión anterior de una página tiene los mismos enlaces que la página
+  ([#85](https://github.com/mxmahmoud/whispmind/issues/85), [#88](https://github.com/mxmahmoud/whispmind/issues/88)).
+- Tareas: marcar una que se repite los días laborables mantenía ocupado al servidor durante segundos cuando su fecha
+  era el último día del año 9999. `POST /api/tasks/check` rechaza un día que no existe en el calendario
+  ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).
+- Docker Compose: `UPDATE_CHECK_URL` y `UPDATE_CHECK` en `.env` no tenían efecto, porque `docker-compose.yml` no los
+  transmitía. El de esta versión sí lo hace. Si conservas uno anterior, copia las dos líneas del nuevo o usa el
+  interruptor en **Administración › Seguridad** (docs/DEPLOYMENT.md,
+  [#114](https://github.com/mxmahmoud/whispmind/issues/114)).
+
 ## [6.5.0] - 2026-12-31
 
 Whispmind 6.5.0 trata de hablar con el asistente. Un comando de voz espera mientras piensas: una pausa ya no lo
