@@ -3078,6 +3078,18 @@ describe("the microphone and the speech service", () => {
     await v.leave();
   });
 
+  it("shows the words that wait with Discard beside them, never below, where one had tapped to say them", async () => {
+    const v = await talk();
+    v.c.onAsk = () => ((v.c.messages = [asks, pool({ pending: true })]), true);
+    await v.say("Write it all down");
+    await act(async () => void (pressNode(v.large()), await settle()));
+    await v.say("And the cellar key is missing");
+    const row = v.box.querySelector("[data-voice-waiting]")!;
+    expect([row.querySelector("p")!.textContent, row.querySelector("button")!.textContent]).toEqual(["Right after this: And the cellar key is missing", "Discard"]);
+    expect(row.getAttribute("class")!.split(" ")).not.toContain("flex-wrap");
+    await v.leave();
+  });
+
   it("says that a press on Apply is missing only of what a press can make", async () => {
     const waiting = { proposal: { id: "p1", tool: "add_database_row", status: "open", undo: null, waits: ["off"] }, place: { id: "d1", title: "Shopping", kind: "database" }, changes: [], problem: null };
     const past = { proposal: { id: "p2", tool: "add_reminder", status: "open", undo: null, waits: ["problem"] }, place: null, changes: [{ kind: "reminder", text: "Call the plumber", date: "2030-01-08T08:00" }], problem: "Choose a time in the future." };
