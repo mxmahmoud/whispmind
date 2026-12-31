@@ -79,8 +79,10 @@ describe("to-dos", () => {
     expect(all).not.toHaveProperty("cut");
     expect(all.todos.map((t: { text: string }) => t.text).slice(0, 3)).toEqual(["Order towels", "Pay the rent", "Ask @Boris"]);
     expect(all.todos[1]).toEqual({ kind: "todo", pageId: house, page: "House", key: expect.any(String), text: "Pay the rent", date: "2027-01-05", canCheck: true });
-    const texts = async (args: object) => (await tool("list_todos", args)).todos.map((t: { text: string }) => t.text);
+    const texts = async (args: Record<string, unknown>) => (await tool("list_todos", args)).todos.map((t: { text: string }) => t.text);
     expect(await texts({ dueTo: "2027-01-10" })).toEqual(["Order towels", "Pay the rent"]);
+    expect([await tool("list_todos", { dueTo: "2027-01-10" }), all]).toMatchObject([{ total: 2, withoutDate: 2 }, { total: 5 }]);
+    expect(all).not.toHaveProperty("withoutDate");
     expect(await texts({ dueFrom: "2027-01-01", dueTo: "2027-01-10" })).toEqual(["Pay the rent"]);
     expect(await texts({ dueFrom: "2027-01-06" })).toEqual(["Ask @Boris"]);
     expect(await texts({ mine: true })).toEqual(["Ask @Boris"]);

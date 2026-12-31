@@ -18,8 +18,6 @@ export const taskRoutes: FastifyPluginAsync = async (app) => {
     return listTasks(db, user.id, {
       workspaceId: q.workspaceId || undefined,
       pageId: q.pageId || undefined,
-      from: q.from || undefined,
-      to: q.to || undefined,
       soonest: q.soonest === "1" || q.soonest === "true",
       mine: q.mine === "1" || q.mine === "true",
       dated: q.dated === "1" || q.dated === "true",

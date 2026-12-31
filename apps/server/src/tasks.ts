@@ -190,15 +190,14 @@ const MAX_DONE = 100;
 
 /**
  * Every to-do of the pages the user can read, outside the trash and templates: those still to do, and those checked
- * in the last days. Filters: a space, only those mentioning the user, only those with a date, only those planned
+ * in the last days. Filters: a space, a page, only those mentioning the user, only those with a date, only those planned
  * (isPlannedTask). The last one leaves those checked lately as they are: a box ticked by mistake is found there.
- * `soonest` puts them by date instead of by page, so that no page changed long ago hides what is overdue. `from` and `to` (days)
- * keep those with a date from the one to the other.
+ * `soonest` puts them by date instead of by page, so that no page changed long ago hides what is overdue.
  */
 export function listTasks(
   db: Db,
   userId: string,
-  filters: { workspaceId?: string; pageId?: string; mine?: boolean; dated?: boolean; planned?: boolean; soonest?: boolean; from?: string; to?: string } = {},
+  filters: { workspaceId?: string; pageId?: string; mine?: boolean; dated?: boolean; planned?: boolean; soonest?: boolean } = {},
   now = new Date(),
 ): TasksResponse {
   // Pages changed since the last reading first: the list is always up to date.
@@ -267,8 +266,6 @@ export function listTasks(
       seen.add(id);
       if (filters.workspaceId && r.workspaceId !== filters.workspaceId) continue;
       if (filters.pageId && r.task.pageId !== filters.pageId) continue;
-      const day = r.task.date?.slice(0, 10) ?? "";
-      if ((filters.from && day < filters.from) || (filters.to && (!day || day > filters.to))) continue;
       const mentionsMe = (r.task.mentions ?? []).some((m) => m === userId || (m.startsWith("group:") && myGroups.has(m.slice(6))));
       if (filters.mine && !mentionsMe) continue;
       if (filters.dated && !r.task.date) continue;
