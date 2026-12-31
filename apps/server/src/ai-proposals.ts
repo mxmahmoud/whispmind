@@ -596,9 +596,10 @@ export function dismissProposal(app: FastifyInstance, userId: string, proposal: 
 }
 
 /**
- * Applies the suggestions of one run or quick answer that its owner looked at together, in their order, each with the revision that was
- * on their screen. One that has changed since, or can't be made any more, stays open and doesn't hold up the others: `left` says why. So
- * does one that would replace a value by now, as its revision is another one then. One that somebody has decided meanwhile is passed over.
+ * Applies the suggestions of one run or quick answer that its owner looked at together, in their order (see lowestFirst), each with the
+ * revision that was on their screen. One that has changed since, or can't be made any more, stays open and doesn't hold up the others:
+ * `left` says why. So does one that would replace a value by now, as its revision is another one then. One that somebody has decided
+ * meanwhile is passed over.
  */
 export async function applyAnswer(
   app: FastifyInstance,
@@ -612,7 +613,7 @@ export async function applyAnswer(
   const chosen = chosenOf(db, run.id, asked);
   // What goes to the trash was shown with the number of pages below it: one of those that goes first, at this very press, is no change since.
   const counted = new Map(chosen.flatMap((p) => (p.tool === "trash_row" ? [[p.id, currentChange(app, user.id, proposalRun(run.result), p).revision]] : [])));
-  for (const proposal of chosen) {
+  for (const proposal of lowestFirst(db, chosen)) {
     // Those before it took their time: it may have been decided in another tab meanwhile.
     if (!isStillOpen(db, proposal.id)) continue;
     // As things are now: a change before it may have changed them.
@@ -630,6 +631,16 @@ export async function applyAnswer(
     }
   }
   return { changes: changesOf(app, user.id, run.id, run.result), left };
+}
+
+/**
+ * The suggestions in their order, but for what goes to the trash: among these, a page goes before the one it is below. Else it would be
+ * there with that one already, and its own suggestion couldn't be made any more. Taken back the other way round, each finds its place.
+ */
+function lowestFirst(db: Db, proposals: (typeof aiRunProposals.$inferSelect)[]): (typeof aiRunProposals.$inferSelect)[] {
+  const depth = new Map(proposals.flatMap((p) => (p.tool === "trash_row" && p.targetId ? [[p, getChain(db, p.targetId).length]] : [])));
+  const going = [...depth.keys()].sort((a, b) => depth.get(b)! - depth.get(a)!);
+  return proposals.map((p) => (depth.has(p) ? going.shift()! : p));
 }
 
 const isStillOpen = (db: Db, id: string): boolean => db.select({ status: aiRunProposals.status }).from(aiRunProposals).where(eq(aiRunProposals.id, id)).get()?.status === "open";
@@ -789,7 +800,7 @@ export async function undoAnswer(
   req: FastifyRequest | null = null,
 ): Promise<{ changes: AiProposalPreview[]; left: string[] }> {
   const { db } = app;
-  const rows = db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, runId)).orderBy(asc(aiRunProposals.seq)).all();
+  const rows = lowestFirst(db, db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, runId)).orderBy(asc(aiRunProposals.seq)).all());
   const open = rows.filter((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"));
   const left: string[] = [];
   let refusal: unknown = new HttpError(409, "proposal_undone", t("error.aiUndoOver"));

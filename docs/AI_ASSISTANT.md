@@ -1291,11 +1291,12 @@ are not reachable with API tokens):
 - With `way: "quick"`, both give an answer as [How the chat answers](#how-the-chat-answers) describes, also without a
   `chatId`. They then take `v: 2` (the browser reads the stream of version 2: `askId` is then required), `spoken` (asked
   by voice: a short answer without lists), `effortChosen` (`true` when the `effort` was chosen in this very conversation:
-  for a spoken question it counts only then; left out, what is kept with the conversation holds), `tz` (the time zone of the device), `openPageId` (for `/ask`: the open page),
-  `lastAnswer` (without a `chatId`: the `answer` of the last one that had changes, for "undo that"; the same again as
-  `newestAnswer` when no answer came after it, for "add it anyway") and, with `v: 2`,
-  `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed something, and which
-  is now asked again under a new `askId`. The new answer goes on with that one's changes, and makes none of them twice.
+  for a spoken question it counts only then; left out, what is kept with the conversation holds), `tz` (the time zone of
+  the device), `openPageId` (for `/ask`: the open page), `lastAnswer` (without a `chatId`: the `answer` of the last one
+  that had changes, for "undo that"; the same again as `newestAnswer` when no answer came after it, for "add it anyway")
+  and, with `v: 2`, `answerOf`: the id of an earlier question of the person's whose answer stopped to ask, or changed
+  something, and which is now asked again under a new `askId`. The new answer goes on with that one's changes, and makes
+  none of them twice.
   An id under which nothing was asked or changed is ignored. With `v: 2`, `stays: true` says that the browser finds its
   answer later: when the connection closes, the server goes on with the answer to its end and keeps it as it would have
   been. Two answers of a person go on so at once, and eight on the whole server; one more ends with its connection, as
@@ -2086,8 +2087,9 @@ earlier version worked out in steps, which never wrote anything itself.
   what would replace a value only since another change was made isn't applied unseen.
 - A suggestion to move something to the trash has `along`: how many pages, rows and databases go with it (`pages`), and the ids of the
   pages above it that the owner can read (`above`), so that one below another is counted once. It is worked out each time the
-  suggestion is read, and is a part of the revision: when a page was added below since, the owner is asked to look again. A page
-  below that goes first by the same request is no such change.
+  suggestion is read, and is a part of the revision: when a page was added below since, the owner is asked to look again. By one
+  request, a page goes before the one it is below, whatever their order, so that both can be taken back; that this makes the
+  other's number smaller is no such change.
 - The owner's open tabs show an applied change at once.
 - A change being applied when the server stops is marked as failed at the next start and isn't made again: part of it
   may be there.

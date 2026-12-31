@@ -710,22 +710,34 @@ describe("several suggestions at one press", () => {
     const theirs = await alice.createPage(await alice.personalWorkspace(), "Diary");
     app.db.update(pages).set({ parentId: hotel }).where(eq(pages.id, theirs)).run();
 
-    const { runId, ids } = suggestAll([["trash_row", { pageId: rooms }], ["trash_row", { pageId: hotel }]]);
+    const { runId, ids } = suggestAll([["trash_row", { pageId: hotel }], ["trash_row", { pageId: rooms }]]);
     const shown = await changesOf(runId);
     // Rooms, Room 1, Keys and its row; the one that is below the other says so, to be counted once.
-    expect(shown.map((c) => c.proposal.along)).toEqual([{ pages: 1, above: [hotel] }, { pages: 4, above: [] }]);
-    expect((await boris.get(`/api/ai/runs/${runId}/proposals/${ids[1]}/preview`)).json().proposal.along.pages).toBe(4);
+    expect(shown.map((c) => c.proposal.along)).toEqual([{ pages: 4, above: [] }, { pages: 1, above: [hotel] }]);
+    expect((await boris.get(`/api/ai/runs/${runId}/proposals/${ids[0]}/preview`)).json().proposal.along.pages).toBe(4);
 
     // One more since: what was shown isn't what would go now.
     await boris.createPage(team, "Bar", hotel);
     const asked = shown.map((c) => ({ id: c.proposal.id, revision: c.revision }));
-    const first = (await press(runId, [asked[1]!])).json() as { changes: AiProposalPreview[]; left: unknown[] };
-    expect(first.left).toEqual([{ id: ids[1], reason: fr("error.aiProposalChanged") }]);
-    expect(first.changes[1]!.proposal.along!.pages).toBe(5);
-    // Looked at again, both go at one press: that the first one took a page away from the second is no change.
+    const first = (await press(runId, [asked[0]!])).json() as { changes: AiProposalPreview[]; left: unknown[] };
+    expect(first.left).toEqual([{ id: ids[0], reason: fr("error.aiProposalChanged") }]);
+    expect(first.changes[0]!.proposal.along!.pages).toBe(5);
+    // Looked at again, both go at one press, the one below first: else it would have gone with the other, and be left over. That it is
+    // no longer below that one is no change.
     const done = (await press(runId)).json() as { changes: AiProposalPreview[]; left: unknown[] };
     expect(done.left).toEqual([]);
-    expect(done.changes.map((c) => [c.proposal.status, c.proposal.along?.pages])).toEqual([["applied", 1], ["applied", 3]]);
+    expect(done.changes.map((c) => [c.proposal.status, c.proposal.along?.pages])).toEqual([["applied", 3], ["applied", 1]]);
+    // Taken back together, each is where it was; and so once more.
+    const places = async () => {
+      const live = (await boris.get(`/api/workspaces/${team}/pages`)).json().pages as { id: string; parentId: string | null }[];
+      return [hotel, rooms].map((id) => live.find((page) => page.id === id)?.parentId);
+    };
+    const before = [null, hotel];
+    expect(await places()).toEqual([undefined, undefined]);
+    for (const [way, now] of [["undo", before], ["redo", [undefined, undefined]]] as const) {
+      const res = (await boris.post(`/api/ai/runs/${runId}/${way}`)).json() as { left: string[] };
+      expect([way, res.left, await places()]).toEqual([way, [], now]);
+    }
   });
 
   it("don't tell somebody the pages below or above one that they can't read any more", async () => {
