@@ -894,6 +894,30 @@ describe("the voice chat", () => {
       s.chat.end();
     });
 
+    it("lets go of a microphone that is given only once it has come to rest", async () => {
+      const s = scene();
+      await s.chat.start();
+      await s.say("Tell me all");
+      s.answer({});
+      s.chat.mute();
+      let allow = () => {};
+      s.ear.open.mockImplementationOnce(() => new Promise<undefined>((resolve) => (allow = () => resolve(undefined))));
+      s.chat.mute();
+      // The conversation is emptied while the browser still asks for it.
+      s.chat.gone();
+      expect(s.state()).toBe("paused");
+      s.clear();
+      allow();
+      await settle();
+      expect([s.log, s.state()]).toEqual([["rest"], "paused"]);
+      // At a press it is asked for anew.
+      s.ear.open.mockClear();
+      s.chat.press();
+      await settle();
+      expect([s.ear.open.mock.calls.length, s.state()]).toEqual([1, "listening"]);
+      s.chat.end();
+    });
+
     it("listens after \"Cancel\" was pressed just as it was turned on again, though the answer is over before that is said", async () => {
       const s = scene();
       await s.chat.start();

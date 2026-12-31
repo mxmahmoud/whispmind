@@ -349,8 +349,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
         return;
       }
       if (is("over")) return;
-      // Turned off while it was asked for.
-      if (shown.muted) return letGo();
+      // Turned off while it was asked for, or come to rest: nobody would know that it is open.
+      if (shown.muted || is("paused")) return letGo();
       given = true;
       if (options.onScreen && !(await options.onScreen())) return end();
       if (mine !== wish) return;
