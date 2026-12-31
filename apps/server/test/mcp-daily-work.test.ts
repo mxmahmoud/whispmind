@@ -240,9 +240,9 @@ describe("reminders", () => {
   it("are refused with a reason for a time that is over, a zone or day there isn't, and an inbox out of reach", async () => {
     const tool = await agent();
     const set = (args: object, by = tool) => refused(by("add_reminder", { text: "x", at, timeZone: "Europe/Berlin", ...args }));
-    expect(await set({ at: "2020-01-01T09:00" })).toMatch(/That time is over: it is \d{4}-\d\d-\d\dT\d\d:\d\d in Europe\/Vienna/);
+    expect(await set({ at: "2020-01-01T09:00" })).toMatch(/That time is over: it is \d{4}-\d\d-\d\dT\d\d:\d\d in Europe\/Berlin/);
     expect(await set({ at: "2099-02-30T09:00" })).toContain("no day 2099-02-30");
-    expect(await set({ timeZone: "Vienna" })).toContain("Europe/Berlin");
+    expect(await set({ timeZone: "Berlin" })).toContain("Europe/Berlin");
     expect(await set({ at: "tomorrow" })).not.toBe("not refused");
     const narrow = await agent([hotel]);
     expect(await set({}, narrow)).toContain("pageId of a page it reaches");
