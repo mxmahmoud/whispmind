@@ -848,13 +848,13 @@ const TELLS_FIRST = new RegExp(
     ")(?![\\p{L}\\p{N}])",
   "u",
 );
-/**
- * Whether a message asks for something to be done although it begins or ends like a question. One of its sentences is an order ("What is on
 /** Those of them that begin no question even where it is left unfinished, as "what I still have to do tomorrow" may be. */
 const TELLS_ONLY =
   /^(?:was (?:mir|uns) (?:(?:noch|auch|gerade|grade?|eben) )*einf\p{L}+|wie (?:(?:ich|wir) (?:\p{L}+ )?(?:sagten?|gesagt|besprochen)|gesagt|besprochen|versprochen|immer)|wo (?:ich|wir) (?:gerade|grade?|schon|eh|ohnehin|sowieso)|que je n['’]|que no se me|como (?:(?:te|ya|le) )*(?:decia|dije|digo|he dicho|dicho|siempre)|come (?:(?:ti|gia|ho) )*(?:dicevo|detto|promesso|sempre)|che non mi dimentichi)/u;
 /** A question word further on, as something said aloud has no mark before it: "wo wir gerade dabei sind was steht morgen an". */
 const ASKS_LATER = /(?<![\p{L}\p{N}])(?:was|wann|wer|wie|quand|combien|quel(?:le)?s?|cuando|donde|cuant[oa]s?|cosa|quando|dove|quant[oaie])(?![\p{L}\p{N}])/u;
+/**
+ * Whether a message asks for something to be done although it begins or ends like a question. One of its sentences is an order ("What is on
  * tomorrow? Add milk."), or its beginning is none of a question and it holds a verb of change, or a list after a colon, while nothing after
  * that asks. "What should I add?" and "How do I move a page?" ask to be told.
  */
@@ -1408,6 +1408,9 @@ const EARLIER_READ = 30;
 const EARLIER_TOLD = { open: 8, applied: 5 };
 const EARLIER_LINE = 400;
 
+/** Whether an applied change was undone, be it for good. */
+const isTakenBack = (undo: AiProposalPreview["proposal"]["undo"]): boolean => undo === "undone" || undo === "final";
+
 /**
  * The new rows, the changes of cells and the reminders under the other answers of a conversation, the newest last: those that wait for a
  * press ("open"), or those that are made ("applied") and weren't undone. Only what is open and undecided waits: not what was applied,
@@ -1418,9 +1421,6 @@ function changesBefore(
   app: FastifyInstance,
   userId: string,
   { chatId, last }: { chatId: string | null; last?: string | null },
-/** Whether an applied change was undone, be it for good. */
-const isTakenBack = (undo: AiProposalPreview["proposal"]["undo"]): boolean => undo === "undone" || undo === "final";
-
   answer: string,
   status: "open" | "applied",
   most = EARLIER_READ,

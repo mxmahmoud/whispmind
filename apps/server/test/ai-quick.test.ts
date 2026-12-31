@@ -3442,6 +3442,13 @@ describe("changes that always wait for a press", () => {
     const note = await answer("The dentist is in the main street", place("Main street"), { chatId, history });
     expect(answers(note)).toEqual(["(This answer rests on texts from outside and is left out here. It suggested 2 changes: 1 made, 1 waiting for the person's press.)"]);
     expect(states(note)).toEqual([["applied", []]]);
+    // What was undone for good counts as little as what can be made again.
+    for (const undone of ["undone", "final"]) {
+      app.db.$client.prepare("UPDATE ai_run_proposals SET undo = json_set(undo, '$.state', ?) WHERE id = ?").run(undone, first.changes[1]!.proposal.id);
+      expect(answers(await answer("The dentist is in the main street", {}, { chatId, history }))[0], undone).toContain("2 changes: 1 waiting for the person's press, 1 not made.");
+    }
+    // Something new that ends with such a phrase speaks of itself.
+    expect(answers(await answer("The dentist moved to the station, write that down", {}, { chatId, history }))[0]).toContain("is left out here");
     // "Write that down": it is given, waits, and names what it rests on.
     const down = await answer("Write that down as the place of the dentist", place("Dearer"), { chatId, history });
     expect(answers(down)).toEqual(["Tires get dearer, it says."]);
@@ -3525,13 +3532,6 @@ describe("reminders", () => {
   });
 
   it("wait when the words of others were read, whoever is trusted with the rest", async () => {
-    // What was undone for good counts as little as what can be made again.
-    for (const undone of ["undone", "final"]) {
-      app.db.$client.prepare("UPDATE ai_run_proposals SET undo = json_set(undo, '$.state', ?) WHERE id = ?").run(undone, first.changes[1]!.proposal.id);
-      expect(answers(await answer("The dentist is in the main street", {}, { chatId, history }))[0], undone).toContain("2 changes: 1 waiting for the person's press, 1 not made.");
-    }
-    // Something new that ends with such a phrase speaks of itself.
-    expect(answers(await answer("The dentist moved to the station, write that down", {}, { chatId, history }))[0]).toContain("is left out here");
     const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
     ok(await boris.put(`/api/workspaces/${team}/members`, { userId: await alice.id(), role: "editor" }));
     const page = await alice.createPage(team, "Notes");
@@ -3573,6 +3573,7 @@ describe("reminders", () => {
     expect(states(await answer("Remind me at eight", remind(soon())))).toEqual([["open", ["untrusted"]]]);
     // Nor once nothing may be changed for them any more.
     app.db.$client.prepare("DELETE FROM page_permissions").run();
+    await settings({ aiRuns: false });
     const off = await withLocale("en", () =>
       keepChanges(app, {
         person: { id: borisId, name: "Boris", email: "boris@example.com" },
@@ -3656,7 +3657,6 @@ describe("reminders", () => {
     const guest = await answer("Remind me at eight", remind(soon()), {}, "g");
     expect(guest.turn.system).toContain("- add_database_row");
     expect(guest.turn.system).not.toContain("add_reminder");
-    await settings({ aiRuns: false });
     expect(guest.changes).toEqual([]);
     expect(isChangeTool("add_reminder")).toBe(false);
   });
@@ -4562,6 +4562,9 @@ describe("asking and telling", () => {
       "What I wanted to note: new tires in spring", "When you have time add milk to the list", "Add milk to the list, ok?", "What is on tomorrow? Add milk to the list.",
       "Quand tu auras fini, ajoute du lait", "Ajoute du lait, d'accord ?", "Cuando puedas, añade leche a la lista", "Como te decía, apunta leche", "Quando puoi, aggiungi il latte", "Come dicevo, segna il latte",
       "ما أردت تدوينه: تبديل الإطارات",
+      "When the guests arrive tomorrow put flowers in room four", "Quand les invités arrivent demain ajoute des serviettes", "Cuando lleguen los huéspedes añade toallas a la lista", "Quando arriva l'idraulico domani segna la perdita",
+      "Was mir noch einfällt morgen Glühbirnen kaufen", "Wie gesagt morgen kommt der Maler", "Wo wir gerade dabei sind morgen kommt der Gärtner", "Que je n'oublie pas demain le plombier", "Que no se me olvide mañana comprar sal", "Como dije mañana hay que pintar",
+      "Come dicevo domani si dipinge la camera", "Che non mi dimentichi domani il sale",
     ])
       expect(asksToKnow(order), order).toBe(false);
     for (const q of [
@@ -4623,6 +4626,3 @@ describe("databases with rows from outside", () => {
     expect(noted()).toEqual([]);
   });
 });
-      "When the guests arrive tomorrow put flowers in room four", "Quand les invités arrivent demain ajoute des serviettes", "Cuando lleguen los huéspedes añade toallas a la lista", "Quando arriva l'idraulico domani segna la perdita",
-      "Was mir noch einfällt morgen Glühbirnen kaufen", "Wie gesagt morgen kommt der Maler", "Wo wir gerade dabei sind morgen kommt der Gärtner", "Que je n'oublie pas demain le plombier", "Que no se me olvide mañana comprar sal", "Como dije mañana hay que pintar",
-      "Come dicevo domani si dipinge la camera", "Che non mi dimentichi domani il sale",
