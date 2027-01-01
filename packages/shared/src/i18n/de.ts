@@ -806,7 +806,7 @@ export const de: Catalogue = {
   "ai.voice.nothing": "Ich habe nichts verstanden. Tippe auf das Mikrofon und sprich noch einmal.",
   "ai.voice.okay": "Okay.",
   "ai.voice.over": "Durch Sprechen unterbrechen",
-  "ai.voice.overHelp": "Fang während des Vorlesens einfach an zu sprechen: Der Assistent verstummt und hört dir zu. War es nur ein Geräusch, liest er ab dem Anfang des Satzes weiter. Solange er liest, achtet dein Gerät nur darauf, wie laut es ist. Was du sagst, geht erst an den Sprachdienst, wenn du bemerkt wurdest. Manche Geräte hören ihre eigene Stimme, also probier es vorher aus. Kopfhörer helfen. Ist das Mikrofon aus, unterbricht ihn nichts.",
+  "ai.voice.overHelp": "Fang während des Vorlesens einfach an zu sprechen: Der Assistent verstummt und hört dir zu. War es nur ein Geräusch, liest er ab dem Anfang des Satzes weiter. Solange er liest, achtet dein Gerät nur darauf, wie laut es ist. Was du sagst, geht erst an den Sprachdienst, wenn dein Gerät merkt, dass du sprichst. Manche Geräte hören ihre eigene Stimme, also probier es vorher aus. Kopfhörer helfen. Ist das Mikrofon aus, unterbricht ihn nichts.",
   "ai.voice.overItself": "Ich habe etwas gehört, obwohl nur ich gesprochen habe. Wahrscheinlich hört dieses Gerät sich selbst und würde sich ständig unterbrechen. Lass „{name}“ aus und tippe zum Unterbrechen, oder setz Kopfhörer auf und probier es noch einmal.",
   "ai.voice.overNoise": "Hier ist es laut. Bei dieser Antwort unterbrichst du mich nur noch mit einem Tippen.",
   "ai.voice.overTry": "Sei bitte still, während ich das sage: Ich prüfe, ob dieses Gerät meine eigene Stimme hört.",
@@ -2975,13 +2975,13 @@ export const de: Catalogue = {
   },
   "mcp.ask.name": "„{name}“",
   "mcp.ask.options": {
-    one: "{names} aus den Optionen der Spalte „{column}“ von „{database}“ löschen? {count} Eintrag hat das gewählt und verliert es dann. Das kann nicht rückgängig gemacht werden.",
-    other: "{names} aus den Optionen der Spalte „{column}“ von „{database}“ löschen? {count} Einträge haben das gewählt und verlieren es dann. Das kann nicht rückgängig gemacht werden.",
+    one: "{names} aus den Optionen der Spalte „{column}“ von „{database}“ löschen? {count} Eintrag verliert damit diesen Wert. Das kann nicht rückgängig gemacht werden.",
+    other: "{names} aus den Optionen der Spalte „{column}“ von „{database}“ löschen? {count} Einträge verlieren damit diesen Wert. Das kann nicht rückgängig gemacht werden.",
   },
   "mcp.ask.public": "Sie wird damit auch öffentlich: Zu der Seite, unter die sie kommt, führt ein öffentlicher Link.",
   "mcp.ask.restore": {
-    one: "Die Spalte „{column}“ von „{database}“ wieder so machen, wie sie vor der Umwandlung war? Was {count} Eintrag seitdem bekommen hat, wird gelöscht. Das kann nicht rückgängig gemacht werden.",
-    other: "Die Spalte „{column}“ von „{database}“ wieder so machen, wie sie vor der Umwandlung war? Was {count} Einträge seitdem bekommen haben, wird gelöscht. Das kann nicht rückgängig gemacht werden.",
+    one: "Die Spalte „{column}“ von „{database}“ auf den Stand vor der Umwandlung zurücksetzen? Was seitdem in {count} Eintrag dazukam oder geändert wurde, geht verloren. Das kann nicht rückgängig gemacht werden.",
+    other: "Die Spalte „{column}“ von „{database}“ auf den Stand vor der Umwandlung zurücksetzen? Was seitdem in {count} Einträgen dazukam oder geändert wurde, geht verloren. Das kann nicht rückgängig gemacht werden.",
   },
   "mcp.ask.rewrite": {
     one: "„{page}“ neu schreiben? {count} Teil verliert dabei, was reiner Text nicht fassen kann, etwa Farben, Dateien oder Diagramme. Der bisherige Stand bleibt im Verlauf der Seite.",
@@ -3002,7 +3002,7 @@ export const de: Catalogue = {
   "mcp.prompt.weekly_reviewHelp": "Was sich geändert hat, was noch offen ist und was als Nächstes kommt",
   "mcp.public": "{name} greift von den Servern des Anbieters aus zu. Diese Adresse muss deshalb aus dem Internet über HTTPS erreichbar sein.",
   "mcp.steps.chatgpt":
-    "Öffne in ChatGPT im Web „Plugins“, wähle + und „Add custom MCP server“ und füge die Adresse ein. Whispmind fragt dich dann, welche Bereiche es erreichen darf. OpenAI bietet das mit Business, Enterprise und Edu an.",
+    "Öffne in ChatGPT im Web „Plugins“, wähle + und „Add custom MCP server“ und füge die Adresse ein. Whispmind fragt dich dann, welche Bereiche ChatGPT erreichen darf. OpenAI bietet das mit Business, Enterprise und Edu an.",
   "mcp.steps.claude":
     "Öffne in Claude „Customize › Connectors“, wähle „+ Add“ und „Add custom connector“ und füge die Adresse ein. Whispmind fragt dich dann, welche Bereiche Claude erreichen darf.",
   "mcp.steps.cursor": "Erstelle unten ein Token, setze es an die Stelle von nt_… und füge das in die Datei ~/.cursor/mcp.json ein:",

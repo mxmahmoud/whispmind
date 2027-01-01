@@ -765,7 +765,7 @@ export const it: Catalogue = {
   "ai.voice.nothing": "Non è stato capito nulla. Premi il microfono e parla di nuovo.",
   "ai.voice.okay": "Va bene.",
   "ai.voice.over": "Interrompere parlando",
-  "ai.voice.overHelp": "Mentre legge ad alta voce, inizia semplicemente a parlare: l'assistente tace e ti ascolta. Se era solo un rumore, riprende dall'inizio della frase. Mentre legge, il tuo dispositivo guarda solo quanto è forte il suono. Ciò che dici va al servizio vocale soltanto dopo che la tua voce è stata notata. Alcuni dispositivi sentono la propria voce, quindi fai prima una prova. Le cuffie aiutano. Con il microfono spento, niente lo interrompe.",
+  "ai.voice.overHelp": "Mentre legge ad alta voce, inizia semplicemente a parlare: l'assistente tace e ti ascolta. Se era solo un rumore, riprende dall'inizio della frase. Mentre legge, il tuo dispositivo misura solo il volume. Ciò che dici va al servizio vocale soltanto dopo che la tua voce è stata rilevata. Alcuni dispositivi sentono la propria voce, quindi fai prima una prova. Le cuffie aiutano. Con il microfono spento, niente lo interrompe.",
   "ai.voice.overItself": "Ho sentito qualcosa anche se parlavo solo io. Probabilmente questo dispositivo sente se stesso e si interromperebbe di continuo. Lascia «{name}» disattivato e tocca per interrompere, oppure metti le cuffie e riprova.",
   "ai.voice.overNoise": "Qui c'è rumore: fino alla fine di questa risposta mi interrompe solo un tocco.",
   "ai.voice.overTry": "Per favore, resta in silenzio mentre dico questo: controllo se questo dispositivo sente la mia stessa voce.",
@@ -2906,13 +2906,13 @@ export const it: Catalogue = {
   },
   "mcp.ask.name": "«{name}»",
   "mcp.ask.options": {
-    one: "Togliere {names} dalle opzioni della colonna «{column}» di «{database}»? {count} voce lo ha e lo perderà. L'operazione è irreversibile.",
-    other: "Togliere {names} dalle opzioni della colonna «{column}» di «{database}»? {count} voci lo hanno e lo perderanno. L'operazione è irreversibile.",
+    one: "Togliere {names} dalle opzioni della colonna «{column}» di «{database}»? {count} voce perderà questo valore. L'operazione è irreversibile.",
+    other: "Togliere {names} dalle opzioni della colonna «{column}» di «{database}»? {count} voci perderanno questo valore. L'operazione è irreversibile.",
   },
   "mcp.ask.public": "Diventa anche pubblica: un link pubblico porta alla pagina sotto cui verrà messa.",
   "mcp.ask.restore": {
-    one: "Riportare la colonna «{column}» di «{database}» a com'era prima della conversione? Ciò che {count} voce ha ricevuto da allora viene eliminato. L'operazione è irreversibile.",
-    other: "Riportare la colonna «{column}» di «{database}» a com'era prima della conversione? Ciò che {count} voci hanno ricevuto da allora viene eliminato. L'operazione è irreversibile.",
+    one: "Riportare la colonna «{column}» di «{database}» a com'era prima della conversione? Andrà perso ciò che da allora è stato aggiunto o modificato in {count} voce. L'operazione è irreversibile.",
+    other: "Riportare la colonna «{column}» di «{database}» a com'era prima della conversione? Andrà perso ciò che da allora è stato aggiunto o modificato in {count} voci. L'operazione è irreversibile.",
   },
   "mcp.ask.rewrite": {
     one: "Riscrivere «{page}»? {count} parte perderà ciò che un testo semplice non può contenere, come colori, file o grafici. La versione precedente resta nella cronologia della pagina.",
@@ -2931,7 +2931,7 @@ export const it: Catalogue = {
   "mcp.prompt.table_from_textHelp": "Trasforma un elenco o un testo della chat in un database, quando sei d'accordo sulle colonne",
   "mcp.prompt.weekly_review": "Ripercorri la mia settimana",
   "mcp.prompt.weekly_reviewHelp": "Cosa è cambiato, cosa è ancora aperto e cosa viene dopo",
-  "mcp.public": "{name} si collega dai server di chi lo produce: questo indirizzo deve essere raggiungibile da internet tramite HTTPS.",
+  "mcp.public": "{name} si collega dai server del suo fornitore: questo indirizzo deve essere raggiungibile da internet tramite HTTPS.",
   "mcp.steps.chatgpt":
     "In ChatGPT sul web, apri «Plugins», scegli + e «Add custom MCP server», poi incolla l'indirizzo. Whispmind ti chiederà a quali spazi può accedere. OpenAI lo offre con Business, Enterprise ed Edu.",
   "mcp.steps.claude":
@@ -4540,7 +4540,7 @@ export const it: Catalogue = {
   "toggle.placeholder": "Elenco a scomparsa",
   "tokens.access": "Accesso",
   "tokens.app": "App collegata",
-  "tokens.confirmRevoke": 'Revocare il token "{name}"? Le app che lo usano smetteranno di funzionare. Le routine e i modelli ripetuti impostati con esso continuano.',
+  "tokens.confirmRevoke": 'Revocare il token "{name}"? Le app che lo usano smetteranno di funzionare. Le routine e i modelli che si ripetono impostati con questo token continuano a funzionare.',
   "tokens.copied": "Copiato",
   "tokens.copy": "Copia",
   "tokens.copyNow": "Copia ora questo token: non verrà mostrato di nuovo.",
@@ -4567,7 +4567,7 @@ export const it: Catalogue = {
   "tokens.title": "Token API",
   "tokens.tools": "Strumenti per gli agenti IA",
   "tokens.tools.all": "Tutti gli strumenti per gli agenti IA",
-  "tokens.tools.bulk": "In blocco e scambio",
+  "tokens.tools.bulk": "Operazioni in blocco e scambio",
   "tokens.tools.bulkHelp": "File CSV da importare o esportare, database interi, immagini dal web",
   "tokens.tools.change": "Cambia strumenti",
   "tokens.tools.changed": "L'app se ne accorge quando ricarica i suoi strumenti, di solito in una nuova chat.",
