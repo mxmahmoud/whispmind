@@ -19,7 +19,7 @@ vi.hoisted(() => {
 const views = vi.hoisted(() => [] as unknown[]);
 vi.mock("@tiptap/react", async (original) => ({
   ...(await original<object>()),
-  NodeViewWrapper: ({ as: Tag = "div", ...props }: { as?: "span" }) => <Tag {...props} />,
+  NodeViewWrapper: ({ as: Tag = "span", ...props }: { as?: "span" }) => <Tag {...props} />,
   ReactNodeViewRenderer: (view: unknown) => (views.push(view), () => ({})),
 }));
 vi.mock("../src/lib/api", async (original) => ({
