@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { PageSummary } from "@whispmind/shared";
 
 /*
- * Which pages of the sidebar's tree are unfolded. Those a person unfolds are kept on this device, by their ids, until the
+ * Which pages of the sidebar's tree are unfolded, and which of its sections are folded. Those a person unfolds are kept on this device, by their ids, until the
  * sign-in ends (clearOfflineData). The way down to the page that is open is unfolded only for the time being: kept too, it
  * would leave a branch unfolded for good for each page ever opened.
  */
@@ -50,6 +50,11 @@ export function setTreeOpen(id: string, on: boolean) {
   keep(on ? [...without(kept()), id] : without(kept()));
   show(on ? [...open, id] : without(open));
 }
+
+/** Sections are unfolded until somebody folds them, so these are what is kept, among the pages, under names no page has. */
+const sectionName = (section: string) => `folded:${section}`;
+export const useSectionFolded = (section: string) => useTreeOpen(sectionName(section));
+export const foldSection = (section: string, on: boolean) => setTreeOpen(sectionName(section), on);
 
 /** Unfolds the pages above the one that is open. */
 export const showWayTo = (ids: string[]) => show([...open, ...ids]);

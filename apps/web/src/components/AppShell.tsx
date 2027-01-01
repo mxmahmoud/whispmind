@@ -24,6 +24,7 @@ import {
   X,
   ChevronUp,
   ChevronDown,
+  ChevronRight,
   RefreshCw,
   FileUp,
 } from "lucide-react";
@@ -54,6 +55,7 @@ import { useUpdateStatus } from "./UpdateNotice";
 import { WhatsNewDialog } from "./WhatsNew";
 import { OnboardingTour } from "./OnboardingTour";
 import { buildTree, pageTitle } from "../lib/tree";
+import { foldSection, useSectionFolded } from "../lib/treeOpen";
 import { DRAG_TYPE, FAVORITE_TYPE, PageTree } from "./PageTree";
 import { TabBar, useTabsSync } from "./TabBar";
 import { PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from "./SpaceMove";
@@ -328,21 +330,33 @@ export function AppShell() {
   );
 }
 
+/** The name of a section of the sidebar, which folds away what is below it, and its buttons. */
 function SectionHeader({
+  section,
   icon,
   label,
   children,
 }: {
+  /** What it is kept under (lib/treeOpen.ts). */
+  section: string;
   icon: React.ReactNode;
   label: string;
   children?: React.ReactNode;
 }) {
+  const folded = useSectionFolded(section);
+  const Chevron = folded ? ChevronRight : ChevronDown;
   return (
-    <div className="group flex items-center justify-between px-2 pb-1">
-      <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-neutral-500">
-        {icon}
+    <div className="group flex items-center justify-between gap-1 pb-1 pe-2">
+      <button
+        onClick={() => foldSection(section, !folded)}
+        aria-expanded={!folded}
+        className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-neutral-500 hover:bg-neutral-200/50 touch:min-h-11 dark:hover:bg-neutral-800/60"
+        data-section={section}
+      >
+        <Chevron size={12} className="shrink-0" />
+        <span className="shrink-0">{icon}</span>
         <span dir={dirFor(label)} className="truncate">{label}</span>
-      </span>
+      </button>
       <span className="flex items-center gap-0.5">{children}</span>
     </div>
   );
@@ -357,6 +371,8 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
   const [dropping, setDropping] = useState(false);
   const [pending, setPending] = useState<PendingSpaceMove | null>(null);
   const [importing, setImporting] = useState(false);
+  const section = `space:${workspace.id}`;
+  const folded = useSectionFolded(section);
 
   async function onDrop(e: React.DragEvent) {
     e.preventDefault();
@@ -378,6 +394,7 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
       body: { workspaceId: workspace.id, parentId: null, title: "" },
     });
     await refresh();
+    foldSection(section, false);
     markNewPage(res.page.id);
     navigate(`/page/${res.page.id}`);
   }
@@ -398,6 +415,7 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
         onDrop={onDrop}
       >
       <SectionHeader
+        section={section}
         icon={
           workspace.kind === "personal" ? (
             <User size={12} />
@@ -438,7 +456,7 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
       </div>
       {pending && <PendingSpaceMoveDialog move={pending} onClose={() => setPending(null)} />}
       {importing && createPortal(<FileImportDialog workspaceId={workspace.id} onClose={() => setImporting(false)} />, document.body)}
-      {pages.data && (
+      {pages.data && !folded && (
         <PageTree
           nodes={buildTree(pages.data)}
           all={pages.data}
@@ -457,6 +475,7 @@ function FavoritesSection() {
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
   // Not dragged on touch screens, where a tap that moves a little would start a drag instead of opening the page.
   const touch = useIsTouch();
+  const folded = useSectionFolded("favorites");
   const pages = favorites.data ?? [];
   if (!pages.length) return null;
 
@@ -515,8 +534,8 @@ function FavoritesSection() {
 
   return (
     <div>
-      <SectionHeader icon={<Star size={12} />} label={t("favorites.title")} />
-      {pages.map((page, index) => {
+      <SectionHeader section="favorites" icon={<Star size={12} />} label={t("favorites.title")} />
+      {!folded && pages.map((page, index) => {
         const line =
           drop?.id === page.id
             ? drop.after
@@ -602,16 +621,19 @@ function FavoritesSection() {
 
 function SharedSection() {
   const shared = useSharedPages();
+  const folded = useSectionFolded("shared");
   if (!shared.data?.length) return null;
   return (
     <div>
-      <SectionHeader icon={<Share2 size={12} />} label={t("sidebar.shared")} />
-      <PageTree
-        nodes={buildTree(shared.data)}
-        all={shared.data}
-        workspaceId=""
-        editable={false}
-      />
+      <SectionHeader section="shared" icon={<Share2 size={12} />} label={t("sidebar.shared")} />
+      {!folded && (
+        <PageTree
+          nodes={buildTree(shared.data)}
+          all={shared.data}
+          workspaceId=""
+          editable={false}
+        />
+      )}
     </div>
   );
 }

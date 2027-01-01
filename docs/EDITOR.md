@@ -763,7 +763,7 @@ The browser's **Back** and **Forward** show a page again at the place where you 
 pages, and a row opened beside its page, until the app is reloaded or closed. With a picture, a PDF, the page history, the
 search, the template gallery or an empty quick capture open, Back closes only that, and the page stays. The sidebar unfolds
 down to the page that opens, and the pages you unfold there yourself stay so on this device, also after a reload, until you
-sign out.
+sign out. So do the sections you fold by a click on their name: *Favorites*, each space and *Shared with me*.
 
 ## Search
 
