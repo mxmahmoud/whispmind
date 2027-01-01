@@ -2965,8 +2965,8 @@ export const de: Catalogue = {
   },
   "mcp.ask.public": "Sie wird damit auch öffentlich: Zu der Seite, unter die sie kommt, führt ein öffentlicher Link.",
   "mcp.ask.restore": {
-    one: "Die Spalte „{column}“ von „{database}“ wieder so machen, wie sie vor der Umwandlung war? Was seitdem in {count} Eintrag dazukam, wird gelöscht. Das kann nicht rückgängig gemacht werden.",
-    other: "Die Spalte „{column}“ von „{database}“ wieder so machen, wie sie vor der Umwandlung war? Was seitdem in {count} Einträgen dazukam, wird gelöscht. Das kann nicht rückgängig gemacht werden.",
+    one: "Die Spalte „{column}“ von „{database}“ wieder so machen, wie sie vor der Umwandlung war? Was {count} Eintrag seitdem bekommen hat, wird gelöscht. Das kann nicht rückgängig gemacht werden.",
+    other: "Die Spalte „{column}“ von „{database}“ wieder so machen, wie sie vor der Umwandlung war? Was {count} Einträge seitdem bekommen haben, wird gelöscht. Das kann nicht rückgängig gemacht werden.",
   },
   "mcp.ask.rewrite": {
     one: "„{page}“ neu schreiben? {count} Teil verliert dabei, was reiner Text nicht fassen kann, etwa Farben, Dateien oder Diagramme. Der bisherige Stand bleibt im Verlauf der Seite.",

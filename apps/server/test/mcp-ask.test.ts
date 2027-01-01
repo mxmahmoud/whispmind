@@ -254,6 +254,24 @@ describe("nobody is asked", () => {
     expect((await columns()).map((p) => p.name)).not.toContain("Empty");
   });
 
+  it("about less than is lost: what a conversion cleared, and what rows got since one", async () => {
+    const { ask, asked } = await newClient(base, await newToken(), () => NO);
+    const { id, path, rows, column, columns } = await guests();
+    const floor = await column("Floor", "text");
+    for (const row of rows) ok(await boris.patch(`${path}/rows/${row}`, { values: { [floor]: "First" } }));
+    const does = async (name: string, args: object) => ask(name, { databaseId: id, propertyId: floor, confirm: true, ...args });
+    // A conversion can be taken back, so it asks nothing. What it cleared is still asked about when the empty column is to go.
+    expect(await does("convert_database_property", { type: "number", unmatched: "clear" })).toMatchObject({ refused: false });
+    expect(await does("delete_database_property", {})).toEqual({ refused: true, text: SAID_NO });
+    for (const [at, row] of rows.slice(0, 2).entries()) ok(await boris.patch(`${path}/rows/${row}`, { values: { [floor]: at + 1 } }));
+    expect(await does("restore_database_property_snapshot", {})).toEqual({ refused: true, text: SAID_NO });
+    expect(asked).toEqual([
+      "Delete the column “Floor” of “Guests” with 3 values? This can't be undone.",
+      "Turn the column “Floor” of “Guests” back into what it was before it was converted? What 2 entries got since then is deleted. This can't be undone.",
+    ]);
+    expect((await columns()).find((p) => p.id === floor)).toMatchObject({ type: "number" });
+  });
+
   it("about what would be refused anyway", async () => {
     const mia = await inviteUser(app, boris, { name: "Mia", email: "mia@example.com", password: "ein-langes-passwort", locale: "en" });
     await boris.put(`/api/workspaces/${hotel}/members`, { userId: await mia.id(), role: "viewer" });

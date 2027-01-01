@@ -5,7 +5,7 @@ import { automationRuns, automations, databaseForms, databaseProperties, databas
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { listProperties, listRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
-import { assertConfirmed, propertyDependents, type PropertyDependent, type RemovalGuard } from "./property-guard.js";
+import { assertConfirmed, isHeld, propertyDependents, type PropertyDependent, type RemovalGuard } from "./property-guard.js";
 import { withMergedCells, withMergedChoices, withMergedTrigger } from "./routine-steps.js";
 import { assertNotConstrained, assertStillUnique } from "./unique-constraints.js";
 
@@ -441,6 +441,8 @@ export interface FormQuestionReference {
  * after, by question (its column). No view id starts with "@".
  */
 const FORM_ENTRY = "@form";
+/** There too: the cells as the conversion left them, by row, to tell which were changed since. Not in snapshots of before version 6.7.0. */
+const CELLS_ENTRY = "@cells";
 
 type ConditionalQuestion = FormQuestion & { condition: FormCondition };
 
@@ -608,8 +610,13 @@ export function applyConversion(db: Db, databaseId: string, propertyId: string, 
   const snapshotId = randomUUID();
   db.transaction((tx) => {
     const cells: Json = {};
-    for (const r of rows) if (r.value !== null && r.value !== undefined) cells[r.id] = r.value;
-    const views: Record<string, { before: Json; after: Json }> = {};
+    const left: Json = {};
+    for (const r of rows)
+      if (r.value !== null && r.value !== undefined) {
+        cells[r.id] = r.value;
+        left[r.id] = plan.values.get(r.id) ?? null;
+      }
+    const views: Record<string, { before: Json; after: Json }> = { [CELLS_ENTRY]: { before: {}, after: left } };
     for (const ref of report.views) {
       const view = tx.select().from(databaseViews).where(eq(databaseViews.id, ref.viewId)).get();
       if (!view) continue;
@@ -680,8 +687,16 @@ export function restoreSnapshot(db: Db, databaseId: string, propertyId: string, 
   const known = new Set(Object.keys(snap.cells));
   // Rows added since hold values of the converted type: they have nothing to go back to.
   const added = rows.filter((r) => !known.has(r.id) && r.props && r.props[prop.id] !== undefined && r.props[prop.id] !== null);
-  if (added.length && !confirm) {
-    throw new HttpError(409, "rows_added", `${added.length} row(s) were filled in after the conversion and cannot be restored. Repeat with confirm: true to clear them.`, { rows: added.length });
+  // And those that held one may have got another since, which goes when the old one comes back. Where the snapshot doesn't say what the
+  // conversion left, each row that was changed since counts.
+  const left = snap.views[CELLS_ENTRY]?.after;
+  const changed = rows.filter((r) => {
+    const now = r.props?.[prop.id];
+    return known.has(r.id) && isHeld(now) && (left ? JSON.stringify(now) !== JSON.stringify(left[r.id] ?? null) : r.updatedAt > snap.createdAt);
+  });
+  const lost = added.length + changed.length;
+  if (lost && !confirm) {
+    throw new HttpError(409, "rows_added", `${lost} row(s) were filled in after the conversion, or changed, and what they got since would be lost. Repeat with confirm: true if that is meant.`, { rows: lost });
   }
   let restoredViews = 0;
   let restoredForms = 0;
@@ -695,7 +710,7 @@ export function restoreSnapshot(db: Db, databaseId: string, propertyId: string, 
     tx.update(databaseProperties).set({ type: snap.fromType, config: withVisibility(snap.fromConfig as PropertyConfig, prop.config) }).where(eq(databaseProperties.id, prop.id)).run();
     // A view goes back only if nobody has changed it since the conversion.
     for (const [viewId, { before, after }] of Object.entries(snap.views)) {
-      if (viewId === FORM_ENTRY) continue;
+      if (viewId === FORM_ENTRY || viewId === CELLS_ENTRY) continue;
       const view = tx.select().from(databaseViews).where(eq(databaseViews.id, viewId)).get();
       if (view && JSON.stringify(view.config) === JSON.stringify(after)) {
         tx.update(databaseViews).set({ config: before }).where(eq(databaseViews.id, viewId)).run();

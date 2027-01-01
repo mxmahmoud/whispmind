@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { beforeEach, describe, expect, it } from "vitest";
+import { propertySnapshots } from "../src/db/schema.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 // `?guard=removal`: what can't be undone, or shows a page to others, is refused until it is confirmed, with what it is about. The app
@@ -100,6 +101,56 @@ describe("a guarded request names what it would take", () => {
     ok(await boris.post(`${path}/properties/${floor.id}/convert`, { type: "select", unmatched: "keep_as_option", confirm: true }));
     await add({ [floor.id]: ((await properties()).find((p) => p.id === floor.id)!.config.options ?? [])[0]!.id });
     expect(refusal(await boris.post(`${path}/properties/${floor.id}/restore`, {}))).toEqual([409, "rows_added", { rows: 1 }]);
+  });
+
+  it("the entries that got another value since a conversion, and no others", async () => {
+    const { path, state, column, rows, properties } = await guests();
+    const floor = await column("Floor", "text");
+    const write = async (row: string, values: object) => ok(await boris.patch(`${path}/rows/${row}`, { values }));
+    const cells = async () => Promise.all(rows.map(async (row) => ok(await boris.get(`${path}/rows/${row}`)).row.values[floor.id] ?? null));
+    for (const [at, value] of ["First", "Second", "Third"].entries()) await write(rows[at]!, { [floor.id]: value });
+    const convert = async (type: string, unmatched: string) => ok(await boris.post(`${path}/properties/${floor.id}/convert`, { type, unmatched, confirm: true }));
+    const back = (body: object = {}) => boris.post(`${path}/properties/${floor.id}/restore`, body);
+    const choice = async (name: string) => (await properties()).find((p) => p.id === floor.id)!.config.options!.find((o) => (o as { name?: string }).name === name)!.id;
+
+    // One has another floor now, one has none any more, and of one something else was changed.
+    await convert("select", "keep_as_option");
+    await write(rows[0]!, { [floor.id]: await choice("Third") });
+    await write(rows[1]!, { [floor.id]: null });
+    await write(rows[2]!, { [state.id]: "done" });
+    const converted = await cells();
+    expect(refusal(await back())).toEqual([409, "rows_added", { rows: 1 }]);
+    expect(await cells()).toEqual(converted);
+    ok(await back({ confirm: true }));
+    expect(await cells()).toEqual(["First", "Second", "Third"]);
+
+    // Where the conversion cleared what somebody then filled in. With nothing changed, it goes back at once.
+    await convert("number", "clear");
+    await write(rows[1]!, { [floor.id]: 2 });
+    expect(refusal(await back())).toEqual([409, "rows_added", { rows: 1 }]);
+    await write(rows[1]!, { [floor.id]: null });
+    ok(await back());
+    expect(await cells()).toEqual(["First", "Second", "Third"]);
+
+    // A snapshot from before this was kept: whatever row was changed since counts.
+    await convert("select", "keep_as_option");
+    app.db.update(propertySnapshots).set({ views: {} }).run();
+    await write(rows[2]!, { [state.id]: "late" });
+    expect(refusal(await back())).toEqual([409, "rows_added", { rows: 1 }]);
+    ok(await back({ confirm: true }));
+  });
+
+  it("the entries of a column that a conversion emptied, which only go for good with it", async () => {
+    const { path, column, rows } = await guests();
+    const floor = await column("Floor", "text");
+    for (const row of rows.slice(0, 2)) ok(await boris.patch(`${path}/rows/${row}`, { values: { [floor.id]: "First" } }));
+    ok(await boris.post(`${path}/properties/${floor.id}/convert`, { type: "number", unmatched: "clear", confirm: true }));
+    expect(ok(await boris.get(`${path}/rows/${rows[0]}`)).row.values[floor.id] ?? null).toBeNull();
+    const refused = await boris.delete(`${path}/properties/${floor.id}${GUARD}`);
+    expect([refusal(refused), refused.json().message]).toEqual([[409, "values_present", { rows: 2 }], expect.stringContaining("can still be put back")]);
+    // Without the rows, nothing is left to put back.
+    for (const row of rows) await boris.delete(`/api/pages/${row}`);
+    ok(await boris.delete(`${path}/properties/${floor.id}${GUARD}`));
   });
 
   it("all columns of sub-items and dependencies that go, at once", async () => {

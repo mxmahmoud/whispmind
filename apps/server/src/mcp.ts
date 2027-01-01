@@ -2906,8 +2906,8 @@ function buildServer(
     "restore_database_property_snapshot",
     {
       title: "Restore a property's previous type and values",
-      description: "Undoes the latest convert_database_property of a property: its type, options, every cell and the view conditions the conversion adapted (views changed since stay as they are). Refused while the property is no longer what the conversion produced (its type or options changed). Rows filled in after the conversion have nothing to go back to: the call is refused with their count unless confirm: true, which clears them.",
-      inputSchema: { databaseId: id("database"), propertyId: id("property"), confirm: z.boolean().optional().describe("Allow clearing rows filled in after the conversion. Default false.") },
+      description: "Undoes the latest convert_database_property of a property: its type, options, every cell and the view conditions the conversion adapted (views changed since stay as they are). Refused while the property is no longer what the conversion produced (its type or options changed). Rows filled in or changed after the conversion lose what they got since: the call is refused with their count unless confirm: true.",
+      inputSchema: { databaseId: id("database"), propertyId: id("property"), confirm: z.boolean().optional().describe("Allow losing what rows got after the conversion. Default false.") },
       annotations: overwrite,
     },
     async ({ databaseId, propertyId, confirm }, _signal, ask) => {
