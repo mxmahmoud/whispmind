@@ -50,6 +50,7 @@ import { DatabaseFields, Field, OPTION_HEX, field, periodLabel, useSettings, use
 import { MeasureFields } from "./MeasureFields";
 import { aggregateSeries, aggregateShown, isStatMeasure, shownCalc, shownText, statAsMetric, statTileToValueBlock, type Shown } from "./statValue";
 import { randomId } from "../../lib/browser";
+import { WithHelp } from "../../components/HelpSign";
 import { dirFor } from "../../lib/direction";
 
 type Mode = "aggregate" | "row";
@@ -575,10 +576,12 @@ function MetricSettings({
                   ))}
                 </select>
               </Field>
-              <label className="flex items-start gap-2 text-xs">
-                <input type="checkbox" className="mt-0.5 accent-blue-600" checked={a.cumulative} onChange={(e) => update({ cumulative: e.target.checked })} />
-                <span>{t("widget.metricCumulative")}</span>
-              </label>
+              <WithHelp about={t("widget.metricRunning")} more={t("widget.metricCumulative")} className="text-xs">
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" className="mt-0.5 accent-blue-600" checked={a.cumulative} onChange={(e) => update({ cumulative: e.target.checked })} />
+                  <span>{t("widget.metricRunning")}</span>
+                </label>
+              </WithHelp>
               <label className="flex items-start gap-2 text-xs">
                 <input type="checkbox" className="mt-0.5 accent-blue-600" checked={a.invertTrend} onChange={(e) => update({ invertTrend: e.target.checked })} />
                 <span>{t("widget.metricInvert")}</span>

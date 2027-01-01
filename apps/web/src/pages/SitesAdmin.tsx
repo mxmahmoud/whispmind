@@ -6,6 +6,7 @@ import { t, type AdminSite, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { ErrorText } from "../components/ui";
 
 const settingsKey = ["admin", "settings"];
@@ -34,30 +35,28 @@ export function SitesAdmin() {
 
   return (
     <section data-sites-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("site.adminTitle")}</h2>
-      <p className="mb-4 text-sm text-neutral-500">{t("site.adminIntro")}</p>
+      <WithHelp about={t("site.adminTitle")} more={t("site.adminIntro")} className="mb-3">
+        <h2 className="text-lg font-semibold">{t("site.adminTitle")}</h2>
+      </WithHelp>
       <div className="space-y-5">
-        <label className="flex items-start gap-3 text-sm">
-          <input type="checkbox" className="mt-0.5" checked={s.publicSites} onChange={(e) => void toggle("publicSites", e.target.checked)} data-sites-enabled />
-          <span>
-            <span className="block font-medium">{t("site.adminEnable")}</span>
-            <span className="block text-neutral-500">{t("site.adminEnableHelp")}</span>
-          </span>
-        </label>
-        <label className={`flex items-start gap-3 text-sm ${s.publicSites ? "" : "opacity-50"}`}>
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={s.siteDomains}
-            disabled={!s.publicSites}
-            onChange={(e) => void toggle("siteDomains", e.target.checked)}
-            data-site-domains-enabled
-          />
-          <span>
-            <span className="block font-medium">{t("site.adminDomains")}</span>
-            <span className="block text-neutral-500">{t("site.adminDomainsHelp")}</span>
-          </span>
-        </label>
+        <CheckSetting
+          label={t("site.adminEnable")}
+          help={t("site.adminEnableLine")}
+          more={t("site.adminEnableHelp")}
+          checked={s.publicSites}
+          onChange={(e) => void toggle("publicSites", e.target.checked)}
+          data-sites-enabled
+        />
+        <CheckSetting
+          className={s.publicSites ? "" : "opacity-50"}
+          label={t("site.adminDomains")}
+          help={t("site.adminDomainsLine")}
+          more={t("site.adminDomainsHelp")}
+          checked={s.siteDomains}
+          disabled={!s.publicSites}
+          onChange={(e) => void toggle("siteDomains", e.target.checked)}
+          data-site-domains-enabled
+        />
         <ErrorText error={error} />
 
         <div className={`text-sm ${s.publicSites ? "" : "opacity-50"}`}>

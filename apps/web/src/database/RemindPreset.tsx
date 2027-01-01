@@ -19,6 +19,7 @@ import { useSession } from "../lib/session";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { focusIsLost, noteControl } from "../lib/dialogFocus";
 import { keepPage } from "../lib/leaving";
+import { LineWithHelp } from "../components/HelpSign";
 import { Button, CancelButton, Modal, Select } from "../components/ui";
 import { GROUND, HINT, LABEL, showInBody, TOUCH } from "../buttons/StepParts";
 import { isRefusal, makeAutomation } from "../routines/api";
@@ -586,7 +587,9 @@ function ReminderForm({
             <span className="ms-auto shrink-0 font-medium text-blue-600 dark:text-blue-400">{t("common.open")}</span>
           </Link>
         ) : (
-          <p className={HINT}>{t("routine.remind.help", { column: column.name })}</p>
+          <p className={HINT}>
+            <LineWithHelp about={t("remind.title")} text={t("routine.remind.line", { column: column.name })} more={t("routine.remind.help", { column: column.name })} />
+          </p>
         )}
 
         {/* What is typed while a write is on its way would be gone with the dialog: the fields wait, as Save does. */}

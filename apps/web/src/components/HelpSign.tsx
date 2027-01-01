@@ -1,20 +1,20 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Info } from "lucide-react";
+import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { ChevronRight, Info } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { LEAVE_MS, REST_MS } from "../database/ColumnNote";
 import { panelLeft, panelTop } from "../database/Popover";
 import { dirFor, isRtl } from "../lib/direction";
 import { forInputMethod } from "../lib/focus";
 
-// Explanations longer than a line wait behind a small "i" after the name of what they explain.
+// Explanations wait behind a small "i" after the name of what they explain, each of them whole: what stands there is understood alone.
 //
-// What stays in sight: one line of at most about 90 characters, where the setting can't be understood without it. And always, however long:
-// - what leaves the server or goes to another service, and what costs money;
-// - who can see or do something;
+// In sight is the name, and nothing else where it says it all. Otherwise one line of at most 60 characters (80 in the longer languages), for:
+// - what leaves the server or goes to another service, and what costs money ("Goes to the speech service");
+// - who can see or do something, and whom one has to trust for it;
 // - what can't be undone;
-// - errors and states ("off because …"), and what an empty place says;
-// - what somebody has to type exactly.
-// When unsure: in sight. test/helpTexts.test.ts names what is behind the sign and what must not be.
+// - what somebody has to type exactly, where no example in the empty field shows it.
+// What holds for a whole section is said once, at its top. Errors and states ("off because …") stay in sight, in a few words too.
+// In the language files the line is called …Line, and the text behind the sign as before. test/helpTexts.test.ts holds all of this.
 
 /** Why the text is open: the mouse rests there, the keyboard's focus came, or it was pressed. The first goes with the mouse, the others stay. */
 type Shown = "hover" | "focus" | "press";
@@ -172,6 +172,81 @@ export function LineWithHelp({ about, text, more }: { about: string; text: strin
         {text.slice(last)} <HelpSign about={about}>{more}</HelpSign>
       </span>
     </>
+  );
+}
+
+/** A field: its name with the sign after it, the field itself (`children`), and a line below it, which describes it to a screen reader. */
+export function NamedField({
+  label,
+  line,
+  more,
+  className = "",
+  children,
+}: {
+  label: string;
+  line?: ReactNode;
+  more?: ReactNode;
+  className?: string;
+  children: ReactElement<{ id?: string; "aria-describedby"?: string }>;
+}) {
+  const own = useId();
+  const id = children.props.id ?? own;
+  return (
+    <div className={`text-sm ${className}`}>
+      <WithHelp about={label} more={more} className="mb-1">
+        <label htmlFor={id} className="font-medium">
+          {label}
+        </label>
+      </WithHelp>
+      {cloneElement(children, { id, "aria-describedby": line ? `${id}-line` : undefined })}
+      {line && (
+        <p id={`${id}-line`} className="mt-1 text-xs text-neutral-500 [overflow-wrap:anywhere] dark:text-neutral-400">
+          {line}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Settings that are rarely needed, folded under "More (n)", or under a name of their own. `set`: how many of them are in use, said beside
+ * it. `opened`: opens it, for what has to be seen. A field in it that the browser doesn't accept opens it too: it couldn't show where that is.
+ */
+export function MoreSettings({
+  count,
+  title = t("settings.more", { count }),
+  set = 0,
+  opened = false,
+  className = "",
+  children,
+}: {
+  count: number;
+  title?: string;
+  set?: number;
+  opened?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(opened);
+  useEffect(() => {
+    if (opened) setOpen(true);
+  }, [opened]);
+  return (
+    <details
+      open={open}
+      onToggle={(e) => e.target === e.currentTarget && setOpen(e.currentTarget.open)}
+      // At once, not once it is drawn again: the browser goes to the field right after this.
+      onInvalidCapture={(e) => void (e.currentTarget.open = true)}
+      className={`group/more text-sm ${className}`}
+      data-more-settings
+    >
+      <summary className="-ms-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-1 font-medium text-neutral-600 outline-none select-none hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-blue-500/60 touch:min-h-11 dark:text-neutral-400 dark:hover:text-neutral-100 [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={16} className="shrink-0 transition-transform duration-150 group-open/more:rotate-[calc(90deg*var(--nt-dir))]" aria-hidden />
+        {title}
+        {set > 0 && <span className="font-normal text-neutral-500">· {t("settings.moreSet", { count: set })}</span>}
+      </summary>
+      <div className="mt-2 space-y-4">{children}</div>
+    </details>
   );
 }
 

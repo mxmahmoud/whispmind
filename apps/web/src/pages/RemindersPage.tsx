@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AtSign, Bell, BellOff, BellPlus, Check, Clock, MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
-import { formatMoment, REMINDER_TEXT_MAX, t, type CommentNotification, type Reminder } from "@whispmind/shared";
+import { formatMoment, REMINDER_TEXT_MAX, t, type CommentNotification, type MessageKey, type Reminder } from "@whispmind/shared";
 import { commentNotificationsKey, useCommentNotifications } from "../comments/queries";
 import { hasAppNotices, openAppSettings } from "../lib/appNotices";
 import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { disablePush, enablePush, formatMentionDate, goesOffAt, pushState, reminderBody, remindersKey, useReminders, type PushState } from "../lib/reminders";
 import { useSession } from "../lib/session";
-import { LineWithHelp } from "../components/HelpSign";
+import { HelpSign, LineWithHelp } from "../components/HelpSign";
 import { Button } from "../components/ui";
 import { LaterMenu, ReminderDialog } from "../components/ReminderDialog";
 import { showAlert } from "../lib/confirm";
@@ -313,7 +313,11 @@ export function RemindersPage() {
       <RemindersHeader guest={guest} onNew={() => setDialog({ kind: "new" })} />
       <PushSwitch user={user?.id ?? ""} />
       <CommentNotifications guest={guest} />
-      {reminders.isSuccess && list.length === 0 && <p className={GREY}>{t("reminders.empty")}</p>}
+      {reminders.isSuccess && list.length === 0 && (
+        <p className={GREY}>
+          <LineWithHelp about={t("reminders.new")} text={t("reminders.empty")} more={t("reminders.emptyHelp")} />
+        </p>
+      )}
       {[
         { title: t("reminders.due"), items: due },
         { title: t("reminders.upcoming"), items: upcoming },
@@ -362,17 +366,25 @@ export function RemindersPage() {
 const WHY_NOT = {
   denied: "reminders.notifyDenied",
   appDenied: "reminders.notifyAppDenied",
-  appSilent: "reminders.notifyAppSilent",
+  appSilent: "reminders.notifyAppSilentLine",
   oldApp: "reminders.notifyAppOld",
-  oldView: "reminders.notifyAppView",
+  oldView: "reminders.notifyAppViewLine",
   desktop: "reminders.notifyDesktop",
   insecure: "reminders.notifyInsecure",
   insecureAndroid: "reminders.notifyInsecureAndroid",
-  iphone: "reminders.notifyIphone",
+  iphone: "reminders.notifyIphoneLine",
   iphoneOld: "reminders.notifyIphoneOld",
+  unsupported: "reminders.notifyUnsupportedLine",
+  unsupportedAndroid: "reminders.notifyUnsupportedLine",
+} as const satisfies Record<Exclude<PushState, "on" | "held" | "off">, string>;
+/** What to do about it, step by step, behind the help sign. */
+const WHAT_TO_DO: Partial<Record<PushState, MessageKey>> = {
+  appSilent: "reminders.notifyAppSilent",
+  oldView: "reminders.notifyAppView",
+  iphone: "reminders.notifyIphone",
   unsupported: "reminders.notifyUnsupported",
   unsupportedAndroid: "reminders.notifyUnsupportedAndroid",
-} as const satisfies Record<Exclude<PushState, "on" | "held" | "off">, string>;
+};
 
 /** Notifications on this device, even with the app closed. */
 export function PushSwitch({ user }: { user: string }) {
@@ -416,7 +428,7 @@ export function PushSwitch({ user }: { user: string }) {
     "mb-6 flex flex-wrap items-center gap-2 rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600 dark:bg-neutral-800/60 dark:text-neutral-300";
   // In the Android app, which looks at the server by itself: what may be expected of it.
   const expect = hasAppNotices() ? (
-    <LineWithHelp about={t("reminders.title")} text={t("reminders.notifyAppExpect")} more={t("reminders.notifyAppExpectMore")} />
+    <LineWithHelp about={t("reminders.title")} text={t("reminders.notifyAppExpectLine")} more={t("reminders.notifyAppExpect")} />
   ) : null;
   if (state === "on" || state === "held")
     return (
@@ -428,7 +440,9 @@ export function PushSwitch({ user }: { user: string }) {
         {expect && <p className="w-full">{expect}</p>}
         {state === "held" && (
           <>
-            <p className="w-full">{t("reminders.notifyAppHeld")}</p>
+            <p className="w-full">
+              <LineWithHelp about={t("reminders.notifyActive")} text={t("reminders.notifyAppHeldLine")} more={t("reminders.notifyAppHeld")} />
+            </p>
             <Button variant="ghost" className="max-md:min-h-11" onClick={() => openAppSettings("app")} data-app-settings>
               {t("reminders.notifyAppSettings")}
             </Button>
@@ -445,9 +459,11 @@ export function PushSwitch({ user }: { user: string }) {
         {expect && <p className={`mt-2 text-sm ${GREY}`}>{expect}</p>}
       </div>
     );
+  const todo = WHAT_TO_DO[state];
   return (
     <div className={box} data-push={state}>
-      <BellOff size={14} className="shrink-0" /> <p className="min-w-0 flex-1 basis-56">{t(WHY_NOT[state], { address: location.origin })}</p>
+      <BellOff size={14} className="shrink-0" /> <p className="min-w-0 flex-1 basis-56">{t(WHY_NOT[state])}</p>
+      {todo && <HelpSign about={t(WHY_NOT[state])}>{t(todo, { address: location.origin })}</HelpSign>}
       {state === "appDenied" && (
         <Button className="max-md:min-h-11" onClick={() => openAppSettings("notices")} data-app-settings>
           {t("reminders.notifyAppSettings")}

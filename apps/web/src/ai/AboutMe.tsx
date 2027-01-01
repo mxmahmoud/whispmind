@@ -5,6 +5,7 @@
 import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ABOUT_ME_MAX, t, type AiAboutMe } from "@whispmind/shared";
+import { HelpSign, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { aiRunsApi } from "./api";
 import { AI_INFO_KEY } from "./hooks";
@@ -57,11 +58,13 @@ export function AboutMe({ about }: { about: AiAboutMe }) {
       }}
       data-about-me
     >
-      <h3 id={title} className="font-medium">
-        {t("ai.about.title")}
-      </h3>
+      <WithHelp about={t("ai.about.title")} more={t("ai.about.help")}>
+        <h3 id={title} className="font-medium">
+          {t("ai.about.title")}
+        </h3>
+      </WithHelp>
       <p id={help} className="mt-1 mb-2 text-sm text-neutral-600 dark:text-neutral-400">
-        {t("ai.about.help")}
+        {t("ai.about.line")}
       </p>
       <textarea
         rows={6}
@@ -79,9 +82,12 @@ export function AboutMe({ about }: { about: AiAboutMe }) {
       <p id={count} className="text-end text-xs text-neutral-500 dark:text-neutral-400" aria-live={left <= FEW ? "polite" : "off"}>
         {t("ai.about.left", { count: left })}
       </p>
-      <div id={notes} className="space-y-1 text-xs text-neutral-600 dark:text-neutral-400">
-        <p>{t("ai.about.sent")}</p>
-        <p>{t("ai.about.private")}</p>
+      <div className="flex items-center gap-1 text-xs text-neutral-600 dark:text-neutral-400">
+        <p id={notes}>{t("ai.about.sentLine")}</p>
+        <HelpSign about={t("ai.about.where")}>
+          <span className="mb-1.5 block">{t("ai.about.sent")}</span>
+          {t("ai.about.private")}
+        </HelpSign>
       </div>
       <div className="mt-3 flex min-h-11 flex-wrap items-center gap-3">
         <Button type="submit" className="max-md:min-h-11" aria-disabled={!changed || save.isPending || undefined} data-about-me-save>

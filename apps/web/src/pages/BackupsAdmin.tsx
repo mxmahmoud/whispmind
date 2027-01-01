@@ -4,6 +4,7 @@ import { AlertCircle, Check } from "lucide-react";
 import { formatMoment, t, type BackupSchedule, type BackupScheduleInput } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { weekdayName } from "../lib/weekdays";
+import { NamedField, WithHelp } from "../components/HelpSign";
 import { Button, Select } from "../components/ui";
 import { formatSize } from "../editor/nodes";
 
@@ -66,18 +67,18 @@ export function BackupsAdmin() {
     }
   }
 
-  const field = (label: string, control: React.ReactNode, help?: string) => (
-    <label className="block text-sm">
-      <span className="mb-1 block font-medium">{label}</span>
+  const field = (label: string, control: React.ReactElement<{ id?: string }>, help?: { line?: string; more?: string }) => (
+    <NamedField label={label} {...help}>
       {control}
-      {help && <span className="mt-1 block text-xs text-neutral-500">{help}</span>}
-    </label>
+    </NamedField>
   );
 
   return (
     <section data-backup-schedule>
-      <h2 className="mb-1 text-lg font-semibold">{t("backup.title")}</h2>
-      <p className="mb-3 text-sm text-neutral-500">{t("backup.help")}</p>
+      <WithHelp about={t("backup.title")} more={t("backup.help")} className="mb-1">
+        <h2 className="text-lg font-semibold">{t("backup.title")}</h2>
+      </WithHelp>
+      <p className="mb-3 text-sm text-neutral-500">{t("backup.line")}</p>
       {s && (
         <div className="mb-4 space-y-1 rounded-lg bg-neutral-50 px-3 py-2 text-sm dark:bg-neutral-900" data-backup-status>
           <p>{s.nextRunAt ? t("backup.next", { when: when(s.nextRunAt) }) : t("backup.paused")}</p>
@@ -148,7 +149,7 @@ export function BackupsAdmin() {
           field(
             t("backup.path"),
             <input className={input} required value={form.path} dir="ltr" data-dir-fixed placeholder="/backups" onChange={(e) => set({ path: e.target.value })} />,
-            t("backup.pathHelp"),
+            { more: t("backup.pathHelp") },
           )
         ) : (
           <div className="space-y-3">
@@ -162,7 +163,7 @@ export function BackupsAdmin() {
                 dir="ltr" data-dir-fixed placeholder="https://cloud.example.com/remote.php/dav/files/…/Whispmind"
                 onChange={(e) => set({ url: e.target.value })}
               />,
-              t("backup.urlHelp"),
+              { more: t("backup.urlHelp") },
             )}
             <div className="grid gap-3 sm:grid-cols-2">
               {field(t("backup.username"), <input className={input} required value={form.username} onChange={(e) => set({ username: e.target.value })} />)}

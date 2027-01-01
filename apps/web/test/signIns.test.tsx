@@ -137,7 +137,7 @@ describe("where one is signed in", () => {
   it("offers it too for devices that only get notifications, and says how many", async () => {
     server.list = { signIns: [LAPTOP], onlyNotified: 2 };
     await draw(<SignInsPanel />);
-    expect(one("[data-only-notified]").textContent).toBe(t("devices.onlyNotified", { count: 2 }));
+    expect(one("[data-only-notified]").textContent).toBe(`${t("devices.onlyNotifiedLine", { count: 2 })} ${t("devices.onlyNotified", { count: 2 })}`);
     await click(one("[data-sign-out-others]"));
     expect(one("[data-only-notified]")).toBeUndefined();
   });

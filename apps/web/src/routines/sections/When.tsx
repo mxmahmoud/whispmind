@@ -15,7 +15,7 @@ import {
 } from "@whispmind/shared";
 import { CountInput } from "../../components/CountInput";
 import { FREQUENCY_CHOICES, fixedInterval, frequencyChoice, shownChoice, type FrequencyChoice } from "../../components/recurrenceChoice";
-import { HelpSign } from "../../components/HelpSign";
+import { HelpSign, LineWithHelp } from "../../components/HelpSign";
 import { Button, Select } from "../../components/ui";
 import { WeatherConditionEditor } from "../../database/AutomationConditions";
 import { TargetValue } from "../../database/TargetValue";
@@ -274,7 +274,11 @@ function FurtherTimes({ form, set, ctx }: SectionProps) {
       </div>
       {max !== undefined && most > max && usesAi(stepsOf(form)) && (
         <p className="text-xs text-amber-700 dark:text-amber-400" role="status" data-routine-too-often>
-          {t("routine.when.aiTooOften", { count: most, max })}
+          <LineWithHelp
+            about={t("routine.editor.section.when")}
+            text={t("routine.when.aiTooOftenLine", { count: most, max })}
+            more={t("routine.when.aiTooOften", { count: most, max })}
+          />
         </p>
       )}
     </>

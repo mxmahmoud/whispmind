@@ -6,6 +6,7 @@ import { CheckCircle2, CloudOff, Link2, RefreshCw, Unlink } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
+import { LineWithHelp, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Field } from "../components/ui";
 import { useIsDesktopLocal } from "../components/UpdateNotice";
 import { askConfirm } from "../lib/confirm";
@@ -106,8 +107,10 @@ export function SyncPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
-      <h1 className="mb-2 text-2xl font-bold">{t("sync.title")}</h1>
-      <p className="mb-6 text-sm text-neutral-500">{t("sync.intro")}</p>
+      <WithHelp about={t("sync.title")} more={t("sync.intro")} className="mb-2">
+        <h1 className="text-2xl font-bold">{t("sync.title")}</h1>
+      </WithHelp>
+      <p className="mb-6 text-sm text-neutral-500">{t("sync.line")}</p>
 
       {(linked || returned) && (
         <div
@@ -146,7 +149,7 @@ export function SyncPage() {
                 </div>
                 {!!l.held?.length && (
                   <p className="mt-1 text-xs text-amber-700 dark:text-amber-400" data-sync-held>
-                    {t("sync.held", { count: l.held.length, titles: listText([...l.held.slice(0, HELD_NAMED).map((p) => pageTitle(p.title)), ...(l.held.length > HELD_NAMED ? ["…"] : [])]) })}
+                    <LineWithHelp about={t("sync.now")} text={t("sync.heldLine", { count: l.held.length })} more={t("sync.held", { count: l.held.length, titles: listText([...l.held.slice(0, HELD_NAMED).map((p) => pageTitle(p.title)), ...(l.held.length > HELD_NAMED ? ["…"] : [])]) })} />
                   </p>
                 )}
               </div>

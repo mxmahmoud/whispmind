@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, PackagePlus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { changedTies, foldText, t, type AdminPluginInfo, type PluginSetting } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { pickFiles } from "../editor/upload";
-import { CheckSetting, WithHelp } from "../components/HelpSign";
+import { CheckSetting, HelpSign, LineWithHelp, MoreSettings, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
 import { forInputMethod } from "../lib/focus";
@@ -16,7 +16,7 @@ import { VoiceExtras } from "../ai/voice/VoiceExtras";
 import { VoiceStatus } from "../ai/voice/VoiceStatus";
 import { wasPutBack } from "../lib/scrollMemory";
 import { dirFor } from "../lib/direction";
-import { linked, splitHelp } from "../lib/helpText";
+import { linked, sectionsOf, splitHelp } from "../lib/helpText";
 
 interface AdminPluginList {
   plugins: AdminPluginInfo[];
@@ -36,7 +36,7 @@ const fold = foldText;
 
 function matches(p: AdminPluginInfo, query: string) {
   const q = fold(query.trim());
-  return !q || fold([p.name, p.id, p.description, p.author ?? ""].join(" ")).includes(q);
+  return !q || fold([p.name, p.id, p.summary ?? "", p.description, p.author ?? ""].join(" ")).includes(q);
 }
 
 /**
@@ -113,16 +113,17 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
 
   return (
     <section>
-      <WithHelp about={t("admin.plugins")} more={t("plugins.helpMore")} className="mb-1">
+      <WithHelp about={t("admin.plugins")} more={<Rich text={t("plugins.help")} />} className="mb-1">
         <h2 className="text-lg font-semibold">{t("admin.plugins")}</h2>
       </WithHelp>
-      <p className="mb-3 text-sm text-neutral-500">
-        <Rich text={t("plugins.help")} />
-      </p>
+      <p className="mb-3 text-sm text-neutral-500">{t("plugins.line")}</p>
       {manage && list.data && (
         <div className="mb-4 rounded-lg border border-dashed border-neutral-300 p-3 dark:border-neutral-700" data-plugin-install>
-          {canInstall && <p className="mb-2 text-sm text-neutral-500">{t("plugins.installHelp")}</p>}
-          {!list.data.canInstall && <p className="mb-2 text-sm text-neutral-500">{t("plugins.installOff")}</p>}
+          {!list.data.canInstall && (
+            <p className="mb-2 text-sm text-neutral-500">
+              <LineWithHelp about={t("plugins.install")} text={t("plugins.installOffLine")} more={t("plugins.installOff")} />
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {canInstall && (
               <Button
@@ -141,16 +142,13 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
               <RefreshCw size={16} className={rescan.isPending ? "animate-spin" : ""} aria-hidden />
               {t("plugins.rescan")}
             </Button>
-          </div>
-          {list.data.folder && (
-            <p className="mt-2 flex items-start gap-1.5 text-xs text-neutral-500">
-              <FolderOpen size={14} className="mt-px shrink-0" aria-hidden />
-              <span className="min-w-0">
+            {list.data.folder && (
+              <HelpSign about={t("plugins.rescan")}>
                 <span className="break-all">{t("plugins.folder", { folder: list.data.folder })}</span>
-                {list.data.desktop && <> {t("plugins.folderDesktop")}</>}
-              </span>
-            </p>
-          )}
+                {list.data.desktop && <span className="mt-1.5 block">{t("plugins.folderDesktop")}</span>}
+              </HelpSign>
+            )}
+          </div>
           {notice && (
             <p role="status" className="mt-2 text-sm text-green-700 dark:text-green-500">
               {notice}
@@ -304,6 +302,21 @@ function PluginRow({
     const [changed] = changedTies(p.settings, s, p.values, { ...p.values, ...values });
     return changed === undefined ? null : (p.settings.find((x) => x.key === changed)?.label ?? changed);
   };
+  const inShort = p.summary || p.description;
+  const field = (s: PluginSetting) => (
+    <Fragment key={s.key}>
+      <SettingField
+        setting={s}
+        current={p.values[s.key]}
+        value={values[s.key]}
+        droppedBy={dropping(s)}
+        // Of a plugin somebody added, until its author gives a `notice`: nobody else knows whether the help warns of something.
+        whole={!p.builtin && s.notice === undefined}
+        onChange={(v) => change(s.key, v)}
+      />
+      {below?.({ at: s.key, label: s.label, shown: open, typed: values, onChoose: (v, key = s.key) => change(key, v) })}
+    </Fragment>
+  );
   return (
     // The margin of the cards: moved to, the row is not left under the phone's top bar and the row of tabs.
     <li ref={row} aria-label={`Plugin ${p.name}`} data-plugin={p.id} className="scroll-mt-28 lg:scroll-mt-16">
@@ -325,7 +338,11 @@ function PluginRow({
                 {p.builtin && ` · ${t("plugins.builtin")}`}
               </span>
             </span>
-            {!open && <span dir={dirFor(p.description)} className="block truncate text-sm text-neutral-500">{p.description}</span>}
+            {!open && (
+              <span dir={dirFor(inShort)} className={`block text-sm text-neutral-500 ${p.summary ? "" : "truncate"}`}>
+                {inShort}
+              </span>
+            )}
           </span>
           {p.settings.length > 0 && (
             <span className="hidden shrink-0 text-xs text-neutral-400 md:inline">{t("plugins.settingsCount", { count: p.settings.length })}</span>
@@ -334,8 +351,10 @@ function PluginRow({
         <Toggle label={p.name} checked={p.enabled} disabled={pending} onChange={(enabled) => onUpdate({ enabled })} />
       </div>
       <div id={panelId} hidden={!open} className="px-4 pb-4 sm:ps-[74px]">
-        <p dir={dirFor(p.description)} className="text-sm text-neutral-600 dark:text-neutral-400">{p.description}</p>
-        {p.author && <p className="mt-1 text-xs text-neutral-400">{p.author}</p>}
+        <p dir={dirFor(inShort)} className="text-sm text-neutral-600 dark:text-neutral-400">
+          {p.summary && p.description ? <LineWithHelp about={p.name} text={p.summary} more={linked(p.description)} /> : inShort}
+        </p>
+        {p.author && !p.builtin && <p className="mt-1 text-xs text-neutral-400">{p.author}</p>}
         {p.homepage && (
           <a href={p.homepage} target="_blank" rel="noopener noreferrer" className="text-xs break-all text-blue-600 hover:underline">
             {p.homepage}
@@ -359,23 +378,26 @@ function PluginRow({
               setSaved(true);
             }}
           >
-            {p.settings.map((s) => (
-              <Fragment key={s.key}>
-                {s.section && (
-                  <h3 dir={dirFor(s.section)} className="border-t border-neutral-200 pt-4 text-base font-semibold not-first:mt-6 first:border-t-0 first:pt-0 dark:border-neutral-800">
-                    {s.section}
-                  </h3>
+            {sectionsOf(p.settings).map(({ first, usual, rare }, i) => (
+              <Fragment key={first.key}>
+                {first.section && (
+                  <div className={i ? "mt-6 border-t border-neutral-200 pt-4 dark:border-neutral-800" : ""}>
+                    <h3 dir={dirFor(first.section)} className="text-base font-semibold">
+                      {first.section}
+                    </h3>
+                    {first.sectionLine && (
+                      <p dir={dirFor(first.sectionLine)} className="text-xs text-neutral-500">
+                        {first.sectionLine}
+                      </p>
+                    )}
+                  </div>
                 )}
-                <SettingField
-                  setting={s}
-                  current={p.values[s.key]}
-                  value={values[s.key]}
-                  droppedBy={dropping(s)}
-                  // Of a plugin somebody added, until its author gives a `notice`: nobody else knows whether the help warns of something.
-                  whole={!p.builtin && s.notice === undefined}
-                  onChange={(v) => change(s.key, v)}
-                />
-                {below?.({ at: s.key, label: s.label, shown: open, typed: values, onChoose: (v, key = s.key) => change(key, v) })}
+                {usual.map(field)}
+                {rare.length > 0 && (
+                  <MoreSettings count={rare.length} set={rare.filter((s) => isSet(s, p.values[s.key])).length} opened={rare.some((s) => dropping(s) !== null)}>
+                    {rare.map(field)}
+                  </MoreSettings>
+                )}
               </Fragment>
             ))}
             {/* A long form is saved from wherever one is in it: in sight while there is something to save, and to say that it was. */}
@@ -400,6 +422,10 @@ function PluginRow({
     </li>
   );
 }
+
+/** Whether somebody filled a setting in, or changed it from what it is at first. */
+const isSet = (s: PluginSetting, value: AdminPluginInfo["values"][string] | null | undefined) =>
+  typeof value === "object" ? !!value?.set : value !== undefined && value !== "" && value !== (s.default ?? false);
 
 /** On/off switch, a real checkbox underneath so that keyboards and screen readers know it. */
 function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
@@ -441,8 +467,10 @@ export function SettingField({
   onChange: (v: string | number | boolean | null) => void;
 }) {
   const id = useId();
-  const { line, more }: ReturnType<typeof splitHelp> = whole ? { line: s.help ?? "" } : splitHelp(s.help ?? "");
-  const help = [line, s.notice].filter(Boolean).join(" ");
+  // With a `line`, that is all there is in sight. Without one, what the plugins of before have: the help, or its first sentence and the notice.
+  const split: ReturnType<typeof splitHelp> = whole ? { line: s.help ?? "" } : splitHelp(s.help ?? "");
+  const help = s.line ?? [split.line, s.notice].filter(Boolean).join(" ");
+  const more = s.line === undefined ? split.more : [s.help, s.notice].filter((text) => text?.trim()).join(" ");
   if (s.type === "boolean")
     return (
       <CheckSetting
@@ -450,7 +478,7 @@ export function SettingField({
         className="[overflow-wrap:anywhere]"
         label={s.label}
         help={help}
-        more={more && linked(more)}
+        more={more ? linked(more) : undefined}
         checked={(value ?? current) === true}
         onChange={(e) => onChange(e.target.checked)}
       />
@@ -495,7 +523,7 @@ export function SettingField({
           // A price has decimals: without this, the form refuses them.
           step={s.type === "number" ? "any" : undefined}
           value={String(shown)}
-          placeholder={passwordSet ? `•••••••• (${t("plugins.passwordKept")})` : undefined}
+          placeholder={passwordSet ? `•••••••• (${t("plugins.passwordKept")})` : s.placeholder}
           autoComplete={s.type === "password" ? "new-password" : undefined}
           onChange={(e) => onChange(s.type === "number" ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}
         />

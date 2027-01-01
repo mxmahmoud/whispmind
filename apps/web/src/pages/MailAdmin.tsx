@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { t, type MailSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { NamedField, WithHelp } from "../components/HelpSign";
 import { Button, Select } from "../components/ui";
 
 const key = ["admin", "mail"];
@@ -75,18 +76,17 @@ export function MailAdmin() {
     }
   }
 
-  const field = (label: string, control: React.ReactNode, help?: string) => (
-    <label className="block text-sm">
-      <span className="mb-1 block font-medium">{label}</span>
+  const field = (label: string, control: React.ReactElement<{ id?: string }>, help?: { line?: string; more?: string }) => (
+    <NamedField label={label} {...help}>
       {control}
-      {help && <span className="mt-1 block text-xs text-neutral-500">{help}</span>}
-    </label>
+    </NamedField>
   );
 
   return (
     <section data-mail-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("mail.title")}</h2>
-      <p className="mb-3 text-sm text-neutral-500">{t("mail.help")}</p>
+      <WithHelp about={t("mail.title")} more={t("mail.help")} className="mb-2">
+        <h2 className="text-lg font-semibold">{t("mail.title")}</h2>
+      </WithHelp>
       <p
         className={`mb-4 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs ${s ? "bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"}`}
       >
@@ -113,7 +113,7 @@ export function MailAdmin() {
         {field(
           t("mail.from"),
           <input className={input} required value={form.from} dir="ltr" data-dir-fixed placeholder="Whispmind <whispmind@example.com>" onChange={(e) => set({ from: e.target.value })} />,
-          t("mail.fromHelp"),
+          { line: t("mail.fromLine"), more: t("mail.fromHelp") },
         )}
         {form.provider === "smtp" ? (
           <>
@@ -125,6 +125,7 @@ export function MailAdmin() {
               {field(
                 t("mail.port"),
                 <input type="number" min={1} max={65535} className={input} value={form.port} onChange={(e) => set({ port: Number(e.target.value) || 587 })} />,
+                { more: t("mail.smtpHelp") },
               )}
               {field(
                 t("mail.security"),
@@ -157,7 +158,6 @@ export function MailAdmin() {
                 />,
               )}
             </div>
-            <p className="text-xs text-neutral-500">{t("mail.smtpHelp")}</p>
           </>
         ) : (
           field(
@@ -171,7 +171,7 @@ export function MailAdmin() {
               placeholder={keeps ? t("backup.passwordKept") : "re_…"}
               onChange={(e) => set({ secret: e.target.value })}
             />,
-            t("mail.resendHelp"),
+            { line: t("mail.resendLine"), more: t("mail.resendHelp") },
           )
         )}
         {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}

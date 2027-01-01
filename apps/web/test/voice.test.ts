@@ -4410,7 +4410,7 @@ describe("the microphone and the speech service", () => {
     const state = () => attempt().getAttribute("data-voice-try");
     const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
     const click = () => act(async () => void (pressNode(attempt().querySelector("button")!), await settle()));
-    expect(attempt().textContent).toContain("Say a sentence.");
+    expect(attempt().textContent).toContain("Say a sentence, and see what was understood.");
     await click();
     expect([state(), attempt().textContent.includes("Speak now"), attempt().querySelector("button")!.textContent]).toEqual(["on", true, "Send now"]);
     level = 0.2;
@@ -5814,30 +5814,30 @@ describe("what a command writes", () => {
 describe("the state in the assistant's settings", () => {
   const voice = { listen: null, speak: "device", host: null, seconds: 60 } as const;
   it("says whether the voice works, and what is missing when it doesn't", () => {
-    expect(voiceStatus(voice, true, true)).toEqual({ ok: false, text: expect.stringContaining("a speech service that understands speech") });
-    expect(voiceStatus(voice, true, false).text).toMatch(/a speech service that understands speech.*can't be read aloud on this device/);
-    expect(voiceStatus({ ...voice, problem: "no_key" }, true, true)).toEqual({ ok: false, text: "Voice chat and voice command: off. The speech service has no key yet." });
+    expect(voiceStatus(voice, true, true)).toEqual({ ok: false, text: "Voice: off. No service or device understands speech yet." });
+    expect(voiceStatus(voice, true, false).text).toMatch(/No service or device understands speech yet\. Nothing can read aloud/);
+    expect(voiceStatus({ ...voice, problem: "no_key" }, true, true)).toEqual({ ok: false, text: "Voice: off. The speech service has no key yet." });
     // Its model that reads aloud may well be set: it isn't said to be missing.
-    expect(voiceStatus({ ...voice, problem: "no_key" }, true, false).text).toMatch(/no key yet\. This device has no voice for your language, so answers are only shown\.$/);
+    expect(voiceStatus({ ...voice, problem: "no_key" }, true, false).text).toMatch(/no key yet\. No voice for your language on this device\.$/);
     expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, true, true)).toEqual({ ok: true, text: expect.stringContaining("speech.example.org") });
     expect(voiceStatus({ ...voice, listen: "service", host: "speech.example.org" }, false, true)).toEqual({ ok: false, text: expect.stringContaining("HTTPS") });
-    expect(voiceStatus({ ...voice, listen: "browser", problem: "bad_address" }, true, true)).toEqual({ ok: false, text: expect.stringMatching(/can't be read.*browser's own/) });
+    expect(voiceStatus({ ...voice, listen: "browser", problem: "bad_address" }, true, true)).toEqual({ ok: false, text: expect.stringMatching(/can't be read.*browser's or the device's/) });
   });
 
   it("names the service that reads aloud where it is another one, and says what is wrong with it", () => {
     const both: VoiceSetup = { ...voice, listen: "service", host: "hears.example", speak: "service" };
-    expect(voiceStatus(both, true, true).text).not.toContain("Answers");
+    expect(voiceStatus(both, true, true).text).not.toContain("Read aloud");
     expect(voiceStatus({ ...both, speakHost: "reads.example" }, true, true)).toEqual({
       ok: true,
-      text: "Voice chat and voice command: on, with the speech service at hears.example. Answers are read aloud by the speech service at reads.example.",
+      text: "Voice: on, through hears.example. Read aloud by reads.example.",
     });
-    expect(voiceStatus({ ...both, listen: "browser", host: null, speakHost: "reads.example" }, true, true).text).toMatch(/browser's own.*reads\.example/);
+    expect(voiceStatus({ ...both, listen: "browser", host: null, speakHost: "reads.example" }, true, true).text).toMatch(/browser's or the device's.*reads\.example/);
     // Whether anything reads meanwhile depends on this device.
     const unread: VoiceSetup = { ...both, speak: "device", speakProblem: "no_model" };
-    const on = "Voice chat and voice command: on, with the speech service at hears.example.";
+    const on = "Voice: on, through hears.example.";
     expect(voiceStatus(unread, true, true)).toEqual({ ok: false, text: `${on} Reading aloud: The speech service has no model yet. Until then a voice of the device reads.` });
     expect(voiceStatus(unread, true, false).text).toBe(
-      `${on} Reading aloud: The speech service has no model yet. This device has no voice for your language, so answers are only shown.`,
+      `${on} Reading aloud: The speech service has no model yet. No voice for your language on this device.`,
     );
   });
 
@@ -5845,12 +5845,12 @@ describe("the state in the assistant's settings", () => {
     const off: VoiceSetup = { ...voice, listen: null, problem: "bad_address", speak: "service", speakHost: "reads.example" };
     expect(voiceStatus(off, true, true)).toEqual({
       ok: false,
-      text: "Voice chat and voice command: off. Understanding speech: The address of the speech service can't be read. It starts with https:// or http://. Answers are read aloud by the speech service at reads.example.",
+      text: "Voice: off. Understanding speech: The address of the speech service can't be read. It starts with https:// or http://. Read aloud by reads.example.",
     });
     expect(voiceStatus({ ...voice, problem: "no_key", speakProblem: "no_key" }, true, true).text).toBe(
-      "Voice chat and voice command: off. Understanding speech: The speech service has no key yet. Reading aloud: The speech service has no key yet. Until then a voice of the device reads.",
+      "Voice: off. Understanding speech: The speech service has no key yet. Reading aloud: The speech service has no key yet. Until then a voice of the device reads.",
     );
     // Only one that reads is set up: it isn't asked for again.
-    expect(voiceStatus({ ...voice, speak: "service", speakHost: "reads.example" }, true, true).text).toMatch(/need a speech service that understands speech.*read aloud by the speech service at reads\.example/);
+    expect(voiceStatus({ ...voice, speak: "service", speakHost: "reads.example" }, true, true).text).toMatch(/understands speech yet\. Read aloud by reads\.example/);
   });
 });

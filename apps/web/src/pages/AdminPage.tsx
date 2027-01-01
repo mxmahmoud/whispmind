@@ -24,7 +24,7 @@ import {
 import { t, type PublicUser, type MemberRole } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
-import { WithHelp } from "../components/HelpSign";
+import { HelpSign, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Rich } from "../components/ui";
 import { PluginsAdmin } from "./PluginsAdmin";
 import { BackupsAdmin } from "./BackupsAdmin";
@@ -229,15 +229,16 @@ function BackupCard() {
   return (
     <>
       <section>
-        <WithHelp about={t("admin.backup")} more={<Rich text={t("admin.backupMore")} />} className="mb-1">
+        <WithHelp about={t("admin.backup")} more={<Rich text={t("admin.backupHelp")} />} className="mb-1">
           <h2 className="text-lg font-semibold">{t("admin.backup")}</h2>
         </WithHelp>
-        <p className="mb-3 text-sm text-neutral-500">
-          <Rich text={t("admin.backupHelp")} />
-        </p>
+        <p className="mb-3 text-sm text-neutral-500">{t("admin.backupLine")}</p>
         {filesBucket.data && (
           <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-            <Rich text={t("admin.backupFilesInBucket", { bucket: filesBucket.data })} />
+            <Rich text={t("admin.backupFilesInBucketLine", { bucket: filesBucket.data })} />{" "}
+            <HelpSign about={t("admin.nav.backups")}>
+              <Rich text={t("admin.backupFilesInBucket", { bucket: filesBucket.data })} />
+            </HelpSign>
           </p>
         )}
         <a

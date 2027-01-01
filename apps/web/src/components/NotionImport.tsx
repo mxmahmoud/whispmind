@@ -14,7 +14,7 @@ import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { IMPORT_COUNTS, importCompletion, importPhase, importOutcome, importDetail, importDetails, importReportCsv } from "../lib/notion-report";
 import { OwnWordsTick } from "./OwnWords";
-import { CheckSetting, LineWithHelp, WithHelp } from "./HelpSign";
+import { CheckSetting, LineWithHelp, MoreSettings, WithHelp } from "./HelpSign";
 import { Button, ErrorText, Field, Rich, Select } from "./ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -79,19 +79,10 @@ export function NotionImport() {
   return (
     <div id="notion" className="space-y-6 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
       <div>
-        <WithHelp
-          about={t("notion.title")}
-          more={
-            <>
-              <span className="mb-1.5 block">{t("notion.introMore")}</span>
-              {t("notion.limitsMore")}
-            </>
-          }
-          className="mb-1"
-        >
+        <WithHelp about={t("notion.title")} more={t("notion.intro")} className="mb-1">
           <h3 className="font-semibold">{t("notion.title")}</h3>
         </WithHelp>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("notion.intro")}</p>
+        <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("notion.line")}</p>
       </div>
 
       {editable.length === 0 ? (
@@ -110,8 +101,7 @@ export function NotionImport() {
           </label>
 
           {askToken && (
-            <section className="space-y-3">
-              <h4 className="text-sm font-semibold">{t("notion.howTo")}</h4>
+            <MoreSettings count={4} title={t("notion.howTo")}>
               <ol className="list-decimal space-y-1.5 ps-5 text-sm text-neutral-700 dark:text-neutral-300">
                 {(["notion.step1", "notion.step2", "notion.step3", "notion.step4"] as const).map((k) => (
                   <li key={k}>
@@ -127,7 +117,7 @@ export function NotionImport() {
               >
                 {t("notion.openIntegrations")} <ExternalLink size={13} />
               </a>
-            </section>
+            </MoreSettings>
           )}
 
           <section className="space-y-3">
@@ -141,13 +131,13 @@ export function NotionImport() {
               >
                 <Field
                   label={t("notion.token")}
+                  more={t("notion.tokenHelp")}
                   type="password"
                   autoComplete="off"
                   dir="ltr" data-dir-fixed placeholder="ntn_…"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                 />
-                <p className="text-xs text-neutral-500">{t("notion.tokenHelp")}</p>
                 <OwnWordsTick checked={own} onChange={setOwn} disabled={running} />
                 <div className="flex gap-2">
                   <Button type="submit" disabled={running || start.isPending || token.trim().length < 10}>
@@ -170,14 +160,13 @@ export function NotionImport() {
                     })}
                 </p>
                 <p className="text-sm text-neutral-500">
-                  <LineWithHelp about={t("notion.again")} text={t("notion.againHelp")} more={t("notion.againMore")} />
+                  <LineWithHelp about={t("notion.again")} text={t("notion.againLine")} more={t("notion.againHelp")} />
                 </p>
                 <CheckSetting
                   small
                   plain
                   label={t("notion.refresh")}
-                  help={t("notion.refreshHelp")}
-                  more={t("notion.refreshMore")}
+                  more={t("notion.refreshHelp")}
                   checked={refresh}
                   disabled={running}
                   onChange={(e) => setRefresh(e.target.checked)}
@@ -203,7 +192,13 @@ export function NotionImport() {
             <section className="space-y-2 text-sm">
               {releasable > 0 && (
                 <>
-                  <p className="text-neutral-600 dark:text-neutral-400">{t("notion.releaseHelp", { count: releasable })}</p>
+                  <p className="text-neutral-600 dark:text-neutral-400">
+                    <LineWithHelp
+                      about={t("notion.release")}
+                      text={t("notion.releaseLine", { count: releasable })}
+                      more={t("notion.releaseHelp", { count: releasable })}
+                    />
+                  </p>
                   <Button
                     variant="ghost"
                     disabled={running || release.isPending}
@@ -220,7 +215,6 @@ export function NotionImport() {
 
           {job && !start.isPending && <JobView job={job} />}
 
-          <p className="border-t border-neutral-200 pt-6 text-sm text-neutral-500 dark:border-neutral-800">{t("notion.limits")}</p>
         </>
       )}
     </div>
@@ -264,10 +258,10 @@ function JobView({ job }: { job: NotionImportJob }) {
       )}
       {notes.length > 0 && (
         <div>
-          <WithHelp about={t("notion.notesTitle")} more={hasDetails && t("notion.details.helpMore")} className="mb-1">
+          <WithHelp about={t("notion.notesTitle")} more={hasDetails && t("notion.details.help")} className="mb-1">
             <h3 className="text-sm font-semibold">{t("notion.notesTitle")}</h3>
           </WithHelp>
-          {hasDetails && <p className="mb-1 text-xs text-neutral-500">{t("notion.details.help")}</p>}
+          {hasDetails && <p className="mb-1 text-xs text-neutral-500">{t("notion.details.line")}</p>}
           <ul className="space-y-0.5 text-sm text-neutral-600 dark:text-neutral-400">
             {notes.map(([kind, n]) => {
               const details = importDetails(r, kind);
@@ -291,8 +285,9 @@ function JobView({ job }: { job: NotionImportJob }) {
       )}
       {r.formulas.length > 0 && (
         <div>
-          <h3 className="mb-1 text-sm font-semibold">{t("notion.formulasTitle")}</h3>
-          <p className="mb-1 text-xs text-neutral-500">{t("notion.formulasHelp")}</p>
+          <WithHelp about={t("notion.formulasTitle")} more={t("notion.formulasHelp")} className="mb-1">
+            <h3 className="text-sm font-semibold">{t("notion.formulasTitle")}</h3>
+          </WithHelp>
           <ul className="list-disc space-y-0.5 ps-5 text-sm text-neutral-600 dark:text-neutral-400">
             {r.formulas.map((f) => (
               <li key={`${f.database}/${f.name}`}>

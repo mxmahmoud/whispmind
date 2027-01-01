@@ -29,6 +29,7 @@ import { pageTitle } from "../lib/tree";
 import { CalendarGrid, moveDate, placeRow, type CalendarEntry, type CalendarMode } from "./Calendar";
 import { colorLabel, OPTION_CLASSES } from "./format";
 import { dbKey, useDatabaseList } from "./hooks";
+import { LineWithHelp } from "../components/HelpSign";
 import { Popover } from "./Popover";
 import { copyText } from "../lib/browser";
 import { pageIcon } from "../lib/icons";
@@ -330,7 +331,9 @@ function FeedPanel({ anchor, pageId, blockId, onClose }: { anchor: HTMLElement; 
   return (
     <Popover anchor={anchor} onClose={onClose} width={340}>
       <div className="space-y-2 p-2 text-sm">
-        <p className="text-xs text-neutral-500">{t("calendarBlock.feedHelp")}</p>
+        <p className="text-xs text-neutral-500">
+          <LineWithHelp about={t("calendarBlock.feedLink")} text={t("calendarBlock.feedLine")} more={t("calendarBlock.feedHelp")} />
+        </p>
         {feed.data === null && (
           <button className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700" onClick={create}>
             {t("calendarBlock.createFeed")}
@@ -371,7 +374,9 @@ function FeedPanel({ anchor, pageId, blockId, onClose }: { anchor: HTMLElement; 
                 {t("calendarBlock.deleteFeed")}
               </button>
             </div>
-            <p className="text-xs text-neutral-400">{t("calendarBlock.feedPrivate")}</p>
+            <p className="text-xs text-neutral-500">
+              <LineWithHelp about={t("calendarBlock.resetFeed")} text={t("calendarBlock.feedPrivateLine")} more={t("calendarBlock.feedPrivate")} />
+            </p>
           </>
         )}
       </div>

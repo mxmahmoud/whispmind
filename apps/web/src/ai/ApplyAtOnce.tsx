@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { t, type AiProposalPreview, type PublicUser } from "@whispmind/shared";
-import { CheckSetting } from "../components/HelpSign";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { api } from "../lib/api";
 import { AI_RUNS_KEY } from "../lib/live";
@@ -51,7 +51,12 @@ function TrustedSpaces() {
   if (!spaces.data?.length) return <ErrorText error={spaces.error} />;
   return (
     <div role="group" aria-labelledby={title} aria-describedby={plain} className="mt-3 ms-6 space-y-1.5" data-ai-trust>
-      <p id={title}>{t("ai.trust.title")}</p>
+      <WithHelp
+        about={t("ai.trust.heading")}
+        more={[t("ai.trust.title"), t("ai.trust.plain"), spaces.data.some((s) => s.guests) && t("ai.trust.guestsWait")].filter(Boolean).join(" ")}
+      >
+        <p id={title}>{t("ai.trust.heading")}</p>
+      </WithHelp>
       <ul>
         {spaces.data.map((s) => (
           <li key={s.id}>
@@ -81,8 +86,7 @@ function TrustedSpaces() {
         ))}
       </ul>
       <p id={plain} className="text-xs text-neutral-600 dark:text-neutral-400">
-        {t("ai.trust.plain")}
-        {spaces.data.some((s) => s.guests) && ` ${t("ai.trust.guestsWait")}`}
+        {t("ai.trust.line")}
       </p>
       <ErrorText error={save.error} />
     </div>
@@ -156,8 +160,8 @@ export function ApplyAtOnce() {
         small
         plain
         label={t("ai.atOnce.label")}
-        help={t("ai.atOnce.help")}
-        more={t("ai.atOnce.helpMore")}
+        help={t("ai.atOnce.line")}
+        more={t("ai.atOnce.help")}
         checked={on}
         onChange={(e) => turn(e.target.checked)}
         data-ai-at-once
@@ -185,7 +189,7 @@ export function TrustOffer({ changes, listed = false, onTrusted }: { changes: re
   return (
     <div className="space-y-1.5" data-ai-trust-offer>
       <p id={plain} className="text-xs text-neutral-600 dark:text-neutral-400">
-        {t("ai.trust.plain")}
+        {t("ai.trust.line")}
       </p>
       <div className="flex flex-wrap gap-1.5">
         {[...spaces].map(([id, name]) => (

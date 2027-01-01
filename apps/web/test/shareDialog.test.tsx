@@ -88,13 +88,12 @@ describe("the synced blocks that visitors don't see", () => {
 
   it("are counted, with the reason: the right of whoever made the link, or of those who may edit where they are shown", async () => {
     expect(await said({ author: 1, editors: 2 })).toEqual([
-      "Visitors don't see 1 synced block: whoever turned on this link can't read the page where it lives. Give them access to that page. If their account is disabled or deleted, change a setting of this link instead; if that doesn't help, turn it off and on again, which gives it a new address.",
-      "Visitors don't see 2 synced blocks: not everyone who can edit the pages or blocks that show them can read the pages where they live. Give them access to those pages, at least to read them.",
+      "Synced blocks that visitors don't see: 3 Visitors don't see 1 synced block: whoever turned on this link can't read the page where it lives. Give them access to that page. If their account is disabled or deleted, change a setting of this link instead; if that doesn't help, turn it off and on again, which gives it a new address. Visitors don't see 2 synced blocks: not everyone who can edit the pages or blocks that show them can read the pages where they live. Give them access to those pages, at least to read them.",
     ]);
   });
 
   it("are named with one reason where there is only one", async () => {
-    expect(await said({ author: 0, editors: 1 })).toEqual([expect.stringMatching(/^Visitors don't see 1 synced block: not everyone who can edit/)]);
+    expect(await said({ author: 0, editors: 1 })).toEqual([expect.stringMatching(/^Synced blocks that visitors don't see: 1 Visitors don't see 1 synced block: not everyone who can edit/)]);
   });
 
   it.each([

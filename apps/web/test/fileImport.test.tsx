@@ -93,7 +93,7 @@ it("says of the files whose they are, before them, only once the person has", as
   answer = { status: 400, type: JSON_TYPE, text: '{"error":"invalid_input","message":"Nothing to import"}' };
   sent.length = 0;
   await importFile();
-  const tick = find("div")!.querySelectorAll("[data-own-words]")[0]!.all().find((n) => n.nodeName === "INPUT")!;
+  const tick = find("div")!.querySelectorAll("[data-own-words]")[0]!;
   act(() => void propsOf(tick).onChange({ target: { checked: true } }));
   act(() => press(startButton()));
   await pass(100);

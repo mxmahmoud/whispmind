@@ -17,6 +17,7 @@ import {
   type PublicSitePolicy,
 } from "@whispmind/shared";
 import { SiteSettings } from "./SiteSettings";
+import { HelpSign, LineWithHelp, WithHelp } from "./HelpSign";
 import { LinkProtection } from "./LinkProtection";
 import { PersonChooser, pickedGroup } from "./PersonChooser";
 import { api } from "../lib/api";
@@ -230,6 +231,7 @@ export function ShareDialog({ page, onClose }: { page: PageDetail; onClose: () =
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium">
             <Globe size={16} /> {t("share.publicLink")}
+            <HelpSign about={t("share.publicLink")}>{t("share.publicHelp")}</HelpSign>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" aria-label={t("share.enableLink")} checked={!!link.data} onChange={(e) => (e.target.checked ? setLink.mutate(true) : removeLink.mutate())} />
@@ -237,7 +239,8 @@ export function ShareDialog({ page, onClose }: { page: PageDetail; onClose: () =
           </label>
         </div>
         {link.data && (
-          <div className="mt-3 space-y-2">
+          <div className="mt-1 space-y-2">
+            <p className="text-xs text-neutral-500">{t("share.publicLine")}</p>
             <div
               className={`flex items-center gap-2 rounded-md bg-neutral-100 p-2 text-sm dark:bg-neutral-800 ${link.data.expired ? "opacity-50" : ""}`}
               data-public-link-url
@@ -262,7 +265,6 @@ export function ShareDialog({ page, onClose }: { page: PageDetail; onClose: () =
             {linkQuery.data && (
               <SiteSettings pageId={page.id} pageTitle={page.title} site={link.data.site} policy={linkQuery.data.sitePolicy} onChange={setSite} />
             )}
-            <p className="text-xs text-neutral-500">{t("share.publicHelp")}</p>
           </div>
         )}
       </section>
@@ -276,15 +278,19 @@ export function ShareDialog({ page, onClose }: { page: PageDetail; onClose: () =
 
 /** How many synced blocks the visitors of the public link don't see, and why. An answer kept from before the update doesn't say. */
 function LeftOut({ leftOut }: { leftOut: PublicLinkInfo["leftOut"] | undefined }) {
-  const texts = [
-    leftOut?.author ? t("share.leftOutAuthor", { count: leftOut.author }) : null,
-    leftOut?.editors ? t("share.leftOutEditors", { count: leftOut.editors }) : null,
-  ].filter((text) => text !== null);
-  return texts.map((text) => (
-    <p key={text} className="text-xs text-amber-700 dark:text-amber-400" data-left-out>
-      {text}
+  const count = (leftOut?.author ?? 0) + (leftOut?.editors ?? 0);
+  if (!count) return null;
+  return (
+    <p className="text-xs text-amber-700 dark:text-amber-400" data-left-out>
+      <LineWithHelp
+        about={t("share.leftOutLine", { count })}
+        text={t("share.leftOutLine", { count })}
+        more={[leftOut?.author && t("share.leftOutAuthor", { count: leftOut.author }), leftOut?.editors && t("share.leftOutEditors", { count: leftOut.editors })]
+          .filter(Boolean)
+          .join(" ")}
+      />
     </p>
-  ));
+  );
 }
 
 function GroupBadge() {
@@ -329,10 +335,10 @@ function InviteGuest({ pageId, onInvited }: { pageId: string; onInvited: () => P
   }
   return (
     <div className="space-y-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800" data-invite-guest-form>
-      <div className="flex items-center gap-2 text-sm font-medium">
+      <WithHelp about={t("guest.invite")} more={t("guest.inviteHelp")} className="text-sm font-medium">
         <UserPlus size={16} /> {t("guest.invite")}
-      </div>
-      <p className="text-xs text-neutral-500">{t("guest.inviteHelp")}</p>
+      </WithHelp>
+      <p className="text-xs text-neutral-500">{t("guest.inviteLine")}</p>
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {

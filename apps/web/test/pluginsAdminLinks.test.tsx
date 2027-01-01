@@ -161,6 +161,59 @@ describe("the settings of a plugin with many of them", () => {
   });
 });
 
+describe("a setting that gives a line of its own", () => {
+  const atlas = (settings: object[], more = {}) => [{ id: "atlas", name: "Atlas", description: "Draws maps, and says where the pins are. Each person sees their own.", version: "1.0.0", builtin: false, enabled: true, values: {}, settings, ...more }];
+  const shown = async (plugins: object[]) => {
+    server.plugins = plugins as typeof server.plugins;
+    const page = await draw("/admin/plugins");
+    await page.press("atlas");
+    return page.row("atlas")!;
+  };
+
+  it("shows nothing else, and its help and notice wait whole behind the sign", async () => {
+    const row = await shown(atlas([{ key: "url", label: "Address", type: "text", line: "Typed addresses go there.", help: "The service that draws the maps.", notice: "Each address costs a cent.", placeholder: "https://maps.example" }]));
+    const form = row.querySelector("form")!;
+    expect(inSight(form)).toMatch(/^AddressTyped addresses go there\.Save settings/);
+    expect(form.querySelector("[data-help-text]")!.textContent).toBe("The service that draws the maps. Each address costs a cent.");
+    expect(form.querySelector("input")!.getAttribute("placeholder")).toBe("https://maps.example");
+  });
+
+  it("shows its name alone with an empty line", async () => {
+    const row = await shown(atlas([{ key: "url", label: "Address", type: "text", line: "", help: "The service that draws the maps.", notice: "" }]));
+    expect(inSight(row.querySelector("form")!)).toMatch(/^AddressSave settings/);
+    expect(row.querySelector("form")!.querySelectorAll("[data-help-sign]")).toHaveLength(1);
+  });
+
+  it("is folded at the end of its section when it is rare, and unfolded for a secret that the save would delete", async () => {
+    const settings = [
+      { key: "key", label: "Key", type: "password", tiedTo: ["url"], line: "", rare: true, section: "Service", sectionLine: "It costs." },
+      { key: "url", label: "Address", type: "text", line: "" },
+      { key: "color", label: "Colour", type: "text", line: "", section: "Looks" },
+    ];
+    const row = await shown(atlas(settings, { values: { key: { set: true } } }));
+    const form = row.querySelector("form")!;
+    expect(inSight(form)).toMatch(/^ServiceIt costs\.AddressMore \(1\)· in use: 1KeyLooksColour/);
+    const fold = () => propsOf(form.querySelector("[data-more-settings]")!).open;
+    expect(fold()).toBe(false);
+    await does(() => propsOf(form.querySelectorAll("input").find((input) => propsOf(input).type === "text")!).onChange({ target: { value: "https://other.example" } }));
+    expect(fold()).toBe(true);
+    expect(inSight(form)).toContain(t("plugins.passwordDropped", { setting: "Address", secret: "Key" }));
+  });
+
+  it("goes with a plugin described in a few words, whose description waits behind a sign", async () => {
+    const row = await shown(atlas([], { summary: "Draws maps." }));
+    expect(inSight(row)).toContain("Draws maps.");
+    expect(inSight(row)).not.toContain("says where the pins are");
+    expect(row.textContent).toContain("says where the pins are");
+    await act(async () => root?.unmount());
+    root = null;
+    client.clear();
+    doc.body.childNodes = [];
+    // Without them, all of it stays as it was.
+    expect(inSight(await shown(atlas([], { summary: null })))).toContain("says where the pins are");
+  });
+});
+
 describe("a field of a plugin's settings", () => {
   it("is called by its name alone, with the text below it as its description", async () => {
     const long = `The address of the service that draws the maps. ${"It may be on your local network. ".repeat(4)}`.trim();

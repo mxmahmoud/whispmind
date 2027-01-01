@@ -12,7 +12,6 @@ import { AI_RUNS_KEY } from "../lib/live";
 import { askConfirm } from "../lib/confirm";
 import { focusIsLost } from "../lib/dialogFocus";
 import { FOCUS_RING } from "../lib/nextFocus";
-import { LineWithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { aiRunsApi } from "./api";
 import { ApplyAtOnce } from "./ApplyAtOnce";
@@ -184,9 +183,6 @@ export function AiActivity({ runs, usage }: { runs: AiOwnRun[] | undefined; usag
 
   return (
     <div ref={section} tabIndex={-1} className={`rounded-lg text-sm ${FOCUS_RING}`} data-ai-activity>
-      <p className="mb-3 text-neutral-600 dark:text-neutral-400">
-        <LineWithHelp about={t("ai.activity.title")} text={t("ai.activity.help")} more={t("ai.activity.helpMore")} />
-      </p>
       {usage && <p className="mb-3 text-neutral-500 dark:text-neutral-400">{t("ai.activity.chatRuns", { used: usage.usedDay, limit: usage.perDay })}</p>}
       {runs && !runs.length && <p className="text-neutral-500 dark:text-neutral-400">{t("ai.activity.none")}</p>}
       {!!runs?.length && (

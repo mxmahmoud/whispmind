@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { intlLocale, t, type UpdateStatus } from "@whispmind/shared";
 import { adminPath } from "../admin/sections";
 import { api } from "../lib/api";
+import { LineWithHelp } from "./HelpSign";
 import { Button } from "./ui";
 
 const key = ["admin", "update"];
@@ -70,7 +71,12 @@ export function UpdateBanner() {
           {t("update.available", { version: latest.version })}
         </p>
         <p className="mt-0.5 text-neutral-600 dark:text-neutral-300">
-          {t("update.current", { version: status.current })} {t(desktop ? "update.byHandDesktop" : "update.byHand")}
+          {t("update.current", { version: status.current })}{" "}
+          <LineWithHelp
+            about={t("update.how")}
+            text={t(desktop ? "update.byHandDesktopLine" : "update.byHandLine")}
+            more={t(desktop ? "update.byHandDesktop" : "update.byHand")}
+          />
         </p>
         {!desktop && (
           <code dir="ltr" className="mt-1 block w-fit max-w-full rounded bg-amber-100 px-2 py-1 text-xs [overflow-wrap:anywhere] dark:bg-amber-900/60">

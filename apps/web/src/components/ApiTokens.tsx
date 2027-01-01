@@ -33,7 +33,7 @@ export function ApiTokens() {
   return (
     <div className="space-y-4" data-api-tokens>
       <p className="text-sm text-neutral-600 dark:text-neutral-400">
-        {t("tokens.intro")}{" "}
+        {t("tokens.line")}{" "}
         <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline dark:text-blue-400">
           {t("tokens.docs")}
         </a>

@@ -13,13 +13,13 @@ export function MyUsage() {
   const month = sumOf(data.days, data.today, MONTH);
   return (
     <div data-my-usage>
-      <WithHelp about={t("ai.usage.title")} more={t("ai.usage.helpMore", { days: data.kept })} className="mb-1">
+      <WithHelp about={t("ai.usage.title")} more={t("ai.usage.help", { days: data.kept })} className="mb-1">
         <h3 className="font-medium">{t("ai.usage.title")}</h3>
       </WithHelp>
       <p className="text-sm">{t("ai.usage.today", { used: used(sumOf(data.days, data.today, 1)) })}</p>
       <p className="text-sm">{t("ai.usage.month", { days: MONTH, used: used(month) })}</p>
       {month.unknown > 0 && <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("ai.usage.unknown", { count: month.unknown, days: MONTH })}</p>}
-      <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">{t("ai.usage.help")}</p>
+      <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">{t("ai.usage.line")}</p>
     </div>
   );
 }

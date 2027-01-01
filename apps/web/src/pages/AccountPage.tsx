@@ -130,16 +130,16 @@ export function AccountPage() {
           <ProfileSection user={user} />
           <EmailSection user={user} />
           <PasswordSection />
-          <Section title={t("devices.title")} id="devices">
+          <Section title={t("devices.title")} more={t("devices.intro")} id="devices">
             <SignInsPanel />
           </Section>
           <TwoFactorSection />
-          <Section title={t("passkeys.title")} more={t("passkeys.introMore")} id="passkeys">
+          <Section title={t("passkeys.title")} more={t("passkeys.intro")} id="passkeys">
             <PasskeysPanel />
           </Section>
           <LanguageSection user={user} />
           <ThemeSection />
-          <Section title={t("themes.title")} more={t("themes.helpMore")} id="themes">
+          <Section title={t("themes.title")} more={t("themes.help")} id="themes">
             <ColorThemes />
           </Section>
           <EmailPrefsSection />
@@ -149,14 +149,18 @@ export function AccountPage() {
               <ImportSection />
               <DemoSection />
               {!!services.data?.length && (
-                <Section title={t("services.title")} id="services">
+                <Section
+                  title={t("services.title")}
+                  more={`${t("services.help")}${services.data.some((a) => !a.account) ? ` ${t("services.notConnectedHelp")}` : ""}`}
+                  id="services"
+                >
                   <ConnectedServices accounts={services.data} />
                 </Section>
               )}
-              <Section title={t("mcp.title")} id="mcp">
+              <Section title={t("mcp.title")} more={t("mcp.intro")} id="mcp">
                 <McpConnect />
               </Section>
-              <Section title={t("tokens.title")} id="api">
+              <Section title={t("tokens.title")} more={t("tokens.intro")} id="api">
                 <div className="space-y-6">
                   <ApiTokens />
                   <AgentActivityList />
@@ -171,7 +175,9 @@ export function AccountPage() {
                 <MyUsage />
                 {aiActivity.shown && (
                   <div>
-                    <h3 className="mb-3 font-medium">{t("ai.activity.title")}</h3>
+                    <WithHelp about={t("ai.activity.title")} more={t("ai.activity.help")} className="mb-3">
+                      <h3 className="font-medium">{t("ai.activity.title")}</h3>
+                    </WithHelp>
                     <MyAiActivity activity={aiActivity} />
                   </div>
                 )}
@@ -180,8 +186,8 @@ export function AccountPage() {
           )}
           <DiagnosticsSection />
           <DeleteSection />
-          <Section title={t("account.about")} id="about">
-            <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("account.aboutText")}</p>
+          <Section title={t("account.about")} more={t("account.aboutText")} id="about">
+            <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("account.aboutLine")}</p>
             <SourceCodeLink className="mt-2 inline-block text-sm" />
           </Section>
         </div>
@@ -490,8 +496,10 @@ function TwoFactorSection() {
   if (codes) {
     body = (
       <div className="space-y-3" data-recovery-codes>
-        <h3 className="font-semibold">{t("twoFactor.recoveryTitle")}</h3>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("twoFactor.recoveryHelp")}</p>
+        <WithHelp about={t("twoFactor.recoveryTitle")} more={t("twoFactor.recoveryHelp")}>
+          <h3 className="font-semibold">{t("twoFactor.recoveryTitle")}</h3>
+        </WithHelp>
+        <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("twoFactor.recoveryLine")}</p>
         <ul className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-md border border-neutral-200 bg-neutral-50 p-3 font-mono text-sm sm:max-w-sm dark:border-neutral-800 dark:bg-neutral-900">
           {codes.map((c) => (
             <li key={c}>{c}</li>
@@ -559,7 +567,6 @@ function TwoFactorSection() {
   } else if (!status.data.enabled) {
     body = (
       <form className="space-y-3" onSubmit={start}>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("twoFactor.intro")}</p>
         <p className="text-sm">{t("twoFactor.off")}</p>
         {passwordField}
         <ErrorText error={error} />
@@ -587,7 +594,7 @@ function TwoFactorSection() {
     );
   }
   return (
-    <Section title={t("twoFactor.title")} id="two-factor">
+    <Section title={t("twoFactor.title")} more={t("twoFactor.intro")} id="two-factor">
       {body}
     </Section>
   );
@@ -644,7 +651,7 @@ function ThemeSection() {
     await refresh();
   };
   return (
-    <Section title={t("account.appearance")} id="appearance">
+    <Section title={t("account.appearance")} more={t("account.themeHelp")} id="appearance">
       <div role="radiogroup" aria-label={t("account.theme")} className="grid grid-cols-3 gap-2">
         {THEMES.map((th) => (
           <button
@@ -662,15 +669,18 @@ function ThemeSection() {
           </button>
         ))}
       </div>
-      <p className="mt-2 text-xs text-neutral-500">{colorTheme ? <Rich text={t("themes.inUse", { name: colorTheme.name })} /> : t("account.themeHelp")}</p>
+      {colorTheme && (
+        <p className="mt-2 text-xs text-neutral-500">
+          <Rich text={t("themes.inUse", { name: colorTheme.name })} />
+        </p>
+      )}
       {/* The tab bar is only on wide screens. */}
       <CheckSetting
         small
         plain
         className="mt-5 max-md:hidden"
         label={t("tabs.setting")}
-        help={t("tabs.help")}
-        more={t("tabs.helpMore")}
+        more={t("tabs.help")}
         checked={tabs.enabled}
         onChange={(e) => setTabsEnabled(e.target.checked)}
         data-tabs-setting
@@ -681,7 +691,7 @@ function ThemeSection() {
           plain
           className="mt-4"
           label={t("journal.setting")}
-          help={t("journal.settingHelp")}
+          more={t("journal.settingHelp")}
           checked={dailyNotes.enabled}
           onChange={(e) => void dailyNotes.setEnabled(e.target.checked)}
           data-daily-notes-setting
@@ -693,7 +703,7 @@ function ThemeSection() {
           plain
           className="mt-4"
           label={t("graph.localSetting")}
-          help={t("graph.localSettingHelp")}
+          more={t("graph.localSettingHelp")}
           checked={localGraph.enabled}
           onChange={(e) => void localGraph.setEnabled(e.target.checked)}
           data-local-graph-setting
@@ -704,8 +714,7 @@ function ThemeSection() {
         plain
         className="mt-4"
         label={t("account.nameNewPages")}
-        help={t("account.nameNewPagesHelp")}
-        more={t("account.nameNewPagesMore")}
+        more={t("account.nameNewPagesHelp")}
         checked={nameNewPages.enabled}
         onChange={(e) => void nameNewPages.setEnabled(e.target.checked)}
         data-name-new-pages-setting
@@ -716,8 +725,7 @@ function ThemeSection() {
           plain
           className="mt-4"
           label={t("account.fullWidthPages")}
-          help={t("account.fullWidthPagesHelp")}
-          more={t("account.fullWidthPagesMore")}
+          more={t("account.fullWidthPagesHelp")}
           checked={user?.fullWidthPages === true}
           onChange={(e) => void setFullWidthPages(e.target.checked)}
           data-full-width-pages-setting
@@ -729,7 +737,7 @@ function ThemeSection() {
           plain
           className="mt-4"
           label={t("history.blockRestoreSetting")}
-          help={t("history.blockRestoreSettingHelp")}
+          more={t("history.blockRestoreSettingHelp")}
           checked={user?.blockRestore !== false}
           onChange={(e) => void setBlockRestore(e.target.checked)}
           data-block-restore-setting
@@ -740,14 +748,15 @@ function ThemeSection() {
         plain
         className="mt-4"
         label={t("pdf.previewSetting")}
-        help={t("pdf.previewSettingHelp")}
+        more={t("pdf.previewSettingHelp")}
         checked={user?.pdfPreview !== false}
         onChange={(e) => void setPdfPreview(e.target.checked)}
         data-pdf-preview-setting
       />
       <div className="mt-4 text-sm" data-page-properties-setting>
-        <span id="page-properties-label">{t("account.pageProperties")}</span>
-        <span className="mt-0.5 block text-xs text-neutral-500">{t("account.pagePropertiesHelp")}</span>
+        <WithHelp about={t("account.pageProperties")} more={t("account.pagePropertiesHelp")}>
+          <span id="page-properties-label">{t("account.pageProperties")}</span>
+        </WithHelp>
         <PagePropertiesChoice labelledBy="page-properties-label" className="mt-2" />
       </div>
     </Section>
@@ -798,8 +807,7 @@ function DemoSection() {
   const refresh = useRefreshPages();
   const [busy, setBusy] = useState(false);
   return (
-    <Section title={t("account.demo")} id="demo">
-      <p className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">{t("account.demoHelp")}</p>
+    <Section title={t("account.demo")} more={t("account.demoHelp")} id="demo">
       <Button
         disabled={busy}
         onClick={async () => {
@@ -834,7 +842,6 @@ function ImportSection() {
       ))}
       id="import"
     >
-      <p className="mb-5 text-sm text-neutral-600 dark:text-neutral-400">{t("account.importIntro")}</p>
       <div className="space-y-6">
         <FileImportSection />
         <NotionImport />
@@ -879,8 +886,8 @@ function DiagnosticsSection() {
   const [log, setLog] = useState(readStartupLog);
   const [copied, setCopied] = useState(false);
   return (
-    <Section title={t("diagnostics.title")} id="diagnostics">
-      <p className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">{t("diagnostics.help")}</p>
+    <Section title={t("diagnostics.title")} more={t("diagnostics.help")} id="diagnostics">
+      <p className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">{t("diagnostics.line")}</p>
       {log.length === 0 ? (
         <p className="text-sm text-neutral-500">{t("diagnostics.empty")}</p>
       ) : (
@@ -980,8 +987,10 @@ function DeleteSection() {
       <div className="space-y-8">
         {owned.length > 0 && (
           <form className="space-y-3" onSubmit={empty}>
-            <h3 className="font-semibold">{t("account.emptySpace")}</h3>
-            <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("account.emptySpaceHelp")}</p>
+            <WithHelp about={t("account.emptySpace")} more={t("account.emptySpaceHelp")}>
+              <h3 className="font-semibold">{t("account.emptySpace")}</h3>
+            </WithHelp>
+            <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("account.emptySpaceLine")}</p>
             <Select
               value={space?.id ?? ""}
               onChange={(e) => {
@@ -1019,8 +1028,10 @@ function DeleteSection() {
         )}
 
         <form className="space-y-3" onSubmit={deleteAccount}>
-          <h3 className="font-semibold">{t("account.deleteAccount")}</h3>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("account.deleteAccountHelp")}</p>
+          <WithHelp about={t("account.deleteAccount")} more={t("account.deleteAccountHelp")}>
+            <h3 className="font-semibold">{t("account.deleteAccount")}</h3>
+          </WithHelp>
+          <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("account.deleteAccountLine")}</p>
           <Field
             label={t("account.currentPassword")}
             type="password"

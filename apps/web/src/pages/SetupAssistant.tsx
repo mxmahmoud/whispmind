@@ -21,6 +21,7 @@ import { currentLocale, t, type Locale, type MessageKey, type SetupStatus } from
 import { api } from "../lib/api";
 import { setLocale } from "../lib/i18n";
 import { onboardingKey, useOnboarding } from "../lib/onboarding";
+import { LineWithHelp } from "../components/HelpSign";
 import { Button, LanguageSelect, Rich } from "../components/ui";
 import { PasskeysPanel } from "../components/Passkeys";
 import { MailAdmin } from "./MailAdmin";
@@ -105,7 +106,7 @@ const STEPS: Step[] = [
             </Fact>
           </ul>
           <p className="mt-2 text-xs text-neutral-500">
-            <Rich text={t("setupWizard.welcome.envHelp")} />
+            <LineWithHelp about={t("setupWizard.welcome.server")} text={t("setupWizard.welcome.envLine")} more={<Rich text={t("setupWizard.welcome.envHelp")} />} />
           </p>
         </Panel>
       </div>
@@ -324,9 +325,7 @@ export function SetupAssistantPage() {
             {t("setupWizard.progress", { step: index + 1, count: steps.length })}
           </p>
           <h1 className="text-2xl font-bold">{t(step.title)}</h1>
-          <p className="mt-2 mb-6 max-w-2xl text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-            <Rich text={t(step.intro)} />
-          </p>
+          <p className="mt-2 mb-6 max-w-2xl text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">{t(step.intro)}</p>
 
           {s && step.id === "done" ? (
             <Summary status={s} steps={steps} onGo={go} />

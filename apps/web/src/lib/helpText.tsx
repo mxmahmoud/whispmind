@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import type { PluginSetting } from "@whispmind/shared";
 
-/** As long as this, a help text stays in sight as a whole: behind the sign it would save no line. */
+/** As long as this, the help of a plugin's setting stays in sight as a whole, unless the plugin gives a `line`. */
 const WHOLE = 140;
 
 /** Where a sentence may end: a full stop and the like, with something after it that doesn't go on in small letters. */
@@ -32,4 +33,14 @@ export function linked(text: string): ReactNode {
       part
     ),
   );
+}
+
+/** The parts of a form: each begins at a setting with a heading, and what is rarely needed stands at its end. */
+export function sectionsOf(settings: PluginSetting[]) {
+  const parts: { first: PluginSetting; usual: PluginSetting[]; rare: PluginSetting[] }[] = [];
+  for (const s of settings) {
+    if (s.section || !parts.length) parts.push({ first: s, usual: [], rare: [] });
+    parts.at(-1)![s.rare ? "rare" : "usual"].push(s);
+  }
+  return parts;
 }

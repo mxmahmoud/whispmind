@@ -8,6 +8,7 @@ import { keys } from "../lib/queries";
 import { inBrackets, pageRoleLabel, workspaceRoleLabel } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { Avatar } from "../components/Avatar";
+import { WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Field, Select } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
 import { dirFor } from "../lib/direction";
@@ -37,8 +38,9 @@ export function GroupsAdmin() {
 
   return (
     <section data-groups-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("group.adminTitle")}</h2>
-      <p className="mb-3 text-sm text-neutral-500">{t("group.adminHelp")}</p>
+      <WithHelp about={t("group.adminTitle")} more={t("group.adminHelp")} className="mb-2">
+        <h2 className="text-lg font-semibold">{t("group.adminTitle")}</h2>
+      </WithHelp>
       <form
         className="mb-4 flex flex-wrap items-end gap-2"
         onSubmit={(e) => {

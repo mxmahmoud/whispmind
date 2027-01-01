@@ -13,7 +13,7 @@ vi.hoisted(() => {
 import { AutomationsBrought, downloadTemplate, RoutinesNotInFile, uploadTemplateFile } from "../src/components/TemplateGallery";
 
 const shown = (paused: number, left: number) =>
-  [...renderToStaticMarkup(createElement(AutomationsBrought, { paused, left, onClose: () => {} })).matchAll(/<p[^>]*>([^<]*)<\/p>/g)].map((m) => m[1]);
+  [...renderToStaticMarkup(createElement(AutomationsBrought, { paused, left, onClose: () => {} })).matchAll(/<p[^>]*>([^<]*)<\/p>/g)].map((m) => m[1]!.replaceAll("&#x27;", "'"));
 
 afterEach(() => setLocaleResolver(() => "en"));
 

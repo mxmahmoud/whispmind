@@ -65,7 +65,7 @@ export function PasskeysPanel() {
 
   return (
     <div className="space-y-3" data-passkeys>
-      <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("passkeys.intro")}</p>
+      <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("passkeys.line")}</p>
       {status.data.passkeys.length > 0 ? (
         <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {status.data.passkeys.map((p) => (
