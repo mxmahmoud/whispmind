@@ -95,3 +95,30 @@ it("says of a connection that it works without the person, once they ticked that
   expect(sent[1]).toEqual({ url: "/api/tokens/new", unattended: false });
   expect(tools("new")!.textContent).not.toContain(" · ");
 });
+
+it("keeps what was ticked just before, while the answers take their time", async () => {
+  const answers: (() => void)[] = [];
+  const now = fetch as unknown as (url: string, init?: object) => Promise<Response>;
+  vi.stubGlobal("fetch", async (url: string, init?: { method?: string }) => {
+    if (init?.method === "PATCH") await new Promise<void>((resolve) => answers.push(resolve));
+    return now(url, init);
+  });
+  await drawApp(<ApiTokens />, "/account");
+  await pass(100);
+  await act(async () => press(tools("new")!.all().find((node) => node.nodeName === "BUTTON")!));
+  const boxes = () => tools("new")!.all().filter((node) => propsOf(node)["data-tool-group"]);
+  const choose = (at: number) => act(async () => (propsOf(boxes()[at]).onChange as (e: object) => void)({ target: { checked: true } }));
+  await choose(1);
+  // It shows before the server has answered.
+  expect(boxes().map((box) => propsOf(box).checked)).toEqual([true, true, false, false, false]);
+  await choose(2);
+  // One after the other, or the first could be written last.
+  expect(answers).toHaveLength(1);
+  for (const at of [0, 1]) {
+    await act(async () => answers[at]!());
+    await pass(100);
+    expect(boxes().map((box) => propsOf(box).checked)).toEqual([true, true, true, false, false]);
+  }
+  expect(sent.map(({ toolGroups }) => toolGroups)).toEqual([["pages", "databases"], ["pages", "databases", "dashboards"]]);
+  expect(tokens[1]!.toolGroups).toEqual(["pages", "databases", "dashboards"]);
+});
