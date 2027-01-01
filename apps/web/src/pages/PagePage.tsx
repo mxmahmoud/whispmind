@@ -725,11 +725,12 @@ function TemplateBanner({ page, canEdit }: { page: PageDetail; canEdit: boolean 
   return (
     <>
       <div
-        className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+        className="mt-3 flex flex-wrap items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
         data-template-banner
       >
         <LayoutTemplate size={16} className="mt-0.5 shrink-0" />
-        <span className="min-w-0 flex-1">
+        {/* On a phone, the button goes below the text. */}
+        <span className="min-w-0 flex-1 basis-52">
           {database ? (
             <>
               {t("template.rowBanner", { database: pageTitle(database.title) })}{" "}
