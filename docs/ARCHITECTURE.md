@@ -45,7 +45,9 @@ built web app, the API under `/api`, the collaborative editing websocket and the
 
 Routes are thin on purpose: the same modules are called by the REST API, the MCP server (`mcp.ts`), buttons, routines
 and plugins. Beside `mcp.ts`, `mcp-formats.ts` says what its larger settings look like, `mcp-parts.ts` gives long answers
-in parts, and `mcp-groups.ts` names the tools of each group.
+in parts, `mcp-groups.ts` names the tools of each group, `mcp-outputs.ts` says what answers look like for programs,
+`mcp-resources.ts` and `mcp-prompts.ts` offer pages to pick and commands, and `mcp-ask.ts` asks the person before what
+can't be undone.
 
 ## Who can see what
 

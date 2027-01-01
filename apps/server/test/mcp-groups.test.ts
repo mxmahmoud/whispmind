@@ -92,7 +92,7 @@ describe("a connection with some of the groups", () => {
 
   it("is given a list that is much shorter", async () => {
     const size = async (groups: ToolGroup[]) => JSON.stringify((await (await connect((await make({ toolGroups: groups })).token)).client.listTools()).tools).length;
-    for (const group of TOOL_GROUPS) expect(await size([group]), group).toBeLessThan(62_000);
+    for (const group of TOOL_GROUPS) expect(await size([group]), group).toBeLessThan(64_000);
   });
 });
 

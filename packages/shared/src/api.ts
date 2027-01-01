@@ -19,6 +19,8 @@ export interface ApiToken {
   readOnly: boolean;
   /** The groups of tools an agent is offered with it; null for all of them, those of later versions too. A token that only reads has all that read. */
   toolGroups: ToolGroup[] | null;
+  /** An agent works with it while nobody is there: the person isn't asked before what can't be undone, and the agent's word is enough. */
+  unattended: boolean;
   /** Given to an app connected with OAuth (such as a Claude connector), which renews it by itself. */
   app: boolean;
   expiresAt: string | null;
@@ -40,8 +42,9 @@ export const createApiTokenInput = z.object({
 });
 export type CreateApiTokenInput = z.infer<typeof createApiTokenInput>;
 
-/** What can be changed of a token that is there: what an agent is offered, not what it may do. */
-export const updateApiTokenInput = z.object({ toolGroups }).strict();
+/** What can be changed of a token that is there: what an agent is offered and whether the person is asked, not what it may do. */
+export const updateApiTokenInput = z.object({ toolGroups: toolGroups.optional(), unattended: z.boolean().optional() }).strict();
+export type UpdateApiTokenInput = z.infer<typeof updateApiTokenInput>;
 
 /** Something an app or agent changed with one of the user's tokens. */
 export interface AgentActivity {

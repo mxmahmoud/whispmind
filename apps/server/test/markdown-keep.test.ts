@@ -135,7 +135,7 @@ describe("a page written back from its Markdown", () => {
     const before = blocks();
     const res = await change("Red line", "Red lines");
     expect(code(res)).toEqual([409, "content_loss"]);
-    expect(res.json().details).toEqual({ blocks: [{ type: "paragraph", preview: "Red line" }] });
+    expect(res.json().details).toEqual({ blocks: [{ type: "paragraph", preview: "Red line" }], total: 1 });
     expect(res.json().message).toContain('paragraph ("Red line"). Nothing was written.');
     expect((await put("Only this")).json().details.blocks.map((b: { type: string }) => b.type)).toEqual(["paragraph", "columns"]);
     expect(blocks()).toEqual(before);

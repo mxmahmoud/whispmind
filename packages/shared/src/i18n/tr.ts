@@ -2953,10 +2953,51 @@ export const tr: Catalogue = {
   "mcp.address": "Sunucu adresi",
   "mcp.agent": "Ajanınız",
   "mcp.agentOther": "Başka bir ajan",
+  "mcp.ask.column": {
+    one: "“{database}” içindeki “{name}” sütunu, {count} değeriyle birlikte silinsin mi? Bu işlem geri alınamaz.",
+    other: "“{database}” içindeki “{name}” sütunu, {count} değeriyle birlikte silinsin mi? Bu işlem geri alınamaz.",
+  },
+  "mcp.ask.file": "“{page}” sayfasındaki “{name}” dosyası silinsin mi? Bu işlem geri alınamaz.",
+  "mcp.ask.links": {
+    one: "“{database}” içindeki {names} sütunları, {count} kaydın bağlantılarıyla birlikte silinsin mi? Bu işlem geri alınamaz.",
+    other: "“{database}” içindeki {names} sütunları, {count} kaydın bağlantılarıyla birlikte silinsin mi? Bu işlem geri alınamaz.",
+  },
+  "mcp.ask.merge": {
+    one: "“{database}” içindeki “{column}” sütununda {names} yerine “{into}” yazılsın mı? Bu, {count} kaydı değiştirir ve geri alınamaz.",
+    other: "“{database}” içindeki “{column}” sütununda {names} yerine “{into}” yazılsın mı? Bu, {count} kaydı değiştirir ve geri alınamaz.",
+  },
+  "mcp.ask.move": {
+    one: "“{name}”, “{from}” alanından “{to}” alanına taşınsın mı?",
+    other: "“{name}”, altındaki her şeyle birlikte ({count} sayfa) “{from}” alanından “{to}” alanına taşınsın mı?",
+  },
+  "mcp.ask.name": "“{name}”",
+  "mcp.ask.options": {
+    one: "“{database}” içindeki “{column}” sütununun seçeneklerinden {names} kaldırılsın mı? {count} kayıtta bu seçili ve silinecek. Bu işlem geri alınamaz.",
+    other: "“{database}” içindeki “{column}” sütununun seçeneklerinden {names} kaldırılsın mı? {count} kayıtta bu seçili ve silinecek. Bu işlem geri alınamaz.",
+  },
+  "mcp.ask.public": "Ayrıca herkese açık olur: Altına taşınacağı sayfanın herkese açık bir bağlantısı var.",
+  "mcp.ask.restore": {
+    one: "“{database}” içindeki “{column}” sütunu dönüştürülmeden önceki hâline getirilsin mi? O zamandan beri {count} kayda girilenler silinir. Bu işlem geri alınamaz.",
+    other: "“{database}” içindeki “{column}” sütunu dönüştürülmeden önceki hâline getirilsin mi? O zamandan beri {count} kayda girilenler silinir. Bu işlem geri alınamaz.",
+  },
+  "mcp.ask.rewrite": {
+    one: "“{page}” yeniden yazılsın mı? {count} bölüm, düz metnin taşıyamadığı renk, dosya ya da grafik gibi şeyleri kaybeder. Önceki sürüm sayfanın geçmişinde kalır.",
+    other: "“{page}” yeniden yazılsın mı? {count} bölüm, düz metnin taşıyamadığı renk, dosya ya da grafik gibi şeyleri kaybeder. Önceki sürüm sayfanın geçmişinde kalır.",
+  },
+  "mcp.ask.routine": "“{database}” içindeki “{name}” rutini silinsin mi? Bu işlem geri alınamaz.",
+  "mcp.ask.view": "“{database}” içindeki “{name}” görünümü silinsin mi? Bu işlem geri alınamaz.",
   "mcp.docs": "Kılavuz",
   "mcp.intro":
     "Claude gibi bir yapay zekâ asistanının, seçtiğiniz alanlarda sizin adınıza Whispmind'da arama yapmasına, okumasına ve yazmasına izin verin.",
   "mcp.notHttps": "Bu adres HTTPS kullanmıyor, bu yüzden {name} ona ulaşamaz. Kendi ağınızdaki bir ajan ise bir jetonla ulaşabilir.",
+  "mcp.prompt.file_inbox": "Gelen kutumu düzenle",
+  "mcp.prompt.file_inboxHelp": "Gelen kutusundaki her not için bir yer önerir, onaylarsanız taşır",
+  "mcp.prompt.plan_day": "Günümü planla",
+  "mcp.prompt.plan_dayHelp": "Bugün yapılacaklar ve gecikenler, mantıklı bir sırayla",
+  "mcp.prompt.table_from_text": "Bundan bir tablo yap",
+  "mcp.prompt.table_from_textHelp": "Sohbetteki bir listeyi ya da metni, sütunları onaylamanızdan sonra veritabanına dönüştürür",
+  "mcp.prompt.weekly_review": "Haftama geri bak",
+  "mcp.prompt.weekly_reviewHelp": "Neler değişti, neler hâlâ açık ve sırada ne var",
   "mcp.public": "{name}, üreticisinin sunucularından bağlanır: bu adrese internetten HTTPS ile ulaşılabilmelidir.",
   "mcp.steps.chatgpt":
     "ChatGPT'nin web sürümünde “Plugins” bölümünü açın, + ve “Add custom MCP server” seçeneklerini seçip adresi yapıştırın. Ardından Whispmind size hangi alanlara erişebileceğini sorar. OpenAI bunu Business, Enterprise ve Edu ile sunuyor.",
@@ -4647,6 +4688,8 @@ export const tr: Catalogue = {
   "tokens.tools.routinesHelp": "Kurma, değiştirme ve duraklatma, şablon yineleme",
   "tokens.toolsHelp":
     "Daha az araçla bir ajan daha hızlı çalışır ve daha az hata yapar. Bu bir kilit değildir: Jeton, API üzerinden alanlarının ve erişiminin izin verdiği her şeyi yine yapabilir.",
+  "tokens.unattended": "Bensiz çalışır",
+  "tokens.unattendedHelp": "Kapalıyken, soru gösterebilen bir uygulama bir şeyi kalıcı olarak silmeden ya da bir sayfayı başka bir alana taşımadan önce size sorar. Kimsenin izlemediği çalıştırmalar için açın: Uygulama o zaman kendi karar verir.",
   "toolbar.bulletList": "Madde işaretli liste",
   "toolbar.done": "Klavyeyi kapat",
   "toolbar.heading": "Başlık",

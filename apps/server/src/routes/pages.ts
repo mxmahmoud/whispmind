@@ -34,6 +34,7 @@ import { siteInfo } from "../sites.js";
 import { getInstanceSettings } from "../settings.js";
 import { attachments, effectivePagePermissions, groups, invitations, pageGroupPermissions, pagePermissions, pages, publicLinks, users } from "../db/schema.js";
 import { findGroup, groupMemberIds, memberCounts, requireGroup } from "../groups.js";
+import { assertConfirmed, removalGuard } from "../property-guard.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import {
   CAN_CREATE_ROOT_PAGES,
@@ -54,7 +55,7 @@ import { COVER_IMAGE_TYPES, READ_AGAIN_HEADER, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree, copyTreeCounted } from "../templates.js";
 import { oneCallAtATime } from "../image-import.js";
-import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
+import { isSyncedSpace, moveSubtreeToSpace, pagesMoving, subtreeIds } from "../spaces-move.js";
 import { deleteForGood, restoreFromTrash, unlinkDeleted } from "../trash.js";
 import { limitRemindersIn, syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
@@ -546,6 +547,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       requireWorkspaceRole(db, user.id, page.workspaceId, CAN_CREATE_ROOT_PAGES);
     }
     const ids = crossing ? subtreeIds(db, page) : [];
+    const guard = crossing ? removalGuard(req.query) : null;
+    if (guard) {
+      // Under a page with a public link it gets public itself.
+      const getsPublic = !!input.parentId && isPublic(db, getChain(db, input.parentId)) && !isPublic(db, oldChain);
+      assertConfirmed(guard, { name: page.title, pages: pagesMoving(db, page.id), from, to, ...(getsPublic ? { public: true } : {}) });
+    }
     const home = homePageOf(db, user.id);
     db.transaction((tx) => {
       if (crossing) {

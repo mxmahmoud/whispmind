@@ -10,14 +10,14 @@ vi.hoisted(() => {
   g.window = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false, addEventListener: () => {} }) });
 });
 
-import { t, type ApiToken, type ToolGroup } from "@whispmind/shared";
+import { t, type ApiToken, type UpdateApiTokenInput } from "@whispmind/shared";
 import { ApiTokens } from "../src/components/ApiTokens";
 import { press, propsOf } from "./fakeDom";
 import { drawApp, find, pass, setup, teardown } from "./liveStandIn";
 
 let tokens: ApiToken[];
-let sent: { url: string; toolGroups: ToolGroup[] }[];
-const token = (id: string, more: Partial<ApiToken>): ApiToken => ({ id, name: id, prefix: "nt_1234", workspaceIds: ["s"], readOnly: false, toolGroups: null, app: true, expiresAt: null, lastUsedAt: null, createdAt: "2027-01-04T09:00:00.000Z", ...more });
+let sent: ({ url: string } & UpdateApiTokenInput)[];
+const token = (id: string, more: Partial<ApiToken>): ApiToken => ({ id, name: id, prefix: "nt_1234", workspaceIds: ["s"], readOnly: false, toolGroups: null, unattended: false, app: true, expiresAt: null, lastUsedAt: null, createdAt: "2027-01-04T09:00:00.000Z", ...more });
 
 beforeEach(() => {
   setup();
@@ -27,9 +27,9 @@ beforeEach(() => {
   const json = (answer: object) => new Response(JSON.stringify(answer), { headers: { "content-type": "application/json" } });
   vi.stubGlobal("fetch", async (url: string, init?: { method?: string; body?: string }) => {
     if (init?.method === "PATCH") {
-      const { toolGroups } = JSON.parse(init.body!) as { toolGroups: ToolGroup[] };
-      sent.push({ url, toolGroups });
-      tokens = tokens.map((one) => (url.endsWith(one.id) ? { ...one, toolGroups } : one));
+      const change = JSON.parse(init.body!) as UpdateApiTokenInput;
+      sent.push({ url, ...change });
+      tokens = tokens.map((one) => (url.endsWith(one.id) ? { ...one, ...change } : one));
       return json({});
     }
     if (url.startsWith("/api/tokens")) return json({ tokens });
@@ -38,10 +38,11 @@ beforeEach(() => {
 });
 afterEach(teardown);
 
+const tools = (id: string) => find("[data-api-tokens]")!.all().find((node) => propsOf(node)["data-token"] === id)!.all().find((node) => propsOf(node)["data-token-tools"] !== undefined);
+
 it("says what each offers to an agent, and changes it", async () => {
   await drawApp(<ApiTokens />, "/account");
   await pass(100);
-  const tools = (id: string) => find("[data-api-tokens]")!.all().find((node) => propsOf(node)["data-token"] === id)!.all().find((node) => propsOf(node)["data-token-tools"] !== undefined);
   expect(tools("old")!.textContent).toContain(t("tokens.tools.all"));
   expect(tools("new")!.textContent).toMatch(/^Tools for AI agents: Pages and rows /);
   // One that only reads gets all that reads.
@@ -64,4 +65,25 @@ it("says what each offers to an agent, and changes it", async () => {
   await pass(100);
   expect(sent).toHaveLength(2);
   expect(tools("new")!.textContent).toContain(t("tokens.pickTools"));
+});
+
+it("says of a connection that it works without the person, once they ticked that", async () => {
+  await drawApp(<ApiTokens />, "/account");
+  await pass(100);
+  await act(async () => press(tools("new")!.all().find((node) => node.nodeName === "BUTTON")!));
+  const box = () => tools("new")!.all().find((node) => propsOf(node)["data-token-unattended"] !== undefined)!;
+  const tick = (checked: boolean) => act(async () => (propsOf(box()).onChange as (e: object) => void)({ target: { checked } }));
+  expect(propsOf(box()).checked).toBe(false);
+  // What it does is about things that can't be undone: in full sight, not behind a sign.
+  expect(tools("new")!.textContent).toContain(t("tokens.unattendedHelp"));
+  await tick(true);
+  await pass(100);
+  expect(sent).toEqual([{ url: "/api/tokens/new", unattended: true }]);
+  expect(propsOf(box()).checked).toBe(true);
+  expect(tools("new")!.textContent).toMatch(/^Tools for AI agents: Pages and rows · Works without me /);
+  expect(tools("old")!.textContent).not.toContain(t("tokens.unattended"));
+  await tick(false);
+  await pass(100);
+  expect(sent[1]).toEqual({ url: "/api/tokens/new", unattended: false });
+  expect(tools("new")!.textContent).not.toContain(" · ");
 });

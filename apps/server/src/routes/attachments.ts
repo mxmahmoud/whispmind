@@ -10,6 +10,7 @@ import { attachments, pages } from "../db/schema.js";
 import { CONTENT_FIELD, editContent, readContent } from "../collab.js";
 import { MAX_TEXT } from "../extract.js";
 import { importCaller } from "../image-import.js";
+import { assertConfirmed, removalGuard } from "../property-guard.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { assertUnlocked, isLocked } from "../locks.js";
 import { getPageRole, pageReader, requirePageRole } from "../permissions.js";
@@ -88,6 +89,7 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
       throw new HttpError(409, "attachment_in_use", t("error.attachmentInUse", { count: uses.pageIds.size, pages: listText(names) }));
     }
     if (uses.elsewhere) throw new HttpError(409, "attachment_in_use", t("error.fileInUseElsewhere"));
+    assertConfirmed(removalGuard(req.query), { name: a.filename, page: page.title });
     await removeAttachment(req, a, page);
     return { ok: true, deleted: { id: a.id, filename: a.filename } };
   });

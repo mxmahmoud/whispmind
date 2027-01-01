@@ -402,7 +402,7 @@ export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNod
     const more = lost.length > NAMED ? `, and ${lost.length - NAMED} more` : "";
     const within = blocks.some((block) => block.hidden) ? " What they hold without any Markdown would be deleted with them." : "";
     const asDates = lost.some((i) => unsaid(current[i]!)) ? " A date is written as a link, [2027-01-08 09:00](date:2027-01-08T09:00): as words it would be no date any more." : "";
-    throw new HttpError(409, "content_loss", `Markdown can't write these blocks, and they would be lost or changed: ${blocks.map(lostName).join(", ")}${more}. Nothing was written.${within}${asDates} Keep their Markdown exactly as it was read, or send confirmLoss: true.`, { blocks });
+    throw new HttpError(409, "content_loss", `Markdown can't write these blocks, and they would be lost or changed: ${blocks.map(lostName).join(", ")}${more}. Nothing was written.${within}${asDates} Keep their Markdown exactly as it was read, or send confirmLoss: true.`, { blocks, total: lost.length });
   }
 
   /** What stands at each place of the new text, or right before it: a stored block by its place in `current`. */

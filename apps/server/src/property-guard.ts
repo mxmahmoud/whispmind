@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { atLeast, filterGroupLeaves, isFilterGroup, formulaReferences, parseFormula, type DatabaseProperty, type FilterNode, type FormulaNode } from "@whispmind/shared";
-import { databaseProperties, pages } from "./db/schema.js";
+import { databaseProperties, pages, propertySnapshots } from "./db/schema.js";
 import type { Db } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { getChain, getPageRole, isTrashed } from "./permissions.js";
@@ -14,7 +14,7 @@ export interface PropertyDependent {
   type: "formula" | "rollup";
 }
 
-/** Guard options requested by a caller (MCP) on native property removal; absent for ordinary native requests. */
+/** Guard options requested by a caller (MCP) on a removal, a merge or a move; absent for ordinary native requests. */
 export interface RemovalGuard {
   confirm: boolean;
 }
@@ -91,12 +91,17 @@ export function propertyDependents(db: Db, databaseId: string, prop: DatabasePro
   return out;
 }
 
-const isHeld = (v: unknown): boolean => v !== null && v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length);
+/** Whether a cell with this in it holds anything. */
+export const isHeld = (v: unknown): boolean => v !== null && v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length);
 
-/** Rows holding a value for `prop` (restricted to `optionIds` when given). */
-export function rowsWithValues(db: Db, databaseId: string, prop: DatabaseProperty, optionIds?: Set<string>): number {
+/** Rows holding a value for `prop` (restricted to `optionIds` when given), or named in `also`. */
+export function rowsWithValues(db: Db, databaseId: string, prop: DatabaseProperty, optionIds?: Set<string>, also?: ReadonlySet<string>): number {
   let count = 0;
   for (const row of listRowPages(db, databaseId)) {
+    if (also?.has(row.id)) {
+      count++;
+      continue;
+    }
     const v = (row.props as Record<string, unknown> | null)?.[prop.id];
     if (!isHeld(v)) continue;
     if (optionIds && !(Array.isArray(v) ? v : [v]).some((x) => typeof x === "string" && optionIds.has(x))) continue;
@@ -110,8 +115,10 @@ export function rowsWithValues(db: Db, databaseId: string, prop: DatabasePropert
  * Dependents the caller cannot read (or that are outside the token's scope) are counted, never named.
  */
 export function assertRemovable(db: Db, userId: string, databaseId: string, prop: DatabaseProperty, guard: RemovalGuard, removedOptions?: Set<string>) {
+  // What a conversion cleared can be put back while the column is there: it is lost with the column, like the values of now.
+  const before = removedOptions ? undefined : new Set(db.select({ cells: propertySnapshots.cells }).from(propertySnapshots).where(eq(propertySnapshots.propertyId, prop.id)).all().flatMap(({ cells }) => Object.keys(cells)));
   // Removing options no row uses changes no calculated result.
-  const count = rowsWithValues(db, databaseId, prop, removedOptions);
+  const count = rowsWithValues(db, databaseId, prop, removedOptions, before);
   if (!removedOptions || count) {
     const dependents = propertyDependents(db, databaseId, prop);
     if (dependents.length) {
@@ -123,19 +130,27 @@ export function assertRemovable(db: Db, userId: string, databaseId: string, prop
     }
   }
   if (count && !guard.confirm) {
-    throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} values that would be erased. Repeat with confirm: true to remove them.`);
+    throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} values that would be erased${before?.size ? ", counting those that its conversion cleared and that can still be put back" : ""}. Repeat with confirm: true to remove them.`, { rows: count });
   }
 }
 
 /**
- * Refuses a guarded removal of the columns of sub-items or dependencies (`pair`) while calculations depend on one of them, or while
+ * Refuses, until it is confirmed, what can't be undone or shows a page to others, where the caller asked for that; `about` says what it
+ * is, for a question to the person. Called last, once all else allows it: nobody is asked about what is refused anyway.
+ */
+export function assertConfirmed(guard: RemovalGuard | null, about: Record<string, unknown>) {
+  if (guard && !guard.confirm) throw new HttpError(409, "not_confirmed", "Nothing was done yet: this has to be confirmed. Repeat with confirm=true.", about);
+}
+
+/**
+ * Refuses a guarded removal of the columns of sub-items, dependencies or both (`pair`) while calculations depend on one of them, or while
  * rows are linked by them without confirmation.
  */
 export function assertStructureRemovable(db: Db, userId: string, databaseId: string, pair: DatabaseProperty[], guard: RemovalGuard) {
   for (const prop of pair) assertRemovable(db, userId, databaseId, prop, { confirm: true });
   const count = listRowPages(db, databaseId).filter((row) => pair.some((prop) => isHeld((row.props as Record<string, unknown> | null)?.[prop.id]))).length;
   if (count && !guard.confirm) {
-    const names = pair.map(({ name }) => `"${name}"`).join(" and ");
-    throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} links in ${names} that would be erased for good. Repeat with confirm: true to remove them.`);
+    const names = new Intl.ListFormat("en").format(pair.map(({ name }) => `"${name}"`));
+    throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} links in ${names} that would be erased for good. Repeat with confirm: true to remove them.`, { rows: count, names: pair.map(({ name }) => name) });
   }
 }

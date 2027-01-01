@@ -275,11 +275,15 @@ describe("a large space", () => {
   it("is searched beyond the first fifty", async () => {
     const { does, refused } = await agent();
     for (let i = 0; i < 7; i++) await does("create_page", { spaceId: hotel, title: `Towel ${i}` });
-    const ids = (found: { id: string }[]) => found.map((r) => r.id);
+    const ids = ({ results }: { results: { id: string }[] }) => results.map((r) => r.id);
     const all = ids(await does("search", { query: "towel" }));
     expect(all).toHaveLength(7);
     expect([...ids(await does("search", { query: "towel", limit: 3 })), ...ids(await does("search", { query: "towel", limit: 3, offset: 3 })), ...ids(await does("search", { query: "towel", limit: 3, offset: 6 }))]).toEqual(all);
-    expect(await does("search", { query: "towel", offset: 7 })).toEqual([]);
+    expect(await does("search", { query: "towel", offset: 7 })).toEqual({ results: [] });
+    // Where to go on is said while there may be more.
+    const parts: (number | undefined)[] = [];
+    for (let offset: number | undefined = 0; offset !== undefined; parts.push(offset)) offset = (await does("search", { query: "towel", limit: 3, offset })).nextOffset;
+    expect(parts).toEqual([3, 6, undefined]);
     expect(ids(await does("search", { spaceId: hotel, offset: 2 }))).toEqual(ids(await does("search", { spaceId: hotel })).slice(2));
     expect(await refused("search", { query: "towel", offset: 1001 })).toContain("at offset");
   });

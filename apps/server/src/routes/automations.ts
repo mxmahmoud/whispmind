@@ -34,6 +34,7 @@ import {
 import { z } from "zod";
 import { spacesForLater } from "../api-tokens.js";
 import { automationRuns, automations } from "../db/schema.js";
+import { assertConfirmed, removalGuard } from "../property-guard.js";
 import { forbidden, HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
@@ -637,6 +638,7 @@ export const automationRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete<{ Params: { id: string } }>("/automations/:id", async (req) => {
     const { row: current } = own(requireUser(req), req.params.id, "delete");
+    assertConfirmed(removalGuard(req.query), { name: current.name });
     req.changedPage = current.databaseId;
     db.delete(automations).where(eq(automations.id, current.id)).run();
     // With the AI runs of its AI step: those not over are stopped.

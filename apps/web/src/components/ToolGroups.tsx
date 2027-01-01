@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { listText, t, TOOL_GROUPS, type ApiToken, type ToolGroup } from "@whispmind/shared";
+import { listText, t, TOOL_GROUPS, type ApiToken, type ToolGroup, type UpdateApiTokenInput } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { ErrorText } from "./ui";
 
@@ -31,18 +31,18 @@ export function ToolGroupChoice({ value, onChange }: { value: readonly ToolGroup
   );
 }
 
-/** The groups of a connection there is, in a line, and the way to change them. */
+/** The groups of a connection there is, in a line, and the way to change them, and whether the person is asked before what can't be undone. */
 export function TokenTools({ token }: { token: ApiToken }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const groups = token.toolGroups ?? TOOL_GROUPS;
 
-  async function choose(toolGroups: ToolGroup[]) {
-    if (!toolGroups.length) return setError(new Error(t("tokens.pickTools")));
+  async function change(body: UpdateApiTokenInput) {
+    if (body.toolGroups && !body.toolGroups.length) return setError(new Error(t("tokens.pickTools")));
     setError(null);
     try {
-      await api(`/tokens/${token.id}`, { method: "PATCH", body: { toolGroups } });
+      await api(`/tokens/${token.id}`, { method: "PATCH", body });
     } catch (err) {
       setError(err);
     }
@@ -51,14 +51,27 @@ export function TokenTools({ token }: { token: ApiToken }) {
 
   return (
     <div className="text-xs text-neutral-500" data-token-tools>
-      {token.toolGroups ? t("common.labelled", { label: t("tokens.tools"), value: listText(groups.map((group) => t(`tokens.tools.${group}`))) }) : t("tokens.tools.all")}{" "}
+      {token.toolGroups ? t("common.labelled", { label: t("tokens.tools"), value: listText(groups.map((group) => t(`tokens.tools.${group}`))) }) : t("tokens.tools.all")}
+      {token.unattended && ` · ${t("tokens.unattended")}`}{" "}
       <button type="button" className="text-blue-600 hover:underline dark:text-blue-400" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? t("common.close") : t("tokens.tools.change")}
       </button>
       {open && (
         <div className="mt-2 space-y-2 rounded-md border border-neutral-200 p-3 text-neutral-900 dark:border-neutral-800 dark:text-neutral-100">
-          <ToolGroupChoice value={groups} onChange={(next) => void choose(next)} />
+          <ToolGroupChoice value={groups} onChange={(toolGroups) => void change({ toolGroups })} />
           <p className="text-xs text-neutral-500">{t("tokens.tools.changed")}</p>
+          <label className="flex items-start gap-2 border-t border-neutral-200 pt-2 text-sm dark:border-neutral-800">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+              checked={token.unattended}
+              onChange={(e) => void change({ unattended: e.target.checked })}
+              data-token-unattended
+            />
+            <span>
+              {t("tokens.unattended")} <span className="block text-xs text-neutral-500">{t("tokens.unattendedHelp")}</span>
+            </span>
+          </label>
           <ErrorText error={error} />
         </div>
       )}
