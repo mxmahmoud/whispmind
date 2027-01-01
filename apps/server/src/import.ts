@@ -69,6 +69,26 @@ export function parseCsv(text: string, cut = false): string[][] {
   return rows;
 }
 
+/** How many lines of a file are looked through for its headers. */
+const HEADERS_WITHIN = 50;
+
+/**
+ * A CSV file from the line with its headers on, and how many lines stand above it: a bank often begins with some about the account. That
+ * line is the one with most of `headers`, those that whoever imports it has named; without any of them, it is the first.
+ */
+export function fromHeaders(text: string, headers: readonly string[]): { text: string; above: number } {
+  const wanted = new Set(headers.map((header) => header.trim().toLowerCase()));
+  let best = { at: 0, above: 0, found: 0 };
+  let at = 0;
+  for (let line = 0; wanted.size && line < HEADERS_WITHIN && at < text.length; line++) {
+    const end = text.slice(at).search(/\r\n?|\n|$/) + at;
+    const found = text.slice(at, end).split(/[,;\t]/).filter((field) => wanted.has(field.trim().replace(/^"|"$/g, "").trim().toLowerCase())).length;
+    if (found > best.found) best = { at, above: line, found };
+    at = end + (text.startsWith("\r\n", end) ? 2 : 1);
+  }
+  return { text: text.slice(best.at), above: best.above };
+}
+
 const IMPORTABLE = new Set([
   "title",
   "text",

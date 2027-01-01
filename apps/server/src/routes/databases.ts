@@ -119,7 +119,7 @@ import type { PageRole } from "@whispmind/shared";
 import type { Db, DbLike } from "../db/index.js";
 import { decode } from "../ai-web.js";
 import { fileStore } from "../files.js";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
+import { fromHeaders, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
 import { noteOrigin, noteOutside } from "../ai-outside.js";
 import { cellsChanged, expectedCells } from "../ai-undo.js";
@@ -1850,7 +1850,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const own = saysOwn(req, input.own);
     // An import may add columns and options: not into a locked database.
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
-    const csv = parseCsv(input.csv ?? (await attachedText(user.id, input.attachmentId!)));
+    const { text, above } = fromHeaders(input.csv ?? (await attachedText(user.id, input.attachmentId!)), Object.keys(input.columns ?? {}));
+    const csv = parseCsv(text);
     // Once more: reading the file took its time.
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     if (csv.length < 2) throw new HttpError(400, "empty_csv", t("error.emptyCsv"));
@@ -1929,6 +1930,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       ignoredColumns: plan.ignored,
       ...(dryRun || req.tokenScope
         ? {
+            ...(above ? { linesAbove: above } : {}),
             matchedColumns: Object.fromEntries(plan.matched.map(({ header, column }) => [header, column])),
             createdOptions: Object.fromEntries(plan.newOptions),
             droppedValues: Object.fromEntries(plan.dropped),
