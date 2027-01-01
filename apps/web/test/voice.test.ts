@@ -5365,6 +5365,46 @@ describe("the voice of the speech service", () => {
     expect(bodies).toEqual([{ text: "One moment.", stream: true }, { text: "Two tasks.", stream: true, model: "a/second:free" }, { text: "Another answer.", stream: true }]);
   });
 
+  it("is asked once for a short sentence that comes again and again, for some minutes, and again for another voice, and for one that broke off", async () => {
+    const often = { ...voice, speakHost: "often.example" };
+    const asked: string[] = [];
+    let by = "a/first:free";
+    let breaks = false;
+    const request: VoiceRequest = async (_, { body }) => {
+      asked.push((body as { text: string }).text);
+      const sound = new ReadableStream({ start: (to) => (to.enqueue(new Uint8Array(16_000)), breaks ? to.error(new TypeError("network error")) : to.close()) });
+      breaks = false;
+      return new Response(sound, { headers: { "x-voice-samples": "8000 1", "x-voice-model": encodeURIComponent(by) } });
+    };
+    const told = on();
+    const read = async (text: string, same: SameVoice = {}) => {
+      asked.length = 0;
+      let done = false;
+      const mouth = makeMouth(often, request, { ...told, onDone: () => (done = true) }, "en", same);
+      mouth.add([text]);
+      mouth.end();
+      await vi.advanceTimersByTimeAsync(50);
+      expect([done, told.onFallback.mock.calls.length]).toEqual([true, 0]);
+      return [asked.length, same.model];
+    };
+    const made = "Done. Say “undo” to take it back.";
+    expect(await read(made)).toEqual([1, "a/first:free"]);
+    expect(await read(made)).toEqual([0, "a/first:free"]);
+    // What stands before it was read by another one.
+    by = "a/second:free";
+    expect(await read(made, { model: "a/second:free" })).toEqual([1, "a/second:free"]);
+    expect(await read(made, { model: "a/second:free" })).toEqual([0, "a/second:free"]);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(await read(made)).toEqual([1, "a/second:free"]);
+    // A long one is hardly ever the same again, and is large.
+    const long = "Two tasks are left. ".repeat(8).trim();
+    expect([await read(long), await read(long)]).toEqual([[1, "a/second:free"], [1, "a/second:free"]]);
+    for (let n = 0; n < 12; n++) await read(`Number ${n}.`);
+    expect(await read(made)).toEqual([1, "a/second:free"]);
+    breaks = true;
+    expect([await read("Cut off."), await read("Cut off.")]).toEqual([[2, "a/second:free"], [0, "a/second:free"]]);
+  });
+
   it("isn't asked again before the time that it names, while a voice of the device reads, and is after it", async () => {
     const spoken: string[] = [];
     vi.stubGlobal("SpeechSynthesisUtterance", class {

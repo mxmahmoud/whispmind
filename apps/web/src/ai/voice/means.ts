@@ -6,7 +6,7 @@ import { browserCanHear, canAskMicrophone, canRecord, EarError, recognitionEar, 
 import { AUTO, chosenLanguage, choseAuto, goOnIn, heardAs, voiceLanguage, type VoiceChoice } from "./language";
 import { createMouth, type Mouth, type MouthOptions } from "./mouth";
 import { phoneAnswers, phoneRecognizer, phoneSpeech } from "./phone";
-import { readable, soundFrom } from "./play";
+import { readable, soundFrom, type Coming } from "./play";
 import { sound } from "./sound";
 
 /** What the assistant's plugin says of the voice (GET /info, `voice`). */
@@ -229,6 +229,16 @@ export interface SameVoice {
 }
 
 /**
+ * The sounds of short pieces that were read lately, for the person signed in, in the memory of this page alone. "Done. Say “undo” to take it
+ * back." comes after every note: it is asked of the service once in a while, and not each time, as that may take few requests.
+ */
+const readLately = new Map<string, { sound: Coming; model: string | undefined; at: number }>();
+const SHORT = 120;
+const MOST_KEPT = 12;
+/** An administrator may have chosen another voice since (ms). */
+const KEPT_MS = 10 * MINUTE_MS;
+
+/**
  * What reads, with a voice of the device in this language; absent: the one listened in as it is now. `same`: the model that read what came
  * before goes on, as long as it answers.
  */
@@ -240,6 +250,13 @@ export function makeMouth(
   same: SameVoice = {},
 ): Mouth {
   const read = async (text: string, signal: AbortSignal) => {
+    const key = [keptFor(), readerHost(voice), text].join("\n");
+    const before = readLately.get(key);
+    // Whole, and by the voice that reads what stands around it.
+    if (before?.sound.over && !before.sound.broke && Date.now() - before.at < KEPT_MS && (!same.model || same.model === before.model)) {
+      same.model = before.model;
+      return before.sound;
+    }
     try {
       asked();
       const res = await request("/voice/speech", { method: "POST", body: { text, stream: true, ...(same.model ? { model: same.model } : {}) }, signal });
@@ -247,6 +264,11 @@ export function makeMouth(
       if (model) same.model = decodeURIComponent(model);
       const sound = await soundFrom(res);
       came(voice, "speak");
+      if (text.length <= SHORT && "more" in sound) {
+        readLately.delete(key);
+        readLately.set(key, { sound, model: same.model, at: Date.now() });
+        if (readLately.size > MOST_KEPT) readLately.delete(readLately.keys().next().value!);
+      }
       return sound;
     } catch (e) {
       if (!signal.aborted) came(voice, "speak", e);

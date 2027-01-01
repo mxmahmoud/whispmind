@@ -967,7 +967,9 @@ needed all the same.
   Fish Audio's models take the ID of a voice from [fish.audio](https://fish.audio), 32 digits and letters. Without one (`-`),
   they read each piece in another voice.
 - The free models share one limit, whatever they are used for, the chat's model included: 20 requests a minute, and a number a
-  day that depends on the account. An answer read aloud takes [one to four](#several-models-in-turn), each recording one. When the
+  day that depends on the account. An answer read aloud takes [one to four](#several-models-in-turn), each recording one. Short
+  sentences that come again and again, such as "Done. Say “undo” to take it back.", take one in ten minutes: the page keeps the
+  sound of the last twelve in its memory until it is left, and nowhere else. When the
   limit is reached, [the device takes over](#when-no-model-answers). A model that costs a little at the end of the row goes on instead, such as
   `openai/whisper-large-v3-turbo` for understanding.
 - What is said goes to OpenRouter, and from there to the provider of the model; so does the text of the answers that are read
