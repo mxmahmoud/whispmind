@@ -16,6 +16,7 @@ export function createPause(pauseMs = PAUSE_MS) {
   let spoke = false;
   let loudSince: number | null = null;
   let quietSince = 0;
+  let wordAt = 0;
   return {
     hear(level: number, now: number): "quiet" | "speaking" | "over" {
       // Down at once, up slowly: a pause between two words shows the room, a long word must not become it.
@@ -23,13 +24,24 @@ export function createPause(pauseMs = PAUSE_MS) {
       if (level > Math.max(0.012, floor * 2.5)) {
         loudSince ??= now;
         quietSince = now;
-        if (now - loudSince >= SPEECH_MS) spoke = true;
+        if (now - loudSince >= SPEECH_MS) {
+          spoke = true;
+          wordAt = now;
+        }
       } else {
         loudSince = null;
         if (!spoke) quietSince = now;
       }
       if (!spoke) return "quiet";
       return now - quietSince >= pauseMs ? "over" : "speaking";
+    },
+    /** For how long nothing was heard since something was said (ms), and when that was speech last: no click, and no knock. */
+    quietFor: (now: number) => (spoke ? now - quietSince : 0),
+    wordAt: () => wordAt,
+    /** Somebody speaks already. */
+    goesOn(now: number) {
+      spoke = true;
+      quietSince = wordAt = now;
     },
     /** Waits anew for somebody to speak, in the room it knows by now. */
     again() {

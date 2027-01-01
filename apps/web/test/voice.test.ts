@@ -4804,6 +4804,41 @@ describe("the browser's own recognition", () => {
     ear.close();
   });
 
+  it("counts the pause from the last word, and not from when the browser is sure of it, and waits for nothing more then", async () => {
+    browser();
+    const ear = recognitionEar({ seconds: 60 });
+    await ear.open();
+    const over = vi.fn();
+    const turn = ear.listen({ over });
+    const hears = (text: string, isFinal: boolean) => made[0]!.onresult!({ results: [Object.assign([{ transcript: text }], { isFinal })] });
+    // One that says nothing of its end.
+    made[0]!.stop = () => {};
+    hears("was steht", false);
+    await vi.advanceTimersByTimeAsync(400);
+    hears("was steht heute an", false);
+    await vi.advanceTimersByTimeAsync(1000);
+    hears("Was steht heute an?", true);
+    await vi.advanceTimersByTimeAsync(PAUSE_MS - 1000 - 10);
+    expect(over).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20);
+    expect([over.mock.calls.length, await turn.text, made[0]!.aborted]).toEqual([1, "Was steht heute an?", true]);
+    // A word more is one, also a second later; and what it isn't sure of may still change.
+    const more = ear.listen({});
+    const text = vi.fn();
+    void more.text.then(text);
+    made[1]!.stop = () => {};
+    const again = (words: string) => made[1]!.onresult!({ results: [Object.assign([{ transcript: words }], { isFinal: false })] });
+    again("Und");
+    await vi.advanceTimersByTimeAsync(1000);
+    again("Und morgen");
+    await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
+    expect(text).not.toHaveBeenCalled();
+    again("Und morgen?");
+    made[1]!.onend!();
+    expect(await more.text).toBe("Und morgen?");
+    ear.close();
+  });
+
   it("gives up after two minutes without a word, however often the browser ends and is begun again", async () => {
     browser();
     const ear = recognitionEar({ seconds: 60 });

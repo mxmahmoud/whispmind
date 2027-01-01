@@ -121,6 +121,19 @@ export function whereTo(voice: VoiceInfo, by = hearer(voice)): string {
   return heard ? t("ai.voice.sentTo", { host: heard }) : "";
 }
 
+/**
+ * When this page asked a speech service for something, for hearing and for reading together, and when that was of no use. A service may take
+ * only so many requests a minute, twenty of its free ones, for example. Understood while it is waited for whether the person goes on, a
+ * recording costs one more only if they do. That may happen twice a minute: after that it is done only while half of the twenty are left. And
+ * it isn't any more when they are nearly used up.
+ */
+let asks: number[] = [];
+let vain: number[] = [];
+const MINUTE_MS = 60_000;
+const lately = (times: number[]) => times.filter((at) => Date.now() - at < MINUTE_MS);
+const asked = () => void (asks = [...lately(asks), Date.now()]);
+const spares = () => lately(asks).length < (lately(vain).length < 2 ? 16 : 10);
+
 /** A recording that the service can't take now is sent again after the time it names, when that is no longer than this (seconds): a limit of a minute. */
 const PATIENCE_S = 60;
 const passed = (seconds: number, signal: AbortSignal) =>
@@ -166,6 +179,7 @@ export function makeEar(voice: VoiceInfo, request: VoiceRequest, { onLanguage, o
   }
   const listens = listensIn(voice);
   const understand = async (recording: Blob, signal: AbortSignal): Promise<string> => {
+    asked();
     try {
       // The service is told the language spoken, which may not be the account's, or finds it out.
       const res = await request(`/voice/text?lang=${listens}`, { method: "POST", body: recording, signal });
@@ -186,6 +200,13 @@ export function makeEar(voice: VoiceInfo, request: VoiceRequest, { onLanguage, o
     ...end,
     context: sound,
     seconds: voice.seconds,
+    sooner: () => {
+      if (!spares()) return null;
+      return (recording, signal) => {
+        signal.addEventListener("abort", () => void (vain = [...lately(vain), Date.now()]), { once: true });
+        return understand(recording, signal);
+      };
+    },
     transcribe: async (recording, signal) => {
       try {
         return await understand(recording, signal);
@@ -220,6 +241,7 @@ export function makeMouth(
 ): Mouth {
   const read = async (text: string, signal: AbortSignal) => {
     try {
+      asked();
       const res = await request("/voice/speech", { method: "POST", body: { text, stream: true, ...(same.model ? { model: same.model } : {}) }, signal });
       const model = res.headers.get("x-voice-model");
       if (model) same.model = decodeURIComponent(model);
