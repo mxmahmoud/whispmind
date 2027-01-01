@@ -75,11 +75,19 @@ export class NotHeard extends Error {
   }
 }
 
+/** A limit of a minute is over by itself (seconds): nobody has to know more of it than that, or can do anything. */
+const SOON_S = 60;
+const isBreak = (error: unknown) => {
+  const { retryAfter = 0 } = (error as { details?: { retryAfter?: number } } | null)?.details ?? {};
+  return retryAfter > 0 && retryAfter <= SOON_S;
+};
 /** Why the service didn't read, in words: that it was the speech service, as what it says itself may be about any service. */
-export const failedText = (error: unknown, describe: (error: unknown) => string) =>
-  error instanceof NotHeard ? error.message : `${t("ai.voice.failed")} ${describe(error)}`;
+const whyNot = (error: unknown, describe: (error: unknown) => string) =>
+  error instanceof NotHeard ? error.message : isBreak(error) ? t("ai.voice.break") : `${t("ai.voice.failed")} ${describe(error)}`;
+/** The same where a voice of the device goes on: what they hear changes, and it is said why. */
+export const failedText = (error: unknown, describe: (error: unknown) => string) => [whyNot(error, describe), isBreak(error) ? t("ai.admin.voiceDeviceReads") : ""].filter(Boolean).join(" ");
 /** Why nothing is heard: that the service failed, where there is one, and only then that the device has no voice. */
-export const silentText = (failed: unknown, describe: (error: unknown) => string) => [failed ? failedText(failed, describe) : "", t("ai.voice.notRead")].filter(Boolean).join(" ");
+export const silentText = (failed: unknown, describe: (error: unknown) => string) => [failed ? whyNot(failed, describe) : "", t("ai.voice.notRead")].filter(Boolean).join(" ");
 
 /** A voice of the device in a language: the one it prefers, else any. */
 export function deviceVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {

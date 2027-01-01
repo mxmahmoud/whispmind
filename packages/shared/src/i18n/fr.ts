@@ -711,6 +711,7 @@ export const fr: Messages = {
   "ai.voice.askWebFor": "Voulez-vous que je cherche « {words} » sur le web ? Dites oui ou non. Un oui vaut pour toute cette conversation.",
   "ai.voice.automatic": "Automatique",
   "ai.voice.badAnswer": "La réponse du service vocal est inutilisable.",
+  "ai.voice.break": "Le service vocal a besoin d'une courte pause.",
   "ai.voice.byHand": {
     one: "Une modification attend que vous appuyiez sur le bouton : {why}",
     other: "{count} modifications attendent que vous appuyiez sur le bouton : {why}",

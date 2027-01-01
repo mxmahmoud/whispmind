@@ -699,6 +699,7 @@ export const it: Catalogue = {
   "ai.voice.askWebFor": "Cerco «{words}» sul web? Di' sì o no. Sì vale per questa conversazione.",
   "ai.voice.automatic": "Automatico",
   "ai.voice.badAnswer": "La risposta del servizio vocale non è utilizzabile.",
+  "ai.voice.break": "Il servizio vocale ha bisogno di una breve pausa.",
   "ai.voice.byHand": { one: "Una modifica aspetta che tu prema il pulsante: {why}", other: "{count} modifiche aspettano che tu prema il pulsante: {why}" },
   "ai.voice.cancelled": "Va bene, mi fermo.",
   "ai.voice.changes": {

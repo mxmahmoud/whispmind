@@ -737,6 +737,7 @@ export const de: Catalogue = {
   "ai.voice.askWebFor": "Soll ich im Web nach «{words}» suchen? Sag Ja oder Nein. Ein Ja gilt für diesen ganzen Chat.",
   "ai.voice.automatic": "Automatisch",
   "ai.voice.badAnswer": "Der Sprachdienst hat keine brauchbare Antwort gegeben.",
+  "ai.voice.break": "Der Sprachdienst braucht eine kurze Pause.",
   "ai.voice.byHand": { one: "Bei einer Änderung musst du selbst den Button drücken: {why}", other: "Bei {count} Änderungen musst du selbst den Button drücken: {why}" },
   "ai.voice.cancelled": "Gut, ich breche ab.",
   "ai.voice.changes": {

@@ -2423,6 +2423,14 @@ describe("the voice chat", () => {
     expect(s.chat.shown().note).toBe(why);
     s.mouth().onSilent(new Error("The service is overloaded."));
     expect(s.chat.shown().note).toBe(`${why} This device has no voice for your language, so the answer is only shown.`);
+    // A limit of a minute is over by itself: nobody can do anything about it, and what they hear is another voice.
+    const limit = Object.assign(new Error("The service takes no more requests just now. Try again in a moment. Wait: 17 seconds."), { details: { kind: "rate_limited", device: true, retryAfter: 17 } });
+    s.mouth().onFallback(limit);
+    expect(s.chat.shown().note).toBe("The speech service needs a short break. Until then a voice of the device reads.");
+    s.mouth().onSilent(limit);
+    expect(s.chat.shown().note).toBe("The speech service needs a short break. This device has no voice for your language, so the answer is only shown.");
+    s.mouth().onFallback(Object.assign(new Error("The day is used up."), { details: { device: true, retryAfter: 20_000 } }));
+    expect(s.chat.shown().note).toBe("The speech service couldn't read this aloud. The day is used up.");
     // That the page can't be heard isn't the fault of the service.
     s.mouth().onFallback(new NotHeard());
     expect(s.chat.shown().note).toBe("This browser can't play the sound here.");

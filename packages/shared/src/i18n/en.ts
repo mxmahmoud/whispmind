@@ -678,6 +678,7 @@ export const en = {
   "ai.voice.askWebFor": "Shall I search the web for «{words}»? Say yes or no. Yes counts for this conversation.",
   "ai.voice.automatic": "Automatic",
   "ai.voice.badAnswer": "The answer of the speech service can't be used.",
+  "ai.voice.break": "The speech service needs a short break.",
   "ai.voice.byHand": { one: "One change waits for your press: {why}", other: "{count} changes wait for your press: {why}" },
   "ai.voice.cancelled": "All right, I'm stopping.",
   "ai.voice.changes": {

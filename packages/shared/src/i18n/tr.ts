@@ -735,6 +735,7 @@ export const tr: Catalogue = {
   "ai.voice.askWebFor": "Webde “{words}” diye arayayım mı? Evet veya hayır deyin. Evet, bu sohbet boyunca geçerli olur.",
   "ai.voice.automatic": "Otomatik",
   "ai.voice.badAnswer": "Konuşma hizmetinin yanıtı kullanılamıyor.",
+  "ai.voice.break": "Konuşma hizmetinin kısa bir molaya ihtiyacı var.",
   "ai.voice.byHand": { one: "Bir değişiklik için düğmeye sizin basmanız gerekiyor: {why}", other: "{count} değişiklik için düğmeye sizin basmanız gerekiyor: {why}" },
   "ai.voice.cancelled": "Tamam, bırakıyorum.",
   "ai.voice.changes": {

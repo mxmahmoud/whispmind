@@ -885,6 +885,7 @@ export const ar: Catalogue = {
   "ai.voice.askWebFor": "هل أبحث في الويب عن «{words}»؟ قل نعم أو لا. وتسري «نعم» على هذه المحادثة.",
   "ai.voice.automatic": "تلقائي",
   "ai.voice.badAnswer": "لا يمكن استخدام رد خدمة الكلام.",
+  "ai.voice.break": "تحتاج خدمة الكلام إلى استراحة قصيرة.",
   "ai.voice.byHand": {
     zero: "هناك {count} تغيير ينتظر أن تضغط الزر: {why}",
     one: "هناك تغيير ينتظر أن تضغط الزر: {why}",
