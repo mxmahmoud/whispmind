@@ -614,6 +614,9 @@ describe("what was heard", () => {
     expect((await say()).json().text).toBe("Guten Morgen! Was steht heute an?");
     expect(heardIn(JSON.stringify({ text: "<|speaker:0|>" })).text).toBe("");
     expect(heardIn(JSON.stringify({ text: "a <| b |> c < d > e" })).text).toBe("a c < d > e");
+    // Nor is what it writes of a recording in which nobody speaks.
+    for (const sound of ["[Music]", "(door slams)", "*coughs*", "♪", "♪ ♪ ♪", "[Musik] ...", "[Applaus] (Lachen)"]) expect([sound, heardIn(JSON.stringify({ text: sound })).text]).toEqual([sound, ""]);
+    for (const said of ["Add milk (two bottles)", "(two bottles) and eggs", "3 * 4", "[a] b"]) expect(heardIn(JSON.stringify({ text: said })).text).toBe(said);
   });
 
   it("with the language left to the model: none is sent, and the answer names the one it was", async () => {

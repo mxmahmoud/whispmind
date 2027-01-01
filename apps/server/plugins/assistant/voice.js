@@ -319,6 +319,8 @@ export function listenRequest(service, model, recording, data, { language, words
 
 /** Marks that a model writes into the text, such as who speaks: "<|speaker:0|> Good morning". */
 const MARKS = /<\|[^<>|]{0,80}\|>/g;
+/** What it writes of a recording in which nobody speaks: "[Music]", "(door slams)", "*coughs*", "♪ ♪". */
+const SOUNDS = /^(?:(?:\[[^[\]]{0,80}\]|\([^()]{0,80}\)|\*[^*]{1,80}\*|[♪♫])[\s.,…-]*)+$/u;
 
 /**
  * What a model understood, as { text, language } (`language`: see heardLanguage), or null when its answer isn't one. Of a recording
@@ -329,7 +331,7 @@ export function heardIn(raw, words = []) {
     const answer = JSON.parse(raw);
     if (typeof answer?.text !== "string") return null;
     const said = answer.text.replace(MARKS, " ").replace(/\s+/g, " ").trim();
-    const text = words.length > 1 && said.replace(/\.$/, "") === words.join(", ") ? "" : said;
+    const text = SOUNDS.test(said) || (words.length > 1 && said.replace(/\.$/, "") === words.join(", ")) ? "" : said;
     return { text, language: text ? heardLanguage(answer.language, text) : null };
   } catch {
     return null;
