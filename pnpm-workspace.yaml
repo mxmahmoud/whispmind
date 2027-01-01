@@ -32,11 +32,9 @@ ignoredOptionalDependencies:
   - "@napi-rs/canvas"
 
 # Versions forced throughout the dependency tree, to keep out releases with known advisories that the ranges of the
-# packages using them still allow, or ask for: dompurify (mermaid), cross-spawn (eslint, the MCP SDK), glob 14
-# (@fastify/static 11) and esbuild 0.18 (drizzle-kit's deprecated loader). docs/project/IMPROVEMENTS.md says when the
-# dompurify, glob and esbuild ones can go.
+# packages using them still allow, or ask for: cross-spawn (eslint, the MCP SDK), glob 14 (@fastify/static 11) and
+# esbuild 0.18 (drizzle-kit's deprecated loader). docs/project/IMPROVEMENTS.md says when the glob and esbuild ones can go.
 overrides:
-  dompurify: ^3.5.1
   "cross-spawn@>=7.0.0 <7.1.0": ^7.1.0
   "glob@<15.0.14": ^15.0.14
   "esbuild@<0.25.0": ^0.25.12

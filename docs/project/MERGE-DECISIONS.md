@@ -510,7 +510,6 @@ describes the hash-based migrator.
 - Add the "Public forms of databases" section to the table of contents of `docs/API.md`.
 - The changelog's sidebar entry still says "44 px targets". The icons are 44 px high, and about 35 px wide
   when "Today's note" shows. Revisit the icon row's layout if more shortcuts are added.
-- Remove the `dompurify` override from the root `package.json` once no dependency needs it.
 - A text-to-number conversion reports a form condition as adapted when its value parses as a number but no
   valid answer can equal it, for example a value with a currency sign. This edge case is left as it is.
 - Daily-note dates (`journalDate`) are not part of desktop sync, as in the original.
