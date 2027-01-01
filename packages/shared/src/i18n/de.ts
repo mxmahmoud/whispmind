@@ -1338,6 +1338,12 @@ export const de: Catalogue = {
   "block.moveUp": "Nach oben",
   "block.noAction": "Keine Aktion gefunden",
   "block.search": "Aktionen suchen…",
+  "block.simpleTable": "In einfache Tabelle umwandeln",
+  "block.simpleTableKeep":
+    "„{title}“ in eine einfache Tabelle umwandeln? Alle, die diese Seite öffnen können, können dann die Zeilen lesen. Die Datenbank bleibt.",
+  "block.simpleTableOwn":
+    "„{title}“ in eine einfache Tabelle umwandeln? Die Datenbank kommt in den Papierkorb, mit ihren Ansichten und den Seiten ihrer Zeilen.",
+  "block.simpleTableStays": "Die Tabelle ist da, aber „{title}“ konnte nicht in den Papierkorb verschoben werden: {error}",
   "block.selected": { one: "{count} Block ausgewählt", other: "{count} Blöcke ausgewählt" },
   "block.someone": "jemandem",
   "block.textColor": "Textfarbe",
@@ -2400,6 +2406,7 @@ export const de: Catalogue = {
     "Du bist der einzige Eigentümer von Bereichen, die andere nutzen ({names}). Mach dort zuerst jemand anderen zum Eigentümer oder entferne die anderen Mitglieder.",
   "error.structuralType": "Verknüpfungen und Rollups können nicht umgewandelt werden: Erstelle eine neue Spalte.",
   "error.templateKind": "Nur Seiten können Vorlagen sein.",
+  "error.tableTooLarge": "Eine einfache Tabelle fasst höchstens {max} Zellen: Blende erst Spalten in dieser Ansicht aus.",
   "error.templateRowsReadOnly": "Die Vorlage lässt sich nicht anwenden: Du kannst diese Zeile nicht bearbeiten, oder sie ist gesperrt oder nicht mehr da.",
   "error.templateRunning": "Eine Vorlage wird gerade noch auf andere Zeilen angewendet. Versuch es danach noch einmal.",
   "error.titleDelete": "Die Titelspalte kann nicht gelöscht werden.",

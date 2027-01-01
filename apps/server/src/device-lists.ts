@@ -152,7 +152,7 @@ function dateIn(prop: DatabaseProperty, value: CellValue): DateValue | null {
 type Names = Omit<ViewContext, "rows" | "me">;
 
 /** A cell as the app writes it. */
-function textOf(prop: DatabaseProperty, value: CellValue, names: Names, tz: string): string {
+export function textOf(prop: DatabaseProperty, value: CellValue, names: Names, tz: string): string {
   if (value === null || value === undefined) return "";
   const date = dateIn(prop, value);
   if (date) {

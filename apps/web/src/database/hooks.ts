@@ -615,7 +615,8 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
 }
 
 const VIEW_KEY = "whispmind-view-";
-const pickedView = (databaseId: string, linkId?: string) => {
+/** The view last chosen for a database, or for one of its linked blocks, in this browser. */
+export const pickedView = (databaseId: string, linkId?: string) => {
   try {
     return localStorage.getItem(VIEW_KEY + databaseId + (linkId ? `-${linkId}` : ""));
   } catch {

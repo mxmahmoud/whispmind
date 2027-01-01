@@ -234,6 +234,8 @@ export function tokenRefusal(scope: TokenScope, method: string, url: string): "n
   // The app's own changes of the rows ticked in a table: tokens have their bulk changes with receipts. A template brings buttons and
   // words of whoever wrote it, which have rules of their own where nobody looks.
   if (/^\/api\/databases\/[^/]+\/rows\/(update|apply-template)\/?$/.test(path)) return "not_allowed";
+  // What a database block of the editor becomes: a program writes the rows into a page as it likes.
+  if (/^\/api\/databases\/[^/]+\/simple-table\/?$/.test(path)) return "not_allowed";
   if (path === "/api/admin/bulk-receipts" || path.startsWith("/api/admin/bulk-receipts/")) return "not_allowed";
   if (/^\/api\/databases\/[^/]+\/bulk-operation-ids\/?$/.test(path) && m !== "POST") return "not_allowed";
   if (/^\/api\/databases\/[^/]+\/bulk-receipt-capacity\/?$/.test(path) && m !== "GET") return "not_allowed";

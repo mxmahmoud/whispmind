@@ -171,6 +171,16 @@ and icons of their own.
 shows it again. They apply all the same, and the button stays blue with their number. What is hidden is remembered on the
 device, for each view. Another filter is added with **+ Filter** in that line.
 
+## A database that becomes a simple table
+
+When a page needs no more than the text of a few rows, the menu of a database block (its ⋮⋮) has **Turn into a simple
+table**. The names of the columns become the first line, and each row a line with the text its cells show. The columns
+stand as in the view you see, without the hidden ones, and in its order; every row is there, also those that a filter
+hides. At most 5,000 cells.
+
+You are asked first. The page's own database goes to the trash, where it can be restored, when you may delete it. A
+database that the page only links to stays as it is, and everyone who can open the page can then read the rows in it.
+
 ## Searching a view
 
 The **magnifier** in the bar above a database opens a search box: the rows of the current view are filtered as you type,

@@ -31,6 +31,7 @@ import {
   Repeat2,
   SlidersHorizontal,
   SmilePlus,
+  Table,
   Text,
   Trash2,
   RefreshCw,
@@ -49,6 +50,7 @@ import { canColor, ensureBlockId, lastEdit, setBlockColor, type BlockColor } fro
 import { calloutAround, calloutIconBox, pickCalloutIcon } from "./calloutIcon";
 import { setTaskRepeat, taskRepeatLabel } from "./taskRepeat";
 import { TaskRepeatDialog } from "./TaskRepeatDialog";
+import { turnIntoSimpleTable } from "./simpleTable";
 import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from "./syncedBlock";
 import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
 import { forInputMethod, showAlert } from "../lib/confirm";
@@ -465,6 +467,9 @@ function BlockMenu({
     ? groupActions
     : [
         ...(kinds.length ? [{ id: "turn", label: t("block.turnInto"), icon: <Repeat2 size={16} />, sub: "turn" as const, run: open("turn") }] : []),
+        ...(block.node.type.name === "databaseBlock" && block.node.attrs.pageId
+          ? [{ id: "simple-table", label: t("block.simpleTable"), icon: <Table size={16} />, run: act(() => void turnIntoSimpleTable(editor, pageId, block).catch((err: Error) => void showAlert(err.message))) }]
+          : []),
         ...(colors.length ? [{ id: "color", label: t("block.color"), icon: <Palette size={16} />, sub: "color" as const, run: open("color") }] : []),
         ...(callout !== null ? [{ id: "callout-icon", label: t("command.calloutIcon"), icon: <SmilePlus size={16} />, run: act(() => pickCalloutIcon(editor, callout)) }] : []),
         ...(repeats.length
