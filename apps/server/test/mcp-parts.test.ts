@@ -124,6 +124,19 @@ describe("a long page", () => {
     expect(await refused("replace_page_section", { pageId, heading: "Sauna", markdown: "x" })).toContain('The headings are ["Pool"');
   });
 
+  it("has a heading with a date by the words of that date, or as it was read", async () => {
+    const { does, read, refused } = await agent();
+    const { id: pageId } = await does("create_page", { spaceId: hotel, title: "Log", markdown: "# Week of [Mon](date:2027-01-04)\n\nFull.\n\n# Week of [Mon](date:2027-01-11)\n\nEmpty.\n\n# [Fri 8 Jan](date:2027-01-08T09:00)\n\nThe lift.\n\n# Staff [Fri](date:2027-01-08)\n\nTwo." });
+    const { head } = await read({ pageId, outline: true });
+    expect(head.headings.map((h: { text: string }) => h.text)).toEqual(["Week of 2027-01-04", "Week of 2027-01-11", "2027-01-08 09:00", "Staff 2027-01-08"]);
+    for (const { text } of head.headings) expect((await read({ pageId, heading: text })).text, text).toMatch(/^\w+( \w+)?\.$/);
+    await does("replace_page_section", { pageId, heading: "Week of [2027-01-11](date:2027-01-11)", markdown: "Half full." });
+    // As it was named before, without the date.
+    await does("replace_page_section", { pageId, heading: "Staff", markdown: "Three." });
+    expect((await read({ pageId })).text).toBe("# Week of [2027-01-04](date:2027-01-04)\n\nFull.\n\n# Week of [2027-01-11](date:2027-01-11)\n\nHalf full.\n\n# [2027-01-08 09:00](date:2027-01-08T09:00)\n\nThe lift.\n\n# Staff [2027-01-08](date:2027-01-08)\n\nThree.");
+    expect(await refused("replace_page_section", { pageId, heading: "Week of", markdown: "x" })).toContain("Several top-level headings");
+  });
+
   it("names the blocks without Markdown where they are in the page", async () => {
     const { does, read } = await agent();
     const text = (words: string) => [{ type: "text", text: words }];

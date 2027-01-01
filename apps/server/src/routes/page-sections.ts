@@ -9,7 +9,7 @@ import { HttpError, parseBody, requireUser } from "../http.js";
 import { recordAgentVersion, recordSnapshot } from "../history.js";
 import { contentRevision, conflict, invalid } from "../dashboard-blocks.js";
 import type { PageHeading } from "@whispmind/shared";
-import { parseSentMarkdown } from "../markdown-in.js";
+import { dateWords, parseSentMarkdown } from "../markdown-in.js";
 import { rewriteBlocks, type Rewrite } from "../markdown-keep.js";
 
 const sectionInput = z.object({
@@ -21,7 +21,10 @@ const sectionInput = z.object({
   confirmLoss: z.boolean().optional(),
 }).strict();
 
-const plainText = (node: ProseMirrorNode): string => node.type === "text" ? node.text ?? "" : (node.content ?? []).map(plainText).join("");
+const plainText = (node: ProseMirrorNode, dates = true): string =>
+  node.type === "text" ? node.text ?? "" : node.type === "dateMention" ? (dates ? dateWords(String(node.attrs?.date ?? "")) : "") : (node.content ?? []).map((child) => plainText(child, dates)).join("");
+/** A heading as it is asked for, with its dates as words, also when they are sent as they stand in the Markdown. */
+const asWords = (heading: string) => heading.replace(/\[[^\]]*\]\(date:([\dT:-]+)\)/g, (_, date: string) => dateWords(date));
 
 /** How many headings a refusal names. */
 const HEADINGS_TOLD = 50;
@@ -29,7 +32,11 @@ const HEADINGS_TOLD = 50;
 /** The root blocks under a unique top-level heading, up to the next heading of the same or a higher level. */
 export function sectionRange(doc: ProseMirrorNode, heading: string): { from: number; to: number } {
   const blocks = doc.content ?? [];
-  const matches = blocks.flatMap((node, index) => node.type === "heading" && plainText(node).trim() === heading ? [index] : []);
+  const named = asWords(heading);
+  const found = (dates: boolean) => blocks.flatMap((node, index) => (node.type === "heading" && plainText(node, dates).trim() === named ? [index] : []));
+  let matches = found(true);
+  // Before 6.7.0 a date in a heading was passed over, and such a call goes on working.
+  if (!matches.length) matches = found(false);
   if (!matches.length) {
     const headings = blocks.filter((node) => node.type === "heading").map((node) => plainText(node).trim());
     throw new HttpError(404, "section_not_found", "No top-level heading has this exact text.", { headings: headings.slice(0, HEADINGS_TOLD), total: headings.length });
