@@ -31,6 +31,7 @@ Create a token in **My account › API tokens**:
 The token (`nt_…`; the prefix comes from Nootion, the project Whispmind started from, and stays so that existing
 tokens keep working) is shown **once**: copy it then. The list shows when each token was last used, apps connected
 with OAuth (such as Claude), and what was changed with your tokens; revoke one there and apps using it stop at once.
+Routines and [schedules of templates](#recurring-templates) that were set up with it go on, within its spaces.
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 An app connected with OAuth is also disconnected once it has made no request and renewed nothing for 90 days, and then
 has to be allowed again (see [MCP.md](MCP.md#connecting-claude)); personal tokens are not.
@@ -112,7 +113,8 @@ most 30 names, and `total`) or its `type` (`invalid_value`):
 
 These requests take `?guard=removal`, as the tools of the [MCP server](MCP.md#asked-before-what-cant-be-undone) send it. What
 would be lost, or shown to others, is then refused with `409` until `&confirm=true` is added, with names and numbers in
-`details`. That is looked at last, when nothing else speaks against it. Without `guard` they do it at once, as the app does.
+`details`. That is looked at last, when nothing else speaks against it. `rows` counts those in the trash too, as they can come
+back. Without `guard` they do it at once, as the app does.
 
 | Request | `error` | `details` |
 | --- | --- | --- |
@@ -323,7 +325,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). In CSV, a text that a spreadsheet would take for a formula has a `'` before it, which an import takes away again. With `format=whispmind`, a lossless zip that can be imported again (below). |
 | `POST /api/databases/:id/export-urls` | A short-lived, single-use download address for the lossless zip, or with `format` for the rows of the database or a view (below). |
 | `POST /api/databases/import` | Imports a lossless zip as a new database (below); `?dryRun=true` only reports. |
-| `POST /api/databases/:id/import` | Adds the rows of a CSV file: `{ "csv", "createColumns"?, "createOptions"?, "columns"? }`, or `attachmentId` instead of `csv` for a file attached to a page you can read (at most 5 MB, `413 too_large`). At most 5,000 rows. `createColumns` and `createOptions` (both true if left out) make the columns and choices that aren't there; `columns` (`{ "<header>": "<column id or name>" }`) says which column a header of another name stands for, and lines above the one with these headers are passed over. The answer is `{ "imported", "createdColumns", "ignoredColumns" }`, with a token also `linesAbove` (if there were any), `matchedColumns` (by header), `createdOptions` and `droppedValues` (by column, the latter `{ "count", "examples" }`) and `rowIds`. `?dryRun=true` answers what would come of it, without `rowIds`, and writes nothing. People are found by name or e-mail address among those `GET /api/users` gives you. Needs the right to change the database's columns. What it brings counts as from outside for the AI assistant; `"own": true`, by which a person says in the app that they wrote it themselves, is refused with a token (403). A file that repeats a value a unique constraint forbids (against existing rows or within itself) is refused as a whole: `409 unique_violation` with `details: { groups, total }`. |
+| `POST /api/databases/:id/import` | Adds the rows of a CSV file: `{ "csv", "createColumns"?, "createOptions"?, "columns"? }`, or `attachmentId` instead of `csv` for a file attached to a page you can read (at most 5 MB, `413 too_large`). At most 5,000 rows. `createColumns` and `createOptions` (both true if left out) make the columns and choices that aren't there, at most 5,000 new choices for a column (`400 too_many_options`, and nothing is added); `columns` (`{ "<header>": "<column id or name>" }`) says which column a header of another name stands for, and lines above the one with these headers are passed over. The answer is `{ "imported", "createdColumns", "ignoredColumns" }`, with a token also `linesAbove` (if there were any), `matchedColumns` (by header), `createdOptions` and `droppedValues` (by column, the latter `{ "count", "examples" }`) and `rowIds`. `?dryRun=true` answers what would come of it, without `rowIds`, and writes nothing. People are found by name or e-mail address among those `GET /api/users` gives you, with a token only those of the spaces it reaches. Needs the right to change the database's columns. What it brings counts as from outside for the AI assistant; `"own": true`, by which a person says in the app that they wrote it themselves, is refused with a token (403). A file that repeats a value a unique constraint forbids (against existing rows or within itself) is refused as a whole: `409 unique_violation` with `details: { groups, total }`. |
 
 ### Lossless export and import
 

@@ -66,7 +66,7 @@ If Whispmind sits behind an HTTPS reverse proxy, put the `https://…` URL in `A
 (examples for Caddy and Nginx in [Securing your instance](#securing-your-instance)).
 To connect Claude, ChatGPT or the Gemini app to Whispmind, that address must be reachable from the internet over HTTPS (see
 [MCP.md](MCP.md#which-agents-work)); agents on your own computer, such as Claude Code or Codex, only have to reach it themselves.
-Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `create_upload_url`) hold their secret in the path, so a proxy or tunnel access log records it. It works once and expires within minutes; turn off path logging for `/api/uploads/` if that is not enough for you. Whispmind's own log hides it.
+Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `create_upload_url`) hold their secret in the path, so a proxy or tunnel access log records it. It works once and expires within minutes; turn off path logging for `/api/uploads/` if that is not enough for you. Whispmind's own log hides it, and also what was searched for and the headings that stand in an address; a proxy's log has the words of searches made in the app.
 
 The proxy must let **WebSockets** through on `/collab` (real-time collaborative editing): in Nginx Proxy Manager, tick *Websockets Support*.
 `/api/events` is a long-lived stream (server-sent events) that keeps the sidebar, and the title and icon of an open page, up to date when others change them: Whispmind asks Nginx not to buffer it; other proxies may need buffering turned off for it.

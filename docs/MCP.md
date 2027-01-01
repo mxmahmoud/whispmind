@@ -58,7 +58,8 @@ guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-c
    choose **Read and write** if Claude should write, too, and [which tools](#choosing-the-tools) it gets. Then **Allow**.
 
 The connection then shows in **My account › API tokens** as a *connected app*. Revoke it there to disconnect Claude at
-once. Signing in again from Claude asks you again.
+once. Signing in again from Claude asks you again. What was set up with it goes on: routines of a database, and templates
+on a schedule. They stand in the list of changes below the connections. End them there, in the database or on the template.
 
 Behind the scenes this is OAuth 2.1 with PKCE. Claude tells Whispmind who it is, gets a code once you allow it, and
 exchanges it for an access token that lasts an hour and that it renews by itself.
@@ -67,7 +68,7 @@ An app says who it is in one of two ways:
 
 - **By an address of its own**, such as `https://claude.ai/oauth/…`. While you are asked, your server loads the small file
   there, which names the app and says where it may be sent back to. The page shows the host of that address beside the name,
-  which is the app's own choice. If the access goes to a program on your own computer, the page warns you: any program
+  which is the app's own choice and can change, and so does **My account › API tokens**. If the access goes to a program on your own computer, the page warns you: any program
   there can claim to be the app.
 - **By registering with your server**, as all apps did before. They still do where the server can't load such files, because it
   has no internet or because an administrator turned off **Let apps and agents identify themselves by an address** in
@@ -263,9 +264,12 @@ numbers: *Delete the column “Phone” of “Guests” with 312 values? This ca
 - moving a page to another space: the question says who sees it then;
 - rewriting a page, or a part of it, when blocks would lose what Markdown can't say.
 
-You aren't asked about what you can take back: the trash, an older version of a page, a column that is converted. Nor about
-changed cells, views and routines: what a cell held is in the answer that the agent gets, and only there. And never about
-what would be refused anyway.
+Values of rows in the trash count as well, as these rows can come back.
+
+You aren't asked about what you can take back: the trash, an older version of a page, a column that is converted (its last
+five conversions). Nor about changed cells, views and routines: what a cell held is in the answer that the agent gets, and
+only there, and so is the schedule that a template had. Nor about what an agent writes or copies into a space or under a
+public page that it reaches, where others read it. And never about what would be refused anyway.
 
 Your yes holds for what the question said. When a number in it changes before you answer, you are asked anew, and after ten
 minutes as well. After a no, the agent is told to leave it, and to ask you what you want instead.
@@ -366,7 +370,8 @@ read a stranger's text shouldn't.
 | Share a page, make or change a public link or a form, invite people | Who sees something is for people to decide. An agent is told that a page is public, no more. | no |
 | Your account, tokens, sign-ins, groups, the administration | A connection never has more power than you gave it. | no |
 | Delete pages, databases and rows for good | What an agent deletes goes to the trash, and comes back from there. | no, but for the [desktop app's sync](API.md#tokens) |
-| Write to people: a mention, a step that notifies | It would speak in your name. An answer to a comment tells those who wrote in its thread. | no |
+| Mention people in Markdown or in a comment | It would speak in your name. An answer to a comment tells those who wrote in its thread. The editor's JSON (`content`) is taken as it is: whoever a mention in it names is told, as by you. | yes |
+| Steps that notify people | They would be told in your name. | no |
 | Steps of routines and buttons that call an address or open a link | A model shouldn't be able to send your pages anywhere. | yes |
 | Steps that ask the AI | They are set up in the app, where you see what they may read. | no |
 | Say who may change a routine | That is its owner's, in the app. | no |
@@ -466,7 +471,7 @@ It takes the right to edit the page and to read the database, which needs a colu
 
 `list_templates` returns the ready-made templates, those administrators shared with the whole server, and the template pages of the spaces the token reaches (`galleryEnabled` says whether the gallery is on; template pages of spaces are listed either way). `use_template` makes a new page at the top of a space (`spaceId`), or fills an existing page (`pageId`) that is empty, unlocked and not a template; the server refuses a page that shows anything (text, an image, a divider, a database…), so nothing is overwritten. It answers `{ pageId, created, automations: { added, paused, left } }`: the automations a template brings come paused, run as the token's user, who alone may change them, and have none of the pages and databases an AI step was told to read. Of a template page of a space, only those the token's user may change come along (`left` says how many stayed behind); its button columns come without steps that notify people, and `leftOut` says what else its buttons lost, as for `duplicate_page`. Sharing a page as a server template, template files (import and export) and the gallery's administration are not available to tokens.
 
-`set_template_schedule` makes a template repeat: `{ "templateId", "rule": { "frequency": "weekly", "weekdays": ["monday"], "time": "08:00", "timeZone": "Europe/Berlin", "parentId" } }`. A page template needs `parentId`, the page the new ones go under; a row template makes rows of its database, and `dateProperty` names a date column that gets the day of the run. `frequency` is `daily`, `weekly` or `monthly` (with `monthDay`), every `interval` of them, from `startDate` on (today, if left out). The rule takes the place of the one there was; `enabled: false` pauses it, and `"rule": null` ends it. The answer has the `schedule` with `nextRunAt`, and so have `read_page` of a template, `list_templates` and `list_row_templates`, also for read-only tokens, with `lastError` when the last run made nothing. A schedule goes on after the conversation: what it makes is made as the token's user, and only within the spaces the token had when it was set. It is refused, and stops later, while somebody may edit the template who can't edit the place its copies go to ([API.md](API.md#recurring-templates)). Setting and ending one stands in the activity.
+`set_template_schedule` makes a template repeat: `{ "templateId", "rule": { "frequency": "weekly", "weekdays": ["monday"], "time": "08:00", "timeZone": "Europe/Berlin", "parentId" } }`. A page template needs `parentId`, the page the new ones go under; a row template makes rows of its database, and `dateProperty` names a date column that gets the day of the run. `frequency` is `daily`, `weekly` or `monthly` (with `monthDay`), every `interval` of them, from `startDate` on (today, if left out). The rule takes the place of the one there was, which the answer has as `previous`; `enabled: false` pauses it, and `"rule": null` ends it. The answer has the `schedule` with `nextRunAt`, and so have `read_page` of a template, `list_templates` and `list_row_templates`, also for read-only tokens, with `lastError` when the last run made nothing. A schedule goes on after the conversation, and when the token is revoked: what it makes is made as the token's user, and only within the spaces the token had when it was set. It is refused, and stops later, while somebody may edit the template who can't edit the place its copies go to ([API.md](API.md#recurring-templates)). Setting and ending one stands in the activity.
 
 `update_page` `font` takes `sans`, `serif`, `mono`, `null` (the server's default) or the id of a font added in the administration; an id the server does not have is refused with the list of the available ones. Changing a font is allowed on a locked page, as in the app. So are `fullWidth`, `compact` and `template`; the `description` of a locked database isn't. `locked: true` locks a page or a database, also against the agent itself. No tool takes the lock off again: people do, in the app. That holds for the tools alone: a script with a write token can unlock a page with `PATCH /api/pages/:id` ([API](API.md)). To keep out an agent that can send requests of its own, give it a token that only reads, or one without that space. The fonts themselves (adding, removing, the default) stay with administrators.
 
@@ -507,8 +512,8 @@ View settings (`create_database_view`, `update_database_view`, `update_linked_da
 **In.** `import_database` with a `databaseId` adds the rows of a CSV file to that database, at most 5,000 rows and 5 MB. A short one goes along as text (`csv`), any other as an attached file (`attachmentId`, from `create_upload_url`), so that it doesn't go through the chat. The first line has the headers; with `columns`, it is the line with the headers named there, and what a bank wrote above it is passed over (`linesAbove`). Commas, semicolons and tabs are told apart, files of older spreadsheets (Windows-1252) are read too, a number may have signs between its thousands (`1.234,56`), and a day may be `2026-12-31`, `31/12/2026`, `31.12.2026` or `31.12.26`.
 
 - A header is matched with the name of a column. `columns` says what another one stands for: `{ "Buchungstag": "Date", "Betrag": "Amount" }`. When none is the title's, the first column of the file is. The answer lists them as `matchedColumns`, and as `leftOutColumns` those that have no column here.
-- Columns and choices are added only when asked, with `createColumns` and `createOptions`, and named in `createdColumns` and `createdOptions`.
-- What a column can't take is left out and counted in `droppedValues`, with up to five examples each: a choice that isn't there, a day or a number that can't be read, a person or a linked row that isn't found by name. People are looked for among those the token's user knows.
+- Columns and choices are added only when asked, with `createColumns` and `createOptions`, and named in `createdColumns` and `createdOptions`. A file that would give a column more than 5,000 new choices is refused.
+- What a column can't take is left out and counted in `droppedValues`, with up to five examples each: a choice that isn't there, a day or a number that can't be read, a person or a linked row that isn't found by name. People are looked for in the spaces that the token reaches.
 - `dryRun: true` says all this and writes nothing. A value that must not repeat is found then, too, and refuses the whole file.
 
 An import can't be undone in one step: `rowIds` has the new rows (the first 1,000), which `trash_page` takes 100 at a time. It takes the right to change the database's columns, and a locked database refuses it. What a file brings counts as text from outside for the [AI assistant](AI_ASSISTANT.md#texts-of-your-own-that-count-as-from-outside). Default values of columns don't apply, and no routine runs.
@@ -738,8 +743,8 @@ before the 2,000,000 characters a tool takes: send such a page in parts, with `a
 The Markdown of one call may make at most 30,000 blocks and pieces of text (see [API.md](API.md)). Above that, nothing
 is written, and the tool error says so.
 
-Send each tool call as a request of its own. A list of messages in one request may hold at most 10 of them, and one
-`tools/call`; any other list answers `400` with a JSON-RPC error whose `data` is
+Send each tool call as a request of its own. A list of messages in one request may hold at most 10 of them, and one that
+calls a tool or reads pages (`tools/call`, `resources/read`, `resources/list` or `completion/complete`); any other list answers `400` with a JSON-RPC error whose `data` is
 `{ "error": "too_many_messages", "maxMessages": 10, "maxToolCalls": 1 }`, and nothing is done.
 
 The tools call the [REST API](API.md) as the token's user, so they follow the same permissions and the same rate
