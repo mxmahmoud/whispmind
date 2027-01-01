@@ -188,7 +188,18 @@ function Thread({
           <Comment key={c.id} comment={c} pageId={pageId} threadId={thread.id} canComment={canComment} />
         ))}
       </div>
-      {resolved && <p className="mt-2 text-xs text-neutral-500">{t("comments.resolvedBy", { name: thread.resolvedByName ?? "?" })}</p>}
+      {resolved && (
+        <p className="mt-2 text-xs text-neutral-500" data-thread-resolved>
+          {t("comments.resolvedBy", { name: thread.resolvedByName ?? "?" })}
+          {thread.resolvedByAgent && (
+            <span className="text-violet-700 dark:text-violet-400">
+              {" "}
+              <Bot size={12} className="me-1 inline" />
+              {t("history.agent", { name: thread.resolvedByAgent })}
+            </span>
+          )}
+        </p>
+      )}
       {canComment && active && (
         <div className="mt-3">
           <Composer

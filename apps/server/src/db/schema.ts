@@ -990,6 +990,8 @@ export const commentThreads = sqliteTable(
     quote: text("quote").notNull().default(""),
     resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
     resolvedBy: text("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    // The name of the token it was resolved with; null in the app.
+    resolvedAgent: text("resolved_agent"),
     createdAt: createdAt(),
     // When it last changed, for the sync (sync.ts).
     syncClock: integer("sync_clock").notNull().default(0),

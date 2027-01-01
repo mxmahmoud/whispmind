@@ -16,7 +16,7 @@ import { propsOf } from "./fakeDom";
 import { drawApp, find, pass, setup, teardown } from "./liveStandIn";
 
 const comment = (id: string, agent: string | null) => ({ id, authorId: "mia", authorName: "Mia Berger", authorAvatarUrl: null, body: "Changed to eleven.", createdAt: "2027-01-04T09:00:00.000Z", editedAt: null, agent });
-const thread: CommentThread = { id: "th", pageId: "p", anchor: null, quote: "", resolvedAt: null, resolvedByName: null, comments: [comment("a", null), comment("b", "Claude")] };
+const thread: CommentThread = { id: "th", pageId: "p", anchor: null, quote: "", resolvedAt: null, resolvedByName: null, resolvedByAgent: null, comments: [comment("a", null), comment("b", "Claude")] };
 
 beforeEach(() => {
   setup();
@@ -26,6 +26,17 @@ beforeEach(() => {
   );
 });
 afterEach(teardown);
+
+it("names the app or agent that resolved a thread beside the person", async () => {
+  Object.assign(thread, { resolvedAt: "2027-01-04T10:00:00.000Z", resolvedByName: "Mia Berger", resolvedByAgent: "Claude" });
+  try {
+    await drawApp(<CommentsPanel pageId="p" canComment={false} active="th" onActive={() => {}} draft={null} onDraftDone={() => {}} onClose={() => {}} />, "/page/p");
+    await pass(100);
+    expect(find("[data-thread-resolved]")?.textContent).toBe(`${t("comments.resolvedBy", { name: "Mia Berger" })} ${t("history.agent", { name: "Claude" })}`);
+  } finally {
+    Object.assign(thread, { resolvedAt: null, resolvedByName: null, resolvedByAgent: null });
+  }
+});
 
 it("names the app or agent it was written with, and nothing for one written in the app", async () => {
   await drawApp(<CommentsPanel pageId="p" canComment={false} active={null} onActive={() => {}} draft={null} onDraftDone={() => {}} onClose={() => {}} />, "/page/p");

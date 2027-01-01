@@ -85,6 +85,8 @@ const thread = z.object({
   quote: z.string().max(10_000),
   resolvedAt: ms.nullable(),
   resolvedBy: id.nullable(),
+  // The app or agent that resolved it. Absent from older peers.
+  resolvedAgent: z.string().max(200).nullable().optional(),
   createdAt: ms,
   syncClock: ms,
 });

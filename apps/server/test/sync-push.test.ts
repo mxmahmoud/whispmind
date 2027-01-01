@@ -187,7 +187,7 @@ describe("a pushed page", () => {
     const at = ++clock;
     const view = { entity: "view", id: "view-1", data: { id: "view-1", databaseId: "database-1", name: "All", type: "table", config: {}, position: 0, createdAt: at, syncClock: at } };
     const attachment = { entity: "attachment", id: file, data: { id: file, pageId: "row-1", filename: "photo.png", mimeType: "image/png", size: 7, createdBy: null, createdAt: at } };
-    const thread = { entity: "thread", id: "thread-1", data: { id: "thread-1", pageId: "page-1", anchorStart: null, anchorEnd: null, quote: "", resolvedAt: null, resolvedBy: null, createdAt: at, syncClock: at } };
+    const thread = { entity: "thread", id: "thread-1", data: { id: "thread-1", pageId: "page-1", anchorStart: null, anchorEnd: null, quote: "", resolvedAt: at, resolvedBy: null, resolvedAgent: "Claude", createdAt: at, syncClock: at } };
     const comment = { entity: "comment", id: "comment-1", data: { id: "comment-1", threadId: "thread-1", authorId: await robin.id(), body: "Looks good", agent: "Claude", editedAt: null, createdAt: at, syncClock: at } };
     // The computer sends 100 changes at a time in the order of its log: any child may come before its parent. First a row alone.
     expect(await push(send, pageChange("row-1", "database-1", { kind: "row" }))).toBe(1);
@@ -205,7 +205,15 @@ describe("a pushed page", () => {
     expect(tree.filter((p) => p.parentId === "parent-1").map((p) => p.id).sort()).toEqual(["database-1", notes, "page-1"].sort());
     expect((await robin.get("/api/databases/database-1")).json().database).toMatchObject({ properties: [{ id: "title-1" }], views: [{ id: "view-1" }], rows: [{ id: "row-1" }] });
     expect((await robin.get(`/api/attachments/${file}`)).body).toBe("a photo");
-    expect((await robin.get("/api/pages/page-1/comments")).json().threads).toMatchObject([{ id: "thread-1", comments: [{ body: "Looks good", agent: "Claude" }] }]);
+    expect((await robin.get("/api/pages/page-1/comments")).json().threads).toMatchObject([{ id: "thread-1", resolvedByAgent: "Claude", comments: [{ body: "Looks good", agent: "Claude" }] }]);
+    // An older app sends the thread back without saying what it was resolved with: that stays, until it is opened again.
+    const { resolvedAgent: _resolvedAgent, ...older } = thread.data;
+    const again = async (data: object) => {
+      expect(await push(send, { ...thread, data: { ...older, ...data, syncClock: ++clock } })).toBe(1);
+      return (await robin.get("/api/pages/page-1/comments")).json().threads[0];
+    };
+    expect(await again({ quote: "Hours" })).toMatchObject({ quote: "Hours", resolvedByAgent: "Claude" });
+    expect(await again({ resolvedAt: null })).toMatchObject({ resolvedAt: null, resolvedByAgent: null });
   });
 
   it("finds its place in a long chain of new pages without asking for the same parents again", async () => {

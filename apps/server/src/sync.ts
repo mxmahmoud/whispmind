@@ -152,6 +152,8 @@ export interface SyncThread {
   quote: string;
   resolvedAt: number | null;
   resolvedBy: string | null;
+  /** The app or agent that resolved it. Absent from older peers. */
+  resolvedAgent?: string | null;
   createdAt: number;
   syncClock: number;
 }
@@ -295,6 +297,7 @@ const toSyncThread = (r: typeof commentThreads.$inferSelect): SyncThread => ({
   quote: r.quote,
   resolvedAt: ms(r.resolvedAt),
   resolvedBy: r.resolvedBy,
+  resolvedAgent: r.resolvedAgent,
   createdAt: r.createdAt.getTime(),
   syncClock: r.syncClock,
 });
@@ -1132,12 +1135,15 @@ export async function applyChanges(
             // On a server, the pusher resolved it, whoever the computer names, unless it is resolved here since that very time.
             const known = row?.resolvedAt && row.resolvedAt.getTime() === resolvedAt?.getTime();
             const resolvedBy = !opts.pusher ? knownUser(db, th.resolvedBy) : !resolvedAt ? null : known ? row.resolvedBy : opts.pusher;
+            // An older app doesn't say what it was resolved with.
+            const resolvedAgent = !resolvedAt ? null : known && (opts.pusher || th.resolvedAgent === undefined) ? row.resolvedAgent : (th.resolvedAgent ?? null);
             const values = {
               anchorStart: th.anchorStart,
               anchorEnd: th.anchorEnd,
               quote: th.quote,
               resolvedAt,
               resolvedBy,
+              resolvedAgent,
               syncClock: th.syncClock,
             };
             if (!row)

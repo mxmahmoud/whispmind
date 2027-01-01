@@ -28,6 +28,8 @@ export interface CommentThread {
   pdf?: PdfHighlightRef | null;
   resolvedAt: string | null;
   resolvedByName: string | null;
+  /** The app or agent (the name of its token) that resolved it for that person; null when they did in the app. */
+  resolvedByAgent: string | null;
   comments: CommentInfo[];
 }
 
