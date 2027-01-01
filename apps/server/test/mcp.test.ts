@@ -264,6 +264,7 @@ describe("MCP server", () => {
       "check_todo",
       "add_comment",
       "resolve_comment",
+      "describe_format",
     ];
     expect(names.sort()).toEqual([...readTools].sort());
     const full = await connect(await token([personal], false));
@@ -519,7 +520,7 @@ describe("MCP server", () => {
       const client = await connect(await token([personal], readOnly));
       try {
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(readOnly ? 27 : imageImports ? 88 : 87);
+        expect(tools).toHaveLength(readOnly ? 27 : imageImports ? 89 : 88);
         for (const tool of tools) checkPatterns(tool.inputSchema, tool.name);
         for (const name of ["read_page", "query_database"]) {
           const schema = tools.find(t => t.name === name)!.inputSchema;
@@ -547,19 +548,9 @@ describe("MCP server", () => {
           }
         }
         if (!readOnly) {
-          for (const name of ["create_database_property", "update_database_property"]) {
-            const tool = tools.find((t) => t.name === name)!;
-            const config = tool.inputSchema.properties?.config as { properties?: Record<string, unknown> };
-            expect(config.properties?.prefix).toMatchObject({ type: "string", description: expect.stringContaining("20") });
-            expect(config.properties?.prefix).not.toHaveProperty("pattern");
-          }
-          for (const name of ["create_database_view", "update_database_view", "create_linked_database_view", "add_linked_database_view", "update_linked_database_view"]) {
-            const config = tools.find((t) => t.name === name)!.inputSchema.properties?.config as { properties?: Record<string, unknown> };
-            expect(config.properties?.rowLimit, name).toMatchObject({
-              anyOf: [{ type: "integer", minimum: 1, maximum: 500 }, { type: "null" }],
-              description: expect.stringContaining("Show more"),
-            });
-          }
+          // The settings themselves are said by describe_format (mcp-size.test.ts).
+          expect((await call(client, "describe_format", { kind: "property" })).text).toMatch(/prefix\?: string {2}\/\/ Unique ID prefix: 0–20/);
+          expect((await call(client, "describe_format", { kind: "view" })).text).toMatch(/rowLimit\?: integer \(1 to 500\) \| null {2}\/\/ .*Show more/);
         }
       } finally {
         await client.close();

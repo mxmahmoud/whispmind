@@ -120,6 +120,7 @@ Agents that only know OAuth connect as Claude does above.
 | `set_database_unique_constraints` | Declares values that must not repeat across a database's rows (alone or as a combination); refuses duplicates already there. |
 | `list_database_automations` | Lists a database's automations ([routines](ROUTINES.md), as the app calls them) with trigger, steps, enabled state and the last 20 runs, with older ones that failed in the last 7 days (status, duration and, for those that run as the token's user, error), as far as the token's user may see them. Available to read-only tokens. |
 | `create_database_automation`, `update_database_automation`, `delete_database_automation` | Creates, edits, pauses or resumes, and deletes automations: row added, removed or changed, column changed, date reached, a schedule with one or several times, or only by hand, with conditions and a time zone. Webhook, open-link, notify, add-to-page and AI steps cannot be written. |
+| `describe_format` | All that the larger settings of other tools take, with examples: of a view, a widget, a property and an automation, and the blocks that Markdown can't write (columns, a countdown, a habit tracker, a button with a form…). Only for connections that write. |
 | `create_database_export` | A short-lived, single-use download URL for a lossless export of one database (schema, views, constraints, rows, relations by id, file references). Available to read-only tokens. |
 | `import_database` | Imports such an export, uploaded with `create_upload_url`, as a new database; `dryRun` only reports. |
 | `add_database_row`, `update_database_row` | Adds a row (with its page content, as Markdown or as the editor's JSON), or changes cells. |
@@ -137,13 +138,15 @@ permanent and refused while a page uses it. There is no tool for changing or del
 notifications, repeating templates, CSV files or pressing a button. Over REST, the same token can change and delete your own
 comments, set repeating templates and read or import CSV files (see [API.md](API.md)).
 
-The runtime tool catalogue (`tools/list`) and its input schemas are the authority for parameters, limits, allowed types and defaults. The sections below describe behavior that is not apparent from the schema. See [API.md](API.md) for native routes and [source](../apps/server/src/mcp.ts) for the definitions.
+The runtime tool catalogue (`tools/list`) and its input schemas are the authority for parameters, limits, allowed types and defaults, and `describe_format` for the larger settings that the catalogue only names. The sections below describe behavior that is not apparent from the schema. See [API.md](API.md) for native routes and [source](../apps/server/src/mcp.ts) for the definitions.
 
 ### Arguments, refusals and people
 
 A tool refuses an argument it doesn't know, and says which it knows: nothing is done, rather than something else than was asked. That holds for the entries of its lists and for settings within others, too. Ids are named alike in all tools (`spaceId`, `pageId`, `databaseId`…). `search` also takes the names it had at first, `space_id`, `database_id`, `author_id` and `edited_since`.
 
 A refusal says what would be right: the columns of the database for one that isn't there, the choices of the column (the first 30) for an unknown one, the form of a value that doesn't fit. In the bulk tools, a rejected item has the reason in words as `message`, once for each reason. What doesn't exist and what the connection doesn't reach get the same answer; `search` and `list_todos` refuse a space, page or database of that kind, rather than say that nothing was found. A row can't be moved to another database: copy it there and move the old one to the trash.
+
+The settings of a view, a widget, a property and an automation are too large for the list of tools: it names them in a line, and `describe_format` says all of each kind (`view`, `widget`, `property`, `automation`), with examples that work once the ids are filled in. They are checked as strictly as everything else. A refusal names the setting that is wrong (`config.filterGroup.children[0].operator`), what it takes, and the kind to ask `describe_format` for.
 
 A filter of `query_database` and `aggregate_database` that can't be applied is refused as well: one whose operator isn't one of the column's (`contains` on a select), whose value has another form (`this week` for `this:week`), or that names a choice there isn't. The filters of a view (`viewId`) are taken as the app takes them: one that nobody has finished yet is passed over.
 
@@ -161,7 +164,7 @@ Answers give the address of a page as `url`: `APP_URL/page/` followed by its id.
 
 `read_page` returns `contentRevision`, a hash of the page's current content. `replace_page_section` replaces the blocks under one unique top-level heading, up to the next heading of the same or a higher level, with parsed Markdown; the heading and every other block (charts, widgets, linked views, columns) keep their identity. The heading is matched on its plain text (without Markdown marks; headings holding mentions cannot be addressed). Headings in the new body that are of the same or a higher level start new sections. Pass `expectedRevision` to refuse when the page changed since it was read; missing or duplicated headings and locked pages are refused. The content before and after is kept as versions.
 
-With `format: "json"`, `read_page` gives the content as the editor's JSON: the object about the page comes first, then an empty line, then the JSON. `create_page`, `append_to_page`, `replace_page_content` and `add_database_row` take it back as `content`, in the place of `markdown` (both, or neither where one is needed, is an error). That is the way to change a page with columns, colours, charts, buttons or linked databases without taking them apart. A synced block is only its reference in it. A file block or a player can be put anywhere this way, for a file that is attached to the page: `{ "type": "fileAttachment", "attrs": { "url", "name", "size", "mimeType" } }`, a `video` with `src`, an `audio` with `src` and `name`. `replace_page_section` and `add_database_rows` take Markdown only.
+With `format: "json"`, `read_page` gives the content as the editor's JSON: the object about the page comes first, then an empty line, then the JSON. `create_page`, `append_to_page`, `replace_page_content` and `add_database_row` take it back as `content`, in the place of `markdown` (both, or neither where one is needed, is an error). That is the way to change a page with columns, colours, charts, buttons or linked databases without taking them apart. A synced block is only its reference in it. A file block or a player can be put anywhere this way, for a file that is attached to the page: `{ "type": "fileAttachment", "attrs": { "url", "name", "size", "mimeType" } }`, a `video` with `src`, an `audio` with `src` and `name`. `replace_page_section` and `add_database_rows` take Markdown only. `describe_format` with the kind `block` shows the blocks that Markdown can't write. An attribute that a block doesn't have is named in the answer, with those it has (`unknownAttributes`): it does nothing.
 
 `replace_page_content` with `content` makes the page exactly that, and writes only what differs: blocks that come back as they were read stay as they are stored, with their mentions and reminders and the comments on them, and whoever has the page open keeps their cursor in them; one that is moved is written anew as it was, and comments on it lose their place. Sent back as it was read, it changes nothing. In a block that changed, as in content that is added, the mentions become the token's user's and a reminder stays only when it is theirs. With `expectedRevision`, the `contentRevision` that `read_page` gave (or the `revision` of the last answer), the rewrite is refused when the page changed meanwhile, with Markdown too; without it, what somebody wrote since then is replaced and stays in the history. Content is refused, with the reason, when a block stands where the editor can't have it (a column outside its group, text at the top of the page), when a button names what the token doesn't reach, and when a new or changed button has settings that can't be read.
 
@@ -367,8 +370,16 @@ one JSON answer:
   requests alone. One that asks for a newer version in `initialize` is answered with 2025-11-25.
 
 Both get the same tools with the same rights and limits. Two things differ: older clients get the arguments of a tool
-described in draft 7 of JSON Schema, newer ones in that of 2020-12; and a tool the connection doesn't have is a tool error
+described in draft 7 of JSON Schema, newer ones in that of 2020-12, which goes without saying there (no `$schema`); and a tool the connection doesn't have is a tool error
 (`isError: true`) for older clients and a JSON-RPC error (`-32602`) for newer ones, as their version wants it.
+
+The list of tools has about 117,000 characters for a connection that writes, and 27,000 for one that only reads. Some
+clients give all of it to the model before the first word, so large settings are announced as a plain object with a line
+about what it holds, and long patterns of ids aren't. A test keeps the list below 120,000. Clients that look for tools
+when they need one find the nine of every day marked with `_meta["anthropic/alwaysLoad"]` (`search`, `read_page`,
+`query_database`, `get_database`, `list_todos`, `create_page`, `append_to_page`, `add_database_row`,
+`update_database_row`; about 16,000 characters): Claude Code loads these at once. To keep them out, set `"alwaysLoad":
+false` for the server in its configuration.
 
 The server gives its name (that of the instance), its address, an icon that anyone may load, and
 instructions of less than 4,000 characters, whose first paragraph stands alone. The `Origin` header isn't checked: only the

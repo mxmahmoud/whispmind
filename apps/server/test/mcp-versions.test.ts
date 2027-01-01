@@ -70,7 +70,7 @@ describe("clients of the older versions", () => {
     const sent: Sent[] = [];
     const client = await oldClient(await token(false), sent, version);
     expect(client.getServerVersion()).toMatchObject({ name: "whispmind" });
-    expect((await client.listTools()).tools).toHaveLength(87);
+    expect((await client.listTools()).tools).toHaveLength(88);
     const made = (await client.callTool({ name: "create_page", arguments: { spaceId: personal, title: "Rooms" } })) as { content: { text: string }[] };
     const { id } = JSON.parse(made.content[0]!.text) as { id: string };
     const read = (await client.callTool({ name: "read_page", arguments: { pageId: id } })) as { content: { text: string }[] };
@@ -113,7 +113,7 @@ describe("clients of version 2026-07-28", () => {
     const client = await newClient(await token(false), sent);
     expect(client.getServerVersion()).toMatchObject({ name: "whispmind" });
     expect(client.getInstructions()).toContain("Search first");
-    expect((await client.listTools()).tools).toHaveLength(87);
+    expect((await client.listTools()).tools).toHaveLength(88);
     const made = (await client.callTool({ name: "create_page", arguments: { spaceId: personal, title: "Rooms" } })) as { content: { text: string }[] };
     expect(JSON.parse(made.content[0]!.text)).toMatchObject({ created: true });
     expect(sent.map((one) => one.method)).toEqual(["server/discover", "tools/list", "tools/call"]);
@@ -132,11 +132,11 @@ describe("clients of version 2026-07-28", () => {
       expect(shape((await after.listTools()).tools)).toEqual(shape((await before.listTools()).tools));
       expect(after.getInstructions()).toBe(before.getInstructions());
     }
-    // Each in the dialect it knows.
+    // Each in the dialect it knows: the newer version says that one without a name is the draft of 2020.
     const value = await token(true);
     const dialect = (res: Awaited<ReturnType<typeof post>>) => res.json().result.tools[0].inputSchema.$schema;
     expect(dialect(await post(value, old("tools/list")))).toBe("http://json-schema.org/draft-07/schema#");
-    expect(dialect(await post(value, now("tools/list"), says("tools/list")))).toBe("https://json-schema.org/draft/2020-12/schema");
+    expect(dialect(await post(value, now("tools/list"), says("tools/list")))).toBeUndefined();
   });
 
   it("are told how long a list holds, and that it is theirs alone", async () => {

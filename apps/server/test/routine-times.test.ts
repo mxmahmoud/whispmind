@@ -342,7 +342,7 @@ describe("what passes them on", () => {
     };
     try {
       const tool = (await client.listTools()).tools.find((one) => one.name === "create_database_automation")!;
-      expect(JSON.stringify(tool.inputSchema)).toContain('"alsoAt"');
+      expect(JSON.stringify(tool.inputSchema)).toContain("alsoAt");
       expect(tool.description).toContain("alsoAt");
 
       const first = { type: "schedule", frequency: "daily", time: "08:00", timeZone: "UTC", startDate: "2027-01-04" };

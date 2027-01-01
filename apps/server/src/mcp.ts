@@ -15,6 +15,7 @@ import { englishErrorsHeader } from "./i18n.js";
 import { getBranding, logoType } from "./branding.js";
 import type { FilePropertyReadback } from "./databases.js";
 import { viewSettings, viewSettingsError } from "./view-settings.js";
+import { AUTOMATION_BRIEFS, type Brief, describeFormat, FORMAT_KINDS, PROPERTY_BRIEF, VIEW_BRIEF, WIDGET_BRIEF } from "./mcp-formats.js";
 import { linkedCreate, linkedAdd, linkedUpdate } from "./linked-view-contract.js";
 import { chartDisplayConfig, widgetCreate, widgetUpdate } from "./dashboard-widget-contract.js";
 import { blockDelete } from "./block-delete-contract.js";
@@ -26,6 +27,7 @@ import type { ProseMirrorNode } from "./collab.js";
 import { contentRevision } from "./dashboard-blocks.js";
 import { toMarkdown } from "./markdown.js";
 import { addresses, hiddenBlocks, type HiddenBlock } from "./markdown-keep.js";
+import { unknownAttributes } from "./markdown-in.js";
 import { MAX_TEXT } from "./extract.js";
 import { avifExtension, IMAGE_MIME, imageExtension } from "./images.js";
 import { remindsAt } from "./reminders.js";
@@ -68,6 +70,7 @@ const TASKS: readonly [text: string, writes?: true][] = [
   ["A table of its own: create_database, create_database_property, create_database_view.", true],
   ["A dashboard: create_dashboard_widget for figures, charts and lists, create_linked_database_view for a table, create_map_block for a map.", true],
   ["Something that happens by itself (the app calls it a routine): create_database_automation.", true],
+  ["What the settings of a view, a widget, a column or a routine take, and blocks that Markdown can't write (columns, a countdown, a button with a form): describe_format.", true],
   ["Files: upload_attachment up to 1 MiB, create_upload_url for larger ones; with insertIntoPage they show at the end of the page.", true],
   ["Put away: move_page, trash_page (restore_from_trash brings it back). An older text: list_page_versions, restore_page_version.", true],
 ];
@@ -147,6 +150,7 @@ const refusalText = ({ message, status, code, details }: ApiError) => {
   if (code === "too_many_reminders") return "Nothing was set or written: the person has as many open reminders as there may be, or would have. Marking some as done makes room (list_todos has them, check_todo does it): ask which.";
   if (code === "row_move") return `${message} It stays in its database: a status such as Archived, with a view that filters it out, puts it aside. For another database, copy it there with add_database_row and move the old one to the trash.`;
   if (code === "too_many_blocks") return `${message} Nothing was written. append_to_page adds a part.`;
+  if (code === "bad_content") return `${message} describe_format with kind "block" shows the blocks that Markdown can't write.`;
   if (code === "task_changed") return "This to-do isn't there any more as it was given: its page changed. Nothing was checked. list_todos with its pageId says how it is now.";
   if (code === "content_loss") return `${message} ${losesTodos(details) ? "To tick a to-do off, use check_todo (list_todos with the pageId gives its key), which leaves its list as it is. " : ""}replace_page_section changes another part of the page; with \`content\` as the editor's JSON (read_page with format json), any block can be changed, and the blocks sent back as they were read stay untouched.`;
   return code === "unique_violation" && details && typeof details === "object" && "constraintId" in details ? `${message} ${JSON.stringify(details)}` : message;
@@ -390,7 +394,9 @@ const flags = ({ fullWidth, compact, locked, template }: PageFlags): PageFlags =
   ...(fullWidth ? { fullWidth } : {}), ...(compact ? { compact } : {}), ...(locked ? { locked } : {}), ...(template ? { template } : {}),
 });
 
-const id = (what: string) => z.string().min(1).describe(`The ${what}'s id.`);
+/** Things whose id has the same name in every tool (pageId, databaseId…), which says all there is to say of it. */
+const NAMED_BY_THEIR_ID: ReadonlySet<string> = new Set(["page", "host page", "database", "view", "row", "property", "space", "attachment", "automation", "version", "thread"]);
+const id = (what: string) => (NAMED_BY_THEIR_ID.has(what) ? z.string().min(1) : z.string().min(1).describe(`The ${what}'s id.`));
 /** As the routes take it (updatePageInput): the icon that list_pages gives can be sent back. */
 const pageIcon = z.string().max(64).describe("An emoji, or an uploaded icon as it was read (icon:<id>).");
 /** An argument under the name it had at first, which goes on working. */
@@ -403,12 +409,12 @@ const either = (now: string | undefined, older: string | undefined) => {
 const editedSince = z.string().regex(/^(\d{1,4}d|\d{4}-\d{2}-\d{2})$/);
 /** A calendar day as the person sees it. */
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay, "There is no such day.");
-const markdown = z.string().max(2_000_000).describe("Content in Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, then </details> on a line of its own), <u>underline</u> and ==highlight== around whole words (\\= writes the sign itself).");
+const markdown = z.string().max(2_000_000).describe("Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, </details> on a line of its own), <u>underline</u>, ==highlight== (\\= writes the sign itself).");
 /** The editor's JSON instead of Markdown: for what Markdown can't say. The routes check it (checkContent). */
 const editorContent = z
   .record(z.string(), z.unknown())
   .describe(
-    'Instead of `markdown`: the content as the editor\'s JSON, `{"type": "doc", "content": [ …blocks ]}`, as read_page returns it with format json. For what Markdown can\'t say: columns, colors, charts, linked databases. A reminder stays only when it is yours. A call may hold 30,000 list entries and object members, about 5,000 plain paragraphs: longer content in parts with append_to_page.',
+    'Instead of `markdown`: the editor\'s JSON, `{"type": "doc", "content": [ …blocks ]}`, as read_page gives it with format json. For what Markdown can\'t say: columns, colors, widgets, buttons (describe_format, kind block). A reminder stays only when it is yours. At most about 5,000 paragraphs at once: the rest with append_to_page.',
   );
 /** The content given for a page, one way or the other; `required` also when there is none. */
 function sentContent({ markdown: md, content }: { markdown?: string; content?: Record<string, unknown> }, required = false) {
@@ -418,18 +424,24 @@ function sentContent({ markdown: md, content }: { markdown?: string; content?: R
   // Nothing to put into something new is no content; over something that is there, it empties it.
   return { ...(md || (required && md !== undefined) ? { markdown: md } : {}), ...(content !== undefined ? { content } : {}) };
 }
+/** Says which attributes of the blocks that were sent do nothing, as no block of their kind has them. */
+const noted = ({ content }: { content?: unknown }) => {
+  const unknown = content === undefined ? [] : unknownAttributes(content);
+  return unknown.length ? { unknownAttributes: unknown } : {};
+};
 /** What a rewrite from Markdown does with what Markdown can't say (markdown-keep.ts), for the tools that do one. */
 const KEEPS =
   "a block whose Markdown comes back as it was read stays as it is stored (colors, columns, files, mentions…). Changing or leaving out one that holds what Markdown can't say is refused and named, unless confirmLoss. Blocks without any Markdown (hiddenBlocks: charts, widgets, buttons…) at the root of the page stay between their neighbours, and the answer names them; those within another block (columns, a callout, a list) stay as long as it does and are deleted with it. delete_page_block removes one.";
 /** What `insertIntoPage` adds (fileBlock in markdown-in.ts), and what that means for a rewrite. */
 const INSERTS =
-  "an image block for an image, a player for a video or a sound, a file block otherwise. The Markdown line of a player or a file block must come back unchanged in a later rewrite, or the rewrite is refused until confirmLoss. Default false.";
+  "as an image, a player for a video or a sound, or a file block. A later rewrite must bring the Markdown line of a player or a file block back unchanged, or is refused until confirmLoss. Default false.";
 const confirmLoss = z.boolean().optional().describe("Accept that the blocks a refusal named lose what Markdown can't say, and that the charts, buttons and other blocks without Markdown within them are deleted. Default false.");
 const cellValues = z
   .record(z.string(), z.unknown())
   .describe(
     'Cell values by column name: text, number, true/false, a date as {"start": "2026-11-15"} or {"start": "2026-11-15T09:00"}, with "end" for a period, an option name for a select or a status, a list of names for a multi-select, a list of exact names (or user ids, or me) for a person (list_spaces with includeMembers says who there is), row ids for a relation, attachment ids of the row (from upload_attachment) for a file column, coordinates as text ("48.85837, 2.29448") for a place; null empties a cell.',
   );
+/** The filters of query_database and aggregate_database. */
 const filterSchema = z.object({
   column: z.string().describe("Column name."),
   operator: z
@@ -472,6 +484,15 @@ const configKeys: Partial<Record<PropertyType, readonly string[]>> = {
 /** The settings a type takes here: its own, and a default value for the types that have one (checked by the server, as in the app). */
 const allowedKeys = (type: PropertyType): readonly string[] => [...(configKeys[type] ?? []), ...(DEFAULT_VALUE_TYPES.includes(type) ? ["default"] : [])];
 
+/** What describe_format tells of: the schemas the tools check with. */
+const FORMATS = {
+  view: viewSettings,
+  widget: widgetCreate.shape.config,
+  property: schemaConfig,
+  automation: z.object({ trigger: automationTriggerSchema, steps: z.array(automationStep).min(1).max(20), conditions: automationConditionsSchema.optional() }),
+  settingsOf: allowedKeys,
+};
+
 /**
  * Checks the settings asked for a property and returns them merged with those it has (`config`). Where it shows on
  * the pages of the rows (`pageVisibility`), which applies to every type but the title, and what it is for (`description`),
@@ -482,7 +503,8 @@ function validateSchemaConfig(type: PropertyType, config: PropertyConfig, existi
   const { pageVisibility, description, ...typed } = config;
   const asked = Object.keys(typed).length > 0;
   if (pageVisibility !== undefined && type === "title") throw new ApiError("The title is the page's own title, not one of the properties listed on it.");
-  if (Object.keys(typed).some((key) => !allowedKeys(type).includes(key))) throw new ApiError("Unsupported setting for this property type.");
+  const wrong = Object.keys(typed).filter((key) => !allowedKeys(type).includes(key));
+  if (wrong.length) throw new ApiError(`Unsupported setting for this property type: ${wrong.join(", ")} (type ${type} takes: ${[...allowedKeys(type), "description", "pageVisibility"].join(", ")}).`, 400);
   if (existing && type === "relation" && asked) throw new ApiError("Relation targets and reciprocal columns are fixed at creation.");
   const merged = { ...existing?.config, ...typed };
   // An update that asks for no other settings leaves them as stored, complete or not: the app makes a rollup or a
@@ -645,7 +667,7 @@ function attachmentTransfer(app: FastifyInstance, req: FastifyRequest) {
 
 function validateViewSettings(database: DatabaseAnswer["database"], settings: z.infer<typeof viewSettings>) {
   const error = viewSettingsError(database, settings);
-  if (error) throw new ApiError(error);
+  if (error) throw new ApiError(error, 400);
 }
 
 const chartSettings = z.object({
@@ -658,6 +680,11 @@ const chartSettings = z.object({
     .describe("A relation property of the charted database: only rows linking to the page that shows the chart are counted. Null for all rows of the view."),
   ...chartDisplayConfig,
 }).strict();
+/** How a chart looks, by the names and values alone. */
+const CHART_BRIEFS = Object.fromEntries(Object.entries(chartDisplayConfig).map(([name, setting]) => [name, { kind: "widget", shown: setting.meta({ description: undefined }) } satisfies Brief]));
+
+/** The arguments of a tool that are announced in short (mcp-formats.ts). */
+type Briefs<A extends z.ZodRawShape> = { [K in keyof A]?: Brief };
 
 /** What a client goes by when it decides whether to ask the person: every tool says all of it. */
 type Marks = Required<Pick<ToolAnnotations, "readOnlyHint" | "destructiveHint" | "idempotentHint" | "openWorldHint">>;
@@ -669,6 +696,12 @@ export interface CollectedTool {
   /** Makes its requests; a refusal throws ApiError. */
   run(args: Record<string, unknown>): Promise<CallToolResult>;
 }
+
+/**
+ * The few tools of every day. Clients that look for tools when they need one can load these at once: Claude Code goes by the mark, others
+ * don't know it. Each one more takes its room in every conversation.
+ */
+const EVERYDAY: ReadonlySet<string> = new Set(["search", "read_page", "query_database", "get_database", "list_todos", "create_page", "append_to_page", "add_database_row", "update_database_row"]);
 
 /** What the tools say of the server itself. The icon is its logo, which anyone may load. */
 interface ServerFacts {
@@ -683,25 +716,68 @@ interface ServerFacts {
 const LISTS_KEPT_MS = 5 * 60_000;
 const KEPT = { ttlMs: LISTS_KEPT_MS, cacheScope: "private" } as const;
 
+/**
+ * What is wrong with a value that may have one of several forms: Zod says only that none fits, without the field. It is what the form
+ * that comes closest has against it, or for plain values all that are taken.
+ */
+function closest(issue: z.core.$ZodIssue): z.core.$ZodIssue[] {
+  if (issue.code !== "invalid_union" || !issue.errors.length || issue.message !== "Invalid input") return [issue];
+  const forms = issue.errors.map((form) => form.flatMap(closest));
+  const plain = forms.map(([first, ...more]) => {
+    if (more.length || first!.path.length) return [];
+    return first!.code === "invalid_type" ? [first!.expected] : first!.code === "invalid_value" ? first!.values.map((value) => JSON.stringify(value)) : [];
+  });
+  if (plain.every((taken) => taken.length)) return [{ ...issue, message: `Invalid input: expected ${[...new Set(plain.flat())].join(" or ")}` }];
+  const best = forms.reduce((a, b) => (b.length < a.length ? b : a));
+  return best.map((inner) => ({ ...inner, path: [...issue.path, ...inner.path] }));
+}
+
 /** An issue of Zod's in words, with the place it is about. */
 const issueText = ({ message, path }: z.core.$ZodIssue) =>
   path.length ? `${message} at ${path.reduce<string>((at, part, i) => (i === 0 ? String(part) : typeof part === "number" ? `${at}[${part}]` : `${at}.${String(part)}`), "")}` : message;
 
+/** A pattern longer than this isn't announced. What is sent is checked with it. */
+const LONG_PATTERN = 100;
+
+/** Points to the whole form of an argument that is announced in short. */
+const wholeForm = ({ kind }: Brief) => `describe_format with kind "${kind}" says all it takes, with examples.`;
+
 /**
  * What a tool takes, as the protocol's package checks and announces it: each refusal on a line of its own, and for older clients in
- * the dialect they have always been given (draft 7), as libraries in use among them refuse a schema that names another.
+ * the dialect they have always been given (draft 7), as libraries in use among them refuse a schema that names another. The arguments
+ * in `briefs` are announced in short: all of the schema is checked.
  */
-function announced<T extends z.ZodType>(schema: T, modern: boolean): StandardSchemaWithJSON<z.input<T>, z.output<T>> {
-  const described = (io: "input" | "output") => () => z.toJSONSchema(schema, { target: modern ? "draft-2020-12" : "draft-7", io }) as Record<string, unknown>;
+function announced<T extends z.ZodObject>(schema: T, modern: boolean, briefs: Briefs<z.ZodRawShape> = {}): StandardSchemaWithJSON<z.input<T>, z.output<T>> {
+  const short = Object.entries(briefs) as [string, Brief][];
+  // Made only for a list: every call of a tool comes by here.
+  const inShort = () => {
+    const parts = schema.shape as Record<string, z.ZodType>;
+    return z.strictObject({ ...parts, ...Object.fromEntries(short.map(([name, { shown }]) => [name, parts[name]!.safeParse(undefined).success ? shown.optional() : shown])) });
+  };
+  const written = (io: "input" | "output") => () => {
+    const { $schema: dialect, ...described } = z.toJSONSchema(short.length ? inShort() : schema, {
+      target: modern ? "draft-2020-12" : "draft-7",
+      io,
+      // That of an id: written out, it takes more than all else about it, and the ids come from other tools.
+      override: ({ jsonSchema }) => {
+        if ((jsonSchema.pattern?.length ?? 0) > LONG_PATTERN) delete jsonSchema.pattern;
+      },
+    });
+    // Left out, it is the one of 2020 by the newer version of the protocol.
+    return (modern ? described : { $schema: dialect, ...described }) as Record<string, unknown>;
+  };
   return {
     "~standard": {
       version: 1,
       vendor: "zod",
       validate: async (value) => {
         const { success, data, error } = await schema.safeParseAsync(value);
-        return success ? { value: data } : { issues: [{ message: error.issues.map(issueText).join("\n") }] };
+        if (success) return { value: data };
+        const issues = error.issues.flatMap(closest);
+        const more = short.filter(([name]) => issues.some(({ path }) => path[0] === name)).map(([, about]) => wholeForm(about));
+        return { issues: [{ message: [...new Set([...issues.map(issueText), ...more])].join("\n") }] };
       },
-      jsonSchema: { input: described("input"), output: described("output") },
+      jsonSchema: { input: written("input"), output: written("output") },
     },
   };
 }
@@ -753,17 +829,21 @@ function buildServer(
   const overwrite: Marks = { ...write, destructiveHint: true };
   const tool = <A extends z.ZodRawShape>(
     name: string,
-    config: { title: string; description: string; inputSchema: A; annotations: Marks },
+    { briefs, ...config }: { title: string; description: string; inputSchema: A; briefs?: Briefs<A>; annotations: Marks },
     run: (args: z.infer<z.ZodObject<A>>, signal?: AbortSignal) => Promise<CallToolResult>,
   ) => {
     const inputSchema = only(z.object(config.inputSchema));
     collect?.(name, { schema: inputSchema, run: (args) => run(args as z.infer<z.ZodObject<A>>) });
     offered.add(name);
-    server.registerTool(name, { ...config, inputSchema: announced(inputSchema, modern) }, async (args, { mcpReq }) => {
+    server.registerTool(name, { ...config, inputSchema: announced(inputSchema, modern, briefs), ...(EVERYDAY.has(name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}) }, async (args, { mcpReq }) => {
       try {
         return await run(args as z.infer<z.ZodObject<A>>, mcpReq.signal);
       } catch (err) {
-        if (err instanceof ApiError) return { isError: true, content: [{ type: "text", text: refusalText(err) }] };
+        if (err instanceof ApiError) {
+          // Settings of the right form that don't fit what they are for.
+          const about = err.status === 400 && Object.entries(briefs ?? {}).find(([key]) => (args as Record<string, unknown>)[key] !== undefined)?.[1];
+          return { isError: true, content: [{ type: "text", text: about ? `${refusalText(err)}\n${wholeForm(about)}` : refusalText(err) }] };
+        }
         throw err;
       }
     });
@@ -1026,7 +1106,7 @@ function buildServer(
     "aggregate_database",
     {
       title: "Count and measure rows by value",
-      description: "Counts the rows matching filters (or a view) per value of one property, without returning rows. Multi-valued cells (multi-select, person, relation) count once per value; empty cells form a null group; computed values are grouped by their result. At most 500 groups, largest first; `truncated` says when there are more. Optional `measures` (1–5 column calculations such as sum, average, min, max or count_empty, over a property that offers them) add `measures` to each group and a `totals` entry over the distinct matching rows (a row in several groups counts once there, so the groups can add up to more than the total). Empty cells are left out of numeric measures; count_empty counts them. Without `groupBy`, only `totals` is returned.",
+      description: "Counts the rows matching filters (or a view) per value of one property, without returning rows: at most 500 groups, largest first (`truncated` says when there are more). Multi-valued cells count once per value; empty cells form a null group. Optional `measures` (1–5 calculations such as sum, average, min, max or count_empty over a property) are given per group and in `totals`, over the distinct matching rows: one in several groups counts once there. Empty cells are left out of numeric measures. Without `groupBy`, only `totals` is returned.",
       inputSchema: {
         databaseId: id("database"),
         groupBy: z.string().min(1).max(200).optional().describe("Property ID or name. Required unless `measures` is given."),
@@ -1366,7 +1446,7 @@ function buildServer(
     "list_database_automations",
     {
       title: "List a database's automations",
-      description: "Lists the automations of a database (the app calls them routines) with their trigger, steps, whether they are enabled and their last 20 runs, with older ones that failed in the last 7 days (time, row, status queued / running / waiting while it isn't over, then ok / error / skipped, or held while a result waits for its owner's OK; duration in ms; and for one that runs as you, its error). `latestRunFailed` tells at a glance. What you see depends on your rights: of one you may not change, you get its name, state, type of trigger and times, and per run the status, reason code and counts; instructions, sources, recipients, addresses, places and values are left out. Webhook steps are listed with their address redacted: they can only be set up in the app.",
+      description: "The automations of a database (the app calls them routines) with their trigger, steps, whether they are enabled and their last 20 runs, with older ones that failed in the last 7 days (time, row, status queued / running / waiting, then ok / error / skipped, or held while a result waits for its owner's OK; duration in ms; for one that runs as you, its error). `latestRunFailed` tells at a glance. Of one you may not change, you get its name, state, type of trigger and times, and per run the status, reason code and counts. The address of a webhook step is redacted.",
       inputSchema: { databaseId: id("database") },
       annotations: read,
     },
@@ -1402,6 +1482,18 @@ function buildServer(
   );
 
   if (scope.readOnly) return server;
+
+  tool(
+    "describe_format",
+    {
+      title: "Describe a format",
+      description:
+        "All that the larger settings of other tools take, with examples: view (config of the view tools), widget (config of the widget tools), property (config of the property tools), automation (trigger, conditions, steps), and block: the blocks Markdown can't write, such as columns, a countdown, a habit tracker or a button with a form. Read it before a call that needs more than the tool itself says.",
+      inputSchema: { kind: z.enum(FORMAT_KINDS) },
+      annotations: read,
+    },
+    async ({ kind }) => text(describeFormat(kind, FORMATS)),
+  );
 
   tool(
     "open_daily_note",
@@ -1471,6 +1563,7 @@ function buildServer(
       title: "Create a database-backed dashboard widget",
       description: "Inserts one of seven native widget kinds (databaseRows, progressBar, chart, metric, calendarBlock, upcomingEvents, quoteOfDay; the retired stat tile cannot be created, metric replaces it), using a fresh listed revision and a client-generated UUID. Uses ordinary saved views, not local linked views. Omit placement to append.",
       inputSchema: { pageId: id("host page"), ...widgetCreate.shape },
+      briefs: { config: WIDGET_BRIEF },
       annotations: write,
     },
     async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/dashboard-widgets", body)),
@@ -1480,8 +1573,9 @@ function buildServer(
     "update_dashboard_widget",
     {
       title: "Update one database-backed dashboard widget",
-      description: "Patches supported configuration on one native widget at a fresh revision. Omitted settings are retained. For legacy widgets only, explicitly supply the listed path and a new UUID. config.kind may name another kind of the same family (the database-backed kinds among themselves, calendarBlock and upcomingEvents among themselves), but never stat, which is retired: the block keeps its blockId and position, settings that mean the same are carried over (a stored stat tile becomes a metric with its calc as fn, its propertyId as property, its ratio, format and label), and the answer lists kindChange.carried and kindChange.dropped. Settings that cannot be carried make the call refuse until confirmDrop is true; the previous content stays in the page's history. No arbitrary attributes.",
+      description: "Changes settings of one native widget; those omitted are retained. config.kind may name another kind of the same family (the database-backed kinds among themselves, calendarBlock and upcomingEvents among themselves), but never stat, which is retired: the block keeps its blockId and position, settings that mean the same are carried over, and the answer lists kindChange.carried and kindChange.dropped. Settings that cannot be carried make the call refuse until confirmDrop is true; the previous content stays in the page's history. For legacy widgets only, supply the listed path and a new UUID.",
       inputSchema: { pageId: id("host page"), ...widgetUpdate.shape },
+      briefs: { config: WIDGET_BRIEF },
       annotations: write,
     },
     async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/dashboard-widgets", body)),
@@ -1513,7 +1607,7 @@ function buildServer(
     "delete_page_block",
     {
       title: "Delete one block of a page",
-      description: "Removes exactly one block of the page root or of a native column: a dashboard widget or linked database block (by blockId or linkId), or any other block such as text, a list or an image (by path from list_dashboard_layout). Needs a fresh expectedRevision and confirm: true; refused when the address is missing or ambiguous, the revision is stale or the page is locked. A column group is deleted only when its columns hold nothing but empty paragraphs, and so is one column of a group of three, whose other two then share the row equally; a group keeps at least two columns. A database that is a page of its own is never deleted here, and a column or page left empty keeps one empty paragraph. The previous content is kept as a page version: undo with restore_page_version.",
+      description: "Removes exactly one block of the page root or of a native column: a dashboard widget or linked database block (by blockId or linkId), or any other such as text, a list or an image (by path from list_dashboard_layout). Needs a fresh expectedRevision and confirm: true; refused when the address is missing or ambiguous, the revision is stale or the page is locked. A column group is deleted only when its columns hold nothing but empty paragraphs, and so is one column of three; a group keeps at least two. A database that is a page of its own is never deleted here. The previous content is kept as a page version: undo with restore_page_version.",
       inputSchema: { pageId: id("page"), ...blockDelete.shape },
       annotations: overwrite,
     },
@@ -1526,6 +1620,7 @@ function buildServer(
       title: "Create a linked database block",
       description: "Inserts a native linked block and its first view without copying rows or replacing the page. Omit placement to append. Reuse linkId only for an identical retry; read before retrying or updating.",
       inputSchema: { pageId: id("host page"), ...linkedCreate.shape },
+      briefs: { config: VIEW_BRIEF },
       annotations: write,
     },
     async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/linked-database-views", body)),
@@ -1537,6 +1632,7 @@ function buildServer(
       title: "Add a local linked view tab",
       description: "Adds a named independent view to an existing linked block. Reuse requestId for the same creation; source database views are unchanged.",
       inputSchema: { pageId: id("host page"), ...linkedAdd.shape },
+      briefs: { config: VIEW_BRIEF },
       annotations: write,
     },
     async ({ pageId, ...body }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/linked-database-views/tabs", body)),
@@ -1548,6 +1644,7 @@ function buildServer(
       title: "Update a local linked view",
       description: "Updates one verified local view by ID. Omitted settings are preserved, supplied arrays replace existing ones. Does not change the source database's views.",
       inputSchema: { pageId: id("host page"), ...linkedUpdate.shape },
+      briefs: { config: VIEW_BRIEF },
       annotations: write,
     },
     async ({ pageId, ...body }) => json(await call("PATCH", "/pages/" + encodeURIComponent(pageId) + "/linked-database-views/tabs", body)),
@@ -1559,6 +1656,7 @@ function buildServer(
       title: "Create database view",
       description: "Creates an ordinary database view, optionally with the settings update_database_view takes (applied right after creation); read before retrying.",
       inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(VIEW_TYPES).default("table"), config: viewSettings.optional() },
+      briefs: { config: VIEW_BRIEF },
       annotations: write,
     },
     async ({ databaseId, name, type, config }) => {
@@ -1589,6 +1687,7 @@ function buildServer(
       description: "Updates a view's name, type or supported settings. Settings not supplied are preserved; arrays supplied replace their previous values. markImportReviewed: true confirms an imported view's current settings and clears its import warning.",
       inputSchema: { databaseId: id("database"), viewId: id("view"), name: z.string().trim().min(1).max(100).optional(), type: z.enum(VIEW_TYPES).optional(), config: viewSettings.optional(),
         markImportReviewed: z.literal(true).optional().describe("Confirms an imported view's current settings and clears its import warning; nothing happens for other views. Applied after the other settings.") },
+      briefs: { config: VIEW_BRIEF },
       annotations: write,
     },
     async ({ databaseId, viewId, name, type, config, markImportReviewed }) => {
@@ -1630,8 +1729,9 @@ function buildServer(
     "append_database_chart",
     {
       title: "Append a database chart",
-      description: "Appends a native dynamic chart to a page without replacing content. Use property IDs for grouping and numeric measures, including compatible calculated properties; count counts rows. To place it elsewhere than the end, use create_dashboard_widget; change it later with update_dashboard_widget.",
+      description: "Appends a native dynamic chart to a page without replacing content. Use property IDs for grouping and numeric measures, including compatible calculated properties; count counts rows. describe_format (kind widget, chart) says what each setting does. To place it elsewhere than the end, use create_dashboard_widget; change it later with update_dashboard_widget.",
       inputSchema: { pageId: id("page"), ...chartSettings.shape },
+      briefs: CHART_BRIEFS,
       annotations: write,
     },
     async ({ pageId, ...attrs }) => {
@@ -1658,8 +1758,8 @@ function buildServer(
     "upload_attachment",
     {
       title: "Upload an attachment",
-      description: "Attaches up to 1 MiB of base64-encoded file bytes to a page or database row: PNG, JPEG, GIF, WebP, AVIF, PDF, plain text, Markdown, CSV, JSON or a sound (MP3, M4A, AAC, Ogg, WAV, WebM, FLAC), told by its bytes. Any other or larger file: create_upload_url. Returns the attachment ID and SHA-256. No URL or local path input. Use update_database_row to associate the ID with a file property. A file that nothing shows (not in the content, a cover or icon, or a file cell) is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell (update_database_row), as a cover (update_page) or in the content.",
-      inputSchema: { pageId: id("page"), filename: z.string().min(1).max(255), mimeType: z.enum(attachmentMimeTypes), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page: " + INSERTS), data: z.string().max(4 * 1024 * 1024).describe("The file's bytes in base64. Line breaks and a data: prefix are fine.") },
+      description: "Attaches a file of up to 1 MiB, in base64, to a page or database row: PNG, JPEG, GIF, WebP, AVIF, PDF, plain text, Markdown, CSV, JSON or a sound (MP3, M4A, AAC, Ogg, WAV, WebM, FLAC), told by its bytes. Any other or larger file: create_upload_url. Returns the attachment ID and SHA-256. A file that nothing shows is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell (update_database_row), as a cover (update_page) or in the content.",
+      inputSchema: { pageId: id("page"), filename: z.string().min(1).max(255), mimeType: z.enum(attachmentMimeTypes), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page, " + INSERTS), data: z.string().max(4 * 1024 * 1024).describe("The file's bytes in base64. Line breaks and a data: prefix are fine.") },
       annotations: write,
     },
     async ({ pageId, filename, mimeType, data, insertIntoPage }) => json(await transfer.upload(pageId, filename, mimeType, data, insertIntoPage)),
@@ -1670,7 +1770,7 @@ function buildServer(
     {
       title: "Create a single-use upload URL",
       description: "Returns a short-lived, single-use URL for sending one file of up to the server's upload limit to a page or database row, for files too large for upload_attachment. The caller sends it from where the file is: curl -F file=@PATH URL. The response holds the attachment and its SHA-256; a failed or repeated attempt needs a new URL. Treat the URL as a secret. As with upload_attachment, a file that nothing shows is deleted on its own about 7 days later, unless an administrator turned that off: pass insertIntoPage, or place it in a file cell, a cover or the content.",
-      inputSchema: { pageId: id("page"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300."), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page once uploaded: " + INSERTS) },
+      inputSchema: { pageId: id("page"), expiresInSeconds: z.number().int().min(30).max(900).optional().describe("Default 300."), insertIntoPage: z.boolean().optional().describe("Also add the file to the end of the page once uploaded, " + INSERTS) },
       annotations: write,
     },
     async ({ pageId, expiresInSeconds, insertIntoPage }) => json(await call("POST", "/pages/" + encodeURIComponent(pageId) + "/upload-urls", { ...(expiresInSeconds ? { expiresInSeconds } : {}), ...(insertIntoPage ? { insertIntoPage } : {}) })),
@@ -1682,7 +1782,7 @@ function buildServer(
       {
         title: "Import images from URLs into rows",
         description:
-          "Downloads up to 100 images from public http/https addresses (default ports only) on the server and attaches each to an existing row of one database, optionally adding it to a file property (id or name). Rows must exist first. Same rules as a cover import: public addresses only, PNG/JPEG/GIF/WebP/AVIF read from the bytes, size cap, at most 5 redirects, plain GET; an administrator may restrict the hosts. Each item is independent: the report lists attached, replayed, rejected and failed items with a code and whether to retry. operationKey names the intent for a row: repeating a key whose image was already attached returns it again without downloading; the same key with another url is refused (operation_key_conflict). Time-boxed and shared with other callers: items not started in time come back as not_attempted (retryable). One call at a time per token.",
+          "Downloads up to 100 images from public http/https addresses on the server and attaches each to an existing row of one database, optionally adding it to a file property. Default ports only, PNG/JPEG/GIF/WebP/AVIF read from the bytes, within a size limit, at most 5 redirects; an administrator may restrict the hosts. Each item is independent: attached, replayed, rejected or failed, with a code and whether to retry. operationKey names the intent for a row: repeating a key whose image was already attached returns it again without downloading; the same key with another url is refused (operation_key_conflict). Items not started in time come back as not_attempted (retryable). One call at a time per token.",
         inputSchema: {
           databaseId: bulkId,
           items: z
@@ -1710,7 +1810,7 @@ function buildServer(
     {
       title: "Set row covers in bulk",
       description:
-        "Sets the page cover of up to 100 existing rows of one database, each from an image already attached to that row (`attachmentId`: PNG, JPEG, GIF, WebP or AVIF) or from an http/https address (`url`). An address is downloaded on the server and attached to the row first, exactly as import_images_from_urls does it (same administrator switch, host list, default ports, public addresses only, image types read from the bytes, size limit, time and byte budgets shared with other callers); while image imports are off, `url` items are refused with image_imports_off and `attachmentId` items still work. `coverPosition` (0 top to 100 bottom) chooses the part shown; default 50 when the cover changes. `operationKey` (1–64 characters) names the intent on a row as for import_images_from_urls: retrying an item with the same key never downloads twice, and the same key with another url is refused (operation_key_conflict). Each row once per call. Each item uses your rights on its row: a locked, trashed or template row, a row of another database or one you cannot edit is refused for that item only. Statuses: applied, replayed (the row already had this cover and position), rejected, failed, not_attempted (retryable). A replaced cover keeps its file among the row's files (delete_attachment removes it; unused files are deleted on their own 7 days later, unless an administrator turned that off). One call at a time per token, shared with import_images_from_urls.",
+        "Sets the page cover of up to 100 existing rows of one database, each from an image attached to that row (`attachmentId`: PNG, JPEG, GIF, WebP or AVIF) or from an http/https address (`url`), which the server downloads and attaches first, by the rules and within the limits of import_images_from_urls; while image imports are off, those items are refused with image_imports_off. `operationKey` names the intent on a row: with the same key nothing is downloaded twice, and with another url it is refused (operation_key_conflict). Each row once per call, by your rights on it: a locked or trashed row, a template, a row of another database or one you cannot edit is refused for that item only. Statuses: applied, replayed (the row already had this cover and position), rejected, failed, not_attempted (retryable). A replaced cover stays among the row's files (delete_attachment removes it; unused files are deleted on their own 7 days later, unless an administrator turned that off). One call at a time per token, shared with import_images_from_urls.",
       inputSchema: {
         databaseId: bulkId,
         items: z
@@ -1721,7 +1821,7 @@ function buildServer(
                 attachmentId: z.string().uuid().optional().describe("An image attached to this row."),
                 url: z.string().min(1).max(2048).optional().describe("http or https address of the image."),
                 name: z.string().max(100).optional().describe("For an address: file name without extension; default: from the address."),
-                coverPosition: z.number().int().min(0).max(100).optional(),
+                coverPosition: z.number().int().min(0).max(100).optional().describe("0 top to 100 bottom; 50 when the cover changes."),
                 operationKey: z.string().min(1).max(64).describe("Stable key for this cover on this row (for example a source key); reuse it to retry."),
               })
               .strict()
@@ -1780,7 +1880,7 @@ function buildServer(
         ...(fullWidth !== undefined ? { fullWidth } : {}),
         ...sentContent(content),
       });
-      return json({ id: page.id, created: true, url: urlOf(page.id) });
+      return json({ id: page.id, created: true, url: urlOf(page.id), ...noted(content) });
     },
   );
 
@@ -1978,7 +2078,7 @@ function buildServer(
     },
     async ({ pageId, ...content }) => {
       await call("POST", `/pages/${encodeURIComponent(pageId)}/content`, sentContent(content, true));
-      return json({ ok: true });
+      return json({ ok: true, ...noted(content) });
     },
   );
 
@@ -1994,7 +2094,7 @@ function buildServer(
       annotations: { ...overwrite, idempotentHint: true },
     },
     async ({ pageId, confirmLoss: confirmed, expectedRevision, ...content }) =>
-      json(await call("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { ...sentContent(content, true), ...(expectedRevision ? { expectedRevision } : {}), ...(content.markdown !== undefined ? { keep: true, ...(confirmed ? { confirmLoss: true } : {}) } : {}) })),
+      json({ ...(await call<object>("PUT", `/pages/${encodeURIComponent(pageId)}/content`, { ...sentContent(content, true), ...(expectedRevision ? { expectedRevision } : {}), ...(content.markdown !== undefined ? { keep: true, ...(confirmed ? { confirmLoss: true } : {}) } : {}) })), ...noted(content) }),
   );
 
   tool(
@@ -2002,7 +2102,7 @@ function buildServer(
     {
       title: "Rewrite a page section",
       description: "Replaces the blocks under one unique top-level heading (up to the next heading of the same or a higher level) with this Markdown. The heading and every other block, including charts, widgets and linked views, are kept. Within the section: " + KEEPS + " The previous content stays in the page's history. Pass contentRevision from read_page as expectedRevision to refuse if the page changed.",
-      inputSchema: { pageId: id("page"), heading: z.string().trim().min(1).max(500).describe("Exact text of the top-level heading."), markdown: markdown.describe("New section body; empty clears it."), expectedRevision: z.string().min(1).max(64).optional(), confirmLoss },
+      inputSchema: { pageId: id("page"), heading: z.string().trim().min(1).max(500).describe("Exact text of the top-level heading."), markdown: markdown.describe("New section body in Markdown, as create_page takes it; empty clears it."), expectedRevision: z.string().min(1).max(64).optional(), confirmLoss },
       annotations: overwrite,
     },
     async ({ pageId, heading, markdown: md, expectedRevision, confirmLoss: confirmed }) =>
@@ -2028,7 +2128,7 @@ function buildServer(
     {
       title: "Duplicate a page",
       description:
-        "Copies a page or a database with everything under it (subpages, databases with their columns, views, rows and row templates, content and attached files) right after the original, and returns the copy's id and title. Everything in it gets new ids, links between its pages follow, and links to other pages stay. Of the database automations come those you may change, paused (`automations` says how many, and how many stayed behind). Not copied: unique constraints, forms, public links, shares, comments, history, recurrences and reminders. Nobody is told of the people mentioned in the copy. Buttons come without the steps that lead outside your token's spaces, and button properties without those that notify people; a question with choices from a column outside those spaces goes on with the names stored with the button. `leftOut` counts such steps and questions (`steps`, `choices`) and names the button properties that had some (`columns`). For a database row, use duplicate_database_row. One copy at a time; not idempotent: look for the copy before you try again.",
+        "Copies a page or a database with everything under it (subpages, columns, views, rows, row templates, content, files) right after the original. Everything in it gets new ids; links between its pages follow, and links to other pages stay. Database automations you may change come paused (`automations` says how many, and how many stayed behind). Not copied: unique constraints, forms, public links, shares, comments, history, recurrences and reminders. Nobody is told of the people mentioned in the copy. Buttons come without the steps that lead outside your token's spaces, and button properties without those that notify people; a question with choices from a column outside those spaces goes on with the names stored with the button. `leftOut` counts such steps and questions (`steps`, `choices`) and names the button properties that had some (`columns`). For a database row, use duplicate_database_row. One copy at a time; not idempotent: look for the copy before you try again.",
       inputSchema: { pageId: id("page or database") },
       annotations: write,
     },
@@ -2159,8 +2259,9 @@ function buildServer(
     "create_database_property",
     {
       title: "Create database property",
-      description: "Creates a typed property. The type place holds where something is, as coordinates in a text, for a map (create_map_block); it needs the Map plugin, and get_database_schema shows it as a plugin property. Use databaseId in relation config, relationPropertyId/targetPropertyId/rollupFunction for rollups (optional rollupFilter: a view-style filter on the related rows, naming select options by name or ID, an unknown option is refused; rollupDateProperty for latest_value/earliest_value; a target may be another rollup, loops are refused), and expression for formulas (formulaFormat percent_ratio shows 0.25 as 25 %). Two-way relations create a reciprocal property. config.pageVisibility (any type) sets where it shows when a row is opened as a page. config.description (any type) says what it is for. config.default sets what a new row holds when it is added without a value for it (see its description). Do not blindly retry creation.",
+      description: "Creates a property (a column). A relation needs config.databaseId, the other database; twoWay makes a property there, too. A rollup needs relationPropertyId, targetPropertyId and rollupFunction; it may read another rollup, but loops are refused. A formula needs expression. The type place holds where something is, as coordinates in a text, for a map (create_map_block); it needs the Map plugin, and get_database_schema shows it as a plugin property. Do not blindly retry creation.",
       inputSchema: { databaseId: id("database"), name: z.string().trim().min(1).max(100), type: z.enum(schemaPropertyTypes), config: schemaConfig.optional(), twoWay: z.boolean().optional() },
+      briefs: { config: PROPERTY_BRIEF },
       annotations: write,
     },
     async ({ databaseId, name, type, config, twoWay }) => {
@@ -2181,8 +2282,9 @@ function buildServer(
     "update_database_property",
     {
       title: "Update database property",
-      description: "Renames a property or changes supported settings without changing its type or retargeting relations. Options keep their IDs: rename one by changing its name; omit one to remove it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). config.pageVisibility changes where it shows when a row is opened as a page (any type but the title, a relation included) and keeps its other settings as stored; so does config.description (any type), which says what it is for. config.default changes what a new row holds when it is added without a value for it; null removes it. Use property IDs from get_database_schema.",
+      description: "Renames a property or changes its settings; its type and the target of a relation stay. Settings not given stay, but options is the whole list: they keep their IDs, one is renamed by changing its name and removed by omitting it. Removing options that rows use is refused while a formula or rollup reads the property, and otherwise needs confirm: true (those cells are cleared). Use property IDs from get_database_schema.",
       inputSchema: { databaseId: id("database"), propertyId: id("property"), name: z.string().trim().min(1).max(100).optional(), config: schemaConfig.optional(), confirm: z.boolean().optional().describe("Allow removing options that rows still use; their cells are cleared. Default false.") },
+      briefs: { config: PROPERTY_BRIEF },
       annotations: overwrite,
     },
     async ({ databaseId, propertyId, name, config, confirm }) => {
@@ -2230,7 +2332,7 @@ function buildServer(
     "set_database_unique_constraints",
     {
       title: "Set a database's unique constraints",
-      description: "Declares which values must not repeat across the rows of a database. `constraints` replaces the whole list (an empty list removes them): at most 5, each of 1 to 3 properties of type text, number, select, url, email or phone, unique together; `caseInsensitive` and `trim` (both default true) apply to text-like values. Empty values are never compared. Refused while rows already share a value that a new constraint forbids: the answer lists the groups of rows (at most 100 groups) so they can be fixed first. Once set, any write (single, bulk, buttons, automations, type conversion) that would repeat a value is refused with unique_violation, naming the constraint and the row that already uses it; in bulk, that item is rejected and the others carry on. A duplicated row leaves the constrained cells empty. Properties a constraint reads cannot be deleted or retyped until it is removed. get_database_schema returns the constraints.",
+      description: "Declares which values must not repeat across the rows of a database. `constraints` replaces the whole list (an empty list removes them): at most 5, each of 1 to 3 properties of type text, number, select, url, email or phone, unique together; `caseInsensitive` and `trim` (both default true) apply to text-like values. Empty values are never compared. Refused while rows already share a value: the answer lists the groups of rows (at most 100) so they can be fixed first. Once set, any write that would repeat a value is refused with unique_violation, naming the constraint and the row that already uses it; in bulk, only that item. A duplicated row leaves these cells empty. Properties in a constraint cannot be deleted or retyped.",
       inputSchema: {
         databaseId: id("database"),
         constraints: z.array(z.object({
@@ -2267,7 +2369,7 @@ function buildServer(
     "create_database_automation",
     {
       title: "Create a database automation",
-      description: "Creates an automation that runs steps when a row is added (`row_added`) or removed (`row_removed`: moved to the trash; steps read its last values and can't change it), a column changes (`property_changed`, optionally `to` a value), a row changes (`row_changed`: any column a person fills in, or one of `propertyIds`, at most 10), a date arrives (`date_reached`, optionally an `offset` of minutes, hours, days or weeks before it, and the `time` a day without one counts at, 09:00 by default), on a schedule (`schedule`: daily, weekly or monthly, at a time, in a time zone, from a start date, optionally until an end date; `alsoAt` adds up to 9 further times, each on the same days or, with its own `frequency`, on days of its own; of the times missed while the server was off, the last one is caught up within 24 h, and each due time runs once) or only by hand (`manual`: never by itself, only when the person it runs as starts it in the app). The triggers about a row (`row_added`, `row_removed`, `property_changed`, `row_changed`) take `from`, to count only changes made by a person, a form, an integration, an agent (yours) or a schedule. `conditions` narrow down when it runs. Steps: `add_row` (values by property id), `update_row` (the row that set it off; not on a schedule or a manual one) and `create_page`. Values may hold {{today}}, {{now}}, {{row.<column name>}} and {{= formula}}; on a schedule, {{calc.<viewId>.<propertyId>.<function>}} is a calculation over that view's filtered rows (sum, average, median, min, max, count_values, count_unique, count_empty, count_not_empty, percent_empty, percent_not_empty, checked, unchecked, percent_checked, percent_unchecked, earliest, latest, date_range; {{calc.<viewId>.count_all}} counts rows), empty when the view has no rows, e.g. a monthly row of totals into a history database. Where others read what the steps write, a formula or calculation takes from another database only when everyone who can open this database, the row it runs on and the page or database the step writes to can open that one too; otherwise the step fails before it writes anything. It runs later as you (the token's user), but only within the spaces your token reaches, whoever sets it off, until you save it in the app; steps may only name databases, pages and templates your token reaches, and no formula or calculation in them may take a value over a relation from outside its spaces, nor may a step fill in a relation to a database outside them. Webhook and open-link steps cannot be written here, nor steps that notify people (notify), add to a page (append_page) or ask the AI (ai): those are set up in the app, as are the pages and databases an AI step reads and `access` (who may change the automation, only you until you open it to others, and whether it asks before it writes).",
+      description: "Creates an automation (the app calls it a routine): steps that run when a row is added, removed or changed (`row_added`, `row_removed`, `row_changed`), a column changes (`property_changed`), a date comes (`date_reached`), on a `schedule` (with further times in alsoAt), or only when the person starts it in the app (`manual`), if its `conditions` hold. It runs later as you (the token's user), but only within the spaces your token reaches, whoever sets it off, until you save it in the app; steps may only name databases, pages and templates your token reaches, and no formula or calculation in them may take a value over a relation from outside its spaces, nor may a step fill in a relation to a database outside them. Where others read what the steps write, a formula or calculation takes from another database only when everyone who can open this database, the row it runs on and the page or database the step writes to can open that one too; otherwise the step fails before it writes anything. Steps that call an address, open a link, notify people, add to a page or ask the AI are set up in the app, as is who may change the automation (only you until then).",
       inputSchema: {
         databaseId: id("database"),
         name: z.string().max(100).optional(),
@@ -2276,6 +2378,7 @@ function buildServer(
         steps: z.array(automationStep).min(1).max(20),
         ...automationOptions,
       },
+      briefs: AUTOMATION_BRIEFS,
       annotations: write,
     },
     async ({ databaseId, ...input }) => json({ automation: automationAnswer((await call<{ automation: Automation }>("POST", `/databases/${encodeURIComponent(databaseId)}/automations`, input)).automation) }),
@@ -2285,7 +2388,7 @@ function buildServer(
     "update_database_automation",
     {
       title: "Update a database automation",
-      description: "Changes an automation: its name, trigger, steps, conditions or time zone (what you leave out stays as it is; `steps` replaces all the steps; a schedule sent without `alsoAt` keeps its further times, `alsoAt: []` removes them), or only `enabled` to pause or resume it, which keeps who it runs as. Any other change makes it run as you from now on, only within the spaces your token reaches. Steps may only name databases, pages and templates your token reaches, and no formula or calculation in them may take a value over a relation from outside its spaces, nor may a step fill in a relation to a database outside them; that is also checked when your token turns one on. Where others read what the steps write, a formula or calculation takes from another database only when everyone who can open this database, the row it runs on and the page or database the step writes to can open that one too; otherwise the step fails before it writes anything. Turning one on is for the person it runs as; pausing is also open to others who can edit the database. Who may change one is set by its owner in the app (`access`): where only the owner may, your changes are refused. Webhook steps set up in the app stay as they are unless you replace `steps`; you cannot write one. Steps that notify people (notify), add to a page (append_page) or ask the AI (ai), and the pages and databases such a step reads, are set up in the app only: an automation that notifies people can be paused here, but turning it on, or any change that keeps those steps, is refused (notify_token), as for one a template brought paused; one with an AI step likewise (ai_token).",
+      description: "Changes an automation. What you leave out stays; `steps` and `conditions` replace the whole list; a schedule sent without `alsoAt` keeps its further times, and `alsoAt: []` removes them. `enabled` alone pauses or resumes it and keeps who it runs as; any other change makes it run as you from now on, only within the spaces your token reaches. Steps may only name databases, pages and templates your token reaches, and no formula or calculation in them may take a value over a relation from outside its spaces, nor may a step fill in a relation to a database outside them; that is also checked when your token turns one on. Where others read what the steps write, a formula or calculation takes from another database only when everyone who can open this database, the row it runs on and the page or database the step writes to can open that one too; otherwise the step fails before it writes anything. Turning one on is for the person it runs as; pausing is also open to others who can edit the database. Where only its owner may change one (`access`, set in the app), your changes are refused. Webhook steps set up in the app stay unless you replace `steps`. Steps that notify people, add to a page or ask the AI are set up in the app only: one that has them can be paused here, but turning it on, or a change that keeps those steps, is refused (notify_token, ai_token).",
       inputSchema: {
         databaseId: id("database"),
         automationId: id("automation"),
@@ -2295,6 +2398,7 @@ function buildServer(
         steps: z.array(automationStep).min(1).max(20).optional(),
         ...automationOptions,
       },
+      briefs: AUTOMATION_BRIEFS,
       annotations: { ...write, idempotentHint: true },
     },
     async ({ databaseId, automationId, ...changes }) => {
@@ -2338,7 +2442,7 @@ function buildServer(
     "convert_database_property",
     {
       title: "Convert a database property",
-      description: "Changes a property's type, keeping its values: text to select or number, select to text or multi-select, multi-select to select, number to text (other conversions are refused with the allowed list). `mapping` turns source texts into option names (or numbers), matched ignoring case and spacing, e.g. {\"red\": \"Red\", \"RED \": \"Red\"}. `unmatched` decides what happens to values the mapping and options do not cover: keep_as_option (default for select targets) makes them options, clear empties those cells (needs confirm: true), refuse (default for number targets) stops. `dryRun: true` changes nothing and returns the rows per target, the unmatched values with their row counts, the formulas and rollups that read the property (apply is refused while any do) and the views whose filters use it (their conditions are adapted or dropped, which needs confirm: true). An applied conversion keeps a snapshot (last five per property) for restore_database_property_snapshot; each change is listed in the agent activity log. Refused on titles, sub-item and dependency properties.",
+      description: "Changes a property's type, keeping its values: text to select or number, select to text or multi-select, multi-select to select, number to text. `mapping` turns source texts into option names or numbers. `unmatched` is for values that neither it nor the options cover: keep_as_option (default for a select), clear (needs confirm: true) or refuse (default for a number). `dryRun: true` changes nothing and returns the rows per target, the unmatched values, the formulas and rollups that read the property (the change is refused while any do) and the views whose filters use it (their conditions are adapted or dropped, which needs confirm: true). A conversion keeps a snapshot (last five per property) for restore_database_property_snapshot. Refused on titles, sub-item and dependency properties.",
       inputSchema: {
         databaseId: id("database"),
         propertyId: id("property"),
@@ -2373,7 +2477,7 @@ function buildServer(
     "merge_select_options",
     {
       title: "Merge select options",
-      description: "Moves every cell from the `from` options of a select or multi-select property to the `into` option, then removes the merged options, in one change. The target keeps its ID, name and color; a multi-select cell that held both ends up with the target once. Filters and formatting conditions of views that named a merged option now name the target, and so do forms and the triggers, conditions and AI steps of automations. Refused while a formula or rollup reads the property and rows use a merged option. Name each option by its ID or by its name (ignoring case and accents); several options with the same name must be given by ID.",
+      description: "Moves every cell from the `from` options of a select or multi-select property to the `into` option, then removes the merged options, in one change. The target keeps its ID, name and color. Views, forms and the triggers, conditions and AI steps of automations that named a merged option now name the target. Refused while a formula or rollup reads the property and rows use a merged option. Name each option by its ID or by its name (ignoring case and accents); several options with the same name must be given by ID.",
       inputSchema: { databaseId: id("database"), propertyId: id("property"), from: z.array(z.string().min(1).max(64)).min(1).max(100).describe("The options to merge away, by ID or name."), into: z.string().min(1).max(64).describe("The option to keep, by ID or name.") },
       annotations: overwrite,
     },
@@ -2400,7 +2504,7 @@ function buildServer(
         ...(today ? { today } : {}),
         ...sentContent(content),
       });
-      return json({ id: row.id, created: true, url: urlOf(row.id), ...(templateLeftOut ? { templateLeftOut } : {}) });
+      return json({ id: row.id, created: true, url: urlOf(row.id), ...(templateLeftOut ? { templateLeftOut } : {}), ...noted(content) });
     },
   );
 
@@ -2585,7 +2689,7 @@ function buildServer(
 
   tool("upsert_database_rows", {
     title: "Create or update database rows by a unique key (bounded bulk)",
-    description: "For 1–100 items, finds the row that holds the key of one unique constraint of the database (`constraintId` from get_database_schema: uniqueConstraints; see set_database_unique_constraints) and updates it, or creates the row when there is none. An item's `values` must give every column of the constraint; the key is matched with the constraint's own rules (trim and case as declared, select options by name or id; an empty key column never matches and the item is rejected as empty_key; trashed rows and templates never match). Per item: created, updated, unchanged (the row already holds these values: nothing is written, no new revision, no activity, no automation; the key's cells stay as stored, so another case or spacing of the key is no change) or rejected with a code (empty_key, ambiguous_key when several rows hold the key, not_editable when you cannot edit the matching row, unknown_constraint, unique_violation, locked, validation codes). Items run in order, so a later item with the same key updates the row an earlier one created. No operation identities or receipts: the constraint is the guard, so repeating a run, or one that stopped, is safe and reports unchanged for what is already there. Each item uses your rights and the native row routes: a write costs two requests for the rate limit, an unchanged item one. Sequential partial success with the bulk limits (32 KiB per item, 256 KiB in all) and a 15-second soft budget; no whole-batch transaction. Omitted cells stay unchanged, null clears; optional icon as for update_database_rows.",
+    description: "For 1–100 items, finds the row that holds the key of one unique constraint of the database (`constraintId` from get_database_schema; see set_database_unique_constraints) and updates it, or creates the row when there is none. An item's `values` must give every column of the constraint; the key is matched with the constraint's own rules (trim and case as declared, select options by name or id), never in trashed rows or templates. Omitted cells stay unchanged, null clears. Per item: created, updated, unchanged (the row already holds these values, nothing is written) or rejected with a code (empty_key, ambiguous_key when several rows hold the key, not_editable, unknown_constraint, unique_violation, locked, validation codes). Items run in order, each by your rights on its row. No operation identities or receipts: repeating a run, or one that stopped, is safe and reports unchanged for what is already there. At most 32 KiB per item and 256 KiB in all; after 15 seconds no further item starts. A write costs two requests for the rate limit, an unchanged item one. No whole-batch transaction.",
     inputSchema: {
       databaseId: bulkId,
       constraintId: z.string().min(1).max(64).describe("A unique constraint of the database (get_database_schema: uniqueConstraints)."),
