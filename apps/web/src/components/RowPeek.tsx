@@ -8,7 +8,7 @@ import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
 import { inTrash, keys, usePage } from "../lib/queries";
-import { useIsMobile } from "../lib/mobile";
+import { isMobileNow, useIsMobile } from "../lib/mobile";
 import { useRowScrollMemory } from "../lib/scrollMemory";
 import { pageTitle } from "../lib/tree";
 import { usePageFontFamily } from "../lib/fonts";
@@ -40,13 +40,12 @@ export function plainClick(e: { button: number; metaKey: boolean; ctrlKey: boole
  * otherwise by going to it. So on a phone too, where the panel would cover the page with less than the row's own has.
  */
 export function useOpenRow() {
-  const phone = useIsMobile();
-  const enabled = useContext(PeekContext) && !phone;
+  const enabled = useContext(PeekContext);
   const navigate = useNavigate();
   const [, setSearch] = useSearchParams();
   return useCallback(
     (href: string) => {
-      const id = enabled ? /^\/page\/([^/?#]+)$/.exec(href)?.[1] : undefined;
+      const id = enabled && !isMobileNow() ? /^\/page\/([^/?#]+)$/.exec(href)?.[1] : undefined;
       if (!id) return navigate(href);
       setSearch((p) => {
         const next = new URLSearchParams(p);

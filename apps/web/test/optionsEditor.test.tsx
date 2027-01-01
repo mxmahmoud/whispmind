@@ -55,7 +55,7 @@ beforeEach(() => {
   confirmed.asked.length = 0;
   Object.assign(FakeNode.prototype, { getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }) });
   vi.stubGlobal("document", doc);
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) }));
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) }));
   vi.stubGlobal("HTMLElement", FakeNode);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 });

@@ -25,8 +25,12 @@ function useMedia(query: string): boolean {
   );
 }
 
+const PHONE = "(max-width: 767px)";
+
 /** Phone-sized screen: the sidebar becomes a drawer and database tables show as cards. */
-export const useIsMobile = () => useMedia("(max-width: 767px)");
+export const useIsMobile = () => useMedia(PHONE);
+/** The same at the moment of a press, for what is drawn alike on both. */
+export const isMobileNow = () => !!window.matchMedia?.(PHONE).matches;
 
 /** Touch screen without a mouse: no hover, so actions shown on hover stay visible. */
 export const useIsTouch = () => useMedia("(hover: none) and (pointer: coarse)");

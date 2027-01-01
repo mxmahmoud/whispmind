@@ -135,7 +135,7 @@ beforeEach(() => {
   frames = new Map();
   let asked = 0;
   vi.stubGlobal("document", doc);
-  vi.stubGlobal("window", Object.assign(page, { document: doc, matchMedia: () => ({ matches: true }) }));
+  vi.stubGlobal("window", Object.assign(page, { document: doc, matchMedia: (query: string) => ({ matches: !query.includes("max-width"), addEventListener: () => {}, removeEventListener: () => {} }) }));
   vi.stubGlobal("PopStateEvent", class extends Event {});
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => (frames.set(++asked, fn), asked));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => void frames.delete(id));
@@ -804,7 +804,7 @@ describe("where the app uses it", () => {
 
   it("doesn't come back from a link beside a row by the closing of the row, and leaves the row open in its tab", async () => {
     // The panel takes a moment to slide out.
-    Object.assign(page, { matchMedia: () => ({ matches: false }) });
+    Object.assign(page, { matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) });
     const pressed = new Set<(e: object) => void>();
     doc.addEventListener = ((name: string, fn: () => void) => void (name === "mousedown" && pressed.add(fn))) as typeof doc.addEventListener;
     doc.removeEventListener = ((_: string, fn: () => void) => void pressed.delete(fn)) as typeof doc.removeEventListener;
