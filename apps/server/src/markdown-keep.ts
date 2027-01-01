@@ -61,7 +61,7 @@ export const contentMarkdown = ({ db, userId, appUrl }: KeepContext, content: Pr
   toMarkdown(inlineSyncedBlocks(db, content, canReadSynced(db, userId)), addresses(appUrl));
 
 /** The same for each of these blocks by itself. `dates`: whether they are links, or words as before 6.7.0. */
-function blocksMarkdown({ db, userId, appUrl }: KeepContext, blocks: readonly ProseMirrorNode[], dates = true): string[] {
+export function blocksMarkdown({ db, userId, appUrl }: KeepContext, blocks: readonly ProseMirrorNode[], dates = true): string[] {
   // Written out together: what of the synced blocks is shown depends on all that the page holds of them.
   const apart = { type: "doc", content: blocks.map((block) => ({ type: "doc", content: [block] })) };
   return (inlineSyncedBlocks(db, apart, canReadSynced(db, userId)).content ?? []).map((one) => toMarkdown(one, { ...addresses(appUrl), dates }));

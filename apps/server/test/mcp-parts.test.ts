@@ -137,6 +137,43 @@ describe("a long page", () => {
     expect(await refused("replace_page_section", { pageId, heading: "Week of", markdown: "x" })).toContain("Several top-level headings");
   });
 
+  it("tells no more of its headings than there is room for, however long they are", async () => {
+    const { read, refused } = await agent();
+    const heading = (words: string) => ({ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: words }] });
+    const create = async (content: object[]) => (await boris.post("/api/pages", { workspaceId: hotel, parentId: null, title: "Headings", content: { type: "doc", content } })).json().page.id as string;
+    const long = await create(Array.from({ length: 12 }, (_, i) => heading(`${i} ${"long ".repeat(10_000)}`)));
+    const { head } = await read({ pageId: long });
+    expect(JSON.stringify(head).length).toBeLessThan(25_000);
+    expect(head.headings[11].text).toMatch(/^11 long/);
+    expect(JSON.stringify((await read({ pageId: long, outline: true })).head).length).toBeLessThan(25_000);
+    for (const [name, more] of [["read_page", {}], ["replace_page_section", { markdown: "x" }]] as const) expect((await refused(name, { pageId: long, heading: "Sauna", ...more })).length).toBeLessThan(25_000);
+
+    // Of very many, the outline goes on where it ended.
+    const many = await create(Array.from({ length: 4_000 }, (_, i) => heading(`Room ${i}`)));
+    const told: string[] = [];
+    for (let offset = 0; told.length < 4_000; ) {
+      const { head: part } = await read({ pageId: many, outline: true, offset });
+      expect(JSON.stringify(part).length).toBeLessThan(READ_AT_ONCE.usual + 2_000);
+      told.push(...part.headings.map((h: { text: string }) => h.text));
+      expect(part.moreHeadings ?? 0).toBe(4_000 - told.length);
+      offset = part.nextOffset;
+    }
+    expect(told).toEqual(Array.from({ length: 4_000 }, (_, i) => `Room ${i}`));
+  });
+
+  it("is looked through for its headings without writing out more of its synced blocks than a page shows", async () => {
+    const { read } = await agent();
+    const host = (await boris.post("/api/pages", { workspaceId: hotel, parentId: null, title: "Host" })).json().page.id;
+    const words = { type: "paragraph", content: [{ type: "text", text: "lorem ipsum ".repeat(150_000) }] };
+    const sourceId = (await boris.post(`/api/pages/${host}/synced-blocks`, { content: [words] })).json().id;
+    const content = [...Array.from({ length: 2_000 }, () => ({ type: "syncedBlock", attrs: { sourceId } })), { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "End" }] }];
+    const pageId = (await boris.post("/api/pages", { workspaceId: hotel, parentId: null, title: "Many times", content: { type: "doc", content } })).json().page.id;
+    const began = performance.now();
+    const { head } = await read({ pageId, outline: true });
+    expect(head.headings).toEqual([{ level: 1, text: "End", offset: head.totalChars - "# End".length }]);
+    expect(performance.now() - began).toBeLessThan(4_000);
+  });
+
   it("names the blocks without Markdown where they are in the page", async () => {
     const { does, read } = await agent();
     const text = (words: string) => [{ type: "text", text: words }];

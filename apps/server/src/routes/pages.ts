@@ -66,7 +66,7 @@ import { CONTENT_FIELD, editContent, hasLinkLine, yDocToProsemirrorJSON, linkChi
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
-import { contentMarkdown, rewriteBlocks, rewriteFromJson, spliced, withOwnButtonIds, type Rewrite, type Splice } from "../markdown-keep.js";
+import { blocksMarkdown, contentMarkdown, rewriteBlocks, rewriteFromJson, spliced, withOwnButtonIds, type Rewrite, type Splice } from "../markdown-keep.js";
 import { conflict, contentRevision } from "../dashboard-blocks.js";
 import { headingsOf, sectionOf } from "./page-sections.js";
 import { buttonsIn, checkButtons } from "../step-targets.js";
@@ -185,12 +185,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const part = typeof req.query.section === "string" ? sectionOf(all, req.query.section.trim()) : undefined;
     const content = part?.section ?? all;
     // Synced blocks are written out in the Markdown; the JSON keeps them as they are.
-    const write = (doc: ProseMirrorNode) => contentMarkdown({ db, userId: user.id, appUrl: app.config.appUrl }, doc);
-    const markdown = write(content);
+    const ctx = { db, userId: user.id, appUrl: app.config.appUrl };
+    const markdown = contentMarkdown(ctx, content);
     return {
       id: page.id, title: page.title, markdown, content,
       ...(part ? { from: part.from, revision: contentRevision(content) } : {}),
-      ...(req.query.headings === "true" ? { headings: headingsOf(content, markdown, write) } : {}),
+      ...(req.query.headings === "true" ? { headings: headingsOf(content, markdown, (blocks) => blocksMarkdown(ctx, blocks)) } : {}),
     };
   });
 

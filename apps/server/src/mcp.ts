@@ -1418,7 +1418,7 @@ function buildServer(
       const write = (doc: ProseMirrorNode) => toMarkdown(doc, addresses(appUrl));
       const content = asked.heading === undefined ? version.content : asApiError(() => sectionOf(version.content, asked.heading!).section);
       const markdown = write(content);
-      const given = await partOf(markdown, asked, () => headingsOf(content, markdown, write));
+      const given = await partOf(markdown, asked, () => headingsOf(content, markdown, (blocks) => blocks.map((block) => write({ type: "doc", content: [block] }))));
       if (!given) throw new ApiError(`There is nothing at offset ${asked.offset}: the Markdown has ${markdown.length} characters.`);
       return text(`${JSON.stringify({ versionId, title: version.title, ...given.about })}\n\n${given.text}`);
     },

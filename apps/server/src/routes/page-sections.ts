@@ -12,8 +12,11 @@ import type { PageHeading } from "@whispmind/shared";
 import { dateWords, parseSentMarkdown } from "../markdown-in.js";
 import { rewriteBlocks, type Rewrite } from "../markdown-keep.js";
 
+/** The longest heading that a section is asked for by. */
+export const HEADING_MAX = 500;
+
 const sectionInput = z.object({
-  heading: z.string().trim().min(1).max(500),
+  heading: z.string().trim().min(1).max(HEADING_MAX),
   markdown: z.string().max(2_000_000),
   expectedRevision: z.string().min(1).max(64).optional(),
   // As for a whole page (routes/pages.ts).
@@ -38,8 +41,8 @@ export function sectionRange(doc: ProseMirrorNode, heading: string): { from: num
   // Before 6.7.0 a date in a heading was passed over, and such a call goes on working.
   if (!matches.length) matches = found(false);
   if (!matches.length) {
-    const headings = blocks.filter((node) => node.type === "heading").map((node) => plainText(node).trim());
-    throw new HttpError(404, "section_not_found", "No top-level heading has this exact text.", { headings: headings.slice(0, HEADINGS_TOLD), total: headings.length });
+    const headings = blocks.filter((node) => node.type === "heading");
+    throw new HttpError(404, "section_not_found", "No top-level heading has this exact text.", { headings: headings.slice(0, HEADINGS_TOLD).map((node) => plainText(node).trim().slice(0, HEADING_MAX)), total: headings.length });
   }
   if (matches.length > 1) throw invalid("Several top-level headings have this text; make it unique first.");
   const start = matches[0]!;
@@ -64,12 +67,17 @@ function sectionRevision(doc: ProseMirrorNode, heading: string): string | null {
   }
 }
 
-/** The top-level headings of a page with their places in its Markdown, as `write` makes it of the page and of each of its blocks. */
-export function headingsOf(doc: ProseMirrorNode, markdown: string, write: (part: ProseMirrorNode) => string): PageHeading[] {
+/**
+ * The top-level headings of a page with their places in its Markdown. `write` makes that of each of its blocks, of all at once: how much
+ * of the synced blocks is written out has an end for a page as a whole.
+ */
+export function headingsOf(doc: ProseMirrorNode, markdown: string, write: (blocks: readonly ProseMirrorNode[]) => string[]): PageHeading[] {
   const found: PageHeading[] = [];
+  const blocks = doc.content ?? [];
+  const texts = write(blocks);
   let at = 0;
-  for (const block of doc.content ?? []) {
-    const written = write({ type: "doc", content: [block] });
+  for (const [i, block] of blocks.entries()) {
+    const written = texts[i];
     // Each is looked for behind the one before it: what looks like a heading in some code isn't one.
     const offset = written ? markdown.indexOf(written, at) : -1;
     if (block.type === "heading") found.push({ level: Number(block.attrs?.level ?? 1), text: plainText(block).trim(), offset: Math.max(offset, at) });
