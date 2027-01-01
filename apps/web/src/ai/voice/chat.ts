@@ -768,8 +768,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     later(tries);
     // Another window, say, has the conversation for a while.
     if (tries === FREE_TRIES) return hear();
-    // Who is speaking goes on being listened to, and the window says so: a press ends what they say, and doesn't drop it.
-    if (tries < FREE_TRIES && !(turn && spoke && !finished)) show({ state: "thinking" });
+    // Who is listened to goes on being it, and the window says so: a press ends what they say, and doesn't drop it.
+    if (tries < FREE_TRIES && (!turn || finished)) show({ state: "thinking" });
   }
   function later(tries: number, ms = FREE_MS) {
     clearTimeout(retry);
@@ -839,6 +839,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
       say([words("ai.voice.later")]);
       return voice().end();
     }
+    // They went on meanwhile, and something was said to that: asked again once it is said.
+    if (mouth) return voice().end();
     // It said that it was free: asked again in a while, and not at once.
     if (options.free?.() ?? true) later(FREE_TRIES - 1, NOTHING_MS);
     else next();

@@ -589,6 +589,26 @@ describe("the voice chat", () => {
     s.chat.end();
   });
 
+  it("asks again when the conversation was busy, also where something was said meanwhile", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Write the plan of the week into my notes");
+    s.chat.press();
+    await s.say("Put milk on the list");
+    s.answer({ text: "It is there.", done: true });
+    s.mouth().onDone();
+    expect(s.log.at(-1)).toBe("ask Put milk on the list (said before)");
+    s.chat.press();
+    await s.say("And eggs");
+    s.clear();
+    s.taken({ busy: true });
+    await settle();
+    expect([s.log, s.chat.shown().waiting]).toEqual([["end of text"], ["Put milk on the list", "And eggs"]]);
+    s.mouth().onDone();
+    expect(s.log.slice(1)).toEqual(["ask Put milk on the list\nAnd eggs (said before)"]);
+    s.chat.end();
+  });
+
   it("does nothing at an \"undo\" or an \"apply it\" said before the answer was there, and says so", async () => {
     const s = scene();
     await s.chat.start();
@@ -947,6 +967,11 @@ describe("the voice chat", () => {
       expect(s.log).toEqual([]);
       await s.understands("And eggs");
       expect(s.log).toEqual(["ask Put milk on the list\nAnd eggs (said before)", "listen"]);
+      // Busy again: they are still listened to, and the window says so.
+      free = false;
+      s.taken({ busy: true });
+      await settle();
+      expect([s.log.length, s.state(), s.chat.shown().waiting]).toEqual([2, "listening", ["Put milk on the list\nAnd eggs"]]);
       s.chat.end();
     });
 
