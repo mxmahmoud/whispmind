@@ -52,6 +52,7 @@ shown on a light blue background.
 - **Shift+click**: with blocks selected, a click with Shift held on another block (or on its handle ⋮⋮) selects
   everything in between.
 - **Ctrl+A** (⌘A): a first press selects the text of the block, a second one every block of the page.
+- **Marked text**: with text marked across several blocks, a click on the handle of one of them selects them all.
 
 With blocks selected:
 
@@ -65,8 +66,9 @@ With blocks selected:
 | Go back to typing, at the end of the last one | Enter |
 
 Typing a letter does not replace the selected blocks. To move them elsewhere on the page, drag the handle (⋮⋮) of any
-of them: they all follow. A click on that handle opens a menu for all of them: colour, copy, cut, duplicate, move up
-or down, delete. On Mac, use ⌘ instead of Ctrl.
+of them: they all follow. A click on that handle opens a menu for all of them: turn into another kind, colour, copy, cut,
+duplicate, move up or down, delete. Turned into a list, they become one list; what isn't text stays as it is. On Mac, use ⌘
+instead of Ctrl.
 
 ### Moving blocks to a subpage
 

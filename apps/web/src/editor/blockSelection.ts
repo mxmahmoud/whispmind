@@ -1,7 +1,7 @@
 import { Extension } from "@tiptap/core";
 import { NodeRangeSelection } from "@tiptap/extension-node-range";
 import { Fragment, type Node, type ResolvedPos } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, PluginKey, SelectionRange, TextSelection, type EditorState, type Selection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, Selection, SelectionRange, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { Mappable, Mapping } from "@tiptap/pm/transform";
 import { dropPoint, insertPoint } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
@@ -171,6 +171,20 @@ export function extendTo(doc: Node, sel: Selection, pos: number): BlockRangeSele
   const to = depth < $hi.depth ? $hi.after(depth + 1) : $hi.pos;
   if (to <= from) return null;
   return BlockRangeSelection.create(doc, pos < r.from ? to : from, pos < r.from ? from : to, depth);
+}
+
+/** What is in these are parts of one block, not blocks side by side. */
+const PARTS_OF_ONE = ["listItem", "taskItem", "nestedBlock", "details", "columns", "table", "tableRow"];
+
+/** The blocks that marked text runs across, as selected blocks; null while it stays in one. */
+export function textSelectionBlocks(doc: Node, sel: Selection): BlockRangeSelection | null {
+  if (!(sel instanceof TextSelection) || sel.empty) return null;
+  const { $from, $to } = sel;
+  // Of a line whose start is only reached (a triple click, Shift+↓) nothing is marked.
+  const $end = $to.parentOffset > 0 ? $to : Selection.near(doc.resolve($to.before()), -1).$to;
+  const depth = $from.sharedDepth($end.pos);
+  if ($end.pos < $from.pos || depth === $from.depth || PARTS_OF_ONE.includes($from.node(depth).type.name)) return null;
+  return BlockRangeSelection.create(doc, $from.before(depth + 1), $end.depth > depth ? $end.after(depth + 1) : $end.pos, depth);
 }
 
 /**
