@@ -4,7 +4,7 @@ import { appName, oauthAuthorizeInput, OAUTH_CLIENT_ID_MAX, OAUTH_SCOPES, t } fr
 import { type AppDocuments, isAppAddress } from "../app-documents.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getWorkspaceRole } from "../permissions.js";
-import { createCode, exchangeCode, getClient, keepClient, OauthError, onOwnComputer, refreshToken, registerClient, registeredRedirect, revokeToken } from "../oauth.js";
+import { createCode, exchangeCode, getClient, keepClient, OauthError, onOwnComputer, plainAppName, refreshToken, registerClient, registeredRedirect, revokeToken } from "../oauth.js";
 import { getInstanceSettings } from "../settings.js";
 
 // Apps reach these from anywhere (a browser-based client included), without cookies.
@@ -93,7 +93,7 @@ export const oauthRoutes: FastifyPluginAsync<{ documents: AppDocuments }> = asyn
     cors(reply);
     try {
       const input = registerInput.parse(req.body);
-      const client = registerClient(db, { name: input.client_name || "App", redirectUris: input.redirect_uris });
+      const client = registerClient(db, { name: plainAppName(input.client_name ?? "") || "App", redirectUris: input.redirect_uris });
       return reply.status(201).send({
         client_id: client.id,
         client_name: client.name,

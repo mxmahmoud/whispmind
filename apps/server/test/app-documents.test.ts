@@ -100,6 +100,16 @@ describe("an app at an address", () => {
     expect(app.db.select().from(oauthClients).where(eq(oauthClients.id, APP)).get()).toMatchObject({ name: "Agent 2" });
   });
 
+  it("is shown by its name without signs that hide or turn something", async () => {
+    web.answer = () => ({ body: says({ client_name: "\u202e Cl\u200baude\u2066\u0000\n" }) });
+    expect((await consent(boris)).json().name).toBe("Claude");
+    const registered = await app.inject({ method: "POST", url: "/api/oauth/register", payload: { client_name: "\u202eedu\u200balC", redirect_uris: [BACK] } });
+    expect(registered.json().client_name).toBe("edualC");
+    // Nothing else in it is no name.
+    web.answer = () => ({ body: says({ client_id: `${APP}?2`, client_name: "\u200b\u202e " }) });
+    expect((await consent(boris, `${APP}?2`)).json().error).toBe("app_document");
+  });
+
   it("on the person's own computer is told apart, on whatever port it listens", async () => {
     web.answer = () => ({ body: says({ redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"] }) });
     expect((await consent(boris, APP, "http://localhost:51234/callback")).json()).toMatchObject({ redirectHost: "localhost:51234", appHost: "app.example.org", ownComputer: true });

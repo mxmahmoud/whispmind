@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, lt, notExists, or } from "drizzle-orm";
-import { API_TOKEN_PREFIX, type OauthAuthorizeInput } from "@whispmind/shared";
+import { API_TOKEN_PREFIX, type OauthAuthorizeInput, withoutUnsafe } from "@whispmind/shared";
+import { INVISIBLE } from "./ai-web.js";
 import type { Db } from "./db/index.js";
 import { groupsKept } from "./api-tokens.js";
 import { apiTokens, oauthClients, oauthCodes, users } from "./db/schema.js";
@@ -22,6 +23,9 @@ export class OauthError extends Error {
     super(message);
   }
 }
+
+/** The name that an app gives itself, as people are shown it: without signs that nobody sees or that turn the text around. */
+export const plainAppName = (name: string) => withoutUnsafe(name.replace(INVISIBLE, ""));
 
 /** Where an app may be sent back to: an https address, or the user's own computer (apps such as Claude Code). */
 export function allowedRedirect(uri: string): boolean {

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { t } from "@whispmind/shared";
 import { HttpError } from "./http.js";
 import { outboundRequest } from "./net.js";
-import { allowedRedirect } from "./oauth.js";
+import { allowedRedirect, plainAppName } from "./oauth.js";
 import { rateLimiter } from "./rate-limiter.js";
 
 /**
@@ -29,7 +29,7 @@ const NOT_OFFERED = 60 * MINUTE;
 /** Secrets that both sides know have no place in a public document. */
 const appDocument = z.object({
   client_id: z.string(),
-  client_name: z.string().trim().min(1).transform((name) => [...name].slice(0, 100).join("")),
+  client_name: z.string().transform((name) => [...plainAppName(name)].slice(0, 100).join("")).pipe(z.string().min(1)),
   redirect_uris: z.array(z.string()).min(1).max(100),
   client_secret: z.never().optional(),
   token_endpoint_auth_method: z.string().regex(/^(?!client_secret)/).optional(),
