@@ -105,15 +105,16 @@ export function previewOf(db: Db, collab: Collab, userId: string, pageId: string
 
 /**
  * Gives linked databases that move to another page the views they had: copies, as the ones there are go by themselves once the block has
- * left (databases.ts), and Undo brings it back with them. `there`: the linked databases that page shows already. A view with a
- * condition that names a row goes along only if this person may see that row.
+ * left (databases.ts), and Undo brings it back with them. `there`: the linked databases that page shows already. Nobody brings what
+ * they can't see to other readers: the views of such a database stay, and one with a condition that names such a row.
  */
 export function copyLinkedViews(db: Db, userId: string, linkIds: Iterable<string>, from: string, to: string, there: ReadonlySet<string>): void {
   const owned = (pageId: string, linkId: string) => and(eq(databaseViews.ownerPageId, pageId), eq(databaseViews.ownerBlockId, linkId));
+  const canRead = canReadAs(db, userId);
   const travels = (view: { databaseId: string; config: unknown }) => {
     try {
-      validateIdentityConfig(db, listProperties(db, view.databaseId), view.config as ViewConfig, canReadAs(db, userId));
-      return true;
+      validateIdentityConfig(db, listProperties(db, view.databaseId), view.config as ViewConfig, canRead);
+      return canRead(view.databaseId);
     } catch {
       return false;
     }

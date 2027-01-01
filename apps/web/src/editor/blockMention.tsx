@@ -8,11 +8,17 @@ import { api, ApiError } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 
 const label = () => `↗ ${t("blockRef.label")}`;
+const ID = /^[\w-]{1,100}$/;
+/** The ids in a page, which become part of addresses: none where they aren't any, as an app that writes in the page may put there what it likes. */
+function idsIn({ target, pageId }: Record<string, unknown>): { target: string; pageId: string } | null {
+  return typeof target === "string" && typeof pageId === "string" && ID.test(target) && ID.test(pageId) ? { target, pageId } : null;
+}
 
 /** The block that an address leads to, when it is one of this site and nothing else ("Copy link to block"). */
 export function blockOfAddress(text: string, origin = window.location.origin): { pageId: string; target: string } | null {
-  const [, pageId, target] = text.trim().startsWith(`${origin}/page/`) ? (/^\/page\/([\w-]{1,100})#block-([\w-]{1,100})$/.exec(text.trim().slice(origin.length)) ?? []) : [];
-  return pageId && target ? { pageId, target } : null;
+  const start = `${origin}/page/`;
+  const [pageId, target, ...more] = text.trim().startsWith(start) ? text.trim().slice(start.length).split("#block-") : [];
+  return more.length ? null : idsIn({ pageId, target });
 }
 
 /**
@@ -40,15 +46,15 @@ export const BlockMention = Node.create<{ live: boolean; hrefFor: (pageId: strin
     return [{ tag: "a[data-block-mention]", priority: 60 }];
   },
   renderHTML({ node, HTMLAttributes }) {
-    const { target, pageId } = node.attrs;
+    const ids = idsIn(node.attrs);
     return [
       "a",
       mergeAttributes(HTMLAttributes, {
         "data-block-mention": "",
-        "data-target": target ?? "",
-        "data-page": pageId ?? "",
-        class: `page-link${pageId ? "" : " page-link-private"}`,
-        href: target && pageId ? `${this.options.hrefFor(pageId)}#block-${target}` : undefined,
+        "data-target": ids?.target ?? "",
+        "data-page": ids?.pageId ?? "",
+        class: `page-link${ids ? "" : " page-link-private"}`,
+        href: ids ? `${this.options.hrefFor(ids.pageId)}#block-${ids.target}` : undefined,
       }),
       label(),
     ];
@@ -80,15 +86,15 @@ export const BlockMention = Node.create<{ live: boolean; hrefFor: (pageId: strin
 });
 
 function BlockMentionView({ node }: NodeViewProps) {
-  const { target, pageId } = node.attrs as { target: string | null; pageId: string | null };
+  const ids = idsIn(node.attrs);
   const { data, error } = useQuery({
-    queryKey: ["block-preview", pageId, target],
-    queryFn: async () => (await api<{ block: BlockPreview }>(`/blocks/${target}/preview?page=${pageId}`)).block,
-    enabled: !!target && !!pageId,
+    queryKey: ["block-preview", ids],
+    queryFn: async () => (await api<{ block: BlockPreview }>(`/blocks/${ids!.target}/preview?page=${ids!.pageId}`)).block,
+    enabled: !!ids,
     refetchOnWindowFocus: "always",
   });
   // Only the server can say that there is no such block, or none for this person. After any other failure the link stays.
-  if (!target || !pageId || (error instanceof ApiError && error.status === 404))
+  if (!ids || (error instanceof ApiError && error.status === 404))
     return (
       <NodeViewWrapper as="span" className="page-link page-link-private" contentEditable={false} data-block-mention="">
         {t("blockRef.notFound")}
@@ -96,7 +102,7 @@ function BlockMentionView({ node }: NodeViewProps) {
     );
   return (
     <NodeViewWrapper as="span" contentEditable={false} data-block-mention="">
-      <Link to={`/page/${data?.pageId ?? pageId}#block-${target}`} className="page-link" title={data && pageTitle(data.pageTitle)}>
+      <Link to={`/page/${data?.pageId ?? ids.pageId}#block-${ids.target}`} className="page-link" title={data && pageTitle(data.pageTitle)}>
         <span className="page-link-icon">↗</span> <bdi className="page-link-title">{data ? data.text || pageTitle(data.pageTitle) : t("blockRef.label")}</bdi>
       </Link>
     </NodeViewWrapper>

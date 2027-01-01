@@ -265,6 +265,12 @@ describe("a linked database that moves to another page", () => {
     expect((await open(B)).map((v) => v.id)).toEqual([own!.id]);
   });
 
+  it("leaves the views of a database that whoever moves it can't read", async () => {
+    for (const page of [A, B]) await share(page, "editor");
+    expect((await move(A, B, alice)).statusCode).toBe(200);
+    expect(viewsOf(B)).toEqual([]);
+  });
+
   it("leaves out a view whose condition names a row that whoever moves it can't see", async () => {
     const guests = (await boris.post("/api/databases", { workspaceId: ws, parentId: null, title: "Guests" })).json().database as DatabaseData;
     const row = (await boris.post(`/api/databases/${guests.id}/rows`, { title: "Robin" })).json().row.id as string;

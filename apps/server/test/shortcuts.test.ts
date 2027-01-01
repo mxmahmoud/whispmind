@@ -38,6 +38,12 @@ describe("a person's keyboard shortcuts", () => {
     expect(await mine(boris)).toEqual({ search: "Mod+P" });
   });
 
+  it("are the usual ones where a data folder of the original has what can't be one here, and can be changed then", async () => {
+    app.db.update(users).set({ shortcuts: { search: "Meta+K", capture: "Mod+P" } }).run();
+    expect(await mine(boris)).toEqual({ capture: "Mod+P" });
+    expect((await set(boris, { ...(await mine(boris)), sidebar: "F8" })).json().user.shortcuts).toEqual({ sidebar: "F8", capture: "Mod+P" });
+  });
+
   it("aren't changed with a token", async () => {
     const ws = await boris.personalWorkspace();
     const { token } = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json();

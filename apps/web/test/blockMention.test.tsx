@@ -138,6 +138,13 @@ describe("a reference in a page", () => {
     expect(await draw(block, { target: null, pageId: null })).toEqual(["Block not found", null]);
   });
 
+  it("is not found, and nothing is asked, when a page holds something else than ids", async () => {
+    for (const attrs of [{ target: "../../auth/me?x=", pageId: "p1" }, { target: "b1", pageId: "../admin" }, { target: 7, pageId: "p1" }]) expect(await draw(block, attrs)).toEqual(["Block not found", null]);
+    expect(server.asked).toEqual([]);
+    const [, html] = (BlockMention.config.renderHTML as unknown as (this: object, of: object) => [string, Record<string, unknown>]).call({ options: { hrefFor: (id: string) => `/page/${id}` } }, { node: { attrs: { target: "b1", pageId: "../admin" } }, HTMLAttributes: {} });
+    expect([html.href, html["data-page"]]).toEqual([undefined, ""]);
+  });
+
   it("stays a link when the server can't be asked", async () => {
     expect(await draw(new ApiError(503, "internal", "Away"))).toEqual(["↗ Linked block", "/page/p1#block-b1"]);
   });
