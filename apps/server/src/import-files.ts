@@ -12,6 +12,7 @@ import { fileStore } from "./files.js";
 import { appendContent, editContent, writeInParts, type Collab, type ProseMirrorNode } from "./collab.js";
 import { assignUniqueIds } from "./databases.js";
 import { letGoOfOtherSpaces, nextPosition } from "./pages.js";
+import { withoutQuote } from "./export.js";
 import { IMPORT_MAX_ROWS, parseCsv, planImport } from "./import.js";
 import { checkContent, fileBlock, firstNodes, headingText, parseMarkdown, splitFrontMatter, type ImportedFile, type MarkdownLinks } from "./markdown-in.js";
 import { htmlTree, parseHtml } from "./html-in.js";
@@ -612,7 +613,7 @@ export async function runFileImport(o: FileImportOptions): Promise<void> {
     const header = csv[0] ?? [];
     const titleProp = {
       id: randomUUID(),
-      name: (header[0]?.trim() || t("database.defaultTitle")).slice(0, 100),
+      name: (withoutQuote(header[0]?.trim() ?? "") || t("database.defaultTitle")).slice(0, 100),
       type: "title" as const,
       config: {},
       position: 0,

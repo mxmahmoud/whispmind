@@ -410,7 +410,7 @@ const severalOf = (pageId: string | undefined, pageIds: string[] | undefined): s
   return pageIds ? [...new Set(pageIds)] : null;
 };
 
-/** How many rows, and how many columns, that came from a CSV file an answer lists. */
+/** How many rows, and how many names of columns and choices, that came from a CSV file an answer lists, and how many characters of these. */
 const IMPORTED_LISTED = 1_000;
 const IMPORTED_CHARS = 60_000;
 /** A name or a value from a file, as it is told: without signs that nobody sees, and no longer than `columns` takes it. */
