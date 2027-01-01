@@ -325,6 +325,7 @@ export const en = {
   "ai.admin.voiceTries": "Tries, the latest first",
   "ai.admin.voiceTry": "Try the speech service",
   "ai.admin.voiceTryBoth": "Reads a sentence aloud, then shows what was understood of it and how long each step took: “{sentence}”",
+  "ai.admin.voiceTryFirst": "first words after {first} s, all after {seconds} s",
   "ai.admin.voiceTryHeard": "Understanding",
   "ai.admin.voiceTryInstead": "In place of {model}, which doesn't answer just now.",
   "ai.admin.voiceTryLanguage": "Language found: {language}",

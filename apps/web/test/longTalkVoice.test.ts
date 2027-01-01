@@ -96,6 +96,9 @@ function talk(steady: boolean) {
         if (speaking) log.at(-1)!.to = at();
         speaking = false;
       },
+      hold: () => {},
+      go: () => {},
+      saying: () => ({ now: "", around: "" }),
     };
   };
   const chat = createVoiceChat({

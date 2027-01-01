@@ -4,8 +4,9 @@ import { askConfirm } from "../../lib/confirm";
 import { keptFor } from "../../lib/offline";
 import { browserCanHear, canAskMicrophone, canRecord, EarError, recognitionEar, recorderEar, type Ear, type TurnEnd } from "./ear";
 import { AUTO, chosenLanguage, choseAuto, goOnIn, heardAs, voiceLanguage, type VoiceChoice } from "./language";
-import { createMouth, readable, type Mouth, type MouthOptions } from "./mouth";
+import { createMouth, type Mouth, type MouthOptions } from "./mouth";
 import { phoneAnswers, phoneRecognizer, phoneSpeech } from "./phone";
+import { readable, soundFrom } from "./play";
 import { sound } from "./sound";
 
 /** What the assistant's plugin says of the voice (GET /info, `voice`). */
@@ -219,10 +220,10 @@ export function makeMouth(
 ): Mouth {
   const read = async (text: string, signal: AbortSignal) => {
     try {
-      const res = await request("/voice/speech", { method: "POST", body: { text, ...(same.model ? { model: same.model } : {}) }, signal });
+      const res = await request("/voice/speech", { method: "POST", body: { text, stream: true, ...(same.model ? { model: same.model } : {}) }, signal });
       const model = res.headers.get("x-voice-model");
       if (model) same.model = decodeURIComponent(model);
-      const sound = await readable(res.arrayBuffer());
+      const sound = await soundFrom(res);
       came(voice, "speak");
       return sound;
     } catch (e) {

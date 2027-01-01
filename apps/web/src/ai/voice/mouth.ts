@@ -6,8 +6,8 @@
 import { t } from "@whispmind/shared";
 import { voiceLanguage } from "./language";
 import { phoneRead, phoneSilence, phoneSpeech } from "./phone";
-import { onVoiceSpeed, voiceSpeed } from "./speed";
-import { atSpeed } from "./stretch";
+import { BrokeOff, decoded, play, sentenceAt, type Coming, type Player, type Track } from "./play";
+import { voiceSpeed } from "./speed";
 
 /**
  * A piece asked of the service while nothing is heard is short, so that the reading begins soon. While something is, the next one is as
@@ -23,6 +23,8 @@ const PACE_MS = 8;
 const END_SHARE = 1.25;
 /** Of a piece shorter than this, what one character took says nothing. */
 const TELLING = 100;
+/** How long a piece is that isn't all there yet: about so much for each character, at the speed the voice has by itself (seconds). */
+const SAID_S = 0.065;
 /** Some browsers know their voices, or play a sound, only a moment after they are asked (ms). */
 const MOMENT_MS = 1000;
 
@@ -33,11 +35,16 @@ export interface Mouth {
   end: () => void;
   /** Silent at once; `onDone` doesn't come any more. */
   stop: () => void;
+  /** Silent at once, until `go`: then it goes on from the beginning of the sentence that was being read. Nothing is told of it. */
+  hold: () => void;
+  go: () => void;
+  /** The sentence that is being read, "" while none is; `around`: with the one before it and the one after it, as it is found by guessing. */
+  saying: () => { now: string; around: string };
 }
 
 export interface MouthOptions {
-  /** The service's sound of a text; null: a voice of the device reads. */
-  fetchSound: ((text: string, signal: AbortSignal) => Promise<ArrayBuffer>) | null;
+  /** The service's sound of a text, whole or as it comes; null: a voice of the device reads. */
+  fetchSound: ((text: string, signal: AbortSignal) => Promise<ArrayBuffer | Coming>) | null;
   context: () => AudioContext;
   /** The language a voice of the device reads in, in two letters; absent: the one listened in. */
   language?: string;
@@ -55,12 +62,6 @@ export interface MouthOptions {
   /** There is no voice at all: the answer is only shown. `failed`: why the service, asked before the device, didn't read it. */
   onSilent: (failed?: unknown) => void;
 }
-
-/** Reads an answer of the speech service: cut off, or no sound, it fails with a text for people, and not with the browser's own. */
-export const readable = <T>(read: Promise<T>): Promise<T> =>
-  read.catch(() => {
-    throw new Error(t("ai.voice.badAnswer"));
-  });
 
 /** The browser plays no sound here, which is not the service's fault. */
 export class NotHeard extends Error {
@@ -138,12 +139,19 @@ export function createMouth(options: MouthOptions): Mouth {
   /** The one that reads, once it has begun. */
   let by: Reader | null = null;
   /** The piece asked of the service before it is needed, so that there is no gap between two. */
-  let ahead: { sentences: string[]; sound: Promise<AudioBuffer> } | null = null;
+  let ahead: { sentences: string[]; sound: Promise<Track> } | null = null;
   /** Asks for it later: until then more sentences may come, which then go with it. */
   let later: number | undefined;
-  /** Ends the sound that is played now, and how long that still goes on (ms). */
-  let still: (() => void) | null = null;
-  let left = () => 0;
+  /** What plays the piece that is heard now, and that piece; `seconds`: how long it is, or probably will be. */
+  let player: Player | null = null;
+  let heardNow: { sentences: string[]; track: Track; seconds: () => number } | null = null;
+  /** The sentence that the device reads now; `cut`: it was made silent in the middle of it. */
+  let own = "";
+  let cut = false;
+  /** It is silent until it is told to go on. */
+  let waits: { over: Promise<void>; end: () => void } | null = null;
+  /** A sound broke off, and what is missing of it was asked for once more. */
+  let again = false;
   /** How long a piece takes for each character, as the last one did (ms). */
   let pace = PACE_MS;
 
@@ -168,8 +176,8 @@ export function createMouth(options: MouthOptions): Mouth {
   };
   const prepare = () => {
     window.clearTimeout(later);
-    if (ahead || stopped || !service || !queue.length || queue[0]!.device) return;
-    const time = still ? left() - BEGIN_MS : 0;
+    if (ahead || stopped || waits || !service || !queue.length || queue[0]!.device) return;
+    const time = player ? player.left() - BEGIN_MS : 0;
     const waiting = queue.reduce((sum, { text }) => sum + text.length + 2, 0);
     const wait = time - waiting * pace;
     // More may still come, and there is time: asked for now, it would be a piece of few words.
@@ -182,10 +190,10 @@ export function createMouth(options: MouthOptions): Mouth {
     const from = Date.now();
     const sound = options
       .fetchSound!(text, asked.signal)
-      .then((data) => readable(options.context().decodeAudioData(data)))
-      .then((sound) => {
+      .then((data) => decoded(data, options.context()))
+      .then((track) => {
         pace = Math.max(PACE_MS, (Date.now() - from - BEGIN_MS) / Math.max(TELLING, text.length));
-        return sound;
+        return track;
       });
     // Told where it is waited for.
     sound.catch(() => {});
@@ -197,47 +205,21 @@ export function createMouth(options: MouthOptions): Mouth {
     if (context.state !== "running") await Promise.race([context.resume(), new Promise((resolve) => window.setTimeout(resolve, MOMENT_MS))]);
     return context.state === "running";
   };
-  const play = (sound: AudioBuffer) =>
-    new Promise<void>((resolve) => {
-      const context = options.context();
-      /** How much of the sound was heard (seconds). */
-      let heard = 0;
-      let cut: () => void;
-      const from = () => {
-        const speed = voiceSpeed();
-        const began = context.currentTime;
-        const playing = context.createBufferSource();
-        playing.buffer = atSpeed(context, sound, speed, heard);
-        playing.connect(context.destination);
-        playing.onended = () => {
-          unwatch();
-          still = null;
-          resolve();
-        };
-        playing.start();
-        left = () => ((sound.duration - heard) / speed - (context.currentTime - began)) * 1000 || 0;
-        cut = () => {
-          playing.onended = null;
-          try {
-            playing.stop();
-          } catch {
-            // Not begun yet, or over.
-          }
-          heard += (context.currentTime - began) * speed;
-        };
-      };
-      // Another speed was chosen: a piece may be half a minute long, so it goes on at that one from where it is.
-      const unwatch = onVoiceSpeed(() => {
-        cut();
-        from();
-        prepare();
-      });
-      still = () => {
-        unwatch();
-        cut();
-      };
-      from();
+  /** Plays a piece to its end; true: it broke off before. */
+  const playing = (sentences: string[], track: Track) =>
+    new Promise<boolean>((resolve) => {
+      const guess = sentences.reduce((sum, text) => sum + text.length, 0) * SAID_S;
+      heardNow = { sentences, track, seconds: () => (track.whole ? track.sound.duration : Math.max(guess, track.sound.duration)) };
+      player = play(options.context(), track, { seconds: guess, over: resolve, onSpeed: prepare });
+      prepare();
     });
+  /** Which sentence of it is heard just now, and where in the sound it begins. */
+  const place = () => sentenceAt(heardNow!.track.sound, heardNow!.sentences, player!.at(), heardNow!.seconds());
+
+  /** Settles at once, or when it is told to go on. */
+  const mayGo = async () => {
+    while (waits) await waits.over;
+  };
 
   /** Reads one piece after the other until there is none. */
   async function go() {
@@ -246,21 +228,38 @@ export function createMouth(options: MouthOptions): Mouth {
     // Left alone for a while: where the device has no voice, it is asked all the same.
     if (options.away && !device) service = !(await (device = findReader(language)));
     while (!stopped) {
+      await mayGo();
+      if (stopped) return;
       if (service && !queue[0]?.device) {
         prepare();
         if (!ahead) break;
         const piece = ahead;
         try {
-          const sound = await piece.sound;
+          const track = await piece.sound;
           if (!(await heard())) throw new NotHeard();
+          await mayGo();
           if (stopped) return;
           ahead = null;
           begin();
-          const over = play(sound);
-          prepare();
-          await over;
+          const broke = await playing(piece.sentences, track);
+          const rest = broke ? piece.sentences.slice(place().n) : [];
+          player = heardNow = null;
+          if (!broke) {
+            again = false;
+            continue;
+          }
+          // What was asked for after it comes after it.
+          piece.sentences = [...rest, ...((ahead as typeof piece | null)?.sentences ?? [])];
+          throw new BrokeOff();
         } catch (e) {
           if (stopped) return;
+          // Once more, from where it broke off: it may have been chance, or another model is asked now.
+          if (e instanceof BrokeOff && !again) {
+            again = true;
+            ahead = null;
+            queue.unshift(...piece.sentences.map((text) => ({ text })));
+            continue;
+          }
           // What was asked for and not heard is read by the device instead, and so is all that follows, unless it was this very text.
           service = !!options.onlyThis?.(e);
           failed = e;
@@ -276,7 +275,16 @@ export function createMouth(options: MouthOptions): Mouth {
       if (found) {
         begin();
         by = found;
-        if ((await by.read(queue.shift()!.text)) || stopped) continue;
+        const one = queue.shift()!;
+        own = one.text;
+        const read = await by.read(one.text);
+        own = "";
+        // Made silent in the middle of it: it is read from its beginning.
+        if (cut) queue.unshift(one);
+        if (cut || read || stopped) {
+          cut = false;
+          continue;
+        }
         device = Promise.resolve(null);
       }
       // Without a voice of the device, it is only shown: all of it, or what the service refused.
@@ -312,8 +320,32 @@ export function createMouth(options: MouthOptions): Mouth {
       queue.length = 0;
       window.clearTimeout(later);
       asked.abort();
-      still?.();
+      player?.stop();
       by?.stop();
+      waits?.end();
+    },
+    hold() {
+      if (stopped || waits) return;
+      let end = () => {};
+      waits = { over: new Promise<void>((resolve) => (end = resolve)), end: () => end() };
+      window.clearTimeout(later);
+      player?.hold();
+      if (!own) return;
+      cut = true;
+      by?.stop();
+    },
+    go() {
+      if (stopped || !waits) return;
+      const { end } = waits;
+      waits = null;
+      player?.go(place().at);
+      end();
+      prepare();
+    },
+    saying() {
+      if (own || !heardNow || !player) return { now: own, around: own };
+      const { n } = place();
+      return { now: heardNow.sentences[n] ?? "", around: heardNow.sentences.slice(Math.max(0, n - 1), n + 2).join(" ") };
     },
   };
 }

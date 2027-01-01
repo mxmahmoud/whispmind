@@ -259,7 +259,7 @@ describe("the pause that ends a turn", () => {
 });
 
 /** A chat with stand-ins: what it was asked to do is in `log`, and `say`, `read` and `fail` play the parts. */
-function scene(over: Partial<VoiceChatOptions> = {}) {
+function scene({ saying, ...over }: Partial<VoiceChatOptions> & { saying?: () => string } = {}) {
   const log: string[] = [];
   let events: EarEvents = {};
   let turn: { resolve: (text: string) => void; reject: (e: unknown) => void } | null = null;
@@ -281,7 +281,17 @@ function scene(over: Partial<VoiceChatOptions> = {}) {
     ear,
     mouth: (on) => {
       mouth = on;
-      return { add: (s) => void log.push(...s.map((x) => `read ${x}`)), end: () => void log.push("end of text"), stop: () => void log.push("silent") };
+      return {
+        add: (s) => void log.push(...s.map((x) => `read ${x}`)),
+        end: () => void log.push("end of text"),
+        stop: () => void log.push("silent"),
+        hold: () => void log.push("hold"),
+        go: () => void log.push("go on"),
+        saying: () => {
+          const now = saying?.() ?? "";
+          return { now, around: now };
+        },
+      };
     },
     ready: () => true,
     ask: (question, early) => (log.push(`ask ${question}${early ? " (said before)" : ""}`), new Promise<boolean | Refusal>((resolve) => (taken = resolve))),
@@ -1481,7 +1491,7 @@ describe("the voice chat", () => {
     it("says its own sentences in the language it has just heard, and has an answer read in the one it was asked in", async () => {
       const voices: string[] = [];
       let s = scene();
-      s = scene({ language: "de", apply: async () => [], mouth: (_, language) => (voices.push(language), { add: (x) => void s.log.push(...x.map((one) => `read ${one}`)), end: () => {}, stop: () => {} }) });
+      s = scene({ language: "de", apply: async () => [], mouth: (_, language) => (voices.push(language), { add: (x) => void s.log.push(...x.map((one) => `read ${one}`)), end: () => {}, stop: () => {}, hold: () => {}, go: () => {}, saying: () => ({ now: "", around: "" }) }) });
       await s.chat.start();
       s.chat.heardIn("tr");
       await s.say("Bugün ne var?");
@@ -5303,7 +5313,7 @@ describe("the voice of the speech service", () => {
     by = "a/first:free";
     await read(answer, "Two tasks.");
     await read({}, "Another answer.");
-    expect(bodies).toEqual([{ text: "One moment." }, { text: "Two tasks.", model: "a/second:free" }, { text: "Another answer." }]);
+    expect(bodies).toEqual([{ text: "One moment.", stream: true }, { text: "Two tasks.", stream: true, model: "a/second:free" }, { text: "Another answer.", stream: true }]);
   });
 
   it("isn't asked again before the time that it names, while a voice of the device reads, and is after it", async () => {

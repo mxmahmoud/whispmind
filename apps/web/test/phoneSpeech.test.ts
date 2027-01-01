@@ -433,7 +433,7 @@ describe("listening with the phone", () => {
     phoneSpeech();
     app.can("device");
     expect(asksFirst(browser)).toBe(false);
-    const mouth = () => ({ add: () => {}, end: () => {}, stop: () => {} });
+    const mouth = () => ({ add: () => {}, end: () => {}, stop: () => {}, hold: () => {}, go: () => {}, saying: () => ({ now: "", around: "" }) });
     const chat = createVoiceChat({ ear: makeEar(browser, nobody), mouth, ready: () => true, ask: async () => true, stopAnswer: () => {}, describe: (e) => (e as Error).message });
     void chat.start();
     app.opened("device");

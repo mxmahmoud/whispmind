@@ -339,6 +339,7 @@ export const it: Catalogue = {
   "ai.admin.voiceTries": "Prove, dalla più recente",
   "ai.admin.voiceTry": "Prova il servizio vocale",
   "ai.admin.voiceTryBoth": "Legge una frase ad alta voce, poi mostra che cosa ne è stato capito e quanto è durato ogni passaggio: «{sentence}»",
+  "ai.admin.voiceTryFirst": "prime parole dopo {first} s, tutto dopo {seconds} s",
   "ai.admin.voiceTryHeard": "Comprensione",
   "ai.admin.voiceTryInstead": "Al posto di {model}, che al momento non risponde.",
   "ai.admin.voiceTryLanguage": "Lingua riconosciuta: {language}",

@@ -338,6 +338,7 @@ export const es: Catalogue = {
   "ai.admin.voiceTries": "Pruebas, la última primero",
   "ai.admin.voiceTry": "Probar el servicio de voz",
   "ai.admin.voiceTryBoth": "Lee una frase en voz alta y muestra después lo que se ha entendido de ella y cuánto ha tardado cada paso: «{sentence}»",
+  "ai.admin.voiceTryFirst": "primeras palabras a los {first} s, todo a los {seconds} s",
   "ai.admin.voiceTryHeard": "Reconocimiento",
   "ai.admin.voiceTryInstead": "En lugar de {model}, que ahora no responde.",
   "ai.admin.voiceTryLanguage": "Idioma reconocido: {language}",

@@ -353,6 +353,7 @@ export const de: Catalogue = {
   "ai.admin.voiceTries": "Letzte Tests",
   "ai.admin.voiceTry": "Sprachdienst testen",
   "ai.admin.voiceTryBoth": "Liest einen Satz vor und zeigt dann, was davon verstanden wurde und wie lange jeder Schritt gedauert hat: „{sentence}“",
+  "ai.admin.voiceTryFirst": "erste Worte nach {first} s, alles nach {seconds} s",
   "ai.admin.voiceTryHeard": "Spracherkennung",
   "ai.admin.voiceTryInstead": "Anstelle von {model}, das gerade nicht antwortet.",
   "ai.admin.voiceTryLanguage": "Erkannte Sprache: {language}",

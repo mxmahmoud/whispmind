@@ -351,6 +351,7 @@ export const tr: Catalogue = {
   "ai.admin.voiceTries": "Denemeler, en yeni üstte",
   "ai.admin.voiceTry": "Konuşma hizmetini dene",
   "ai.admin.voiceTryBoth": "Bir cümleyi sesli okur, ardından ne anlaşıldığını ve her adımın ne kadar sürdüğünü gösterir: “{sentence}”",
+  "ai.admin.voiceTryFirst": "ilk sözler {first} sn, tamamı {seconds} sn sonra",
   "ai.admin.voiceTryHeard": "Anlama",
   "ai.admin.voiceTryInstead": "Şu anda yanıt vermeyen {model} yerine.",
   "ai.admin.voiceTryLanguage": "Algılanan dil: {language}",

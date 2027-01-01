@@ -347,6 +347,7 @@ export const fr: Messages = {
   "ai.admin.voiceTries": "Tests, du plus récent au plus ancien",
   "ai.admin.voiceTry": "Tester le service vocal",
   "ai.admin.voiceTryBoth": "Lit une phrase à voix haute, puis montre ce qui en a été compris et la durée de chaque étape : « {sentence} »",
+  "ai.admin.voiceTryFirst": "premiers mots après {first} s, tout après {seconds} s",
   "ai.admin.voiceTryHeard": "Reconnaissance vocale",
   "ai.admin.voiceTryInstead": "À la place de {model}, qui ne répond pas pour le moment.",
   "ai.admin.voiceTryLanguage": "Langue reconnue : {language}",

@@ -357,6 +357,7 @@ export const ar: Catalogue = {
   "ai.admin.voiceTries": "التجارب، الأحدث أولًا",
   "ai.admin.voiceTry": "تجربة خدمة الكلام",
   "ai.admin.voiceTryBoth": "تقرأ جملة بصوت عالٍ، ثم تعرض ما فُهم منها والمدة التي استغرقتها كل خطوة: «{sentence}»",
+  "ai.admin.voiceTryFirst": "أول الكلمات بعد {first} ث، والكل بعد {seconds} ث",
   "ai.admin.voiceTryHeard": "الفهم",
   "ai.admin.voiceTryInstead": "بدلًا من {model} الذي لا يجيب حاليًا.",
   "ai.admin.voiceTryLanguage": "اللغة التي عُرفت: {language}",

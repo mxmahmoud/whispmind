@@ -10,75 +10,98 @@ const SEARCH = 0.01;
 /** The rate at which two pieces are compared at first (Hz): enough to tell how speech goes on. */
 const ROUGH = 6000;
 
-/** The samples of a sound, channel by channel, as long as they are at this speed. */
-export function stretched(channels: Float32Array[], rate: number, speed: number): Float32Array[] {
-  if (!channels[0]?.length || speed === 1) return channels;
+/**
+ * Stretches a sound that may still be coming. What it gives is called with all samples that are there by now, channel by channel and from
+ * the first one on, and returns those that can be played since it was called last. `last`: no more come.
+ */
+export function createStretch(rate: number, speed: number): (channels: Float32Array[], last: boolean) => Float32Array[] {
   const half = Math.max(1, Math.round((rate * PIECE) / 2));
   const size = half * 2;
   const search = Math.round(rate * SEARCH);
   const step = Math.max(1, Math.floor(rate / ROUGH));
-  const length = Math.round(channels[0].length / speed);
-  // With silence after the end, where the last pieces reach over it.
-  const sound = channels.map((samples) => {
-    const longer = new Float32Array(samples.length + 2 * (size + search));
-    longer.set(samples);
-    return longer;
-  });
-  const first = sound[0]!;
-  const last = first.length - size;
-  const out = channels.map(() => new Float32Array(length + size));
   // Two of these, half a piece apart, add up to 1.
   const window = Float32Array.from({ length: size }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / size));
-
-  /** How well the piece at `at` goes on where the one before would have: 1 is the same wave. */
-  const likeness = (at: number, wanted: number, by: number) => {
-    let both = 0;
-    let own = 1e-9;
-    for (let i = 0; i < size; i += by) {
-      const sample = first[at + i]!;
-      both += sample * first[wanted + i]!;
-      own += sample * sample;
-    }
-    return both / Math.sqrt(own);
-  };
-  const best = (from: number, to: number, by: number, wanted: number) => {
-    let found = from;
-    let most = -Infinity;
-    for (let at = from; at <= to; at += by) {
-      const how = likeness(at, wanted, step);
-      if (how > most) [most, found] = [how, at];
-    }
-    return found;
-  };
-
+  /** How many samples were given, and how many halves of a piece that is. */
+  let given = 0;
+  let n = 0;
+  /** Where the piece before was taken from, and its second half, which the next one is laid over. */
   let before = 0;
-  for (let n = 0; n * half < length; n++) {
-    const place = Math.min(Math.round(n * half * speed), last - search);
-    let at = place;
-    if (n) {
-      const wanted = Math.min(before + half, last);
-      const least = Math.max(0, place - search);
-      const rough = best(least, place + search, step, wanted);
-      at = best(Math.max(least, rough - step), Math.min(rough + step, last), 1, wanted);
+  let over: Float32Array[] = [];
+
+  return (channels, last) => {
+    const there = channels[0]?.length ?? 0;
+    if (!there) return channels;
+    if (speed === 1) {
+      const from = given;
+      given = there;
+      return from ? channels.map((samples) => samples.subarray(from)) : channels;
     }
-    sound.forEach((samples, c) => {
-      const to = out[c]!;
-      // The first half of the first piece has none before it to be laid over.
-      for (let i = 0; i < size; i++) to[n * half + i]! += samples[at + i]! * (n || i >= half ? window[i]! : 1);
+    // With silence after the end, where the last pieces reach over it.
+    const sound = last
+      ? channels.map((samples) => {
+          const longer = new Float32Array(there + 2 * (size + search));
+          longer.set(samples);
+          return longer;
+        })
+      : channels;
+    const first = sound[0]!;
+    const end = first.length - size;
+    const length = Math.round(there / speed);
+
+    /** How well the piece at `at` goes on where the one before would have: 1 is the same wave. */
+    const likeness = (at: number, wanted: number, by: number) => {
+      let both = 0;
+      let own = 1e-9;
+      for (let i = 0; i < size; i += by) {
+        const sample = first[at + i]!;
+        both += sample * first[wanted + i]!;
+        own += sample * sample;
+      }
+      return both / Math.sqrt(own);
+    };
+    const best = (from: number, to: number, by: number, wanted: number) => {
+      let found = from;
+      let most = -Infinity;
+      for (let at = from; at <= to; at += by) {
+        const how = likeness(at, wanted, step);
+        if (how > most) [most, found] = [how, at];
+      }
+      return found;
+    };
+
+    const made: Float32Array[][] = [];
+    for (; n * half < length; n++) {
+      const right = Math.round(n * half * speed);
+      // Not enough is there yet to look for the next piece.
+      if (!last && right + 2 * search + half + 2 * size > there) break;
+      const place = Math.min(right, end - search);
+      let at = place;
+      if (n) {
+        const wanted = Math.min(before + half, end);
+        const least = Math.max(0, place - search);
+        const rough = best(least, place + search, step, wanted);
+        at = best(Math.max(least, rough - step), Math.min(rough + step, end), 1, wanted);
+      }
+      made.push(
+        sound.map((samples, c) => {
+          const out = new Float32Array(half);
+          // The first half of the first piece has none before it to be laid over.
+          for (let i = 0; i < half; i++) out[i] = samples[at + i]! * (n ? window[i]! : 1) + (over[c]?.[i] ?? 0);
+          return out;
+        }),
+      );
+      over = sound.map((samples) => Float32Array.from({ length: half }, (_, i) => samples[at + half + i]! * window[half + i]!));
+      before = at;
+    }
+    const more = last ? length - given : made.length * half;
+    given += more;
+    return channels.map((_, c) => {
+      const out = new Float32Array(made.length * half);
+      made.forEach((halves, i) => out.set(halves[c]!, i * half));
+      return out.subarray(0, more);
     });
-    before = at;
-  }
-  return out.map((samples) => samples.subarray(0, length));
+  };
 }
 
-/** A sound as it is played at this speed, from this moment of it on (seconds). */
-export function atSpeed(context: AudioContext, sound: AudioBuffer, speed: number, from = 0): AudioBuffer {
-  if (speed === 1 && !from) return sound;
-  const rate = sound.sampleRate;
-  const channels = Array.from({ length: sound.numberOfChannels }, (_, i) => sound.getChannelData(i).subarray(Math.floor(from * rate)));
-  if (!channels[0]?.length) return context.createBuffer(1, 1, rate);
-  const played = stretched(channels, rate, speed);
-  const buffer = context.createBuffer(played.length, played[0]!.length, rate);
-  played.forEach((samples, i) => buffer.getChannelData(i).set(samples));
-  return buffer;
-}
+/** The samples of a sound, channel by channel, as long as they are at this speed. */
+export const stretched = (channels: Float32Array[], rate: number, speed: number): Float32Array[] => createStretch(rate, speed)(channels, true);
