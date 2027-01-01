@@ -182,7 +182,6 @@ const AT_FIRST: Omit<VoiceShown, "language"> & { language?: Locale } = {
   since: null,
   waiting: [],
   muted: false,
-  held: "",
   offers: false,
   overheard: false,
   tries: false,
@@ -306,7 +305,7 @@ export function VoiceChat(props: VoiceChatProps) {
   useVoiceLanguage();
   const choose = !!languagesToAsk();
   const shown = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
-  const { state, heard, problem, note, since, waiting, muted, held, unsent } = shown;
+  const { state, heard, problem, note, since, waiting, muted, unsent } = shown;
   /** The microphone was turned off once: only then is there something to say of its being on. */
   const [wasMuted, setWasMuted] = useState(false);
   if (muted && !wasMuted) setWasMuted(true);
@@ -504,16 +503,6 @@ export function VoiceChat(props: VoiceChatProps) {
       <p data-voice-heard dir="auto" className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
         {choose && state === "paused" ? t("ai.voice.chooseLanguage") : heard}
       </p>
-      {held && (
-        <Words data-voice-held label={t("ai.voice.held")} texts={[held]}>
-          <button type="button" onClick={pressed(() => chat?.release(true))} className={SMALL}>
-            {t("ai.voice.send")}
-          </button>
-          <button type="button" onClick={pressed(() => chat?.release(false))} className={SMALL}>
-            {t("ai.voice.forget")}
-          </button>
-        </Words>
-      )}
       {unsent && hearer(props.voice) === "service" && (
         <Words data-voice-unsent label={t("ai.voice.unsent")} texts={[]}>
           <button type="button" onClick={pressed(() => chat?.resend(true))} className={SMALL}>

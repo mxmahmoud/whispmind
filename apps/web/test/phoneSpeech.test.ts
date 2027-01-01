@@ -76,6 +76,7 @@ async function page() {
   const shared = await import("@whispmind/shared");
   shared.setLocaleResolver(() => locale);
   return {
+    ...(await import("../src/ai/voice/chat")),
     ...(await import("../src/ai/voice/ear")),
     ...(await import("../src/ai/voice/language")),
     ...(await import("../src/ai/voice/means")),
@@ -318,6 +319,31 @@ describe("listening with the phone", () => {
     expect(await paused.text).toBe("And bread");
     expect(app.done().at(-1)).toBe("drop");
     ear.close();
+  });
+
+  it("is told to stop when the microphone is turned off, and what the phone makes of the last words is sent, also where it had told of none", async () => {
+    for (const [before, is, more, asks] of [
+      ["Buy", "end", { text: "Buy milk" }, ["Buy milk"]],
+      ["", "end", { text: "Yes" }, ["Yes"]],
+      // Nothing was said; and a phone that can make no more of it has told of some.
+      ["", "error", { why: "nothing" }, []],
+      ["Buy milk", "error", { why: "nothing" }, ["Buy milk"]],
+    ] as const) {
+      const { app, web, ear } = await open("service");
+      const asked: string[] = [];
+      const chat = web.createVoiceChat({ ear, mouth: () => ({ add: () => {}, end: () => {}, stop: () => {}, hold: () => {}, go: () => {}, saying: () => ({ now: "", around: "" }) }), ready: () => true, ask: async (question) => (asked.push(question), true), stopAnswer: () => {}, describe: String });
+      const started = chat.start();
+      app.opened("service");
+      await started;
+      if (before) app.answer("listen", "heard", { text: before });
+      chat.mute();
+      expect([app.done().at(-1), app.latest("stop").id]).toEqual(["stop", app.latest("listen").id]);
+      await vi.advanceTimersByTimeAsync(3000);
+      app.answer("listen", is, more);
+      await settle();
+      expect([asked, app.done().at(-1), chat.shown().state]).toEqual([asks, "stop", asks.length ? "thinking" : "muted"]);
+      chat.end();
+    }
   });
 
   it("forgets the turn when it is closed, whatever still comes", async () => {

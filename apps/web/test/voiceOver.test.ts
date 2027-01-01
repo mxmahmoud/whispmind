@@ -360,6 +360,134 @@ describe("what is heard over the voice", () => {
   });
 });
 
+describe("the microphone, turned off right after the last word", () => {
+  /** A microphone of its own each time that one is asked for. */
+  type Track = { enabled: boolean; readyState: string; stop: () => void };
+  const microphones = () => {
+    const given: Track[] = [];
+    vi.stubGlobal("navigator", {
+      userAgent: "",
+      mediaDevices: {
+        getUserMedia: async () => {
+          const track: Track = { enabled: true, readyState: "live", stop: () => void (track.readyState = "ended") };
+          given.push(track);
+          return { getTracks: () => [track], getAudioTracks: () => [track] };
+        },
+      },
+    });
+    return given;
+  };
+
+  it("hears nothing more from then on, and is let go of once the recorder has the last word", async () => {
+    const given = microphones();
+    const transcribe = vi.fn(async (_: Blob) => "What is left?");
+    const ear = recorderEar({ context, seconds: 60, transcribe });
+    await ear.open();
+    const turn = ear.listen({});
+    await speak(1000);
+    turn.finish(true);
+    ear.rest();
+    expect([given[0], recorders[0]!.state]).toEqual([expect.objectContaining({ enabled: false, readyState: "live" }), "recording"]);
+    await pass(99);
+    expect(transcribe).not.toHaveBeenCalled();
+    // Turned on again meanwhile, that is another one, which nothing of this takes away.
+    await ear.open();
+    await pass(1);
+    expect([await turn.text, transcribe.mock.calls.length, given.map((one) => one.readyState)]).toEqual(["What is left?", 1, ["ended", "live"]]);
+    const next = ear.listen({});
+    expect(given[1]!.enabled).toBe(true);
+    // Once they have been silent for a moment, there is nothing to wait for.
+    await speak(1000);
+    await pass(350);
+    next.finish(true);
+    ear.rest();
+    await settle();
+    expect([await next.text, given[1]!.readyState]).toEqual(["What is left?", "ended"]);
+
+    // Ended while the last word is taken: nothing is sent, and nothing stays open.
+    await ear.open();
+    void ear.listen({});
+    await speak(1000);
+    const dropped = ear.listen({});
+    await speak(1000);
+    dropped.finish(true);
+    ear.rest();
+    ear.close();
+    await pass(1000);
+    expect([transcribe.mock.calls.length, given[2]!.readyState]).toEqual([2, "ended"]);
+  });
+
+  it("loses nothing where the recorder stops by itself while the last word is taken", async () => {
+    microphones();
+    const ear = recorderEar({ context, seconds: 60, transcribe: async () => (await new Promise((resolve) => setTimeout(resolve, 300)), "What is left?") });
+    await ear.open();
+    const turn = ear.listen({});
+    await speak(1000);
+    turn.finish(true);
+    (recorders[0] as Recorder).stop();
+    await pass(500);
+    expect(await turn.text).toBe("What is left?");
+    ear.close();
+  });
+
+  it("has all that was said over the voice, which is heard a moment later, and is let go of at once then", async () => {
+    const given = microphones();
+    const transcribe = vi.fn(async (_: Blob) => "Stop");
+    const ear = recorderEar({ context, seconds: 60, transcribe });
+    await ear.open();
+    ear.watch!(() => {});
+    const turn = ear.listen({}, { goesOn: true });
+    await speak(300);
+    turn.finish(true);
+    ear.rest();
+    expect([given[0]!.readyState, recorders[0]!.from, recorders[0]!.state]).toEqual(["ended", BEHIND, "recording"]);
+    await pass(650);
+    expect(transcribe).not.toHaveBeenCalled();
+    await pass(100);
+    expect([await turn.text, transcribe.mock.calls.length]).toEqual(["Stop", 1]);
+    ear.close();
+  });
+
+  it("is turned off at any moment: what was said is sent once, and nothing where nobody had spoken by then", async () => {
+    for (const twice of [false, true])
+      for (let at = 0; at <= 3200; at += 50) {
+        const given = microphones();
+        const asked: string[] = [];
+        let sends = 0;
+        const understand = async () => (sends++, await new Promise((resolve) => setTimeout(resolve, 400)), "What is left?");
+        let mouth: Omit<MouthOptions, "fetchSound" | "context"> | null = null;
+        const chat = createVoiceChat({
+          ear: recorderEar({ context, seconds: 60, transcribe: understand, sooner: () => understand }),
+          mouth: (on) => ((mouth = on), { add: () => {}, end: () => {}, stop: () => {}, hold: () => {}, go: () => {}, saying: () => ({ now: "", around: "" }) }),
+          ready: () => true,
+          ask: async (question) => {
+            asked.push(question);
+            setTimeout(() => (chat.answer({ text: "Two tasks are left.", done: true, failed: false, changes: 0 }), mouth!.onDone()), 50);
+            return true;
+          },
+          stopAnswer: () => {},
+          describe: String,
+        });
+        await chat.start();
+        // They speak from 0.3 to 1.3 seconds on. That is known after 0.12 seconds.
+        setTimeout(() => (level = 0.2), 300);
+        setTimeout(() => (level = 0.001), 1300);
+        await pass(at);
+        chat.mute();
+        expect([at, given[0]!.enabled, chat.shown().note]).toEqual([at, false, null]);
+        if (twice) chat.mute();
+        await pass(6000 - at);
+        const what = [at, twice];
+        // Turned on again while they still speak, it takes the rest for another turn.
+        if (twice && at > 300 && at < 1300) expect([what, asked.length > 0, sends]).toEqual([what, true, asked.length]);
+        else if (at < 400 || at > 450) expect([what, asked, sends]).toEqual([what, at > 450 || twice ? ["What is left?"] : [], at > 450 || twice ? 1 : 0]);
+        expect([what, chat.shown().state, given.filter((one) => one.readyState === "live").length]).toEqual([what, twice ? "listening" : "muted", twice ? 1 : 0]);
+        chat.end();
+        expect(given.every((one) => one.readyState === "ended")).toBe(true);
+      }
+  });
+});
+
 const says = (key: Parameters<typeof tIn>[1], params?: Record<string, string | number>) => `read ${tIn("en", key, params)}`;
 
 /** A chat that can be interrupted by speaking, with stand-ins: what it was asked to do is in `log`. */
@@ -788,12 +916,17 @@ describe("the voice chat, interrupted by speaking", () => {
     s.chat.end();
   });
 
-  it("reads on when the microphone is turned off while somebody speaks, and is silent at a press", async () => {
-    const s = await reading();
-    await s.loud(250);
-    s.chat.mute();
-    expect([s.log.slice(3), s.state(), s.chat.shown().muted]).toEqual([["drop", "rest", "go on"], "speaking", true]);
-    s.chat.end();
+  it("deals with what is said over it when the microphone is turned off then, reads on after a noise, and is silent at a press", async () => {
+    for (const [heard, goesOn] of [["And who waters the garden?", ["silent", "ask And who waters the garden?"]], ["", ["go on"]], ["Mhm.", ["go on"]]] as const) {
+      const s = await reading();
+      await s.loud(250);
+      s.chat.mute();
+      expect([s.log.slice(3), s.state(), s.chat.shown().muted]).toEqual([["finish", "rest"], "thinking", true]);
+      await s.understood(heard, true);
+      // It reads on without listening.
+      expect([heard, s.log.slice(5), s.state(), s.watched()]).toEqual([heard, goesOn, heard.startsWith("And") ? "thinking" : "speaking", false]);
+      s.chat.end();
+    }
     const pressed = await reading();
     await pressed.loud(250);
     await settle();
