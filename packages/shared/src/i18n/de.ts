@@ -2939,6 +2939,39 @@ export const de: Catalogue = {
   "markdown.imageNamed": "Bild: {name}",
   "markdown.openExternal": "Diese Adresse in einem neuen Tab öffnen?\n\n{url}",
   "mcp.address": "Serveradresse",
+  "mcp.ask.column": {
+    one: "Die Spalte „{name}“ von „{database}“ mit {count} Wert löschen? Das kann nicht rückgängig gemacht werden.",
+    other: "Die Spalte „{name}“ von „{database}“ mit {count} Werten löschen? Das kann nicht rückgängig gemacht werden.",
+  },
+  "mcp.ask.file": "Die Datei „{name}“ von „{page}“ löschen? Das kann nicht rückgängig gemacht werden.",
+  "mcp.ask.links": {
+    one: "Die Spalten {names} von „{database}“ mit den Verknüpfungen von {count} Eintrag löschen? Das kann nicht rückgängig gemacht werden.",
+    other: "Die Spalten {names} von „{database}“ mit den Verknüpfungen von {count} Einträgen löschen? Das kann nicht rückgängig gemacht werden.",
+  },
+  "mcp.ask.merge": {
+    one: "In der Spalte „{column}“ von „{database}“ {names} durch „{into}“ ersetzen? Das ändert {count} Eintrag und kann nicht rückgängig gemacht werden.",
+    other: "In der Spalte „{column}“ von „{database}“ {names} durch „{into}“ ersetzen? Das ändert {count} Einträge und kann nicht rückgängig gemacht werden.",
+  },
+  "mcp.ask.move": {
+    one: "„{name}“ von „{from}“ nach „{to}“ verschieben?",
+    other: "„{name}“ mit allem, was darunter liegt ({count} Seiten), von „{from}“ nach „{to}“ verschieben?",
+  },
+  "mcp.ask.name": "„{name}“",
+  "mcp.ask.options": {
+    one: "{names} aus den Optionen der Spalte „{column}“ von „{database}“ löschen? {count} Eintrag hat das gewählt und verliert es dann. Das kann nicht rückgängig gemacht werden.",
+    other: "{names} aus den Optionen der Spalte „{column}“ von „{database}“ löschen? {count} Einträge haben das gewählt und verlieren es dann. Das kann nicht rückgängig gemacht werden.",
+  },
+  "mcp.ask.public": "Sie wird damit auch öffentlich: Zu der Seite, unter die sie kommt, führt ein öffentlicher Link.",
+  "mcp.ask.restore": {
+    one: "Die Spalte „{column}“ von „{database}“ wieder so machen, wie sie vor der Umwandlung war? Was seitdem in {count} Eintrag dazukam, wird gelöscht. Das kann nicht rückgängig gemacht werden.",
+    other: "Die Spalte „{column}“ von „{database}“ wieder so machen, wie sie vor der Umwandlung war? Was seitdem in {count} Einträgen dazukam, wird gelöscht. Das kann nicht rückgängig gemacht werden.",
+  },
+  "mcp.ask.rewrite": {
+    one: "„{page}“ neu schreiben? {count} Teil verliert dabei, was reiner Text nicht fassen kann, etwa Farben, Dateien oder Diagramme. Der bisherige Stand bleibt im Verlauf der Seite.",
+    other: "„{page}“ neu schreiben? {count} Teile verlieren dabei, was reiner Text nicht fassen kann, etwa Farben, Dateien oder Diagramme. Der bisherige Stand bleibt im Verlauf der Seite.",
+  },
+  "mcp.ask.routine": "Die Routine „{name}“ von „{database}“ löschen? Das kann nicht rückgängig gemacht werden.",
+  "mcp.ask.view": "Die Ansicht „{name}“ von „{database}“ löschen? Das kann nicht rückgängig gemacht werden.",
   "mcp.claudeAi":
     "Claude (Web, Desktop und Mobil): Füge unter Einstellungen › Konnektoren einen benutzerdefinierten Konnektor mit dieser Adresse hinzu. Whispmind fragt dich dann, welche Bereiche er erreichen darf.",
   "mcp.claudeCode": "Claude Code und andere Agenten: Erstelle unten ein Token und führe dann das aus:",

@@ -2827,6 +2827,39 @@ export const en = {
   "markdown.imageNamed": "Image: {name}",
   "markdown.openExternal": "Open this address in a new tab?\n\n{url}",
   "mcp.address": "Server address",
+  "mcp.ask.column": {
+    one: "Delete the column “{name}” of “{database}” with {count} value? This can't be undone.",
+    other: "Delete the column “{name}” of “{database}” with {count} values? This can't be undone.",
+  },
+  "mcp.ask.file": "Delete the file “{name}” from “{page}”? This can't be undone.",
+  "mcp.ask.links": {
+    one: "Delete the columns {names} of “{database}” with the links of {count} entry? This can't be undone.",
+    other: "Delete the columns {names} of “{database}” with the links of {count} entries? This can't be undone.",
+  },
+  "mcp.ask.merge": {
+    one: "Replace {names} with “{into}” in the column “{column}” of “{database}”? That changes {count} entry and can't be undone.",
+    other: "Replace {names} with “{into}” in the column “{column}” of “{database}”? That changes {count} entries and can't be undone.",
+  },
+  "mcp.ask.move": {
+    one: "Move “{name}” from “{from}” to “{to}”?",
+    other: "Move “{name}” with all that is under it ({count} pages) from “{from}” to “{to}”?",
+  },
+  "mcp.ask.name": "“{name}”",
+  "mcp.ask.options": {
+    one: "Remove {names} from the choices of the column “{column}” of “{database}”? {count} entry has it and will lose it. This can't be undone.",
+    other: "Remove {names} from the choices of the column “{column}” of “{database}”? {count} entries have it and will lose it. This can't be undone.",
+  },
+  "mcp.ask.public": "It also becomes public: a public link leads to the page that it goes under.",
+  "mcp.ask.restore": {
+    one: "Turn the column “{column}” of “{database}” back into what it was before it was converted? What {count} entry got since then is deleted. This can't be undone.",
+    other: "Turn the column “{column}” of “{database}” back into what it was before it was converted? What {count} entries got since then is deleted. This can't be undone.",
+  },
+  "mcp.ask.rewrite": {
+    one: "Rewrite “{page}”? {count} part of it loses what plain text can't hold, such as colors, files or charts. The version before stays in the page's history.",
+    other: "Rewrite “{page}”? {count} parts of it lose what plain text can't hold, such as colors, files or charts. The version before stays in the page's history.",
+  },
+  "mcp.ask.routine": "Delete the routine “{name}” of “{database}”? This can't be undone.",
+  "mcp.ask.view": "Delete the view “{name}” of “{database}”? This can't be undone.",
   "mcp.claudeAi":
     "Claude (web, desktop and mobile): in Settings › Connectors, add a custom connector with this address. Whispmind then asks you which spaces it may reach.",
   "mcp.claudeCode": "Claude Code and other agents: create a token below, then:",

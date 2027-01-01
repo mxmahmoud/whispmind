@@ -2894,6 +2894,39 @@ export const es: Catalogue = {
   "markdown.imageNamed": "Imagen: {name}",
   "markdown.openExternal": "¿Abrir esta dirección en una pestaña nueva?\n\n{url}",
   "mcp.address": "Dirección del servidor",
+  "mcp.ask.column": {
+    one: "¿Eliminar la columna «{name}» de «{database}» con {count} valor? No se puede deshacer.",
+    other: "¿Eliminar la columna «{name}» de «{database}» con {count} valores? No se puede deshacer.",
+  },
+  "mcp.ask.file": "¿Eliminar el archivo «{name}» de «{page}»? No se puede deshacer.",
+  "mcp.ask.links": {
+    one: "¿Eliminar las columnas {names} de «{database}» con los enlaces de {count} entrada? No se puede deshacer.",
+    other: "¿Eliminar las columnas {names} de «{database}» con los enlaces de {count} entradas? No se puede deshacer.",
+  },
+  "mcp.ask.merge": {
+    one: "¿Sustituir {names} por «{into}» en la columna «{column}» de «{database}»? Cambia {count} entrada y no se puede deshacer.",
+    other: "¿Sustituir {names} por «{into}» en la columna «{column}» de «{database}»? Cambia {count} entradas y no se puede deshacer.",
+  },
+  "mcp.ask.move": {
+    one: "¿Mover «{name}» de «{from}» a «{to}»?",
+    other: "¿Mover «{name}» con todo lo que hay debajo ({count} páginas) de «{from}» a «{to}»?",
+  },
+  "mcp.ask.name": "«{name}»",
+  "mcp.ask.options": {
+    one: "¿Quitar {names} de las opciones de la columna «{column}» de «{database}»? {count} entrada lo tiene y lo perderá. No se puede deshacer.",
+    other: "¿Quitar {names} de las opciones de la columna «{column}» de «{database}»? {count} entradas lo tienen y lo perderán. No se puede deshacer.",
+  },
+  "mcp.ask.public": "También pasa a ser pública: un enlace público lleva a la página bajo la que quedará.",
+  "mcp.ask.restore": {
+    one: "¿Dejar la columna «{column}» de «{database}» como estaba antes de convertirla? Se eliminará lo que {count} entrada ha recibido desde entonces. No se puede deshacer.",
+    other: "¿Dejar la columna «{column}» de «{database}» como estaba antes de convertirla? Se eliminará lo que {count} entradas han recibido desde entonces. No se puede deshacer.",
+  },
+  "mcp.ask.rewrite": {
+    one: "¿Reescribir «{page}»? {count} parte perderá lo que un texto simple no puede contener, como colores, archivos o gráficos. La versión anterior queda en el historial de la página.",
+    other: "¿Reescribir «{page}»? {count} partes perderán lo que un texto simple no puede contener, como colores, archivos o gráficos. La versión anterior queda en el historial de la página.",
+  },
+  "mcp.ask.routine": "¿Eliminar la rutina «{name}» de «{database}»? No se puede deshacer.",
+  "mcp.ask.view": "¿Eliminar la vista «{name}» de «{database}»? No se puede deshacer.",
   "mcp.claudeAi":
     "Claude (web, escritorio y móvil): en Ajustes › Conectores, añade un conector personalizado con esta dirección. Whispmind te preguntará entonces a qué espacios puede acceder.",
   "mcp.claudeCode": "Claude Code y otros agentes: crea un token abajo y luego:",

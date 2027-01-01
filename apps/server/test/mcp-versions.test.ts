@@ -130,7 +130,9 @@ describe("clients of version 2026-07-28", () => {
       const shape = (tools: object[]) => tools.map((tool) => JSON.parse(JSON.stringify(tool, (key, part: unknown) => (key === "$schema" ? undefined : part))));
       const [before, after] = [await oldClient(value), await newClient(value)];
       expect(shape((await after.listTools()).tools)).toEqual(shape((await before.listTools()).tools));
-      expect(after.getInstructions()).toBe(before.getInstructions());
+      // Only newer ones are asked anything (mcp-ask.test.ts), and are told so.
+      expect(after.getInstructions()!.replace(/^Before something that can't be undone.*\n\n/m, "")).toBe(before.getInstructions());
+      expect(after.getInstructions() === before.getInstructions()).toBe(readOnly);
     }
     // Each in the dialect it knows: the newer version says that one without a name is the draft of 2020.
     const value = await token(true);

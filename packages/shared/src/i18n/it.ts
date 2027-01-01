@@ -2870,6 +2870,39 @@ export const it: Catalogue = {
   "markdown.imageNamed": "Immagine: {name}",
   "markdown.openExternal": "Aprire questo indirizzo in una nuova scheda?\n\n{url}",
   "mcp.address": "Indirizzo del server",
+  "mcp.ask.column": {
+    one: "Eliminare la colonna «{name}» di «{database}» con {count} valore? L'operazione è irreversibile.",
+    other: "Eliminare la colonna «{name}» di «{database}» con {count} valori? L'operazione è irreversibile.",
+  },
+  "mcp.ask.file": "Eliminare il file «{name}» da «{page}»? L'operazione è irreversibile.",
+  "mcp.ask.links": {
+    one: "Eliminare le colonne {names} di «{database}» con i collegamenti di {count} voce? L'operazione è irreversibile.",
+    other: "Eliminare le colonne {names} di «{database}» con i collegamenti di {count} voci? L'operazione è irreversibile.",
+  },
+  "mcp.ask.merge": {
+    one: "Sostituire {names} con «{into}» nella colonna «{column}» di «{database}»? Cambia {count} voce e l'operazione è irreversibile.",
+    other: "Sostituire {names} con «{into}» nella colonna «{column}» di «{database}»? Cambiano {count} voci e l'operazione è irreversibile.",
+  },
+  "mcp.ask.move": {
+    one: "Spostare «{name}» da «{from}» a «{to}»?",
+    other: "Spostare «{name}» con tutto ciò che contiene ({count} pagine) da «{from}» a «{to}»?",
+  },
+  "mcp.ask.name": "«{name}»",
+  "mcp.ask.options": {
+    one: "Togliere {names} dalle opzioni della colonna «{column}» di «{database}»? {count} voce lo ha e lo perderà. L'operazione è irreversibile.",
+    other: "Togliere {names} dalle opzioni della colonna «{column}» di «{database}»? {count} voci lo hanno e lo perderanno. L'operazione è irreversibile.",
+  },
+  "mcp.ask.public": "Diventa anche pubblica: un link pubblico porta alla pagina sotto cui verrà messa.",
+  "mcp.ask.restore": {
+    one: "Riportare la colonna «{column}» di «{database}» a com'era prima della conversione? Ciò che {count} voce ha ricevuto da allora viene eliminato. L'operazione è irreversibile.",
+    other: "Riportare la colonna «{column}» di «{database}» a com'era prima della conversione? Ciò che {count} voci hanno ricevuto da allora viene eliminato. L'operazione è irreversibile.",
+  },
+  "mcp.ask.rewrite": {
+    one: "Riscrivere «{page}»? {count} parte perderà ciò che un testo semplice non può contenere, come colori, file o grafici. La versione precedente resta nella cronologia della pagina.",
+    other: "Riscrivere «{page}»? {count} parti perderanno ciò che un testo semplice non può contenere, come colori, file o grafici. La versione precedente resta nella cronologia della pagina.",
+  },
+  "mcp.ask.routine": "Eliminare la routine «{name}» di «{database}»? L'operazione è irreversibile.",
+  "mcp.ask.view": "Eliminare la vista «{name}» di «{database}»? L'operazione è irreversibile.",
   "mcp.claudeAi":
     "Claude (web, desktop e mobile): in Impostazioni › Connettori, aggiungi un connettore personalizzato con questo indirizzo. Whispmind ti chiederà poi a quali spazi può accedere.",
   "mcp.claudeCode": "Claude Code e altri agenti: crea un token qui sotto, poi:",

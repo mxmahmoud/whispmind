@@ -2908,6 +2908,39 @@ export const fr: Messages = {
   "markdown.imageNamed": "Image : {name}",
   "markdown.openExternal": "Ouvrir cette adresse dans un nouvel onglet ?\n\n{url}",
   "mcp.address": "Adresse du serveur",
+  "mcp.ask.column": {
+    one: "Supprimer la colonne « {name} » de « {database} » avec {count} valeur ? C'est irréversible.",
+    other: "Supprimer la colonne « {name} » de « {database} » avec {count} valeurs ? C'est irréversible.",
+  },
+  "mcp.ask.file": "Supprimer le fichier « {name} » de « {page} » ? C'est irréversible.",
+  "mcp.ask.links": {
+    one: "Supprimer les colonnes {names} de « {database} » avec les liens de {count} ligne ? C'est irréversible.",
+    other: "Supprimer les colonnes {names} de « {database} » avec les liens de {count} lignes ? C'est irréversible.",
+  },
+  "mcp.ask.merge": {
+    one: "Remplacer {names} par « {into} » dans la colonne « {column} » de « {database} » ? Cela modifie {count} ligne et c'est irréversible.",
+    other: "Remplacer {names} par « {into} » dans la colonne « {column} » de « {database} » ? Cela modifie {count} lignes et c'est irréversible.",
+  },
+  "mcp.ask.move": {
+    one: "Déplacer « {name} » de « {from} » vers « {to} » ?",
+    other: "Déplacer « {name} » et tout ce qui se trouve en dessous ({count} pages) de « {from} » vers « {to} » ?",
+  },
+  "mcp.ask.name": "« {name} »",
+  "mcp.ask.options": {
+    one: "Retirer {names} des choix de la colonne « {column} » de « {database} » ? {count} ligne l'a et le perdra. C'est irréversible.",
+    other: "Retirer {names} des choix de la colonne « {column} » de « {database} » ? {count} lignes l'ont et le perdront. C'est irréversible.",
+  },
+  "mcp.ask.public": "Elle devient aussi publique : un lien public mène à la page sous laquelle elle sera placée.",
+  "mcp.ask.restore": {
+    one: "Remettre la colonne « {column} » de « {database} » comme avant sa conversion ? Ce que {count} ligne a reçu depuis sera supprimé. C'est irréversible.",
+    other: "Remettre la colonne « {column} » de « {database} » comme avant sa conversion ? Ce que {count} lignes ont reçu depuis sera supprimé. C'est irréversible.",
+  },
+  "mcp.ask.rewrite": {
+    one: "Réécrire « {page} » ? {count} élément y perdra ce qu'un texte simple ne peut pas contenir, comme des couleurs, des fichiers ou des graphiques. La version précédente reste dans l'historique de la page.",
+    other: "Réécrire « {page} » ? {count} éléments y perdront ce qu'un texte simple ne peut pas contenir, comme des couleurs, des fichiers ou des graphiques. La version précédente reste dans l'historique de la page.",
+  },
+  "mcp.ask.routine": "Supprimer la routine « {name} » de « {database} » ? C'est irréversible.",
+  "mcp.ask.view": "Supprimer la vue « {name} » de « {database} » ? C'est irréversible.",
   "mcp.claudeAi":
     "Claude (web, ordinateur et mobile) : dans Paramètres › Connecteurs, ajoutez un connecteur personnalisé avec cette adresse. Whispmind vous demande alors à quels espaces il peut accéder.",
   "mcp.claudeCode": "Claude Code et autres agents : créez un jeton ci-dessous, puis :",

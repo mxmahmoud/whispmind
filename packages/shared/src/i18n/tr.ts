@@ -2940,6 +2940,39 @@ export const tr: Catalogue = {
   "markdown.imageNamed": "Görsel: {name}",
   "markdown.openExternal": "Bu adres yeni sekmede açılsın mı?\n\n{url}",
   "mcp.address": "Sunucu adresi",
+  "mcp.ask.column": {
+    one: "“{database}” içindeki “{name}” sütunu, {count} değeriyle birlikte silinsin mi? Bu işlem geri alınamaz.",
+    other: "“{database}” içindeki “{name}” sütunu, {count} değeriyle birlikte silinsin mi? Bu işlem geri alınamaz.",
+  },
+  "mcp.ask.file": "“{page}” sayfasındaki “{name}” dosyası silinsin mi? Bu işlem geri alınamaz.",
+  "mcp.ask.links": {
+    one: "“{database}” içindeki {names} sütunları, {count} kaydın bağlantılarıyla birlikte silinsin mi? Bu işlem geri alınamaz.",
+    other: "“{database}” içindeki {names} sütunları, {count} kaydın bağlantılarıyla birlikte silinsin mi? Bu işlem geri alınamaz.",
+  },
+  "mcp.ask.merge": {
+    one: "“{database}” içindeki “{column}” sütununda {names} yerine “{into}” yazılsın mı? Bu, {count} kaydı değiştirir ve geri alınamaz.",
+    other: "“{database}” içindeki “{column}” sütununda {names} yerine “{into}” yazılsın mı? Bu, {count} kaydı değiştirir ve geri alınamaz.",
+  },
+  "mcp.ask.move": {
+    one: "“{name}”, “{from}” alanından “{to}” alanına taşınsın mı?",
+    other: "“{name}”, altındaki her şeyle birlikte ({count} sayfa) “{from}” alanından “{to}” alanına taşınsın mı?",
+  },
+  "mcp.ask.name": "“{name}”",
+  "mcp.ask.options": {
+    one: "“{database}” içindeki “{column}” sütununun seçeneklerinden {names} kaldırılsın mı? {count} kayıtta bu seçili ve silinecek. Bu işlem geri alınamaz.",
+    other: "“{database}” içindeki “{column}” sütununun seçeneklerinden {names} kaldırılsın mı? {count} kayıtta bu seçili ve silinecek. Bu işlem geri alınamaz.",
+  },
+  "mcp.ask.public": "Ayrıca herkese açık olur: Altına taşınacağı sayfanın herkese açık bir bağlantısı var.",
+  "mcp.ask.restore": {
+    one: "“{database}” içindeki “{column}” sütunu dönüştürülmeden önceki hâline getirilsin mi? O zamandan beri {count} kayda girilenler silinir. Bu işlem geri alınamaz.",
+    other: "“{database}” içindeki “{column}” sütunu dönüştürülmeden önceki hâline getirilsin mi? O zamandan beri {count} kayda girilenler silinir. Bu işlem geri alınamaz.",
+  },
+  "mcp.ask.rewrite": {
+    one: "“{page}” yeniden yazılsın mı? {count} bölüm, düz metnin taşıyamadığı renk, dosya ya da grafik gibi şeyleri kaybeder. Önceki sürüm sayfanın geçmişinde kalır.",
+    other: "“{page}” yeniden yazılsın mı? {count} bölüm, düz metnin taşıyamadığı renk, dosya ya da grafik gibi şeyleri kaybeder. Önceki sürüm sayfanın geçmişinde kalır.",
+  },
+  "mcp.ask.routine": "“{database}” içindeki “{name}” rutini silinsin mi? Bu işlem geri alınamaz.",
+  "mcp.ask.view": "“{database}” içindeki “{name}” görünümü silinsin mi? Bu işlem geri alınamaz.",
   "mcp.claudeAi":
     "Claude (web, masaüstü ve mobil): Ayarlar › Bağlayıcılar bölümünde bu adresle özel bir bağlayıcı ekleyin. Ardından Whispmind size hangi alanlara erişebileceğini sorar.",
   "mcp.claudeCode": "Claude Code ve diğer ajanlar: aşağıdan bir jeton oluşturun, sonra:",
