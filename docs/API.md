@@ -177,9 +177,13 @@ numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code
 list, indented under the item), tables,
 images (`![alt](https://…)`), dividers (`---`), highlighted blocks (`> 💡 text`, or `> [!note]` as GitHub and Obsidian
 write them), toggles (`<details><summary>Title</summary>`, the content, `</details>`), `<u>underlined</u>` and
-`==highlighted==` text, and `<br>` for a line break. `==` marks whole words only, so that `a==b` stays as it is; `\=` writes
+`==highlighted==` text, dates (`[Fri 8 Jan](date:2027-01-08)`, or with a time `(date:2027-01-08T09:00)`), and `<br>` for a line
+break. `==` marks whole words only, so that `a==b` stays as it is; `\=` writes
 the sign itself, and Markdown has no colour, so a highlight written this way is yellow. `[[Page]]` and `%%…%%` stay as they
-are written. Links and images must point to `http(s)://`, `mailto:` or the
+are written. A date written this way is the one that `@` inserts in the app: a to-do with one shows in **Tasks** on that day. It
+has no reminder, whatever words stand in the brackets are not kept, and a day there isn't (`2027-02-30`) stays text. Read, a
+date says `[2027-01-08 09:00](date:2027-01-08T09:00)`; up to 6.6.0 it was `2027-01-08 09:00` alone, and a text that was read
+then is still recognised. A person named in Markdown stays plain text and is told nothing. Links and images must point to `http(s)://`, `mailto:` or the
 server's files (`/api/attachments/…`). Quotes, lists and toggles are read up to 20 levels within each other, and bold,
 italic and other marks up to 10; what is nested deeper is kept as plain text. Pages, rows, sections and notes for the
 inbox are all read this way, and so is the text that buttons and routines write. Imported Markdown files are read the same
@@ -191,7 +195,7 @@ answers `413` with `too_many_blocks`, and nothing is written: send the text in p
 
 ### Rewriting without losing blocks
 
-Markdown can't say everything a page holds: colours, columns, charts, buttons, files, mentions. A script that reads the
+Markdown can't say everything a page holds: colours, columns, charts, buttons, files, mentions of people, reminders. A script that reads the
 Markdown, changes a sentence and sends it all back would lose them. With `"keep": true` beside `markdown`, both requests that
 replace content (`PUT …/content` and `PUT …/section`) look for each block of the page in the new text, by the Markdown it was
 read as:
@@ -199,6 +203,8 @@ read as:
 - A block whose Markdown comes back unchanged stays as it is stored, or moves as it is.
 - A block that Markdown can say in full can be changed or left out freely. A link to a page stays one, within a sentence that
   changes too, as long as it keeps its address and title.
+- A date goes along with a line that changes. One with a reminder holds more than Markdown says, and so does a date that comes
+  back as words alone in such a line.
 - A block that holds more answers `409 content_loss` when it is changed or left out, and nothing is written. The message names
   the blocks, and so does `details.blocks` (`type` and `preview`, at most 20). Send `"confirmLoss": true` to accept it.
 - A block without any Markdown (a chart, a button, a table of contents) at the root of the page stays between its neighbours,

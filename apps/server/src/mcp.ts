@@ -421,7 +421,7 @@ const either = (now: string | undefined, older: string | undefined) => {
 const editedSince = z.string().regex(/^(\d{1,4}d|\d{4}-\d{2}-\d{2})$/);
 /** A calendar day as the person sees it. */
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay, "There is no such day.");
-const markdown = z.string().max(2_000_000).describe("Markdown: headings, lists, to-dos (- [ ]), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, </details> on a line of its own), <u>underline</u>, ==highlight== (\\= writes the sign itself).");
+const markdown = z.string().max(2_000_000).describe("Markdown: headings, lists, to-dos (- [ ]), dates ([Fri 8 Jan](date:2027-01-08) or date:2027-01-08T09:00: a to-do with one is planned for that day), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, </details> on a line of its own), <u>underline</u>, ==highlight== (\\= writes the sign itself).");
 /** The editor's JSON instead of Markdown: for what Markdown can't say. The routes check it (checkContent). */
 const editorContent = z
   .record(z.string(), z.unknown())

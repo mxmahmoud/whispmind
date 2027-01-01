@@ -1,12 +1,23 @@
 import { randomUUID } from "node:crypto";
 import type { ProseMirrorNode } from "./collab.js";
 import { HttpError } from "./http.js";
-import { BLOCK_ATTRIBUTES, isPlayableAudio, KEPT_ON_BLOCKS, leadingEmoji, OPTION_COLORS, placeFault, t } from "@whispmind/shared";
+import { BLOCK_ATTRIBUTES, isCalendarDay, isPlayableAudio, KEPT_ON_BLOCKS, leadingEmoji, OPTION_COLORS, placeFault, t } from "@whispmind/shared";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
 
 /** Addresses a link, an image or a file may point to: the web, email, and the server's own files. */
 const SAFE_URL = /^(https?:\/\/|mailto:|\/api\/attachments\/)/i;
+
+/**
+ * The date that the address of a link writes, [Fri 8 Jan](date:2027-01-08T09:00): a day, or a day and a time, without a zone as in the
+ * editor. Null for any other address, and for a day there isn't.
+ */
+export function writtenDate(address: string): string | null {
+  const found = /^date:(\d{4}-\d{2}-\d{2})(T(?:[01]\d|2[0-3]):[0-5]\d)?$/.exec(address);
+  return found && isCalendarDay(found[1]!) ? found[1]! + (found[2] ?? "") : null;
+}
+/** A date of a page as words: "2027-01-08 09:00". */
+export const dateWords = (date: string): string => date.replace("T", " ");
 
 const text = (value: string, marks: Mark[]): ProseMirrorNode => (marks.length ? { type: "text", text: value, marks } : { type: "text", text: value });
 
@@ -31,11 +42,15 @@ export function fileBlock(file: ImportedFile, alt = ""): ProseMirrorNode {
 /** Halves of a character, as a text has them that was cut inside an emoji, as the sign for an unknown one: the shared document can't keep them. */
 const wholeCharacters = (text: string) => text.replace(/\p{Cs}/gu, "\ufffd");
 
-/** The title of a toggle, which holds text alone: a link to a page as its title, an equation as its LaTeX, a line break as a space. */
+/** The title of a toggle, which holds text alone: a link to a page as its title, an equation as its LaTeX, a date as words, a line break as a space. */
 export function toggleTitle(nodes: readonly ProseMirrorNode[]): ProseMirrorNode[] {
   return nodes.flatMap((node) => {
     if (node.type === "text") return [node];
-    const said = node.type === "hardBreak" ? " " : node.type === "mathInline" ? `$${String(node.attrs?.latex)}$` : String(node.attrs?.title || t("common.untitled"));
+    const said =
+      node.type === "hardBreak" ? " "
+      : node.type === "mathInline" ? `$${String(node.attrs?.latex)}$`
+      : node.type === "dateMention" ? dateWords(String(node.attrs?.date))
+      : String(node.attrs?.title || t("common.untitled"));
     return [{ type: "text", text: said }];
   });
 }
@@ -323,7 +338,10 @@ function inlineNodes(src: string, marks: Mark[], o: Opts, depth = 0): ProseMirro
       flush();
       const href = o.extended ? linkTarget(link.target) : link.target;
       const { label } = link;
-      if (SAFE_URL.test(href)) add(label, [...marks, linkMark(href)]);
+      const date = o.extended ? writtenDate(href) : null;
+      // Without a reminder: none comes with a text.
+      if (date) put({ type: "dateMention", attrs: { id: randomUUID(), date, reminder: null, remindAt: null, remindUser: null } });
+      else if (SAFE_URL.test(href)) add(label, [...marks, linkMark(href)]);
       else {
         // A link to another file of the import.
         const page = o.links?.page(href, false);
