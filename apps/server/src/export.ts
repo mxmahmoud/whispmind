@@ -128,10 +128,13 @@ export const withoutQuote = (s: string): string => (s.startsWith("'") && FORMULA
 /** CSV with a byte order mark, so spreadsheet software reads accents correctly. */
 export function databaseCsv(data: DatabaseData, viewId?: string, separator = ","): string {
   const columns = exportColumns(data, viewId);
-  // Spreadsheets set to French read "12,5" as a number, not "12.5".
-  const excel = (t: string) => (separator === ";" && /^-?\d+\.\d+$/.test(t) ? t.replace(".", ",") : t);
+  // Spreadsheets set to French read "12,5" as a number, not "12.5". A text stays as it was written, a version 1.10 too.
+  const text = (p: DatabaseProperty, value: CellValue) => {
+    const shown = exportText(p, value, data);
+    return separator === ";" && /^-?\d+\.\d+$/.test(shown) && typeof exportJson(p, value, data) === "number" ? shown.replace(".", ",") : shown;
+  };
   const lines = [columns.map((p) => csvField(notFormula(p.name), separator)).join(separator)];
-  for (const row of exportRows(data, viewId)) lines.push(columns.map((p) => csvField(notFormula(excel(exportText(p, cellOf(p, row), data))), separator)).join(separator));
+  for (const row of exportRows(data, viewId)) lines.push(columns.map((p) => csvField(notFormula(text(p, cellOf(p, row))), separator)).join(separator));
   return `﻿${lines.join("\r\n")}\r\n`;
 }
 
