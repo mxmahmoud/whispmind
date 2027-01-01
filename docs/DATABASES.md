@@ -85,8 +85,13 @@ This takes a connection to the server, and up to 1,000 rows at a time.
 
 ## What the menu of a column offers
 
-A click on a column's header opens its menu. Beside its name, type and settings:
+A click on a column's header opens its menu. Beside its name and settings:
 
+- **Type**: the values are converted where they can be. When some can't, the question before it says how many would be
+  erased for good. A column of texts that becomes one of dates keeps dates written in words too, such as "18 October
+  2018", "October 18, 2018 3:00 PM" or "18 octobre 2018 → 20 octobre 2018", in the seven languages of the app, with the
+  time if they have one. The year must be there. `03/04/2026` is the 3rd of April, unless another date of the column, such
+  as `03/15/2026`, shows that the month comes first.
 - **Description**: a few words on what the column is for, 1,000 characters at most. The header then shows an ⓘ. The
   text comes up when the mouse rests on the name or the keyboard's focus is on it, and at a tap for those who can't open
   the menu; it is at the top of the menu, and beside the name on a row's page too. The AI assistant is given it with the
@@ -412,7 +417,8 @@ CSV file.
   written it, in a [public form](#public-forms) say, and it would run when the file is opened. An import takes that sign
   away again. Numbers and phone numbers stay as they are. So it is in the CSV files of an exported page or space, too.
 - **In:** the first line names the columns. Columns and choices that aren't there are made. An amount may be written as
-  `1.234,56`, and a day as `2026-12-31`, `31/12/2026`, `31.12.2026` or `31.12.26`. What a column can't take is left out:
+  `1.234,56`, and a day as `2026-12-31`, `31/12/2026`, `31.12.2026`, `31.12.26` or in words, [as above](#what-the-menu-of-a-column-offers).
+  A new column of dates with times keeps them; one that is there, only if it includes the time. What a column can't take is left out:
   a day that doesn't exist, say, or a person that isn't among those you know. At most 5,000 rows at once.
 
 [AI agents](MCP.md#csv-files) can do both, try an import first, and pass over the lines that a bank writes above the

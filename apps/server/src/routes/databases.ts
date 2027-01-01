@@ -69,6 +69,7 @@ import {
   dayIn,
   ROWS_AT_ONCE_MAX,
   sameCell,
+  type PropertyTried,
   type RowsEdited,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
@@ -100,6 +101,7 @@ import {
   enrichRows,
   listProperties,
   listRowPages,
+  listTrashedRowPages,
   getRowPage,
   fileEntries,
   findView,
@@ -134,7 +136,7 @@ import { checkRoleLinks, roleTwin, setStructure, structureColumnsToGo } from "..
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
-import { assertConfirmed, assertRemovable, assertStructureRemovable, removalGuard } from "../property-guard.js";
+import { assertConfirmed, assertRemovable, assertStructureRemovable, isHeld, removalGuard } from "../property-guard.js";
 import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
@@ -322,8 +324,18 @@ function rowDay(hint: string | undefined, now = new Date()): string {
   return dayIn(now, serverTimeZone());
 }
 
-/** Takes back what an import wrote that was only to be tried. */
+/** Takes back what was written only to be tried. */
 class OnlyTried extends Error {}
+
+/** Runs a change, or with `dry` only tries it: every check and every write is done as for real, and then taken back. */
+function triedOr<T>(dry: boolean, change: () => T): T | null {
+  try {
+    return change();
+  } catch (err) {
+    if (dry && err instanceof OnlyTried) return null;
+    throw err;
+  }
+}
 
 /** The largest change of several rows: to go back, it names what a thousand cells held, and long texts may be among it. */
 const ROWS_EDIT_BYTES = 32 * 1024 * 1024;
@@ -919,8 +931,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const removed = new Set((prop.config.options ?? []).map((o) => o.id).filter((id) => !kept.has(id)));
       if (removed.size) assertRemovable(db, user.id, req.params.id, prop, guard, removed);
     }
+    const tried = { cleared: 0, converted: 0 };
+    let rowCount = 0;
     // With `addOption`: the option to use, the new one or the one that was there already.
-    const option = db.transaction((tx): SelectOption | undefined => {
+    const option = triedOr(!!input.dryRun, () => db.transaction((tx): SelectOption | undefined => {
       const rows = listRowPages(tx, req.params.id);
       const set: Partial<typeof databaseProperties.$inferInsert> = {};
       if (input.name && input.name !== prop.name) {
@@ -1003,8 +1017,19 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const description = input.description ?? input.config?.description;
       if (description !== undefined) set.config = withDescription(set.config ?? prop.config, description);
       if (Object.keys(set).length) tx.update(databaseProperties).set(set).where(eq(databaseProperties.id, prop.id)).run();
+      if (input.dryRun) {
+        const cells = new Map(listRowPages(tx, req.params.id).map((r) => [r.id, r.props?.[prop.id]]));
+        for (const r of rows) {
+          const before = r.props?.[prop.id];
+          if (!isHeld(before) || sameCell(before, cells.get(r.id))) continue;
+          tried[isHeld(cells.get(r.id)) ? "converted" : "cleared"]++;
+        }
+        rowCount = rows.length;
+        throw new OnlyTried();
+      }
       return added?.option;
-    });
+    }));
+    if (input.dryRun) return { dryRun: true, rows: rowCount, ...tried } satisfies PropertyTried;
     if (input.type === "unique_id") assignUniqueIds(db, req.params.id);
     return {
       property: listProperties(db, req.params.id).find((p) => p.id === prop.id),
@@ -1088,7 +1113,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  app.delete<{ Params: { id: string; propId: string } }>("/:id/properties/:propId", async (req) => {
+  // `?dryRun=true` deletes nothing, and says how many rows would lose a value.
+  app.delete<{ Params: { id: string; propId: string }; Querystring: { dryRun?: string } }>("/:id/properties/:propId", async (req) => {
     const user = requireUser(req);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const properties = listProperties(db, req.params.id);
@@ -1102,6 +1128,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (guard) {
       if (pair || prop.config.role) throw new HttpError(400, "structure_property", "Turn sub-items or dependencies off in the database structure instead (set_database_structure).");
       assertRemovable(db, user.id, req.params.id, prop, guard);
+    }
+    if (req.query.dryRun === "true" || req.query.dryRun === "1") {
+      // Those in the trash too: put back, a row would be without its value.
+      const rows = [...listRowPages(db, req.params.id), ...listTrashedRowPages(db, req.params.id)];
+      const held = rows.filter((r) => [prop, pair].some((p) => p && isHeld(r.props?.[p.id])));
+      return { dryRun: true, rows: rows.length, cleared: held.length, ...(pair ? { alsoDeletes: { id: pair.id, name: pair.name } } : {}) };
     }
     db.transaction((tx) => {
       for (const r of listRowPages(tx, req.params.id)) {
@@ -1922,11 +1954,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // Written and taken back: so it is known whether a value would be there twice.
       if (dryRun) throw new OnlyTried();
     });
-    try {
-      write();
-    } catch (err) {
-      if (!(err instanceof OnlyTried)) throw err;
-    }
+    triedOr(dryRun, write);
     if (!dryRun) {
       assignUniqueIds(db, database.id);
       if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });

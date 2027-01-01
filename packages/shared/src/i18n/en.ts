@@ -3273,6 +3273,10 @@ export const en = {
   "print.title": "Print or save as PDF",
   "property.confirmDelete": "Delete the column “{name}” and all its values?",
   "property.confirmType": "Change “{name}” to {type}? Existing values will be converted when possible.",
+  "property.confirmTypeClears": {
+    one: "Change “{name}” to {type}? {count} of {total} values doesn't fit and will be erased for good.",
+    other: "Change “{name}” to {type}? {count} of {total} values don't fit and will be erased for good.",
+  },
   "property.copyName": "{name} (copy)",
   "property.currency": "Currency",
   "property.decimals": "Decimals",

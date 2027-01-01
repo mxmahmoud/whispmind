@@ -730,7 +730,17 @@ export const updatePropertyInput = z.object({
   updateOption: optionChangeSchema.optional(),
   deleteOption: selectOptionSchema.shape.id.optional(),
   position: z.number().int().min(0).optional(),
+  /** Changes nothing, and says how many cells the change would empty or convert (see PropertyTried). */
+  dryRun: z.boolean().optional(),
 });
+
+/** What a change of a column would do, tried with `dryRun`: the rows looked at, and how many of their cells would be emptied or converted. */
+export interface PropertyTried {
+  dryRun: true;
+  rows: number;
+  cleared: number;
+  converted: number;
+}
 
 /** A copy of a column: its name, and whether it comes with the column's values. */
 export const duplicatePropertyInput = z.object({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseNaturalDate, reminderTime } from "@whispmind/shared";
+import { parseNaturalDate, parseWrittenDate, parseWrittenPeriod, reminderTime, writtenDateOrder, writtenDates } from "@whispmind/shared";
 
 // Thursday 29 October 2026, 10:30.
 const now = new Date(2026, 9, 29, 10, 30);
@@ -165,5 +165,79 @@ describe("dates in plain words", () => {
     expect(reminderTime("2026-10-30", 0)).toEqual(new Date(2026, 9, 30, 9, 0));
     expect(reminderTime("2026-10-30", 1440)).toEqual(new Date(2026, 9, 29, 9, 0));
     expect(reminderTime("2026-10-30T14:30", 15)).toEqual(new Date(2026, 9, 30, 14, 15));
+  });
+});
+
+describe("dates as they stand in the cells of a table", () => {
+  const read = (texts: string[]) => texts.map((text) => [text, parseWrittenDate(text)]);
+  const all = (texts: string[], date: string | null) => texts.map((text) => [text, date]);
+
+  it("are read as other programs write them, in every language", () => {
+    const day = [
+      ...["18 October 2018", "October 18, 2018", "Thursday, October 18, 2018", "Thu, 18 Oct 2018", "Oct. 18, 2018", "18-Oct-2018", "18-Oct-18", "the 18th of October 2018", "on Thursday, October 18th, 2018"],
+      ...["18. Oktober 2018", "Donnerstag, den 18. Oktober 2018", "Do., 18. Okt. 2018", "am 18. Oktober 2018", "Do 18.10.2018", "18. 10. 2018"],
+      ...["jeudi 18 octobre 2018", "le 18 octobre 2018", "18 oct. 2018", "18 de octubre de 2018", "jueves, 18 de octubre de 2018", "18 de octubre del 2018", "18 ottobre 2018", "giovedì 18 ottobre 2018", "gio 18 ott 2018"],
+      ...["18 Ekim 2018 Perşembe", "18 Ekim 2018", "18 Eki 2018 Per", "18 أكتوبر 2018", "الخميس، 18 أكتوبر 2018", "18 تشرين الأول 2018", "١٨ أكتوبر ٢٠١٨", "18 أكتوبر 2018 م", "١٨/١٠/٢٠١٨"],
+      ...["2018/10/18", "18/10/2018", "18-10-2018", "18.10.2018", "18.10.18", "18/10/18", " 2018-10-18 ", "@October 18, 2018", "2018-10-18 (Thu)", "2018-10-18 and a word"],
+    ];
+    expect(read(day)).toEqual(all(day, "2018-10-18"));
+    expect(read(["1er février 2019", "1º de febrero de 2019", "1 Şubat 2019", "1 Şub 2019"])).toEqual([["1er février 2019", "2019-02-01"], ["1º de febrero de 2019", "2019-02-01"], ["1 Şubat 2019", "2019-02-01"], ["1 Şub 2019", "2019-02-01"]]);
+    // The day of the week that is short for a month too.
+    expect([parseWrittenDate("mar. 16 octobre 2018"), parseWrittenDate("mar 16 2018"), parseWrittenDate("16 mar 2018")]).toEqual(["2018-10-16", "2018-03-16", "2018-03-16"]);
+  });
+
+  it("keep their time, without its seconds and the note on its zone", () => {
+    const three = [
+      ...["@October 18, 2018 3:00 PM (GMT+2)", "October 18, 2018 3:00 PM (CEST)", "18 Oct 2018 15:00 UTC", "18/10/2018 15:00:30", "10/18/2018, 3:00:00\u202fPM", "18 October 2018 3 p.m.", "2018-10-18 15:00", "2018-10-18 03:00 PM", "2018-10-18T15:00:00"],
+      ...["18. Oktober 2018 um 15 Uhr", "18.10.2018, 15.00 Uhr", "18 octobre 2018 à 15h00", "18 ottobre 2018 alle 15", "18 ottobre 2018 ore 15:00", "18 de octubre de 2018 a las 15:00", "18 Ekim 2018 15:00", "18 Ekim 2018 saat 15.00", "18 أكتوبر 2018 الساعة 3:00 مساء", "18 أكتوبر 2018 15:00"],
+    ];
+    expect(read(three)).toEqual(all(three, "2018-10-18T15:00"));
+    // With its zone it is a moment, which it stays.
+    for (const moment of ["2018-10-18T09:30:00.000Z", "2018-10-18T09:30+02:00"]) expect(parseWrittenDate(moment)).toBe(moment);
+    expect(parseWrittenDate("2018-10-18 09:30:00+02")).toBe("2018-10-18T09:30:00+02:00");
+  });
+
+  it("have the month first where it can only be that, or the other dates show it", () => {
+    expect([parseWrittenDate("03/15/2026"), parseWrittenDate("03/04/2026"), parseWrittenDate("03/04/2026", "mdy"), parseWrittenDate("15/03/2026", "mdy")]).toEqual(["2026-03-15", "2026-04-03", "2026-03-04", "2026-03-15"]);
+    // Nobody writes it first with dots.
+    expect([parseWrittenDate("03.15.2026"), parseWrittenDate("03.04.2026", "mdy")]).toEqual([null, "2026-04-03"]);
+    expect([["03/15/2026", "04/05/2026"], ["15/03/2026", "04/05/2026"], ["15/03/2026", "03/15/2026"], ["04/05/2026"], ["03.15.2026"], ["04/05/2026 → 04/15/2026"]].map(writtenDateOrder)).toEqual(["mdy", "dmy", "dmy", "dmy", "dmy", "mdy"]);
+  });
+
+  it("with a short year are of the century that is nearer", () => {
+    const soon = (new Date().getFullYear() + 10) % 100;
+    const later = soon + 1;
+    expect([parseWrittenDate("31.12.26"), parseWrittenDate("31.12.87"), parseWrittenDate(`31/12/${soon}`), parseWrittenDate(`31/12/${later}`)]).toEqual(["2026-12-31", "1987-12-31", `20${soon}-12-31`, `19${later}-12-31`]);
+    // These may begin with the year, or be a version.
+    expect([parseWrittenDate("18-10-26"), parseWrittenDate("1.5.26")]).toEqual([null, null]);
+  });
+
+  it("are never made up: nothing counted from today, no missing year, no day that doesn't exist", () => {
+    const none = ["tomorrow", "demain", "morgen", "yarın", "غدا", "15 novembre", "15 Kasım", "next friday", "in 3 days", "May 2026", "2026", "31 February 2026", "2026-02-30", "2026-02-30 and a word", "13/13/2026", "18 constructor 2018", "constructor 2018", "18 October 2018 25:00", "18 October 2018 and a word", "hello", "", "   ", `18 October 2018${" ".repeat(200)}x`];
+    expect(read(none)).toEqual(all(none, null));
+  });
+
+  it("can be a period, whose end may be a time alone", () => {
+    expect(parseWrittenPeriod("October 23, 2018 → October 25, 2018")).toEqual({ start: "2018-10-23", end: "2018-10-25" });
+    expect(parseWrittenPeriod("2018-10-23 -> 2018-10-25")).toEqual({ start: "2018-10-23", end: "2018-10-25" });
+    expect(parseWrittenPeriod("October 23, 2018 3:00 PM (GMT+2) → 4:30 PM")).toEqual({ start: "2018-10-23T15:00", end: "2018-10-23T16:30" });
+    // What can't be read, or would be over before it began, leaves the start as it is.
+    for (const end of ["???", "1:00 PM", "4:00 PM and a word", ""]) expect(parseWrittenPeriod(`October 23, 2018 3:00 PM → ${end}`), end).toEqual({ start: "2018-10-23T15:00", end: null });
+    expect(parseWrittenPeriod("2018-10-23 → 4:00 PM")).toEqual({ start: "2018-10-23", end: null });
+    for (const text of ["??? → 2018-10-23", "2018-10-23 → 2018-10-24 → 2018-10-25"]) expect(parseWrittenPeriod(text), text).toBeNull();
+  });
+
+  it("are days when all of a column are at midnight", () => {
+    expect(writtenDates(["2026-01-05 00:00:00", "", "2026-01-06 00:00:00 → 2026-01-07 00:00:00"])).toEqual({ values: [{ start: "2026-01-05", end: null }, null, { start: "2026-01-06", end: "2026-01-07" }], withTime: false });
+    expect(writtenDates(["2026-01-05 00:00", "2026-01-06 08:00"])).toEqual({ values: [{ start: "2026-01-05T00:00", end: null }, { start: "2026-01-06T08:00", end: null }], withTime: true });
+    expect(writtenDates(["2026-01-05T00:00:00Z"])).toEqual({ values: [{ start: "2026-01-05T00:00:00Z", end: null }], withTime: true });
+    expect(writtenDates(["2026-01-05", "no date"])).toEqual({ values: [{ start: "2026-01-05", end: null }, null], withTime: false });
+  });
+
+  it("don't take long, whatever the cells hold", () => {
+    const began = performance.now();
+    const spaces = " ".repeat(20_000);
+    for (const text of [`2026-01-05${spaces}x`, `${spaces}→${spaces}x`, "→".repeat(20_000), "1".repeat(20_000), `(${"a".repeat(20_000)}`, `10/${spaces}/2026`]) writtenDates(Array.from({ length: 500 }, () => text));
+    expect(performance.now() - began).toBeLessThan(5000);
   });
 });

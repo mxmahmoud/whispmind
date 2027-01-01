@@ -14,6 +14,7 @@ import {
   calcFunctionsFor,
   type DatabaseProperty,
   type PropertyConfig,
+  type PropertyTried,
   type PropertyType,
   PROPERTY_DESCRIPTION_MAX,
   PROPERTY_VISIBILITIES,
@@ -33,14 +34,15 @@ import {
 } from "@whispmind/shared";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import { CURRENCIES, typeLabel } from "./format";
-import { dbKey, readDatabaseSnapshot, useDatabase } from "./hooks";
+import { columnProblem, dbKey, readDatabaseSnapshot, useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { readButtonConfig } from "../buttons/buttonConfig";
 import { ButtonEditor, mayEditButton } from "../buttons/ButtonEditor";
 import { FormulaText } from "../buttons/FormulaText";
 import { formulaProblem } from "../buttons/values";
 import { OptionsEditor } from "./OptionsEditor";
-import { askConfirm } from "../lib/confirm";
+import { api } from "../lib/api";
+import { askConfirm, showAlert } from "../lib/confirm";
 import { forInputMethod, isUntouched, noteText } from "../lib/focus";
 import { menuField } from "../lib/mobile";
 import { visibilityLabel } from "./propertyVisibility";
@@ -51,6 +53,21 @@ import { isRtl } from "../lib/direction";
 
 /** The types whose values can be too long for their column, and go on over several lines when it wraps. The title always does. */
 const WRAPPING: readonly PropertyType[] = ["text", "url", "email", "phone", "multi_select", "person", "created_by", "last_edited_by", "relation", "rollup", "formula", "file"];
+
+/** Asks before a column takes another type: with how many of its values would be lost by it, which the server finds out by trying. */
+async function confirmType(databaseId: string, prop: DatabaseProperty, type: PropertyType): Promise<boolean> {
+  const named = { name: prop.name, type: typeLabel(type) };
+  let tried: PropertyTried;
+  try {
+    tried = await api<PropertyTried>(`/databases/${databaseId}/properties/${prop.id}`, { method: "PATCH", body: { type, dryRun: true } });
+  } catch (err) {
+    // What can't be tried isn't asked either: the answer would be a guess.
+    void showAlert(columnProblem(err));
+    return false;
+  }
+  if (!tried.cleared) return askConfirm(t("property.confirmType", named));
+  return askConfirm(t("property.confirmTypeClears", { ...named, count: tried.cleared, total: tried.cleared + tried.converted }), { danger: true });
+}
 
 /** Settings of a column: name, what it is for, type, type options, wrap, insert beside, copy, hide, delete. */
 export function PropertyMenu({
@@ -154,7 +171,7 @@ export function PropertyMenu({
           disabled={prop.type === "title" || STRUCTURAL_TYPES.includes(prop.type)}
           onChange={(e) => {
             const next = e.target.value as PropertyType;
-            void askConfirm(t("property.confirmType", { name: prop.name, type: typeLabel(next) })).then((ok) => ok && onChangeType(next));
+            void confirmType(databaseId, prop, next).then((ok) => ok && onChangeType(next));
           }}
         >
           {(prop.type === "title" || STRUCTURAL_TYPES.includes(prop.type) ? [prop.type] : CREATABLE_TYPES.filter((t) => !STRUCTURAL_TYPES.includes(t))).map((t) => (

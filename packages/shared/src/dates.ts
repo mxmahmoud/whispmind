@@ -279,6 +279,137 @@ export function parseNaturalDate(input: string, now: Date = new Date(), order: D
   return { date: h === null ? dayString(found) : `${dayString(found)}T${pad(h)}:${pad(min!)}`, remind };
 }
 
+/* ---------- Dates as they stand in the cells of a table ---------- */
+
+/** Any longer text is no date. */
+const WRITTEN_MAX = 100;
+/** Between the two days of a period. The spaces around it are looked for after the cut: before it, a long row of them would take hours. */
+const ARROW = /→|->/;
+/** As programs write a moment: with its seconds and its zone, which say what moment it is. */
+const MOMENT = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(:\d{2}(?:\.\d+)?)?(?: ?(Z|[+-]\d{2})(?::?(\d{2}))?)?)?$/;
+/** What exports shorten in a way that `MONTHS` and `WEEKDAYS` don't have, as it means something else in a sentence. */
+const SHORT_MONTHS: Record<string, number> = { oca: 1, sub: 2, nis: 4, haz: 6, tem: 7, agu: 8, eyl: 9, eki: 10, kas: 11, ara: 12 };
+const SHORT_DAYS = new Set(["mar", "mo", "di", "mi", "do", "fr", "sa", "so", "pzt", "sal", "car", "per", "cum", "cmt", "paz"]);
+const BEFORE_DAY = new Set(["le", "the", "on", "am", "el", "il", "den", "dem"]);
+
+/** A day that there is, as "YYYY-MM-DD". */
+function writtenDay(y: number, m: number, d: number): string | null {
+  return valid(day(y, m, d), y, m, d) ? `${y}-${pad(m)}-${pad(d)}` : null;
+}
+
+function readDay(text: string, order: DateOrder): string | null {
+  let m = text.match(/^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/);
+  if (m) return writtenDay(Number(m[1]), Number(m[2]), Number(m[3]));
+  m = text.match(/^(\d{1,2})([/.-]) ?(\d{1,2})[/.-] ?(\d{4}|\d{2})$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[3])];
+    let y = Number(m[4]);
+    if (m[4]!.length === 2) {
+      // "18-10-26" may begin with the year, and "1.5.26" is a version as well.
+      if (m[2] === "-" || (m[2] === "." && !/^\d\d\.\d\d\./.test(text))) return null;
+      // As many banks write it, 31.12.26: of the century that is nearer, looking ten years ahead.
+      y += y <= (new Date().getFullYear() % 100) + 10 ? 2000 : 1900;
+    }
+    // Nobody writes the month first with dots.
+    return m[2] !== "." && a <= 12 && (b > 12 || order === "mdy") ? writtenDay(y, a, b) : writtenDay(y, b, a);
+  }
+  const named =
+    text.match(/^(?<d>\d{1,2})(?:er|st|nd|rd|th|\.|º|°)?[ -]?(?:(?:of|de) )?(?<mo>[a-z]+)\.?(?: del?)?[ -](?<y>\d{4}|(?<=-)\d{2})$/) ??
+    text.match(/^(?<mo>[a-z]+)\.?[ -](?<d>\d{1,2})(?:st|nd|rd|th)?[ -](?<y>\d{4})$/);
+  if (!named?.groups) return null;
+  const { d, mo, y } = named.groups;
+  return writtenDay(year(y)!, MONTHS[mo!] ?? SHORT_MONTHS[mo!] ?? 0, Number(d));
+}
+
+/** A cell's text as `takeTime` and `readDay` read it, in English words; null when it can't be a date. */
+function writtenWords(text: string): string | null {
+  const cell = text.trim();
+  if (!cell || cell.length > WRITTEN_MAX) return null;
+  const words = normalize(cell)
+    .replace(/^@ ?/, "")
+    .replace(/ ?\([a-z]{0,5}(?:[+-]\d{1,2}(?::?\d{2})?)?\)$| (?:gmt|utc)(?:[+-]\d{1,2}(?::?\d{2})?)?$/, "")
+    .replace(/(\d:\d{2}):\d{2}(?:\.\d+)?/, "$1")
+    .replace(/(\d ?[ap])\. ?m\b\.?/, "$1m")
+    // "2018 م": the year of our calendar, which is the evening after an hour.
+    .replace(/(\d{4}) ?م(?= |$)/, "$1");
+  return arabicDate(turkishDate(words));
+}
+
+/**
+ * The date in a cell's text, as other programs export it: "18 October 2018", "Thursday, October 18, 2018 3:00 PM", "18-Oct-2018",
+ * "18. Oktober 2018", "18 de octubre de 2018", "18 Ekim 2018 Perşembe", "18 أكتوبر 2018", "2018/10/18", "31.12.26"… in any of the
+ * interface's languages. The year must be there, and nothing is taken from today, so that no date is made up. `order` only
+ * decides how "03/04/2026" is read: "03/15/2026" has the month first in any case.
+ */
+export function parseWrittenDate(text: string, order: DateOrder = "dmy"): string | null {
+  const cell = text.trim();
+  const moment = MOMENT.exec(cell);
+  if (moment) {
+    const [, on, time, seconds = "", zone, minutes = "00"] = moment;
+    const [y, m, d] = on!.split("-").map(Number);
+    if (!writtenDay(y!, m!, d!)) return null;
+    if (!time || time >= "24" || time.slice(3) >= "60") return on!;
+    return zone ? `${on}T${time}${seconds}${zone === "Z" ? zone : `${zone}:${minutes}`}` : `${on}T${time}`;
+  }
+  const words = writtenWords(cell);
+  if (!words) return null;
+  const { time, rest } = takeTime(words);
+  for (let left = rest.replace(/ (?:alle )?ore$/, ""), before = ""; left !== before; ) {
+    const on = readDay(left, order);
+    if (on) return time ? `${on}T${pad(time[0])}:${pad(time[1])}` : on;
+    // The day of the week and little words around it: "Thursday, October 18", "am Donnerstag, den 18. Oktober".
+    const isDay = (word: string) => typeof WEEKDAYS[word] === "number" || SHORT_DAYS.has(word);
+    before = left;
+    left = before.replace(/^([a-z]+)\.? /, (all, word: string) => (BEFORE_DAY.has(word) || isDay(word) ? "" : all));
+    if (left === before) left = before.replace(/ ([a-z]+)$/, (all, word: string) => (isDay(word) ? "" : all));
+  }
+  // A day as programs write it, and something else behind it.
+  const [y, m, d] = (/^\d{4}-\d{2}-\d{2}(?!\d)/.exec(cell)?.[0] ?? "").split("-").map(Number);
+  return y ? writtenDay(y, m!, d!) : null;
+}
+
+/** How a column of dates writes "03/04/2026": the month first only when one of them can only be read so, and none only the other way. */
+export function writtenDateOrder(texts: readonly string[]): DateOrder {
+  let order: DateOrder = "dmy";
+  for (const text of texts) {
+    for (const part of text.split(ARROW, 2)) {
+      const m = part.trim().length > WRITTEN_MAX ? null : /^\D*(\d{1,2})[/-](\d{1,2})[/-]\d{2,4}(?!\d)/.exec(part);
+      if (!m) continue;
+      const [a, b] = [Number(m[1]), Number(m[2])];
+      if (a > 12 && a <= 31 && b <= 12) return "dmy";
+      if (b > 12 && b <= 31 && a <= 12) order = "mdy";
+    }
+  }
+  return order;
+}
+
+/**
+ * A period in a cell's text, "18 October 2018 → 20 October 2018", or a date alone. An end that can't be read leaves the start as it
+ * is; one that is only a time ("3:00 PM → 4:00 PM") is on the day of the start.
+ */
+export function parseWrittenPeriod(text: string, order: DateOrder = "dmy"): { start: string; end: string | null } | null {
+  const [from, to, more] = text.split(ARROW, 3);
+  const start = more === undefined ? parseWrittenDate(from!, order) : null;
+  if (!start) return null;
+  if (to === undefined) return { start, end: null };
+  const end = parseWrittenDate(to, order);
+  const only = end || !/T\d\d:\d\d$/.test(start) ? null : takeTime(writtenWords(to) ?? "");
+  if (!only?.time || only.rest) return { start, end };
+  const until = `${start.slice(0, 10)}T${pad(only.time[0])}:${pad(only.time[1])}`;
+  return { start, end: until < start ? null : until };
+}
+
+/** The dates in the cells of a column, each read as all of them show it is written; and whether they have a time. */
+export function writtenDates(texts: readonly string[]): { values: ({ start: string; end: string | null } | null)[]; withTime: boolean } {
+  const order = writtenDateOrder(texts);
+  const values = texts.map((text) => parseWrittenPeriod(text, order));
+  const times = values.flatMap((v) => (v ? [v.start, v.end ?? ""] : [])).filter((date) => date.length > 10);
+  const withTime = times.some((date) => date.slice(10) !== "T00:00");
+  if (withTime || !times.length) return { values, withTime };
+  // All of them at midnight: days, as a bank writes them ("2026-01-05 00:00:00").
+  return { values: values.map((v) => v && { start: v.start.slice(0, 10), end: v.end?.slice(0, 10) ?? null }), withTime };
+}
+
 /** Reminder choices, in minutes before the date. For a day without a time, they count from 9:00 that day. */
 export const DAY_REMINDERS = [0, 1440, 2880, 10080] as const;
 export const TIME_REMINDERS = [0, 5, 15, 30, 60, 1440] as const;

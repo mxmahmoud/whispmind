@@ -28,7 +28,6 @@ import {
   valueSchema,
   defaultStatusOptions,
   hasOptions,
-  isCalendarDay,
   isSingleOption,
   isTick,
   normalizeOptions,
@@ -70,7 +69,7 @@ import { importedViewState } from "./notion/view-diagnostics.js";
 import { HttpError } from "./http.js";
 import { getPageRole, readableChildren } from "./permissions.js";
 import { type PageMeta, rowOf } from "./pages.js";
-import { currentLocale, cutFileName, t } from "@whispmind/shared";
+import { currentLocale, cutFileName, t, writtenDates } from "@whispmind/shared";
 
 export type PropertyRow = typeof databaseProperties.$inferSelect;
 
@@ -1044,18 +1043,6 @@ export function parseNumber(s: string): number | null {
   return Number(cleaned);
 }
 
-export function parseDate(s: string): string | null {
-  const t = s.trim();
-  const real = (day: string) => (isCalendarDay(day) ? day : null);
-  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return real(t.slice(0, 10));
-  const fr = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t);
-  if (fr) return real(`${fr[3]}-${fr[2].padStart(2, "0")}-${fr[1].padStart(2, "0")}`);
-  // As many banks write it, 31.12.26: of the century that is nearer, looking ten years ahead.
-  const short = /^(\d{2})[/.](\d{2})[/.](\d{2})$/.exec(t);
-  if (short) return real(`${Number(short[3]) <= (new Date().getFullYear() % 100) + 10 ? 20 : 19}${short[3]}-${short[2]}-${short[1]}`);
-  return null;
-}
-
 /** Text shown for a value; used as the pivot when converting between types. */
 export function valueToText(value: CellValue, prop: DatabaseProperty): string {
   if (value === null || value === undefined) return "";
@@ -1118,6 +1105,10 @@ export function convertColumn(rowValues: CellValue[], from: DatabaseProperty, to
     config.options = normalizeOptions(toType, options);
     return { values: values as CellValue[], config };
   }
+  // What one of them means shows in all: "03/04/2026" among others.
+  const dates = toType === "date" ? writtenDates(texts) : null;
+  // Otherwise the next change of a cell would take its time away.
+  if (dates?.withTime) config.includeTime ??= true;
   const values = texts.map((t, i): CellValue => {
     if (!t) return null;
     switch (toType) {
@@ -1132,10 +1123,8 @@ export function convertColumn(rowValues: CellValue[], from: DatabaseProperty, to
         return typeof rowValues[i] === "number" ? (rowValues[i] as number) : parseNumber(t);
       case "checkbox":
         return isTick(t) || rowValues[i] === true;
-      case "date": {
-        const d = parseDate(t);
-        return d ? { start: d, end: null } : null;
-      }
+      case "date":
+        return dates!.values[i]!;
       default:
         return null;
     }

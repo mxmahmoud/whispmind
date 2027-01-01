@@ -3418,6 +3418,10 @@ export const tr: Catalogue = {
   "print.title": "Yazdır veya PDF olarak kaydet",
   "property.confirmDelete": "“{name}” sütunu ve tüm değerleri silinsin mi?",
   "property.confirmType": "“{name}” sütununun türü {type} olarak değiştirilsin mi? Mevcut değerler mümkün olduğunca dönüştürülür.",
+  "property.confirmTypeClears": {
+    one: "“{name}” sütununun türü {type} olarak değiştirilsin mi? {total} değerden {count} tanesi uymuyor ve kalıcı olarak silinecek.",
+    other: "“{name}” sütununun türü {type} olarak değiştirilsin mi? {total} değerden {count} tanesi uymuyor ve kalıcı olarak silinecek.",
+  },
   "property.copyName": "{name} (kopya)",
   "property.currency": "Para birimi",
   "property.decimals": "Ondalık basamaklar",

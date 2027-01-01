@@ -3426,6 +3426,10 @@ export const de: Catalogue = {
   "print.title": "Drucken oder als PDF speichern",
   "property.confirmDelete": "Spalte „{name}“ mit allen Werten löschen?",
   "property.confirmType": "Typ von „{name}“ in {type} ändern? Vorhandene Werte werden umgewandelt, soweit möglich.",
+  "property.confirmTypeClears": {
+    one: "Typ von „{name}“ in {type} ändern? {count} von {total} Werten passt nicht und wird endgültig gelöscht.",
+    other: "Typ von „{name}“ in {type} ändern? {count} von {total} Werten passen nicht und werden endgültig gelöscht.",
+  },
   "property.copyName": "{name} (Kopie)",
   "property.currency": "Währung",
   "property.decimals": "Dezimalstellen",

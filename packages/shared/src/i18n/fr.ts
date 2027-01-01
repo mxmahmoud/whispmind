@@ -3384,6 +3384,10 @@ export const fr: Messages = {
   "print.title": "Imprimer ou enregistrer en PDF",
   "property.confirmDelete": "Supprimer la colonne « {name} » et toutes ses valeurs ?",
   "property.confirmType": "Changer « {name} » en {type} ? Les valeurs existantes seront converties quand c'est possible.",
+  "property.confirmTypeClears": {
+    one: "Changer « {name} » en {type} ? {count} valeur sur {total} ne convient pas et sera effacée définitivement.",
+    other: "Changer « {name} » en {type} ? {count} valeurs sur {total} ne conviennent pas et seront effacées définitivement.",
+  },
   "property.copyName": "{name} (copie)",
   "property.currency": "Devise",
   "property.decimals": "Décimales",
