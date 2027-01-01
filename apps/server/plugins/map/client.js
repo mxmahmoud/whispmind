@@ -63,7 +63,7 @@ export const TEXTS = {
     readOnly: "You can't add places to this database.",
     placeDialog: "Place",
     coords: "Coordinates",
-    coordsHelp: "Latitude, longitude: 48.85837, 2.29448. A Google Maps or OpenStreetMap link works too.",
+    coordsHelp: "Or a link from Google Maps or OpenStreetMap.",
     myPosition: "Use my position",
     save: "Save",
     clear: "Clear",
@@ -131,7 +131,7 @@ export const TEXTS = {
     readOnly: "Vous ne pouvez pas ajouter de lieux à cette base.",
     placeDialog: "Lieu",
     coords: "Coordonnées",
-    coordsHelp: "Latitude, longitude : 48.85837, 2.29448. Un lien Google Maps ou OpenStreetMap marche aussi.",
+    coordsHelp: "Ou un lien Google Maps ou OpenStreetMap.",
     myPosition: "Utiliser ma position",
     save: "Enregistrer",
     clear: "Effacer",
@@ -199,7 +199,7 @@ export const TEXTS = {
     readOnly: "Du kannst in dieser Datenbank keine Orte hinzufügen.",
     placeDialog: "Ort",
     coords: "Koordinaten",
-    coordsHelp: "Breitengrad, Längengrad: 48.85837, 2.29448. Ein Link von Google Maps oder OpenStreetMap geht auch.",
+    coordsHelp: "Oder ein Link von Google Maps oder OpenStreetMap.",
     myPosition: "Meinen Standort verwenden",
     save: "Speichern",
     clear: "Leeren",
@@ -267,7 +267,7 @@ export const TEXTS = {
     readOnly: "No puedes añadir lugares a esta base de datos.",
     placeDialog: "Lugar",
     coords: "Coordenadas",
-    coordsHelp: "Latitud, longitud: 48.85837, 2.29448. También sirve un enlace de Google Maps u OpenStreetMap.",
+    coordsHelp: "O un enlace de Google Maps u OpenStreetMap.",
     myPosition: "Usar mi ubicación",
     save: "Guardar",
     clear: "Borrar",
@@ -335,7 +335,7 @@ export const TEXTS = {
     readOnly: "Non puoi aggiungere luoghi a questo database.",
     placeDialog: "Luogo",
     coords: "Coordinate",
-    coordsHelp: "Latitudine, longitudine: 48.85837, 2.29448. Va bene anche un link di Google Maps o OpenStreetMap.",
+    coordsHelp: "Oppure un link di Google Maps o OpenStreetMap.",
     myPosition: "Usa la mia posizione",
     save: "Salva",
     clear: "Svuota",
@@ -403,7 +403,7 @@ export const TEXTS = {
     readOnly: "Bu veritabanına yer ekleyemezsiniz.",
     placeDialog: "Yer",
     coords: "Koordinatlar",
-    coordsHelp: "Enlem, boylam: 48.85837, 2.29448. Google Haritalar veya OpenStreetMap bağlantısı da olur.",
+    coordsHelp: "Veya Google Haritalar ya da OpenStreetMap bağlantısı.",
     myPosition: "Konumumu kullan",
     save: "Kaydet",
     clear: "Temizle",
@@ -471,7 +471,7 @@ export const TEXTS = {
     readOnly: "لا يمكنك إضافة أماكن إلى قاعدة البيانات هذه.",
     placeDialog: "المكان",
     coords: "الإحداثيات",
-    coordsHelp: "خط العرض، خط الطول: 48.85837, 2.29448. يمكن أيضًا استخدام رابط من خرائط Google أو OpenStreetMap.",
+    coordsHelp: "أو رابط من خرائط Google أو OpenStreetMap.",
     myPosition: "استخدام موقعي",
     save: "حفظ",
     clear: "مسح",
@@ -650,6 +650,8 @@ export function activate(whispmind) {
   const distanceText = (km) => (km < 1 ? fmt(T.m, { n: Math.round(km * 100) * 10 }) : fmt(T.km, { n: rounded(km, km < 10 ? 1 : 0) }));
   // An app from before 6.3.4 offers neither this nor `ui.keepEditorUnfocused`: there it stays as it was.
   const focusOnOpen = () => whispmind.ui.focusOnOpen?.() ?? true;
+  // An app from before 6.8.0 has no help sign: there the explanation is left out.
+  const Help = whispmind.ui.Help ?? (() => null);
   const isEmoji = (icon) => typeof icon === "string" && icon.length > 0 && icon.length <= 8 && !icon.includes("/");
 
   if (!document.getElementById("whispmind-map-css")) {
@@ -883,13 +885,12 @@ export function activate(whispmind) {
     return h(
       "div",
       { className: "mp-box mp-pad" },
-      h("div", { className: "mp-head" }, "🗺️ ", T.title),
+      h("div", { className: "mp-head" }, "🗺️ ", T.title, editable && h(Help, { about: T.title }, T.intro)),
       !editable
         ? h("div", { className: "mp-note" }, T.notSetUp)
         : h(
             React.Fragment,
             null,
-            h("div", { className: "mp-note" }, T.intro),
             h("div", { className: "mp-row" }, h("button", { type: "button", className: "mp-btn mp-primary", disabled: busy || !pageId, onClick: create }, busy ? T.creating : `📍 ${T.create}`)),
             dbs &&
               dbs.length > 0 &&

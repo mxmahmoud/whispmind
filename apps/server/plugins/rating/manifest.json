@@ -2,6 +2,15 @@
   "id": "rating",
   "name": { "en": "Ratings", "fr": "Notes (étoiles)", "de": "Bewertungen", "es": "Valoraciones", "it": "Valutazioni", "tr": "Puanlama", "ar": "التقييم بالنجوم" },
   "version": "1.1.0",
+  "summary": {
+    "en": "A column with one to five stars.",
+    "fr": "Une colonne d'une à cinq étoiles.",
+    "de": "Eine Spalte mit ein bis fünf Sternen.",
+    "es": "Una columna de una a cinco estrellas.",
+    "it": "Una colonna da una a cinque stelle.",
+    "tr": "Bir ile beş yıldız arası bir sütun.",
+    "ar": "عمود من نجمة إلى خمس نجوم."
+  },
   "description": {
     "en": "Adds a \"Rating\" column type to databases: one to five stars, set with a click. An example of a plugin column type.",
     "fr": "Ajoute un type de colonne « Note » aux bases : d'une à cinq étoiles, choisies d'un clic. Un exemple de type de colonne venant d'un plugin.",

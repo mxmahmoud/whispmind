@@ -7,7 +7,7 @@ export const TEXTS = {
     title: "CalDAV calendar",
     intro:
       "Sync a database with a calendar of your CalDAV server (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…), both ways: rows with a date become events, and events created, moved or deleted in the calendar change the database.",
-    connectIntro: "Connect your account on the CalDAV server. For iCloud, Fastmail or Nextcloud, use an app password.",
+    connectIntro: "iCloud, Fastmail, Nextcloud: use an app password.",
     server: "Server address",
     serverHelp: "e.g. https://cloud.example.org/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
     fixedServer: "Server: {url}",
@@ -50,8 +50,10 @@ export const TEXTS = {
     feedIntro: "Follow a calendar by its address (an .ics link, for example the secret address a calendar offers for sharing). Its events appear in a database, and nothing is written back to the calendar.",
     feedAddress: "Calendar address",
     feedAddressHelp: "Keep it secret: anyone who has this address can read the calendar. It is stored encrypted and never shown again.",
+    feedAddressLine: "Whoever has it can read the calendar.",
     feedName: "Name (optional)",
     feedTip: "The address is read again every 15 minutes. An event removed from the calendar sends its row to the trash.",
+    feedLine: "An event removed there sends its row to the trash.",
     feedStart: "Follow",
     feedReading: "Reading the calendar…",
     feedSynced: "{database} ⇠ {calendar}",
@@ -64,7 +66,7 @@ export const TEXTS = {
     title: "Agenda CalDAV",
     intro:
       "Synchronisez une base de données avec un agenda de votre serveur CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…), dans les deux sens : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans l'agenda modifient la base.",
-    connectIntro: "Connectez votre compte sur le serveur CalDAV. Pour iCloud, Fastmail ou Nextcloud, utilisez un mot de passe d'application.",
+    connectIntro: "iCloud, Fastmail, Nextcloud : utilisez un mot de passe d'application.",
     server: "Adresse du serveur",
     serverHelp: "par exemple https://cloud.exemple.fr/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
     fixedServer: "Serveur : {url}",
@@ -107,8 +109,10 @@ export const TEXTS = {
     feedIntro: "Suivez un agenda par son adresse (un lien .ics, par exemple l'adresse secrète qu'un agenda propose pour le partage). Ses événements apparaissent dans une base de données, et rien n'est écrit dans l'agenda.",
     feedAddress: "Adresse de l'agenda",
     feedAddressHelp: "Gardez-la secrète : toute personne qui a cette adresse peut lire l'agenda. Elle est conservée chiffrée et n'est plus jamais affichée.",
+    feedAddressLine: "Qui l'a peut lire l'agenda.",
     feedName: "Nom (facultatif)",
     feedTip: "L'adresse est relue toutes les 15 minutes. Un événement retiré de l'agenda envoie sa ligne à la corbeille.",
+    feedLine: "Un événement retiré envoie sa ligne à la corbeille.",
     feedStart: "Suivre",
     feedReading: "Lecture de l'agenda…",
     feedSynced: "{database} ⇠ {calendar}",
@@ -121,7 +125,7 @@ export const TEXTS = {
     title: "CalDAV-Kalender",
     intro:
       "Synchronisiere eine Datenbank mit einem Kalender deines CalDAV-Servers (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…), in beide Richtungen: Zeilen mit Datum werden zu Terminen, und im Kalender erstellte, verschobene oder gelöschte Termine ändern die Datenbank.",
-    connectIntro: "Verbinde dein Konto auf dem CalDAV-Server. Für iCloud, Fastmail oder Nextcloud verwendest du ein App-Passwort.",
+    connectIntro: "iCloud, Fastmail, Nextcloud: Nimm ein App-Passwort.",
     server: "Serveradresse",
     serverHelp: "z. B. https://cloud.example.org/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
     fixedServer: "Server: {url}",
@@ -164,8 +168,10 @@ export const TEXTS = {
     feedIntro: "Abonniere einen Kalender über seine Adresse (ein .ics-Link, zum Beispiel die geheime Adresse, die ein Kalender zum Teilen anbietet). Seine Termine erscheinen in einer Datenbank, und in den Kalender wird nichts geschrieben.",
     feedAddress: "Kalenderadresse",
     feedAddressHelp: "Halte sie geheim: Jeder, der diese Adresse hat, kann den Kalender lesen. Sie wird verschlüsselt gespeichert und nie wieder angezeigt.",
+    feedAddressLine: "Wer sie hat, kann den Kalender lesen.",
     feedName: "Name (optional)",
     feedTip: "Die Adresse wird alle 15 Minuten neu gelesen. Wird ein Termin aus dem Kalender entfernt, kommt seine Zeile in den Papierkorb.",
+    feedLine: "Ein dort entfernter Termin bringt seine Zeile in den Papierkorb.",
     feedStart: "Abonnieren",
     feedReading: "Kalender wird gelesen…",
     feedSynced: "{database} ⇠ {calendar}",
@@ -178,7 +184,7 @@ export const TEXTS = {
     title: "Calendario CalDAV",
     intro:
       "Sincroniza una base de datos con un calendario de tu servidor CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…), en ambos sentidos: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en el calendario cambian la base de datos.",
-    connectIntro: "Conecta tu cuenta del servidor CalDAV. Para iCloud, Fastmail o Nextcloud, usa una contraseña de aplicación.",
+    connectIntro: "iCloud, Fastmail, Nextcloud: usa una contraseña de aplicación.",
     server: "Dirección del servidor",
     serverHelp: "p. ej. https://cloud.example.org/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
     fixedServer: "Servidor: {url}",
@@ -221,8 +227,10 @@ export const TEXTS = {
     feedIntro: "Sigue un calendario por su dirección (un enlace .ics, por ejemplo la dirección secreta que un calendario ofrece para compartirlo). Sus eventos aparecen en una base de datos y no se escribe nada en el calendario.",
     feedAddress: "Dirección del calendario",
     feedAddressHelp: "Mantenla en secreto: quien tenga esta dirección puede leer el calendario. Se guarda cifrada y no se vuelve a mostrar.",
+    feedAddressLine: "Quien la tenga puede leer el calendario.",
     feedName: "Nombre (opcional)",
     feedTip: "La dirección se vuelve a leer cada 15 minutos. Un evento que se quita del calendario envía su fila a la papelera.",
+    feedLine: "Un evento quitado allí envía su fila a la papelera.",
     feedStart: "Seguir",
     feedReading: "Leyendo el calendario…",
     feedSynced: "{database} ⇠ {calendar}",
@@ -235,7 +243,7 @@ export const TEXTS = {
     title: "Calendario CalDAV",
     intro:
       "Sincronizza un database con un calendario del tuo server CalDAV (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…), in entrambi i versi: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati nel calendario modificano il database.",
-    connectIntro: "Collega il tuo account sul server CalDAV. Per iCloud, Fastmail o Nextcloud, usa una password per le app.",
+    connectIntro: "iCloud, Fastmail, Nextcloud: usa una password per le app.",
     server: "Indirizzo del server",
     serverHelp: "ad es. https://cloud.example.org/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
     fixedServer: "Server: {url}",
@@ -278,8 +286,10 @@ export const TEXTS = {
     feedIntro: "Segui un calendario tramite il suo indirizzo (un link .ics, per esempio l'indirizzo segreto che un calendario offre per la condivisione). I suoi eventi compaiono in un database e nulla viene scritto nel calendario.",
     feedAddress: "Indirizzo del calendario",
     feedAddressHelp: "Tienilo segreto: chiunque abbia questo indirizzo può leggere il calendario. Viene conservato cifrato e non viene più mostrato.",
+    feedAddressLine: "Chi lo ha può leggere il calendario.",
     feedName: "Nome (facoltativo)",
     feedTip: "L'indirizzo viene riletto ogni 15 minuti. Un evento rimosso dal calendario manda la sua riga nel cestino.",
+    feedLine: "Un evento tolto lì manda la sua riga nel cestino.",
     feedStart: "Segui",
     feedReading: "Lettura del calendario…",
     feedSynced: "{database} ⇠ {calendar}",
@@ -292,7 +302,7 @@ export const TEXTS = {
     title: "CalDAV takvimi",
     intro:
       "Bir veritabanını CalDAV sunucunuzdaki (Radicale, Nextcloud, Baïkal, iCloud, Fastmail…) bir takvimle iki yönlü senkronize edin: Tarihi olan satırlar etkinliğe dönüşür; takvimde oluşturulan, taşınan veya silinen etkinlikler de veritabanını değiştirir.",
-    connectIntro: "CalDAV sunucusundaki hesabınızı bağlayın. iCloud, Fastmail veya Nextcloud için bir uygulama parolası kullanın.",
+    connectIntro: "iCloud, Fastmail, Nextcloud: uygulama parolası kullanın.",
     server: "Sunucu adresi",
     serverHelp: "örneğin https://cloud.example.org/remote.php/dav, https://caldav.icloud.com, https://caldav.fastmail.com",
     fixedServer: "Sunucu: {url}",
@@ -335,8 +345,10 @@ export const TEXTS = {
     feedIntro: "Bir takvimi adresiyle izleyin (bir .ics bağlantısı, örneğin takvimin paylaşım için verdiği gizli adres). Etkinlikleri bir veritabanında görünür, takvime hiçbir şey yazılmaz.",
     feedAddress: "Takvim adresi",
     feedAddressHelp: "Gizli tutun: Bu adresi bilen herkes takvimi okuyabilir. Şifrelenmiş olarak saklanır ve bir daha gösterilmez.",
+    feedAddressLine: "Bilen herkes takvimi okuyabilir.",
     feedName: "Ad (isteğe bağlı)",
     feedTip: "Adres 15 dakikada bir yeniden okunur. Takvimden kaldırılan bir etkinliğin satırı çöp kutusuna taşınır.",
+    feedLine: "Oradan kaldırılan etkinliğin satırı çöp kutusuna gider.",
     feedStart: "İzle",
     feedReading: "Takvim okunuyor…",
     feedSynced: "{database} ⇠ {calendar}",
@@ -349,7 +361,7 @@ export const TEXTS = {
     title: "تقويم CalDAV",
     intro:
       "زامِن قاعدة بيانات مع تقويم في خادم CalDAV لديك (Radicale وNextcloud وBaïkal وiCloud وFastmail…) في الاتجاهين: تصبح الصفوف التي لها تاريخ أحداثًا، والأحداث التي تُنشأ أو تُنقل أو تُحذف في التقويم تغيّر قاعدة البيانات.",
-    connectIntro: "اربط حسابك في خادم CalDAV. مع iCloud أو Fastmail أو Nextcloud استخدم كلمة مرور للتطبيقات.",
+    connectIntro: "‏iCloud وFastmail وNextcloud: استخدم كلمة مرور للتطبيقات.",
     server: "عنوان الخادم",
     serverHelp: "مثل https://cloud.example.org/remote.php/dav أو https://caldav.icloud.com أو https://caldav.fastmail.com",
     fixedServer: "الخادم: {url}",
@@ -392,8 +404,10 @@ export const TEXTS = {
     feedIntro: "تابع تقويمًا بعنوانه (رابط \u200e.ics، مثل العنوان السري الذي يتيحه التقويم للمشاركة). تظهر أحداثه في قاعدة بيانات، ولا يُكتب شيء في التقويم.",
     feedAddress: "عنوان التقويم",
     feedAddressHelp: "أبقِه سرًا: كل من يملك هذا العنوان يمكنه قراءة التقويم. يُحفظ مشفّرًا ولا يُعرض مرة أخرى.",
+    feedAddressLine: "كل من لديه العنوان يمكنه قراءة التقويم.",
     feedName: "الاسم (اختياري)",
     feedTip: "يُقرأ العنوان من جديد كل 15 دقيقة. إذا أُزيل حدث من التقويم انتقل صفه إلى سلة المهملات.",
+    feedLine: "الحدث الذي يُزال هناك ينتقل صفه إلى سلة المهملات.",
     feedStart: "متابعة",
     feedReading: "جارٍ قراءة التقويم…",
     feedSynced: "\u2068{database}\u2069 ⇢ \u2068{calendar}\u2069",
@@ -424,6 +438,8 @@ export function activate(whispmind) {
   const { useEffect, useMemo, useState } = React;
   const h = React.createElement;
   const { Button } = whispmind.ui;
+  // An app from before 6.8.0 has no help sign: there the explanation is left out.
+  const Help = whispmind.ui.Help ?? (() => null);
   const T = { ...TEXTS.en, ...TEXTS[whispmind.locale] };
   const fmt = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
   const message = (e) => (e instanceof Error ? e.message : String(e));
@@ -545,7 +561,6 @@ export function activate(whispmind) {
     return h(
       "form",
       { onSubmit: submit, "data-caldav-connect": "" },
-      !again && h("p", { style: { margin: "8px 0 0", opacity: 0.85 } }, T.intro),
       h("p", { className: "cd-sub", style: { margin: "6px 0 0" } }, T.connectIntro),
       h(
         "div",
@@ -556,8 +571,7 @@ export function activate(whispmind) {
               "label",
               { className: "cd-wide" },
               T.server,
-              h("input", { className: "cd-input", type: "url", value: url, required: true, placeholder: "https://", onChange: (e) => setUrl(e.target.value) }),
-              h("span", { className: "cd-sub" }, T.serverHelp),
+              h("input", { className: "cd-input", type: "url", value: url, required: true, placeholder: "https://cloud.example.org/remote.php/dav", onChange: (e) => setUrl(e.target.value) }),
             ),
         h(
           "label",
@@ -661,7 +675,6 @@ export function activate(whispmind) {
       body = h(
         "div",
         null,
-        h("p", { style: { margin: "8px 0 0", opacity: 0.85 } }, T.intro),
         h(
           "div",
           { className: "cd-grid" },
@@ -672,7 +685,6 @@ export function activate(whispmind) {
         ),
         databaseId && columns?.length === 0 && h("div", { className: "cd-error" }, T.noDateColumn),
         calendars?.length === 0 && h("div", { className: "cd-error" }, T.noCalendar),
-        h("div", { className: "cd-sub" }, T.tip),
         h(
           "div",
           { className: "cd-row" },
@@ -715,7 +727,6 @@ export function activate(whispmind) {
     return h(
       "form",
       { onSubmit: start, "data-caldav-feed-setup": "" },
-      h("p", { style: { margin: "8px 0 0", opacity: 0.85 } }, T.feedIntro),
       h(
         "div",
         { className: "cd-grid" },
@@ -734,7 +745,7 @@ export function activate(whispmind) {
             placeholder: "https://",
             onChange: (e) => setUrl(e.target.value),
           }),
-          h("span", { className: "cd-sub" }, T.feedAddressHelp),
+          h("span", { className: "cd-sub" }, T.feedAddressLine),
         ),
         h(
           "label",
@@ -747,7 +758,7 @@ export function activate(whispmind) {
         select(T.timeZone, timeZone, setTimeZone, zones),
       ),
       databaseId && columns?.length === 0 && h("div", { className: "cd-error" }, T.noDateColumn),
-      h("div", { className: "cd-sub" }, T.feedTip),
+      h("div", { className: "cd-sub" }, T.feedLine),
       h(
         "div",
         { className: "cd-row" },
@@ -786,7 +797,10 @@ export function activate(whispmind) {
         ),
       ),
     );
-    return h("div", { className: "cd-box", "data-caldav-setup": "" }, h(Head, null, T.title), tabs, h(mode === "address" ? FeedSetup : AccountSetup, { onCreated }));
+    const help = (mode === "address" ? [T.feedIntro, T.feedAddressHelp, T.feedTip] : [T.intro, `${T.server}: ${T.serverHelp}`, T.tip]).map((text) =>
+      h("span", { key: text, style: { display: "block", marginBottom: 6 } }, text),
+    );
+    return h("div", { className: "cd-box", "data-caldav-setup": "" }, h(Head, null, T.title, h(Help, { about: T.title }, help)), tabs, h(mode === "address" ? FeedSetup : AccountSetup, { onCreated }));
   }
 
   /** A running sync: what it links, when it last ran and what that did, and its error if any. */

@@ -59,7 +59,8 @@ my_plugin/
   "id": "my_plugin",
   "name": "My plugin",
   "version": "1.0.0",
-  "description": "What the plugin does.",
+  "summary": "What it does, in a few words.",
+  "description": "What the plugin does, and how.",
   "author": "Me",
   "homepage": "https://example.org",
   "server": "server.js",
@@ -72,7 +73,7 @@ my_plugin/
     { "id": "stars", "name": "Rating", "description": "One to five stars", "icon": "⭐" }
   ],
   "settings": [
-    { "key": "url", "label": "Server address", "type": "text" },
+    { "key": "url", "label": "Server address", "type": "text", "line": "Searched words go to this server.", "placeholder": "https://search.example.org", "help": "…" },
     { "key": "apiKey", "label": "API key", "type": "password", "tiedTo": ["url"], "help": "Encrypted on the server." },
     { "key": "mode", "label": "Mode", "type": "select", "default": "simple", "options": [{ "value": "simple", "label": "Simple" }] },
     { "key": "rows", "label": "Rows a day", "type": "number", "default": 100, "min": 0, "max": 5000 }
@@ -81,6 +82,8 @@ my_plugin/
 ```
 
 - `id`: lowercase letters, digits and `_` (2 to 40 characters). It appears in URLs and in page content.
+- `summary` (up to 100 characters, optional): the description in a few words. The list of plugins shows it, and the whole
+  `description` waits behind the help sign (ⓘ). Without it, the description is shown as before.
 - Setting types: `text`, `password`, `number`, `boolean`, `select`. Passwords are encrypted (with
   `APP_SECRET`) and never sent back to the browser.
 - `min` and `max` (numbers only, both optional): the smallest and the largest value allowed. The settings form and the
@@ -91,15 +94,26 @@ my_plugin/
   brings a new one: a key is never sent to an address it wasn't typed for. The settings form says so before saving.
   Each key named must be another setting of the plugin, not a password. Name every setting that can decide where the
   secret goes, also those that only do in some cases (an address used when another one is empty, for instance).
-- `help` (up to 500 characters): what the setting does. It is shown whole, unless the setting has a `notice`.
+- `line` (up to 100 characters, optional; aim for 60): all that the settings form shows under the setting. Its `help` and
+  `notice` then wait whole behind the help sign (ⓘ) after the label. Most people look for one setting, often on a phone: say
+  in the line only what leaves the server, what it costs, who can see it, what can't be undone, or what has to be typed
+  exactly ("Goes to the speech service"). Where the label says it all, leave it empty: `"line": ""`.
+- `placeholder` (up to 100 characters, optional): an example, or the default, shown in the empty field.
+- `rare` (optional): `true` for a setting that few people need. It waits folded under "More", at the end of its section. It
+  opens by itself when it holds a secret that the next save would delete, or a number that can't be saved.
+- `help` (up to 500 characters): what the setting does, in sentences that are understood alone. Without a `line` it is shown
+  whole, unless the setting has a `notice`.
 - `notice` (up to 300 characters, optional): what an administrator must not overlook: what goes to another service, what it
-  costs, who can see it, what can't be undone. It always stays in sight. Of a `help` longer than 140 characters, the settings
+  costs, who can see it, what can't be undone. Without a `line` it always stays in sight. Of a `help` longer than 140 characters, the settings
   form then shows only the first sentence, and the rest behind the help sign (ⓘ) after the label, with its web addresses as
   links. So let the first sentence say what the setting is. Nothing to point out: `"notice": ""`. It came with version 6.6.0:
   an older server ignores it and shows `help` alone.
 - `section` (up to 60 characters, optional): a heading the settings form shows above this setting, for it and those after it,
   up to the next one with a `section`. For a plugin with many settings: what is needed first stands first, and what most
   people never change last. It came with version 6.6.0: an older server ignores it.
+- `sectionLine` (up to 100 characters, optional): one line under that heading, for what holds for all of the section ("More
+  effort is slower and costs more"), so that no setting has to repeat it. `summary`, `line`, `placeholder`, `rare` and `sectionLine` came with
+  version 6.8.0. An older server ignores them: with a complete `help` and `notice`, a plugin works on both.
 - `guests`: `true` lets guests (people invited from outside on a page) call the plugin's routes. Without it, Whispmind
   refuses them (`403`, `guest_forbidden`) every route that isn't `{ public: true }`. With it, the plugin's own checks
   still decide (`pages.role`, `user.role === "guest"`, a setting…). Either way, guests load the list of plugins, their
@@ -110,8 +124,8 @@ my_plugin/
 
 ### Translations
 
-Every text of the manifest (`name`, `description`, block `title`, `description` and `keywords`, setting `section`, `label`,
-`help`, `notice` and option `label`) can be a plain string or one string per language:
+Every text of the manifest (`name`, `summary`, `description`, block `title`, `description` and `keywords`, setting `section`,
+`sectionLine`, `label`, `line`, `placeholder`, `help`, `notice` and option `label`) can be a plain string or one string per language:
 
 ```json
 { "name": { "en": "My plugin", "fr": "Mon plugin" } }
@@ -545,9 +559,14 @@ dark themes included):
 
 - `ui.showDialog((close) => element)`: draws `element` above the page, outside its content, until `close(value)` is
   called; returns a promise of that value.
-- `ui.Modal`: a dialog box, `{ title, onClose, wide, children }`. One taller than the window scrolls. The keyboard stays
+- `ui.Modal`: a dialog box, `{ title, help, onClose, wide, children }`. `help` (a text or an element, optional) waits behind a
+  help sign after the title. One taller than the window scrolls. The keyboard stays
   in it: the first field gets the focus (on a touch screen, the box itself; a field with `autoFocus` keeps it), Tab goes
   round in it, Escape calls `onClose`, and closing it gives the focus back to where it was.
+- `ui.Help`: the app's help sign, a small ⓘ that holds an explanation: `h(ui.Help, { about: "Server address" }, "It may be…")`.
+  `about` is the name of what it explains, which a screen reader says; the rest is a text or elements, links too. It opens when
+  the mouse rests on it, when the keyboard comes to it, and at a tap. Put it after that name, never in its `<label>`, heading or
+  button. Explanations belong there; what leaves the server, costs or can't be undone stays in sight, in a few words.
 - `ui.Button`: a button, `{ variant: "primary" | "ghost" | "danger", ...button props }`.
 - `ui.confirm(message, { confirmLabel, danger })`: asks a question in the app's own dialog; returns a promise of `true`
   when it is confirmed, `false` otherwise. Use it instead of the browser's `confirm()`, which the macOS desktop app
@@ -620,7 +639,8 @@ asked while an alert is on screen opens once the alert is closed.
 
 Pieces are added over time: a plugin that is also meant for older versions of Whispmind asks first whether one is there
 (`whispmind.ui.focusOnOpen?.()`). `ui.focusOnOpen` and `ui.keepEditorUnfocused` came with version 6.3.4,
-`ui.ai.consentWords`, `ui.ai.plainConsent` and the `asking` of `ChangeCards` with 6.3.6, `ui.ai.useByWord` with 6.6.0.
+`ui.ai.consentWords`, `ui.ai.plainConsent` and the `asking` of `ChangeCards` with 6.3.6, `ui.ai.useByWord` with 6.6.0,
+`ui.Help` and the `help` of `ui.Modal` with 6.8.0 (`const Help = whispmind.ui.Help ?? (() => null)` where it may be missing).
 
 The **Nextcloud** plugin uses the first three: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud). The
 **CalDAV calendar** plugin asks with `ui.confirm` before disconnecting: [`apps/server/plugins/caldav`](../apps/server/plugins/caldav).

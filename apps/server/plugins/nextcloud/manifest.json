@@ -2,6 +2,15 @@
   "id": "nextcloud",
   "name": "Nextcloud",
   "version": "1.1.0",
+  "summary": {
+    "en": "Brings files from your Nextcloud into pages.",
+    "fr": "Insère dans les pages des fichiers de votre Nextcloud.",
+    "de": "Holt Dateien aus deiner Nextcloud in Seiten.",
+    "es": "Lleva archivos de tu Nextcloud a las páginas.",
+    "it": "Porta nelle pagine i file del tuo Nextcloud.",
+    "tr": "Nextcloud'unuzdaki dosyaları sayfalara getirir.",
+    "ar": "يجلب ملفات من Nextcloud لديك إلى الصفحات."
+  },
   "description": {
     "en": "Pick files in your Nextcloud: insert a copy in a page or in a \"File\" column, or a link that opens the file in Nextcloud. Each person connects their own Nextcloud account. Commands \"/nextcloud\" and \"/nextcloud link\".",
     "fr": "Choisissez des fichiers dans votre Nextcloud : insérez-en une copie dans une page ou une colonne « Fichier », ou un lien qui ouvre le fichier dans Nextcloud. Chacun connecte son propre compte Nextcloud. Commandes « /nextcloud » et « /nextcloud lien ».",
@@ -28,6 +37,8 @@
       "key": "url",
       "label": { "en": "Nextcloud address", "fr": "Adresse de Nextcloud", "de": "Adresse von Nextcloud", "es": "Dirección de Nextcloud", "it": "Indirizzo di Nextcloud", "tr": "Nextcloud adresi", "ar": "عنوان Nextcloud" },
       "type": "text",
+      "line": "",
+      "placeholder": "https://cloud.example.org",
       "help": {
         "en": "The address Whispmind's server uses to reach Nextcloud, e.g. https://cloud.example.org or http://192.168.1.20:8080.",
         "fr": "L'adresse à laquelle le serveur de Whispmind joint Nextcloud, par exemple https://cloud.exemple.fr ou http://192.168.1.20:8080.",
@@ -42,6 +53,15 @@
       "key": "browserUrl",
       "label": { "en": "Address in the browser (optional)", "fr": "Adresse dans le navigateur (facultatif)", "de": "Adresse im Browser (optional)", "es": "Dirección en el navegador (opcional)", "it": "Indirizzo nel browser (facoltativo)", "tr": "Tarayıcıdaki adres (isteğe bağlı)", "ar": "العنوان في المتصفح (اختياري)" },
       "type": "text",
+      "line": {
+        "en": "Only if it differs from the one above.",
+        "fr": "Seulement si elle diffère de celle du dessus.",
+        "de": "Nur, wenn sie anders lautet als oben.",
+        "es": "Solo si es distinta de la de arriba.",
+        "it": "Solo se è diverso da quello sopra.",
+        "tr": "Yalnızca yukarıdakinden farklıysa.",
+        "ar": "فقط إن اختلف عن العنوان أعلاه."
+      },
       "help": {
         "en": "Only if people open Nextcloud at another address than the one above (e.g. the server uses an internal Docker address). Used for links and for connecting accounts.",
         "fr": "Seulement si les gens ouvrent Nextcloud à une autre adresse que celle du dessus (par exemple une adresse Docker interne côté serveur). Sert aux liens et à la connexion des comptes.",

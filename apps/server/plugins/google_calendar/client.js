@@ -6,7 +6,7 @@ export const TEXTS = {
     title: "Google Calendar",
     intro:
       "Sync a database with one of your Google calendars: rows with a date become events, and events created, moved or deleted in Google change the database. Both ways, or only one.",
-    notConfigured: "The administrator hasn't set up Google Calendar yet, in Administration › Plugins.",
+    notConfigured: "Not set up yet: Administration › Plugins.",
     connect: "Connect to Google",
     reconnect: "Connect to Google again",
     connectedAs: "Google account: {email}",
@@ -49,6 +49,7 @@ export const TEXTS = {
     tip: "Tip: a calendar made for this keeps your other events out of the database. “Whispmind → Google only” imports nothing.",
     ownIntro:
       "The administrator hasn't set up Google Calendar for everyone. You can use your own Google OAuth client (free, a few minutes in Google Cloud Console, see https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), with this authorized redirect URI:",
+    ownLine: "With your own Google OAuth client, and this redirect URI:",
     copy: "Copy",
     copied: "Copied",
     clientId: "Client ID",
@@ -62,7 +63,7 @@ export const TEXTS = {
     title: "Google Agenda",
     intro:
       "Synchronisez une base de données avec l'un de vos agendas Google : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans Google modifient la base. Dans les deux sens, ou dans un seul.",
-    notConfigured: "L'administrateur n'a pas encore configuré Google Agenda (Administration › Plugins).",
+    notConfigured: "Pas encore configuré : Administration › Plugins.",
     connect: "Se connecter à Google",
     reconnect: "Se reconnecter à Google",
     connectedAs: "Compte Google : {email}",
@@ -105,6 +106,7 @@ export const TEXTS = {
     tip: "Astuce : un agenda créé pour l'occasion évite d'importer tous vos autres événements dans la base. « Whispmind → Google seulement » n'importe rien.",
     ownIntro:
       "L'administrateur n'a pas configuré Google Agenda pour tout le monde. Vous pouvez utiliser votre propre client OAuth Google (gratuit, quelques minutes dans Google Cloud Console, voir https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), avec cette URI de redirection autorisée :",
+    ownLine: "Avec votre propre client OAuth Google et cette URI de redirection :",
     copy: "Copier",
     copied: "Copié",
     clientId: "ID client",
@@ -118,7 +120,7 @@ export const TEXTS = {
     title: "Google Kalender",
     intro:
       "Synchronisiere eine Datenbank mit einem deiner Google-Kalender: Zeilen mit Datum werden zu Terminen, und in Google erstellte, verschobene oder gelöschte Termine ändern die Datenbank. In beide Richtungen oder nur in eine.",
-    notConfigured: "Der Administrator hat Google Kalender noch nicht eingerichtet (Administration › Plugins).",
+    notConfigured: "Noch nicht eingerichtet: Administration › Plugins.",
     connect: "Mit Google verbinden",
     reconnect: "Erneut mit Google verbinden",
     connectedAs: "Google-Konto: {email}",
@@ -161,6 +163,7 @@ export const TEXTS = {
     tip: "Tipp: Mit einem eigenen Kalender dafür bleiben deine anderen Termine aus der Datenbank heraus. „Nur Whispmind → Google“ importiert nichts.",
     ownIntro:
       "Der Administrator hat Google Kalender nicht für alle eingerichtet. Du kannst deinen eigenen Google-OAuth-Client verwenden (kostenlos, ein paar Minuten in der Google Cloud Console, siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), mit dieser autorisierten Weiterleitungs-URI:",
+    ownLine: "Mit deinem eigenen Google-OAuth-Client und dieser Weiterleitungs-URI:",
     copy: "Kopieren",
     copied: "Kopiert",
     clientId: "Client-ID",
@@ -174,7 +177,7 @@ export const TEXTS = {
     title: "Google Calendar",
     intro:
       "Sincroniza una base de datos con uno de tus calendarios de Google: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en Google cambian la base de datos. En ambos sentidos, o solo en uno.",
-    notConfigured: "El administrador aún no ha configurado Google Calendar (Administración › Plugins).",
+    notConfigured: "Aún sin configurar: Administración › Plugins.",
     connect: "Conectar con Google",
     reconnect: "Volver a conectar con Google",
     connectedAs: "Cuenta de Google: {email}",
@@ -217,6 +220,7 @@ export const TEXTS = {
     tip: "Consejo: un calendario creado para esto mantiene tus otros eventos fuera de la base de datos. «Solo Whispmind → Google» no importa nada.",
     ownIntro:
       "El administrador no ha configurado Google Calendar para todos. Puedes usar tu propio cliente OAuth de Google (gratis, unos minutos en Google Cloud Console, consulta https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), con este URI de redireccionamiento autorizado:",
+    ownLine: "Con tu propio cliente OAuth de Google y este URI de redireccionamiento:",
     copy: "Copiar",
     copied: "Copiado",
     clientId: "ID de cliente",
@@ -230,7 +234,7 @@ export const TEXTS = {
     title: "Google Calendar",
     intro:
       "Sincronizza un database con uno dei tuoi calendari Google: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati in Google modificano il database. In entrambi i versi, o in uno solo.",
-    notConfigured: "L'amministratore non ha ancora configurato Google Calendar (Amministrazione › Plugin).",
+    notConfigured: "Non ancora configurato: Amministrazione › Plugin.",
     connect: "Collega a Google",
     reconnect: "Collega di nuovo a Google",
     connectedAs: "Account Google: {email}",
@@ -273,6 +277,7 @@ export const TEXTS = {
     tip: "Suggerimento: un calendario creato apposta tiene gli altri tuoi eventi fuori dal database. «Solo Whispmind → Google» non importa nulla.",
     ownIntro:
       "L'amministratore non ha configurato Google Calendar per tutti. Puoi usare il tuo client OAuth di Google (gratuito, pochi minuti in Google Cloud Console, vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), con questo URI di reindirizzamento autorizzato:",
+    ownLine: "Con il tuo client OAuth di Google e questo URI di reindirizzamento:",
     copy: "Copia",
     copied: "Copiato",
     clientId: "ID client",
@@ -286,7 +291,7 @@ export const TEXTS = {
     title: "Google Takvim",
     intro:
       "Bir veritabanını Google takvimlerinizden biriyle senkronize edin: Tarihi olan satırlar etkinliğe dönüşür; Google'da oluşturulan, taşınan veya silinen etkinlikler de veritabanını değiştirir. İki yönlü ya da tek yönlü.",
-    notConfigured: "Yönetici Google Takvim'i henüz ayarlamadı (Yönetim › Eklentiler).",
+    notConfigured: "Henüz ayarlanmadı: Yönetim › Eklentiler.",
     connect: "Google'a bağlan",
     reconnect: "Google'a yeniden bağlan",
     connectedAs: "Google hesabı: {email}",
@@ -329,6 +334,7 @@ export const TEXTS = {
     tip: "İpucu: Yalnızca bunun için açılmış bir takvim, diğer etkinliklerinizin veritabanına karışmasını önler. “Yalnızca Whispmind → Google” hiçbir şeyi içe aktarmaz.",
     ownIntro:
       "Yönetici Google Takvim'i herkes için ayarlamadı. Kendi Google OAuth istemcinizi kullanabilirsiniz (ücretsiz, Google Cloud Console'da birkaç dakika sürer, bkz. https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md). Yetkilendirilmiş yönlendirme URI'si:",
+    ownLine: "Kendi Google OAuth istemciniz ve bu yönlendirme URI'siyle:",
     copy: "Kopyala",
     copied: "Kopyalandı",
     clientId: "İstemci kimliği",
@@ -342,7 +348,7 @@ export const TEXTS = {
     title: "تقويم Google",
     intro:
       "زامِن قاعدة بيانات مع أحد تقاويمك في Google: تصبح الصفوف التي لها تاريخ أحداثًا، والأحداث التي تُنشأ أو تُنقل أو تُحذف في Google تغيّر قاعدة البيانات. في الاتجاهين، أو في اتجاه واحد فقط.",
-    notConfigured: "لم يُعدّ المسؤول تقويم Google بعد في الإدارة › المكوّنات الإضافية.",
+    notConfigured: "لم يُعدّ بعد: الإدارة › المكوّنات الإضافية.",
     connect: "الربط مع Google",
     reconnect: "إعادة الربط مع Google",
     connectedAs: "حساب Google: {email}",
@@ -385,6 +391,7 @@ export const TEXTS = {
     tip: "نصيحة: تقويم مخصص لهذا الغرض يُبقي أحداثك الأخرى خارج قاعدة البيانات. الخيار «من Whispmind إلى Google فقط» لا يستورد شيئًا.",
     ownIntro:
       "لم يُعدّ المسؤول تقويم Google للجميع. يمكنك استخدام عميل Google OAuth خاص بك (مجاني، ويستغرق بضع دقائق في Google Cloud Console، انظر https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md)، مع عنوان إعادة التوجيه المصرّح به هذا:",
+    ownLine: "بعميل Google OAuth خاص بك وعنوان إعادة التوجيه هذا:",
     copy: "نسخ",
     copied: "تم النسخ",
     clientId: "معرّف العميل",
@@ -420,6 +427,8 @@ export function activate(whispmind) {
   const { useEffect, useState } = React;
   const h = React.createElement;
   const { Button } = whispmind.ui;
+  // An app from before 6.8.0 has no help sign: there the explanation is left out.
+  const Help = whispmind.ui.Help ?? (() => null);
   const T = { ...TEXTS.en, ...TEXTS[whispmind.locale] };
   /** Starts Google's sign-in, which comes back to this page. */
   const goToGoogle = () => (window.location.href = `/api/plugins/google_calendar/oauth/start?return=${encodeURIComponent(window.location.pathname)}`);
@@ -447,6 +456,12 @@ export function activate(whispmind) {
     return new Date(iso).toLocaleDateString(whispmind.locale);
   }
 
+  /** A text with its address as a link. */
+  const linked = (text) =>
+    text.split(/(https:\/\/[^\s),،]+)/).map((part, i) =>
+      i % 2 ? h("a", { key: i, href: part, target: "_blank", rel: "noopener noreferrer", style: { textDecoration: "underline" } }, part) : part,
+    );
+
   const Head = ({ children }) => h("div", { className: "gc-head" }, h("span", null, "📅"), children);
 
   /** A person's own OAuth client, when the administrator hasn't set one up for everyone. */
@@ -471,7 +486,7 @@ export function activate(whispmind) {
     return h(
       "form",
       { onSubmit: save, "data-gcal-own-client": "" },
-      h("p", { style: { margin: "8px 0 6px", opacity: 0.85 } }, T.ownIntro),
+      h("p", { style: { margin: "8px 0 6px", opacity: 0.85 } }, T.ownLine),
       h(
         "div",
         { className: "gc-row", style: { marginTop: 0 } },
@@ -594,15 +609,14 @@ export function activate(whispmind) {
       body = h(
         "div",
         null,
-        h("p", { style: { margin: "8px 0 10px", opacity: 0.85 } }, T.intro),
         status.ownClientId &&
           h(
             "p",
-            { className: "gc-sub", style: { margin: "0 0 10px" } },
+            { className: "gc-sub", style: { margin: "8px 0 0" } },
             `${T.ownClient} · `,
             h("button", { type: "button", className: "gc-link", onClick: forgetClient }, T.changeClient),
           ),
-        h(Button, { type: "button", onClick: goToGoogle, "data-gcal-connect": "" }, T.connect),
+        h("div", { style: { marginTop: 10 } }, h(Button, { type: "button", onClick: goToGoogle, "data-gcal-connect": "" }, T.connect)),
       );
     } else {
       const select = (label, value, onChange, options, extra = {}, empty = T.choose) =>
@@ -626,7 +640,6 @@ export function activate(whispmind) {
       body = h(
         "div",
         null,
-        h("p", { style: { margin: "8px 0 0", opacity: 0.85 } }, T.intro),
         h(
           "div",
           { className: "gc-grid" },
@@ -643,7 +656,6 @@ export function activate(whispmind) {
           select(T.descriptionColumn, descriptionId, setDescriptionId, texts.filter((p) => p.id !== locationId), { disabled: !databaseId }, T.none),
         ),
         databaseId && columns?.length === 0 && h("div", { className: "gc-error" }, T.noDateColumn),
-        h("div", { className: "gc-sub" }, T.tip),
         h(
           "div",
           { className: "gc-row" },
@@ -660,7 +672,14 @@ export function activate(whispmind) {
     return h(
       "div",
       { className: "gc-box", "data-gcal-setup": "" },
-      h(Head, null, T.title),
+      h(
+        Head,
+        null,
+        T.title,
+        status && !status.configured && status.ownClientAllowed
+          ? h(Help, { about: T.title }, linked(T.ownIntro))
+          : h(Help, { about: T.title }, T.intro, h("span", { style: { display: "block", marginTop: 6 } }, T.tip)),
+      ),
       body,
       error && status && h("div", { className: "gc-error" }, error),
     );

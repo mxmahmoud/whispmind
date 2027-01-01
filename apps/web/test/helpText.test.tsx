@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { LOCALES, pluginManifestSchema, setLocaleResolver, localizeSetting } from "@whispmind/shared";
-import { linked, splitHelp } from "../src/lib/helpText";
+import { LOCALES, localized, localizeSetting, pluginManifestSchema, setLocaleResolver } from "@whispmind/shared";
+import { linked, sectionsOf, splitHelp } from "../src/lib/helpText";
 
 const PLUGINS = new URL("../../server/plugins/", import.meta.url);
 const long = " It may be on the local network or on the internet, and each person types the address of their own server when this one is left empty here.";
@@ -39,70 +39,86 @@ describe("a help text in one piece", () => {
   });
 });
 
+/** So long a line in sight may be at most, as in helpTexts.test.ts. */
+const longest = (locale: string) => (locale === "en" ? 60 : 80);
+
 describe("the settings of the plugins that come along", () => {
   const manifests = readdirSync(PLUGINS).map((id) => pluginManifestSchema.parse(JSON.parse(readFileSync(new URL(`${id}/manifest.json`, PLUGINS), "utf8"))));
   const settings = manifests.flatMap((m) => m.settings.map((s) => [`${m.id}.${s.key}`, s] as const));
   const assistant = manifests.find((m) => m.id === "assistant")!.settings;
 
-  it.each(LOCALES)("are split between two sentences in %s", (locale) => {
+  it.each(LOCALES)("show one short line each at most in %s, and the plugins one of their own", (locale) => {
     setLocaleResolver(() => locale);
-    const split = settings.map(([name, s]) => ({ name, ...splitHelp(localizeSetting(s).help ?? "") })).filter(({ more }) => more);
-    expect(split.map(({ name }) => name)).toEqual(expect.arrayContaining(["assistant.voiceSpeechModel", "assistant.webService", "caldav.url", "caldav.allowPrivate"]));
-    expect(split.filter(({ line, more }) => !/[.!?؟]$/.test(line) || line.length < 30 || !/[.!?؟]$/.test(more!))).toEqual([]);
+    const all = settings.map(([name, s]) => [name, localizeSetting(s)] as const);
+    expect(all.filter(([, s]) => s.line === undefined).map(([name]) => name)).toEqual([]);
+    const lines = [
+      ...all.flatMap(([name, s]) => [s.line, s.sectionLine].map((line) => [name, line ?? ""] as const)),
+      ...manifests.map((m) => [m.id, localized(m.summary)] as const),
+    ];
+    expect(lines.filter(([, line]) => line.length > longest(locale))).toEqual([]);
+    expect(lines.filter(([, line]) => line && !/([.!?؟]|, -)$/.test(line))).toEqual([]);
+    expect(manifests.filter((m) => !m.summary).map((m) => m.id)).toEqual([]);
     setLocaleResolver(() => "en");
-    // A help that is short in English and whole there may be longer elsewhere: nothing of it may go behind the sign then.
-    const inEnglish = settings.filter(([, s]) => splitHelp(localizeSetting(s).help ?? "").more).map(([name]) => name);
-    expect(split.map(({ name }) => name).filter((name) => !inEnglish.includes(name))).toEqual([]);
   });
 
-  it("say what an administrator must know in a part that stays in sight", () => {
-    setLocaleResolver(() => "en");
-    const behind = settings.map(([name, s]) => [name, splitHelp(localizeSetting(s).help ?? "").more ?? ""] as const);
-    // That guests get the effort that is set, and choose none, is no warning.
-    const warns = /leave it off|trust|guests(?! always get)|deletes|is deleted|anyone|sent to|costs?\b|counts? (?:as one request|toward)|its terms|Google may/i;
-    expect(behind.filter(([, more]) => warns.test(more))).toEqual([]);
-    const notices = settings.filter(([name, s]) => s.notice && !name.startsWith("assistant.")).map(([name]) => name);
-    expect(notices.sort()).toEqual(["caldav.allowPrivate", "embed.allowPrivateNetworks", "qa.adoToken"]);
+  it("have every line in each language, and nothing of it in one alone", () => {
+    for (const [name, s] of settings)
+      for (const text of [s.line, s.sectionLine, s.section].filter((one) => one !== undefined && one !== "")) expect(Object.keys(text as object).sort(), name).toEqual([...LOCALES].sort());
+    for (const m of manifests) expect(Object.keys(m.summary as object).sort(), m.id).toEqual([...LOCALES].sort());
   });
 
-  it("say so of each of the assistant's: what goes to which service, what counts or costs, and what is typed exactly", () => {
+  it("say what an administrator must know in the line, or once at the top of the section", () => {
     setLocaleResolver(() => "en");
-    const seen = Object.fromEntries(assistant.map(localizeSetting).map((s) => [s.key, [splitHelp(s.help ?? "").line, s.notice].join(" ")]));
-    const must: Record<string, string[]> = {
-      provider: ["goes to this service"],
-      apiKey: ["deletes it"],
-      // With another service chosen, an empty address doesn't stand for OpenAI: it is only for these two.
-      address: ["Only for Ollama (empty: http://localhost:11434)", "(empty: OpenAI itself)", "http://nas.local:11434", "http://192.168.1.20:1234/v1"],
-      dailyLimit: ["each call of the model counts", "each web search", "each recording"],
-      tokenPriceIn: ["to administrators only"],
-      allowGuests: ["not people invited from outside"],
-      askWorkspace: ["is sent to the model"],
-      appHelp: ["goes with each question", "the parts of its help that fit it"],
-      keepChats: ["only they can read them"],
-      chatRetentionDays: ["is deleted"],
-      webService: ["allowed in Administration › AI", "never the text of a page", "counts as one request", "Never for guests", "Check its terms"],
-      webAddress: ["“json” in the list search.formats"],
-      webKey: ["deletes it"],
-      voiceAddress: ["What a person says goes to this service", "counts as one request", "https://openrouter.ai/api/v1"],
-      voiceKey: ["deletes it"],
-      voiceModel: ["up to 5 separated by commas", "whisper-1"],
-      voiceSpeechAddress: ["gets the text of the answers"],
-      voiceSpeechKey: ["deletes it"],
-      voiceSpeechModel: ["up to 5 separated by commas", "goes to the speech service", "4,000 characters count as one request"],
-      voiceName: ["one for each in the same order"],
-      voiceBrowser: ["as Chrome does with Google", "its maker or Google may process"],
-      voiceWords: ["separated by commas", "go with each recording to the speech service", "everybody who may use the assistant can read them"],
-      embeddings: ["The text of every page is sent to this service", "counts toward no limit"],
-      embeddingModel: ["indexes everything again"],
-      embeddingKey: ["deletes it"],
-      effortQuick: ["costs more"],
-      effortChat: ["costs more", "counts as one request"],
-      effortRuns: ["costs more", "counts as one request"],
-      contextTokens: ["leaves out the start of a longer message"],
+    const seen: Record<string, string> = {};
+    for (const m of manifests) {
+      let top = "";
+      for (const s of m.settings.map(localizeSetting)) {
+        if (s.section) top = s.sectionLine ?? "";
+        seen[`${m.id}.${s.key}`] = `${top} ${s.line}`;
+      }
+    }
+    const must: Record<string, string> = {
+      "assistant.provider": "Questions, and what is read for them, go to this service.",
+      "assistant.dailyLimit": "One answer can count several times.",
+      "assistant.askWorkspace": "goes to the service",
+      "assistant.appHelp": "goes with each question",
+      "assistant.keepChats": "sees only their own",
+      "assistant.chatRetentionDays": "deleted for good",
+      "assistant.webService": "Search words go to this service, never the text of a page. Each search counts as one request.",
+      "assistant.webAddress": "“json” in its search.formats",
+      "assistant.voiceAddress": "Speech goes to this service and counts as requests.",
+      "assistant.voiceModel": "separated by commas",
+      "assistant.voiceSpeechModel": "Speech goes to this service and counts as requests.",
+      "assistant.voiceName": "One for each model",
+      "assistant.voiceBrowser": "such as Google, may process what is said",
+      "assistant.voiceWords": "can read them",
+      "assistant.embeddings": "The text of every page goes to this service. It may cost.",
+      "assistant.embeddingModel": "indexes everything again",
+      "assistant.effortQuick": "costs more",
+      "assistant.effortChat": "costs more",
+      "assistant.effortRuns": "costs more",
+      "assistant.contextTokens": "cut off long messages",
+      "caldav.allowPrivate": "Only if you trust everyone",
+      "embed.allowPrivateNetworks": "Only if you trust everyone",
+      "map.geocoderUrl": "go to this server",
+      "map.contactEmail": "Goes to the server",
+      "qa.adoToken": "then see titles and states",
     };
-    expect(Object.entries(must).flatMap(([key, parts]) => parts.filter((part) => !seen[key]!.includes(part)).map((part) => `${key}: ${part}`))).toEqual([]);
-    // One that is split has been looked at: its `notice` is empty where there is nothing to point out.
-    expect(assistant.filter((s) => splitHelp(localizeSetting(s).help ?? "").more && s.notice === undefined).map((s) => s.key)).toEqual([]);
+    expect(Object.entries(must).filter(([name, words]) => !seen[name]!.includes(words))).toEqual([]);
+  });
+
+  it("have the whole of it behind the sign, and a secret whose loss is said as it happens", () => {
+    setLocaleResolver(() => "en");
+    const behind = Object.fromEntries(settings.map(([name, s]) => [name, [localizeSetting(s).help, localizeSetting(s).notice].join(" ")]));
+    for (const [name, words] of Object.entries({
+      "assistant.webService": "Never for guests. Check its terms",
+      "assistant.voiceSpeechModel": "every 4,000 characters count as one request",
+      "assistant.embeddings": "only choose it if that is acceptable",
+      "caldav.allowPrivate": "they could make the server read the local network",
+    }))
+      expect(behind[name], name).toContain(words);
+    // "Changing it deletes it" stands in sight once somebody does: see plugins.passwordDropped.
+    for (const [name] of settings.filter(([, one]) => one.tiedTo)) expect(behind[name], name).toMatch(/deletes it/);
   });
 
   it("name another setting or a choice as it is called there, in every language", () => {
@@ -113,22 +129,21 @@ describe("the settings of the plugins that come along", () => {
       expect(text("address").help, locale).toContain(compatible);
       expect(text("effortStyle").help, locale).toContain(compatible);
       // The search by meaning is the assistant's, and does nothing without the questions on everything.
-      expect(splitHelp(text("embeddings").help!).line, locale).toContain(text("askWorkspace").label);
+      expect(text("embeddings").help, locale).toContain(text("askWorkspace").label);
     }
     setLocaleResolver(() => "en");
   });
 
-  it("stand under headings in the assistant, with what is needed first at the top", () => {
+  it("stand under headings in the assistant, with what is needed first at the top and what is rarely needed folded", () => {
     setLocaleResolver(() => "en");
-    const sections: Record<string, string[]> = {};
-    let under = "";
-    for (const s of assistant.map(localizeSetting)) (sections[(under = s.section ?? under)] ??= []).push(s.key);
-    expect(Object.keys(sections)).toEqual(["Service and model", "Access, limits and prices", "Chat", "Web", "Speaking and reading aloud", "Search in the pages", "Answers: effort and length"]);
-    expect(sections["Service and model"]).toEqual(["provider", "apiKey", "model", "address"]);
+    const sections = sectionsOf(assistant.map(localizeSetting));
+    expect(sections.map(({ first }) => first.section)).toEqual(["Service and model", "Access, limits and prices", "Chat", "Web", "Speaking and reading aloud", "Search in the pages", "Answers: effort and length"]);
+    expect(sections[0]!.usual.map((s) => s.key)).toEqual(["provider", "apiKey", "model", "address"]);
     // Each other section has the settings of one kind, by their names.
-    expect(sections["Speaking and reading aloud"]!.every((key) => key.startsWith("voice"))).toBe(true);
-    expect(sections.Web!.every((key) => key.startsWith("web"))).toBe(true);
-    expect(sections["Search in the pages"]!.every((key) => key.startsWith("embedding"))).toBe(true);
-    for (const s of assistant.filter((one) => one.section)) expect(Object.keys(s.section as object).sort()).toEqual([...LOCALES].sort());
+    const keys = (i: number) => [...sections[i]!.usual, ...sections[i]!.rare].map((s) => s.key);
+    expect(keys(4).every((key) => key.startsWith("voice"))).toBe(true);
+    expect(keys(3).every((key) => key.startsWith("web"))).toBe(true);
+    expect(keys(5).every((key) => key.startsWith("embedding"))).toBe(true);
+    expect(sections.map(({ rare }) => rare.length)).toEqual([0, 3, 0, 1, 3, 3, 5]);
   });
 });
