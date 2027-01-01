@@ -690,18 +690,19 @@ changed is still said.
 within a quarter of a second, and hears what you say from the first word on. What becomes of it is the same as after a press. It is
 a choice for each device, and off at first, as some devices hear their own voice and would interrupt themselves.
 
-- **Try it** beside it says a sentence during which you stay silent, and one that you interrupt with "stop". Then it says whether
-  this device can tell your voice from its own. It also finds out how loud somebody has to be here. Headphones help where a device
-  hears itself. A try sends no recording anywhere.
+- **Try it** beside it says a sentence during which you stay silent, and one that you interrupt with "stop". Then the window says
+  whether you were heard over the voice, or whether this device hears itself, and what to do; a try turns nothing on or off. It also
+  finds out how loud somebody has to be here. Headphones help where a device hears itself. A try sends no recording anywhere.
 - After a noise, a cough, a "mhm", an "okay" or a "thank you", the voice reads on from the beginning of the sentence, about two
   seconds later, and nothing of the answer is lost. Music or a machine that goes on holds it for about six seconds: after five,
   the speech service is asked whether anybody speaks, which is one request more. After three of them it reads the rest of that
-  answer without listening; a press still interrupts it.
+  answer without listening, and says so; a press still interrupts it.
 - It can't tell who speaks: a radio, or somebody else in the room, interrupts it as well.
 - A "yes" isn't taken for the answer to a question that the voice hasn't asked to its end, also not "yes, look it up": it reads on
   from the sentence it was in. A "no" counts at once.
 - Where a device hears the voice after all, its own words are no question, also when they were cut off or understood wrongly: they
-  are compared with what is being read. If you say the very words that are being read, it reads on as well, unless it is a question.
+  are compared with what is being read. If you say the very words that are being read, it reads on as well, unless it is a question:
+  "undo" counts only once "Say “undo” to take it back" is over, and "undo that" at once.
 - While it reads, your device only looks at how loud it is. Nothing is recorded or sent before it has noticed somebody. From then on,
   what is said goes to the speech service as in any turn, the last half second before it included; so does a noise that is long
   and loud enough.

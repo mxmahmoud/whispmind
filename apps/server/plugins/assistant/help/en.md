@@ -440,8 +440,8 @@ Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictat
 - Tap its window to interrupt: the voice is silent, you are listened to, and the work goes on. What you say then is dealt
   with right after. "Cancel", pressed or said, ends the work.
 - "Interrupt by speaking" at the foot of the window: just start talking, and the voice falls silent. After a noise it reads on
-  from the beginning of the sentence. It is off at first, and set for each device: "Try it" says whether the device can tell your
-  voice from its own. Only where a speech service listens; with a browser's or phone's recognition, tap.
+  from the beginning of the sentence. It is off at first, and set for each device: "Try it" says whether the device hears you over
+  its own voice. Only where a speech service listens; with a browser's or phone's recognition, tap.
 - The microphone button beside the large one turns the microphone off until you press it again, or M on the keyboard.
 - "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device. With "Automatic", where a speech
   service listens, you can speak the app's languages by turns; a browser or phone hears in one only. A speech service that

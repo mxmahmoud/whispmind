@@ -532,7 +532,7 @@ describe("the voice chat, interrupted by speaking", () => {
       await s.loud(600, 0.001);
       s.clear();
     }
-    expect(s.chat.shown().note).toBe("It is noisy here. A tap still interrupts me.");
+    expect(s.chat.shown().note).toBe("It is noisy here, so only a tap interrupts me until this answer is over.");
     s.mouth().onDone();
     // The next answer is watched again.
     await s.say("And now?");
@@ -828,16 +828,37 @@ describe("the voice chat, interrupted by speaking", () => {
     it("says a sentence nobody is to interrupt and one that they are to, and whether it can tell the two voices apart; nothing is recorded", async () => {
       const s = await tried(0.002, 0.2);
       expect(s.log).toEqual(["drop", "watch", ...first, "unwatch", "silent", "watch", ...second, "unwatch", "silent", "listen"]);
-      expect([s.state(), s.chat.shown().note, kept["whispmind-voice-over-level"]]).toEqual(["listening", "It works: this device can tell your voice from its own.", "0.03"]);
+      expect([s.state(), s.chat.shown().note, kept["whispmind-voice-over-level"]]).toEqual(["listening", "It works: I heard you while I was speaking. Turn on “Interrupt by speaking” to do that at any time.", "0.03"]);
       // The end of their "stop" is no question.
       await s.say("Stop");
       expect(s.log.at(-1)).toBe("listen");
       s.chat.end();
     });
 
+    it("says what its end means for who has it turned on already", async () => {
+      setTalksOver(true);
+      const s = await tried(0.002, 0.2);
+      expect(s.chat.shown().note).toBe("It works: I heard you while I was speaking. You can interrupt me like that at any time.");
+      s.chat.end();
+    });
+
+    it("says that it is a try while it is one, and how to end it", async () => {
+      const s = scene();
+      await s.chat.start();
+      const tries: boolean[] = [s.chat.shown().tries];
+      void s.chat.tryOver();
+      await settle();
+      tries.push(s.chat.shown().tries);
+      s.chat.tap();
+      await settle();
+      tries.push(s.chat.shown().tries);
+      expect([tries, s.state()]).toEqual([[false, true, false], "listening"]);
+      s.chat.end();
+    });
+
     it("says that it heard itself, or didn't hear the person", async () => {
       const itself = await tried(0.3, 0);
-      expect([itself.log, itself.chat.shown().note]).toEqual([["drop", "watch", ...first, "unwatch", "silent", "listen"], "This device hears its own voice. Better leave this off and tap to interrupt, or use headphones."]);
+      expect([itself.log, itself.chat.shown().note]).toEqual([["drop", "watch", ...first, "unwatch", "silent", "listen"], tIn("en", "ai.voice.overItself", { name: "Interrupt by speaking" })]);
       itself.chat.end();
       const unheard = await tried(0.002, 0.01);
       expect([unheard.state(), unheard.chat.shown().note]).toEqual(["listening", "I didn't hear you while I was speaking. Try again a little louder, or tap to interrupt."]);
@@ -956,6 +977,8 @@ describe("the window of the voice chat", () => {
     await act(async () => void (press(v.box.querySelector("[data-voice-over-try]")!), await settle()));
     await v.pass(10);
     expect([v.state(), v.spoken, v.box.querySelector("[data-voice-heard]")!.textContent]).toEqual(["speaking", [tIn("en", "ai.voice.overTry")], tIn("en", "ai.voice.overTry")]);
+    // They were just asked to be silent, and not to talk.
+    expect(v.box.querySelector("[data-voice-hint]")!.textContent).toBe("This is only a try. Tap anywhere here to end it.");
   });
 
   it("offers nothing of it where the browser's recognition hears, which would hear the voice as well", async () => {

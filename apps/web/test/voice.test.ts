@@ -4383,7 +4383,7 @@ describe("the microphone and the speech service", () => {
     const v = await talk();
     answersPool(v);
     const mute = () => v.box.querySelector("[data-voice-mute]")!;
-    const says = () => v.box.all().filter((n) => n.getAttribute("role") === "status").map((n) => n.textContent);
+    const says = () => v.box.all().filter((n) => n.getAttribute("role") === "status" && !n.hasAttribute("data-voice-note")).map((n) => n.textContent);
     const press = (node = mute()) => act(async () => void (pressNode(node), await settle()));
     expect([mute().getAttribute("aria-label"), mute().getAttribute("aria-pressed"), says()]).toEqual(["Mute the microphone", null, ["Listening", ""]]);
     await v.say("When does the pool open?");

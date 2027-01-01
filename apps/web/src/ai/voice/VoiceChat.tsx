@@ -98,7 +98,10 @@ export function ofChanges({ content, changes = [], note }: VoiceMessage, languag
  */
 export const sayable = ({ content, pending, changing, unsure }: VoiceMessage): string => (pending && changing && unsure ? "" : content);
 
-/** What to say once an answer is over, after its text. Its text may say that something is done, and nothing was: what failed is said too. */
+/**
+ * What to say once an answer is over, after its text. Its text may say that something is done, and nothing was: what failed is said too. An
+ * error is worded in the language of the interface: where another one is spoken, it is in the chat.
+ */
 export const afterwards = ({ way, broke, error }: VoiceMessage, language: Locale = voiceLanguage()): string[] =>
   (way === "quick" || broke) && error ? [error.length > LONG_ERROR || language !== currentLocale() ? spoken("ai.voice.failedAnswer", undefined, language) : error] : [];
 
@@ -182,6 +185,7 @@ const AT_FIRST: Omit<VoiceShown, "language"> & { language?: Locale } = {
   held: "",
   offers: false,
   overheard: false,
+  tries: false,
   unsent: false,
 };
 const nothing = () => () => {};
@@ -208,7 +212,9 @@ function pressOf({ state, aside, muted }: Pick<VoiceShown, "state" | "aside" | "
 }
 
 /** What can be done or said now, below what was heard. */
-function hintOf({ state, muted, since, offers, overheard }: Pick<VoiceShown, "state" | "muted" | "since" | "offers" | "overheard">, waits: boolean): string {
+function hintOf({ state, muted, since, offers, overheard, tries }: Pick<VoiceShown, "state" | "muted" | "since" | "offers" | "overheard" | "tries">, waits: boolean): string {
+  // It has just asked them to be silent, or to say something: a tap is for nothing but the end of that.
+  if (tries) return t("ai.voice.overTryHint");
   if (state === "listening") return t(since !== null ? "ai.voice.meanwhile" : waits || offers ? "ai.voice.yesOrNo" : "ai.voice.hint");
   if (muted) return t("ai.voice.mutedHint");
   // Not while what was said is being understood: a press beside the buttons doesn't take that back.
@@ -531,7 +537,10 @@ export function VoiceChat(props: VoiceChatProps) {
           {problem}
         </p>
       )}
-      {note && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
+      {/* Always there, also empty: a screen reader tells what comes into a line it knows. */}
+      <p role="status" data-voice-note className={note ? "text-center text-xs text-neutral-500 dark:text-neutral-400" : "sr-only"}>
+        {note}
+      </p>
       <p data-voice-hint className="min-h-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
         {hintOf(shown, waits)}
       </p>

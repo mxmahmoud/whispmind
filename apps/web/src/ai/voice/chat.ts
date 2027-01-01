@@ -94,6 +94,8 @@ export interface VoiceShown {
   offers: boolean;
   /** Who speaks now interrupts it, without a press. */
   overheard: boolean;
+  /** It only tries whether it can be interrupted by speaking here. */
+  tries: boolean;
   /** The language it speaks now. */
   language: Locale;
   /** The speech service took no recording of what was said last: it is kept, to be sent again. */
@@ -230,6 +232,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     held: kept?.held ?? "",
     offers: false,
     overheard: false,
+    tries: false,
     language,
     unsent: !!kept?.unsent,
   };
@@ -264,8 +267,6 @@ export function createVoiceChat(options: VoiceChatOptions) {
   let over: { saying: { now: string; around: string }; heard: string } | null = null;
   /** How often that was nothing, in this answer. */
   let noises = 0;
-  /** It only tries whether it can be interrupted here (`tryOver`). */
-  let trying = false;
 
   // --- The answer ---
 
@@ -352,7 +353,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     mouth?.stop();
     mouth = over = null;
     still = true;
-    trying = false;
+    if (shown.tries) show({ tries: false });
   };
   /** The microphone is no longer watched: nothing is read any more, or it is turned off. */
   const unwatched = () => {
@@ -1174,7 +1175,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const says = (key: MessageKey, notice: Notice) =>
       new Promise<boolean | null>((resolve) => {
         const sentence = words(key);
-        trying = true;
+        show({ tries: true });
         let from = Infinity;
         const ends = (somebody: boolean) => {
           hush();
@@ -1200,7 +1201,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const level = spoken === null ? null : finder.found();
     const heard = level === null ? null : await says("ai.voice.overTryNow", createNotice(level));
     if (ended()) return;
-    show({ heard: "", ...(spoken === null ? {} : { note: t(level === null ? "ai.voice.overItself" : heard ? "ai.voice.overWorks" : "ai.voice.overUnheard") }) });
+    /** What it means for them: whether it is turned on by now counts as well. */
+    const means = level === null ? "ai.voice.overItself" : !heard ? "ai.voice.overUnheard" : options.talksOver?.() ? "ai.voice.overWorks" : "ai.voice.overWorksOff";
+    show({ heard: "", ...(spoken === null ? {} : { note: t(means, { name: t("ai.voice.over") }) }) });
     // Their "stop" was for the try: they say it to its end before they are listened to, and it is no question.
     if (heard) await new Promise((resolve) => setTimeout(resolve, TRIED_MS));
     if (ended()) return;
@@ -1266,8 +1269,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
       if (off) {
         const hearing = turn && !finished;
         const { heard, held } = shown;
-        const waits = is("listening") || is("starting") || is("paused") || trying;
-        if (trying) {
+        const waits = is("listening") || is("starting") || is("paused") || shown.tries;
+        if (shown.tries) {
           round++;
           hush();
         }
