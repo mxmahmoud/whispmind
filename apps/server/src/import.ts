@@ -7,11 +7,22 @@ import { pages, users } from "./db/schema.js";
 import { rowOf } from "./pages.js";
 
 export const IMPORT_MAX_ROWS = 5000;
+/** The largest CSV file taken: as much as a request may hold. */
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 /** Columns that one import makes, at most: a line can name hundreds of thousands. */
 const IMPORT_MAX_COLUMNS = 5000;
 
 /** What a column of checkboxes is known by. A column of 1 or "x" may as well be one of numbers, or of texts. */
 const isYesOrNo = (text: string) => yesOrNo(text) !== null || text === "✓" || text === "✔";
+
+/** How many of the values that a column couldn't take are named. */
+const DROPPED_NAMED = 5;
+
+/** A number without the signs between its thousands, where it has both: "1.234,56" and "1,234.56" are 1234.56. */
+const withoutGroups = (text: string): string => {
+  const [point, comma] = [text.lastIndexOf("."), text.lastIndexOf(",")];
+  return point < 0 || comma < 0 ? text : text.replaceAll(point < comma ? "." : ",", "");
+};
 
 /** Stands for a row that is only counted. */
 const COUNTED: string[] = [];
@@ -79,12 +90,16 @@ const IMPORTABLE = new Set([
 ]);
 
 export interface ImportPlan {
-  /** Columns to create (as text), by header index. */
   /** Columns to create, by header index, typed after their values (number, amount, date, checkbox or text). */
   newColumns: { index: number; name: string; type: PropertyType; config: PropertyConfig }[];
   ignored: string[];
-  /** Options added to select columns, by property id. */
+  /** The headers that were taken for a column there is, each with the name of that. */
+  matched: { header: string; column: string }[];
+  /** The options of the select columns that got new ones, by property id, and the names of the new ones. */
   options: Map<string, SelectOption[]>;
+  newOptions: Map<string, string[]>;
+  /** What a column couldn't take, by its name: how many values, and some of them. The cells stay empty, or go without it. */
+  dropped: Map<string, { count: number; examples: string[] }>;
   rows: { title: string; values: Record<string, CellValue> }[];
 }
 
@@ -97,21 +112,39 @@ export function planImport(
   db: DbLike,
   properties: DatabaseProperty[],
   csv: string[][],
-  /** canLink: whether the user may fill a relation column (sees the other database, may edit it for two-way links). */
-  opts: { createColumns: boolean; canLink: (prop: DatabaseProperty) => boolean },
+  /**
+   * canLink: whether the user may fill a relation column (sees the other database, may edit it for two-way links). createOptions: false
+   * leaves out the choices a column doesn't have. columns: the name of the column that a header, in small letters, stands for. people: the accounts that are looked among for a name, all of them if left out.
+   */
+  opts: { createColumns: boolean; createOptions?: boolean; canLink: (prop: DatabaseProperty) => boolean; columns?: ReadonlyMap<string, string>; people?: ReadonlySet<string> | null },
 ): ImportPlan {
   const [header = [], ...lines] = csv;
   const byName = new Map(properties.map((p) => [p.name.trim().toLowerCase(), p]));
   const title = properties.find((p) => p.type === "title")!;
-  const titleIndex = header.findIndex((h) => h.trim().toLowerCase() === title.name.trim().toLowerCase());
-  const plan: ImportPlan = { newColumns: [], ignored: [], options: new Map(), rows: [] };
+  /** The column that a header names, in small letters. */
+  const meant = (h: string) => (opts.columns?.get(h.trim().toLowerCase()) ?? h).trim().toLowerCase();
+  const titleIndex = header.findIndex((h) => meant(h) === title.name.trim().toLowerCase());
+  const plan: ImportPlan = { newColumns: [], ignored: [], matched: [], options: new Map(), newOptions: new Map(), dropped: new Map(), rows: [] };
+  const drop = (prop: DatabaseProperty, value: string): null => {
+    const known = plan.dropped.get(prop.name) ?? { count: 0, examples: [] };
+    plan.dropped.set(prop.name, known);
+    known.count++;
+    if (known.examples.length < DROPPED_NAMED && !known.examples.includes(value.slice(0, 100))) known.examples.push(value.slice(0, 100));
+    return null;
+  };
 
   const targets: (DatabaseProperty | "new" | null)[] = header.map((h, i) => {
-    if (i === (titleIndex >= 0 ? titleIndex : 0)) return title;
     const name = h.trim();
-    const prop = byName.get(name.toLowerCase());
+    if (i === (titleIndex >= 0 ? titleIndex : 0)) {
+      plan.matched.push({ header: name, column: title.name });
+      return title;
+    }
+    const prop = byName.get(meant(h));
     if (prop && prop.type !== "title") {
-      if (IMPORTABLE.has(prop.type)) return prop;
+      if (IMPORTABLE.has(prop.type)) {
+        plan.matched.push({ header: name, column: prop.name });
+        return prop;
+      }
       plan.ignored.push(prop.name);
       return null;
     }
@@ -132,6 +165,7 @@ export function planImport(
         .select({ id: users.id, name: users.name, email: users.email })
         .from(users)
         .all()
+        .filter(({ id }) => opts.people?.has(id) ?? true)
         .flatMap((u) => [
           [u.name.toLowerCase(), u.id],
           [u.email.toLowerCase(), u.id],
@@ -156,20 +190,24 @@ export function planImport(
   };
   // The choices of a column, by name: a file can bring a hundred thousand, too many to be looked through for each value.
   const choices = new Map<string, { list: SelectOption[]; idOf: Map<string, string>; ids: Set<string> }>();
-  const option = (prop: DatabaseProperty, name: string) => {
+  const option = (prop: DatabaseProperty, name: string): string | null => {
     let known = choices.get(prop.id);
     if (!known) {
       const list = [...(prop.config.options ?? [])];
       // Of two with the same name, the first one is taken.
       known = { list, idOf: new Map(list.map((o) => [o.name.toLowerCase(), o.id] as const).reverse()), ids: new Set(list.map((o) => o.id)) };
       choices.set(prop.id, known);
-      plan.options.set(prop.id, list);
     }
     const { list, idOf, ids } = known;
     const kept = name.slice(0, 100);
     const key = kept.toLowerCase();
     let id = idOf.get(key);
     if (id === undefined) {
+      if (opts.createOptions === false) return drop(prop, name);
+      plan.options.set(prop.id, list);
+      const added = plan.newOptions.get(prop.name) ?? [];
+      plan.newOptions.set(prop.name, added);
+      added.push(kept);
       // Of so many short ids, two would be the same now and then.
       do id = randomUUID().slice(0, 8);
       while (ids.has(id));
@@ -212,7 +250,7 @@ export function planImport(
     const key = `new:${c.index}`;
     const raws = plan.rows.map((r) => r.values[key] as string | undefined).filter((v): v is string => !!v);
     const every = (test: (v: string) => boolean) => raws.length > 0 && raws.every(test);
-    if (every((v) => parseNumber(v) !== null)) {
+    if (every((v) => parseNumber(withoutGroups(v)) !== null)) {
       Object.assign(
         c,
         raws.some((v) => /[€$£]/.test(v))
@@ -245,28 +283,28 @@ export function planImport(
       case "number":
       case "currency":
       case "percent":
-        return parseNumber(raw);
+        return parseNumber(withoutGroups(raw)) ?? drop(prop, raw);
       case "checkbox":
         return isTick(raw);
       case "date": {
         const [start, end] = raw.split(/\s*(?:→|->)\s*/).map(parseDate);
-        return start ? { start, end: end ?? null } : null;
+        return start ? { start, end: end ?? null } : drop(prop, raw);
       }
       case "select":
       case "status":
         return option(prop, raw);
       case "multi_select":
         // "Red, red" is one choice.
-        return [...new Set(split(raw).map((n) => option(prop, n)))];
+        return [...new Set(split(raw).map((n) => option(prop, n)))].filter((x) => x !== null);
       case "person": {
         const ids = split(raw)
-          .map(personId)
+          .map((n) => personId(n) ?? drop(prop, n))
           .filter((x): x is string => !!x);
         return ids.length ? ids : null;
       }
       case "relation": {
         const ids = split(raw)
-          .map((n) => relatedId(prop, n))
+          .map((n) => relatedId(prop, n) ?? drop(prop, n))
           .filter((x): x is string => !!x);
         return ids.length ? ids : null;
       }

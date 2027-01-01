@@ -490,7 +490,9 @@ export async function buildApp(opts: {
       } catch { /* ordinary native response */ }
     }
     const action = agentAction(req.method, req.routeOptions.url);
-    if (!action) return payload;
+    // An import that was only tried changed nothing. By route: on any other one, the word would keep a change out of the list.
+    const isTried = (req.query as { dryRun?: string } | undefined)?.dryRun === "true" && (req.routeOptions.url === "/api/databases/import" || req.routeOptions.url === "/api/databases/:id/import");
+    if (!action || isTried) return payload;
     const params = req.params as { id?: string; rowId?: string; pageId?: string };
     // The page changed, or the one made (named in the answer).
     let pageId = req.changedPage ?? params.rowId ?? params.pageId ?? params.id ?? null;

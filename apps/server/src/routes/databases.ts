@@ -1,6 +1,7 @@
 import { describeImportedViews, markImportedViewReviewed } from "../notion/view-diagnostics.js";
 import { parseSliceRequest, sliceLinkedView } from "../view-slice.js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -74,7 +75,7 @@ import {
   type RowsEdited,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
-import { databaseProperties, databaseViews, pages } from "../db/schema.js";
+import { attachments, databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
@@ -119,8 +120,9 @@ import {
 } from "../databases.js";
 import type { PageRole } from "@whispmind/shared";
 import type { Db, DbLike } from "../db/index.js";
-import { databaseCsv, databaseJson, safeName } from "../export.js";
-import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
+import { decode } from "../ai-web.js";
+import { fileStore } from "../files.js";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
 import { noteOrigin, noteOutside } from "../ai-outside.js";
 import { cellsChanged, expectedCells } from "../ai-undo.js";
@@ -139,9 +141,9 @@ import { assertRemovable, assertStructureRemovable, removalGuard } from "../prop
 import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
-import { personFinder } from "../users.js";
+import { knownUserIds, personFinder } from "../users.js";
 import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, revision, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
-import { sendDatabaseExport } from "../database-transfer.js";
+import { sendDatabaseExport, sendDatabaseRows } from "../database-transfer.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
 import { getInstanceSettings } from "../settings.js";
 import { callerSignal, isInternal, writeCheck } from "../internal.js";
@@ -318,6 +320,9 @@ function rowDay(hint: string | undefined, now = new Date()): string {
   if (hint && Math.abs(daysBetween(now.toISOString().slice(0, 10), hint)) <= 1) return hint;
   return dayIn(now, serverTimeZone());
 }
+
+/** Takes back what an import wrote that was only to be tried. */
+class OnlyTried extends Error {}
 
 /** The largest change of several rows: to go back, it names what a thousand cells held, and long texts may be among it. */
 const ROWS_EDIT_BYTES = 32 * 1024 * 1024;
@@ -1814,53 +1819,63 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       audit(db, req, { action: "export.database", target: { type: "page", id: page.id, label: page.title } });
       return sendDatabaseExport(app, reply, user.id, page.id);
     }
-    const canRead = canReadAs(db, user.id);
-    // A linked view's view is exported as well, with the same identity authorization.
-    const selected = req.query.viewId ? findView(db, page.id, req.query.viewId) : undefined;
-    if (selected && hasRelationIdentityFilters(selected.config)) {
-      const owner = ownerOf(db.select().from(databaseViews).where(eq(databaseViews.id, selected.id)).get());
-      if (owner) requirePageRole(db, user.id, owner.pageId, "viewer");
-      validateIdentityConfig(db, listProperties(db, page.id), selected.config, canRead);
-    }
-    const views = listViews(db, page.id);
-    if (selected && !views.some(v => v.id === selected.id)) views.push(selected);
-    const data = loadDatabase(db, page, role, canRead, undefined, views);
-    const effective = data.views.find(v => v.id === req.query.viewId);
-    if (effective && hasRelationIdentityFilters(effective.config)) {
-      try { assertRelationIdentityFilters(data, allViewFilters(effective.config)); }
-      catch (error) {
-        if (error instanceof RelationIdentityFilterError) throw new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
-        throw error;
-      }
-    }
-    const name = safeName(page.title);
-    if (req.query.format === "json") {
-      return reply
-        .header("content-type", "application/json; charset=utf-8")
-        .header("content-disposition", attachmentHeader(`${name}.json`))
-        .send(JSON.stringify(databaseJson(data, req.query.viewId), null, 2));
-    }
-    return reply
-      .header("content-type", "text/csv; charset=utf-8")
-      .header("content-disposition", attachmentHeader(`${name}.csv`))
-      .send(databaseCsv(data, req.query.viewId, req.query.sep === "semicolon" ? ";" : ","));
+    return sendDatabaseRows(db, reply, user.id, page, role, req.query.format === "json" ? "json" : req.query.sep === "semicolon" ? "csv_semicolon" : "csv", req.query.viewId);
   });
 
-  app.post<{ Params: { id: string } }>("/:id/import", async (req) => {
+  const csvInput = z.object({
+    csv: z.string().min(1).optional(),
+    /** Instead of `csv`: a file attached to a page that the person can read. */
+    attachmentId: z.string().min(1).max(64).optional(),
+    createColumns: z.boolean().default(true),
+    createOptions: z.boolean().default(true),
+    /** Which column a header stands for, where it has another name. */
+    columns: z.record(z.string().max(200), z.string().max(200)).optional(),
+    own: z.boolean().optional(),
+  });
+  /** The text of a CSV file that is attached to a page the person can read. */
+  const attachedText = async (userId: string, attachmentId: string): Promise<string> => {
+    const file = db.select().from(attachments).where(eq(attachments.id, attachmentId)).get();
+    if (!file) throw notFound();
+    requirePageRole(db, userId, file.pageId, "viewer");
+    if (file.size > IMPORT_MAX_BYTES) throw new HttpError(413, "too_large", t("error.fileTooLarge", { max: IMPORT_MAX_BYTES / 1024 / 1024 }));
+    const text = await fileStore(app.config.dataDir).withLocalFile(file.id, async (local) => decode(await readFile(local), null, false, false));
+    if (text === null) throw notFound();
+    // A spreadsheet or a picture, say: no text has such a sign.
+    if (text.includes("\0")) throw new HttpError(400, "not_csv", t("error.emptyCsv"));
+    return text;
+  };
+
+  // `?dryRun=true` only says what would come of it. A token is told more of it than the app, which shows the rows right away.
+  app.post<{ Params: { id: string }; Querystring: { dryRun?: string } }>("/:id/import", async (req) => {
     const user = requireUser(req);
-    const input = parseBody(z.object({ csv: z.string().min(1), createColumns: z.boolean().default(true), own: z.boolean().optional() }), req.body);
+    const input = parseBody(csvInput, req.body);
+    if ((input.csv === undefined) === (input.attachmentId === undefined)) throw new HttpError(400, "invalid_input", "Give `csv` or `attachmentId`.");
+    const dryRun = req.query.dryRun === "true";
     const own = saysOwn(req, input.own);
     // An import may add columns and options: not into a locked database.
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    const csv = parseCsv(input.csv ?? (await attachedText(user.id, input.attachmentId!)));
+    // Once more: reading the file took its time.
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
-    const csv = parseCsv(input.csv);
     if (csv.length < 2) throw new HttpError(400, "empty_csv", t("error.emptyCsv"));
     if (csv.length - 1 > IMPORT_MAX_ROWS) throw new HttpError(400, "too_many_rows", t("error.tooManyRows", { max: IMPORT_MAX_ROWS }));
     const properties = listProperties(db, database.id);
+    const columns = new Map(
+      Object.entries(input.columns ?? {}).map(([header, named]) => {
+        const prop = findProperty(properties, named);
+        if (!prop) throw unknownColumn(properties, named);
+        return [header.trim().toLowerCase(), prop.name];
+      }),
+    );
     const plan = planImport(db, properties, csv, {
+      columns,
       createColumns: input.createColumns,
+      createOptions: input.createOptions,
+      people: knownUserIds(db, user),
       canLink: (p) => atLeast(getPageRole(db, user.id, p.config.databaseId!), p.config.twinPropertyId ? "editor" : "viewer"),
     });
-    db.transaction((tx) => {
+    const added = new Set<string>();
+    const write = () => db.transaction((tx) => {
       let position = (tx.select({ max: max(databaseProperties.position) }).from(databaseProperties).where(eq(databaseProperties.databaseId, database.id)).get()?.max ?? -1) + 1;
       const newIds = new Map<string, string>();
       for (const c of plan.newColumns) {
@@ -1873,7 +1888,6 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         tx.update(databaseProperties).set({ config: { ...prop.config, options } }).where(eq(databaseProperties.id, propId)).run();
       }
       let rowPosition = nextPosition(db, database.workspaceId, database.id);
-      const added = new Set<string>();
       // One statement for all rows: what each of them takes in memory is given back only after the request.
       const addRow = tx
         .insert(pages)
@@ -1900,9 +1914,31 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       assertUniqueAfterImport(db, database.id, added, visibleRow(user.id, database.id));
       // The file may be anybody's, unless the person says it is theirs; so are the names of its columns and options.
       if (!own) noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
+      // Written and taken back: so it is known whether a value would be there twice.
+      if (dryRun) throw new OnlyTried();
     });
-    assignUniqueIds(db, database.id);
-    if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });
-    return { imported: plan.rows.length, createdColumns: plan.newColumns.map((c) => c.name), ignoredColumns: plan.ignored };
+    try {
+      write();
+    } catch (err) {
+      if (!(err instanceof OnlyTried)) throw err;
+    }
+    if (!dryRun) {
+      assignUniqueIds(db, database.id);
+      if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });
+    }
+    return {
+      ...(dryRun ? { dryRun } : {}),
+      imported: plan.rows.length,
+      createdColumns: plan.newColumns.map((c) => c.name),
+      ignoredColumns: plan.ignored,
+      ...(dryRun || req.tokenScope
+        ? {
+            matchedColumns: Object.fromEntries(plan.matched.map(({ header, column }) => [header, column])),
+            createdOptions: Object.fromEntries(plan.newOptions),
+            droppedValues: Object.fromEntries(plan.dropped),
+            ...(dryRun ? {} : { rowIds: [...added] }),
+          }
+        : {}),
+    };
   });
 };

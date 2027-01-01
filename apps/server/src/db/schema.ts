@@ -494,8 +494,13 @@ export const downloadTickets = sqliteTable(
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
+    // The token the address was asked for with: it is held to what that may reach, and ends with it.
+    tokenId: text("token_id").references(() => apiTokens.id, { onDelete: "cascade" }),
+    // The file it gives (EXPORT_FILES), and for a table the view it is of, if it is of one.
+    format: text("format").notNull().default("whispmind"),
+    viewId: text("view_id"),
   },
-  (t) => [index("download_tickets_user_idx").on(t.userId), index("download_tickets_db_idx").on(t.databaseId)],
+  (t) => [index("download_tickets_user_idx").on(t.userId), index("download_tickets_db_idx").on(t.databaseId), index("download_tickets_token_idx").on(t.tokenId)],
 );
 
 export const databaseProperties = sqliteTable(
