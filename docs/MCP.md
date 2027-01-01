@@ -613,7 +613,7 @@ clients give all of it to the model before the first word, so large settings are
 about what it holds, and long patterns of ids aren't. A test keeps the list below 126,000. Clients that look for tools
 when they need one find the nine of every day marked with `_meta["anthropic/alwaysLoad"]` (`search`, `read_page`,
 `query_database`, `get_database`, `list_todos`, `create_page`, `append_to_page`, `add_database_row`,
-`update_database_row`; about 16,000 characters): Claude Code loads these at once. To keep them out, set `"alwaysLoad":
+`update_database_row`; about 17,000 characters): Claude Code loads these at once. To keep them out, set `"alwaysLoad":
 false` for the server in its configuration.
 
 Which tools a connection gets goes by its token (`toolGroups`; `apps/server/src/mcp-groups.ts` names the tools of each group, and a
