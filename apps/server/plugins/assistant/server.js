@@ -2277,7 +2277,7 @@ export function activate(whispmind) {
   const failing = (error, failure) => Object.assign(error, { failure });
   const badVoice = () => failing(typed(502, "provider_error", text("voiceBad"), "refused"), { why: "odd" });
   /**
-   * Asks a model of a speech service, for `use(answer)`; throws a readable error with `failure` when it can't be reached or refuses. Null when
+   * Asks a model of a speech service, for `use(answer, stopped)`, `stopped` being the signal of the plugin; throws a readable error with `failure` when it can't be reached or refuses. Null when
    * it answers with one of the `optional` states, as it doesn't have what is asked for. `signal` ends the request.
    */
   async function askSpeech(user, service, model, { url, optional, signal, ...sent }, use) {
@@ -2298,7 +2298,7 @@ export function activate(whispmind) {
         const failure = NOT_THERE.test(e?.code ?? "") ? { why: "away", stops: true } : { why: "down" };
         throw failing(typed(502, "unreachable", detailed(text("voiceAway"), why), "down"), failure);
       }
-      if (res.ok && !res.interrupted) return await use(res);
+      if (res.ok && !res.interrupted) return await use(res, call.signal);
       if (optional?.includes(res.status)) return null;
       const raw = res.stream ? await readAll(res.stream, 64 * 1024, sent.timeoutMs) : res.body.toString("utf8");
       const detail = errorDetail(raw, res.status, [service.key]);
@@ -2380,7 +2380,7 @@ export function activate(whispmind) {
     let way = taken ?? { voice, format: "mp3" };
     for (;;) {
       try {
-        const sound = await askSpeech(user, reading, model, { ...speakRequest(reading, said, { model, ...way }), ...sent }, async (res) => {
+        const sound = await askSpeech(user, reading, model, { ...speakRequest(reading, said, { model, ...way }), ...sent }, async (res, stopped) => {
           if (!isSound(res.headers)) {
             res.stream.destroy();
             throw badVoice();
@@ -2397,6 +2397,8 @@ export function activate(whispmind) {
           try {
             data = flows
               ? await flowingSound(res.stream, whole ? most : null, (e) => {
+                  // That the plugin stops says nothing of the service.
+                  if (stopped.aborted) return;
                   const failure = { why: slow(e) ? "slow" : "down" };
                   if (rests.failed(reading, model, failure)) toldOf(model, failure);
                 })

@@ -540,8 +540,8 @@ export async function flowingSound(stream, ms, broke) {
       yield first.value;
       yield* sound;
     } catch (e) {
-      // Given up by whoever read it, it was closed without an error, and with the plugin it was stopped: neither says anything of the service.
-      if (stream.errored && stream.errored.name !== "AbortError") broke(e);
+      // Given up by whoever read it, it was closed without an error.
+      if (stream.errored) broke(e);
       throw e;
     }
   })();
