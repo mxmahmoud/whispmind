@@ -4555,6 +4555,8 @@ export const it: Catalogue = {
   "tokens.tools.routinesHelp": "Creare, modificare e mettere in pausa, ripetere un modello",
   "tokens.toolsHelp":
     "Con meno strumenti un agente è più veloce e sbaglia meno. Non è un blocco: tramite l'API il token può comunque fare tutto ciò che i suoi spazi e il suo accesso consentono.",
+  "tokens.unattended": "Lavora senza di me",
+  "tokens.unattendedHelp": "Finché è disattivato, un'app che può mostrare domande ti chiede conferma prima di eliminare qualcosa per sempre o di spostare una pagina in un altro spazio. Attivalo per ciò che gira senza che nessuno guardi: l'app decide allora da sola.",
   "toolbar.bulletList": "Elenco puntato",
   "toolbar.done": "Chiudi la tastiera",
   "toolbar.heading": "Titolo",

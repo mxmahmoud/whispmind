@@ -4476,6 +4476,8 @@ export const en = {
   "tokens.tools.routinesHelp": "Set up, change and pause, and repeat a template",
   "tokens.toolsHelp":
     "With fewer tools an agent is quicker and makes fewer mistakes. This is no lock: over the API, the token can still do all that its spaces and its access allow.",
+  "tokens.unattended": "Works without me",
+  "tokens.unattendedHelp": "While this is off, an app that can show questions asks you before it deletes something for good or moves a page to another space. Turn it on for runs that nobody watches: the app then decides by itself.",
   "toolbar.bulletList": "Bulleted list",
   "toolbar.done": "Close the keyboard",
   "toolbar.heading": "Heading",

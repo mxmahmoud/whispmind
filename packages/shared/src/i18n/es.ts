@@ -4580,6 +4580,8 @@ export const es: Catalogue = {
   "tokens.tools.routinesHelp": "Crear, cambiar y pausar, repetir una plantilla",
   "tokens.toolsHelp":
     "Con menos herramientas, un agente es más rápido y se equivoca menos. No es un bloqueo: a través de la API, el token puede seguir haciendo todo lo que permiten sus espacios y su acceso.",
+  "tokens.unattended": "Trabaja sin mí",
+  "tokens.unattendedHelp": "Mientras esté desactivado, una aplicación que pueda mostrar preguntas te consulta antes de eliminar algo para siempre o de mover una página a otro espacio. Actívalo para lo que se ejecuta sin que nadie mire: la aplicación decide entonces por sí sola.",
   "toolbar.bulletList": "Lista con viñetas",
   "toolbar.done": "Cerrar el teclado",
   "toolbar.heading": "Título",

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES } from "@whispmind/shared";
 import { Asked, NotAgreed, personAsker, questionWords } from "../src/mcp-ask.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
-import { newClient, oldClient, rawRequest, type Said } from "./mcp-clients.js";
+import { appToken, newClient, oldClient, rawRequest, type Said } from "./mcp-clients.js";
 
 // Before what can't be undone, the person is asked by way of their client, where that can show a question.
 
@@ -202,7 +202,7 @@ describe.each(Object.entries(SCENES))("%s", (_name, scene) => {
 
   it("stays when they say no, or nothing", async () => {
     const made = await scene.make();
-    for (const [answer, text] of [[NO, SAID_NO], [{ action: "cancel" }, expect.stringContaining("nobody answered. Nothing was done.")]] as const) {
+    for (const [answer, text] of [[NO, SAID_NO], [{ action: "cancel" }, expect.stringMatching(/nobody answered\. Nothing was done\. .* My account › API tokens, "Change tools", they can turn on "Works without me"/)]] as const) {
       const { ask, asked } = await newClient(base, await newToken(), () => answer);
       expect(await ask(scene.tool, sure(scene, made))).toEqual({ refused: true, text });
       expect(asked).toEqual([made.question]);
@@ -278,6 +278,48 @@ describe("nobody is asked", () => {
       const { args } = await SCENES["a view"]!.make();
       expect((await rawRequest(app, token, "tools/call", { name: "delete_database_view", arguments: args }, { version: "2026-07-28", can })).result.resultType, JSON.stringify(can)).toBe(isAsked ? "input_required" : "complete");
     }
+  });
+});
+
+describe("a connection that works without the person", () => {
+  const tokens = async (person = boris) => ok(await person.get("/api/tokens")).tokens as { id: string; name: string; unattended: boolean; toolGroups: string[] | null }[];
+  const change = (id: string, body: object, person = boris) => person.patch(`/api/tokens/${id}`, body);
+
+  it("goes by the agent's word, until they change that", async () => {
+    const token = await newToken();
+    const { id, unattended } = (await tokens())[0]!;
+    expect(unattended).toBe(false);
+    const { ask, asked } = await newClient(base, token, () => NO);
+    const view = async () => ask("delete_database_view", (await SCENES["a view"]!.make()).args);
+    expect(await view()).toMatchObject({ refused: true });
+    expect(ok(await change(id, { unattended: true })).apiToken).toMatchObject({ id, unattended: true, toolGroups: null });
+    expect(await view()).toMatchObject({ refused: false });
+    // Still not without the agent's word.
+    const made = await SCENES["a column with values"]!.make();
+    expect(await ask("delete_database_property", made.args)).toMatchObject({ refused: true });
+    expect(asked).toHaveLength(1);
+    expect((await newClient(base, token)).client.getInstructions()).not.toContain("your client may show");
+    // Each of the two settings leaves the other as it is.
+    expect(ok(await change(id, { toolGroups: ["pages", "databases"] })).apiToken).toMatchObject({ unattended: true });
+    expect(ok(await change(id, { unattended: false })).apiToken).toMatchObject({ unattended: false, toolGroups: ["pages", "databases"] });
+    expect(ok(await change(id, {})).apiToken).toMatchObject({ unattended: false, toolGroups: ["pages", "databases"] });
+    expect(await view()).toMatchObject({ refused: true });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("is set by the person alone, in the app", async () => {
+    const mia = await inviteUser(app, boris, { name: "Mia", email: "mia@example.com", password: "ein-langes-passwort" });
+    const token = await newToken();
+    const { id } = (await tokens())[0]!;
+    expect((await change(id, { unattended: true }, mia)).statusCode).toBe(404);
+    expect((await change(id, { unattended: "yes" })).statusCode).toBe(400);
+    const byToken = await app.inject({ method: "PATCH", url: `/api/tokens/${id}`, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, payload: JSON.stringify({ unattended: true }) });
+    expect(byToken.statusCode).toBe(403);
+    // Nor with a new token, or by an app that asks to be allowed.
+    const made = ok(await boris.post("/api/tokens", { name: "Second", workspaceIds: [hotel], readOnly: false, expiresInDays: null, unattended: true })).apiToken;
+    expect(made.unattended).toBe(false);
+    await appToken(app, boris, "https://app.example.com/callback", [hotel], false);
+    expect((await tokens()).map((one) => one.unattended)).toEqual([false, false, false]);
   });
 });
 

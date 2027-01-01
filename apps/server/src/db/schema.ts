@@ -866,6 +866,8 @@ export const apiTokens = sqliteTable(
     readOnly: integer("read_only", { mode: "boolean" }).notNull().default(true),
     // The groups of tools an agent is offered (mcp-groups.ts). Empty for all of them, those of later versions too.
     toolGroups: text("tool_groups", { mode: "json" }).$type<ToolGroup[]>(),
+    // Nobody is there to be asked before what can't be undone (mcp-ask.ts).
+    unattended: integer("unattended", { mode: "boolean" }).notNull().default(false),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
     lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
     // Tokens given to an app connected with OAuth: the app, and the token that renews the access when it expires.

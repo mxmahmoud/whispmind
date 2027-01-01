@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { createApiTokenInput, t, updateApiTokenInput } from "@whispmind/shared";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getWorkspaceRole } from "../permissions.js";
-import { createApiToken, deleteApiToken, listActivity, listApiTokens, setToolGroups } from "../api-tokens.js";
+import { changeApiToken, createApiToken, deleteApiToken, listActivity, listApiTokens } from "../api-tokens.js";
 import { audit } from "../audit.js";
 
 /** The user's personal API tokens, managed from "My account" (never with a token). */
@@ -23,10 +23,10 @@ export const apiTokenRoutes: FastifyPluginAsync = async (app) => {
     return created;
   });
 
-  // What an agent is offered with it. Not in the audit log, as it changes nothing of what the token may do.
+  // What an agent is offered with it, and whether the person is asked. Not in the audit log, as it changes nothing of what the token may do.
   app.patch<{ Params: { id: string } }>("/:id", async (req) => {
     const user = requireUser(req);
-    const apiToken = setToolGroups(db, user.id, req.params.id, parseBody(updateApiTokenInput, req.body).toolGroups);
+    const apiToken = changeApiToken(db, user.id, req.params.id, parseBody(updateApiTokenInput, req.body));
     if (!apiToken) throw notFound();
     return { apiToken };
   });

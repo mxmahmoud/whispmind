@@ -4666,6 +4666,8 @@ export const de: Catalogue = {
   "tokens.tools.routinesHelp": "Einrichten, ändern und pausieren, eine Vorlage wiederholen",
   "tokens.toolsHelp":
     "Mit weniger Werkzeugen ist ein Agent schneller und macht weniger Fehler. Eine Sperre ist das nicht: Über die API kann das Token weiterhin alles, was seine Bereiche und sein Zugriff erlauben.",
+  "tokens.unattended": "Arbeitet ohne mich",
+  "tokens.unattendedHelp": "Solange das aus ist, fragt dich eine App, die Fragen zeigen kann, bevor sie etwas endgültig löscht oder eine Seite in einen anderen Bereich verschiebt. Schalte es für Läufe ein, denen niemand zusieht: Die App entscheidet dann selbst.",
   "toolbar.bulletList": "Aufzählung",
   "toolbar.done": "Tastatur schließen",
   "toolbar.heading": "Überschrift",

@@ -24,7 +24,7 @@ export class Asked extends Error {
 export class NotAgreed extends Error {}
 
 const SAID_NO = "The person was asked and said no. Nothing was done. Don't try it again or in another way: ask what they want instead.";
-const NO_ANSWER = "The person was to be asked first, and nobody answered. Nothing was done.";
+const NO_ANSWER = `The person was to be asked first, and nobody answered. Nothing was done. If nobody can answer where this runs, tell them: in Whispmind, under My account › API tokens, "${tIn("en", "tokens.tools.change")}", they can turn on "${tIn("en", "tokens.unattended")}" for this connection.`;
 
 /** Whether the client can show a question that is answered with yes or no. */
 function canAsk({ mcpReq }: ServerContext): boolean {

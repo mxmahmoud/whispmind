@@ -4608,6 +4608,8 @@ export const fr: Messages = {
   "tokens.tools.routinesHelp": "Créer, modifier et mettre en pause, répéter un modèle",
   "tokens.toolsHelp":
     "Avec moins d'outils, un agent va plus vite et se trompe moins. Ce n'est pas un verrou : par l'API, le jeton peut toujours faire tout ce que ses espaces et son accès permettent.",
+  "tokens.unattended": "Travaille sans moi",
+  "tokens.unattendedHelp": "Tant que c'est désactivé, une application capable d'afficher des questions vous demande votre accord avant de supprimer quelque chose définitivement ou de déplacer une page vers un autre espace. Activez-le pour ce qui tourne sans personne devant l'écran : l'application décide alors seule.",
   "toolbar.bulletList": "Liste à puces",
   "toolbar.done": "Fermer le clavier",
   "toolbar.heading": "Titre",

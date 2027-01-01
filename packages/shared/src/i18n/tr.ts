@@ -4665,6 +4665,8 @@ export const tr: Catalogue = {
   "tokens.tools.routinesHelp": "Kurma, değiştirme ve duraklatma, şablon yineleme",
   "tokens.toolsHelp":
     "Daha az araçla bir ajan daha hızlı çalışır ve daha az hata yapar. Bu bir kilit değildir: Jeton, API üzerinden alanlarının ve erişiminin izin verdiği her şeyi yine yapabilir.",
+  "tokens.unattended": "Bensiz çalışır",
+  "tokens.unattendedHelp": "Kapalıyken, soru gösterebilen bir uygulama bir şeyi kalıcı olarak silmeden ya da bir sayfayı başka bir alana taşımadan önce size sorar. Kimsenin izlemediği çalıştırmalar için açın: Uygulama o zaman kendi karar verir.",
   "toolbar.bulletList": "Madde işaretli liste",
   "toolbar.done": "Klavyeyi kapat",
   "toolbar.heading": "Başlık",
