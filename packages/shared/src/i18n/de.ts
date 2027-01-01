@@ -774,7 +774,7 @@ export const de: Catalogue = {
   "ai.voice.failed": "Der Sprachdienst konnte das nicht vorlesen.",
   "ai.voice.failedAnswer": "Das hat nicht geklappt. Im Chat steht, warum.",
   "ai.voice.forget": "Verwerfen",
-  "ai.voice.hint": "Sprich. Zum Senden mach eine Pause oder das Mikrofon aus.",
+  "ai.voice.hint": "Sprich. Zum Senden kurz warten oder Mikrofon ausschalten.",
   "ai.voice.insteadBrowser": "Der Sprachdienst antwortet gerade nicht. Solange hört dein Browser zu, nur in einer Sprache: {language}.",
   "ai.voice.insteadPhone": "Der Sprachdienst antwortet gerade nicht. Solange hört dein Gerät zu, nur in einer Sprache: {language}.",
   "ai.voice.language": "Sprache:",

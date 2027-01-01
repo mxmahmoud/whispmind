@@ -723,11 +723,11 @@ asks you to say it again. Two sentences or more that wait stand below each other
 because you are done. What you said until then is sent at once, as after a pause: a question, a yes or a no, "cancel", and
 what you say over the voice. If you had said nothing, nothing is sent. Nothing after the press is recorded. The microphone is
 let go of as soon as the last word is taken from it, a tenth of a second later at most, so that the sign of the browser or of
-the phone goes out, and the window says **Microphone off**. If it wasn't meant for the assistant, **Cancel** ends the work on
-it. The assistant goes on reading and working, and what waits is still dealt with; a press while it reads makes it silent.
-Nothing but this button turns the microphone on again. Do that at once, and you are listened to as soon as what you said
-before is sent. **M** on the keyboard does the same while the voice window has the focus. Each voice chat begins with the
-microphone on. Before 6.7.1, what you were just saying wasn't sent.
+the phone goes out, and the window says **Microphone off**. If nothing of what you said was understood, it says that too. If
+it wasn't meant for the assistant, **Cancel** ends the work on it. The assistant goes on reading and working, and what waits
+is still dealt with; a press while it reads makes it silent. Nothing but this button turns the microphone on again. If you do
+that at once, you are listened to as soon as what you said before is sent. **M** on the keyboard does the same while the
+voice window has the focus. Each voice chat begins with the microphone on.
 
 With the browser's or the device's recognition, your words appear as you say them, and the pause is half a second longer, as
 each word is known only once it was said; with a speech service, they appear once you pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause
