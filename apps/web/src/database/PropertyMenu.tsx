@@ -318,15 +318,15 @@ export function PropertyMenu({
             <WrapText size={14} /> {t("property.wrap")} {wrapped && <Check size={14} className="ms-auto text-blue-600 dark:text-blue-400" />}
           </button>
         )}
-        {/* "left" is before, "right" after it: the texts and icons name the side that is on the screen. The title is always the first column. */}
+        {/* "left" is before, "right" after it: the texts name the side that is on the screen, and the icons turn with the line (index.css). The title is always the first column. */}
         {onInsert && prop.type !== "title" && (
           <button onClick={() => onInsert("left")} className={entry} data-insert-column="left">
-            {isRtl() ? <ArrowRightToLine size={14} /> : <ArrowLeftToLine size={14} />} {isRtl() ? t("property.insertRight") : t("property.insertLeft")}
+            <ArrowLeftToLine size={14} /> {isRtl() ? t("property.insertRight") : t("property.insertLeft")}
           </button>
         )}
         {onInsert && (
           <button onClick={() => onInsert("right")} className={entry} data-insert-column="right">
-            {isRtl() ? <ArrowLeftToLine size={14} /> : <ArrowRightToLine size={14} />} {isRtl() ? t("property.insertLeft") : t("property.insertRight")}
+            <ArrowRightToLine size={14} /> {isRtl() ? t("property.insertLeft") : t("property.insertRight")}
           </button>
         )}
         {onDuplicate && prop.type !== "title" && (

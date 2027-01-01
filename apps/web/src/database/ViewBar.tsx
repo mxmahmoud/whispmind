@@ -358,11 +358,11 @@ export function ViewBar({
             key={v.id}
             role="tab"
             onPointerDown={(e) => startTabDrag(e, i)}
-            // The browser's own drag, of the block around the view in a page, must not begin. The focus comes here all the same, so that a
-            // cell being edited is saved.
+            // The browser's own drag, of the block around the view in a page, must not begin. What had the focus loses it all the same, so
+            // that a cell being edited is saved.
             onMouseDown={(e) => {
               if (!editable || e.button !== 0) return;
-              e.currentTarget.focus({ preventScroll: true });
+              (document.activeElement as HTMLElement | null)?.blur?.();
               e.preventDefault();
             }}
             aria-selected={v.id === view.id}
@@ -977,10 +977,10 @@ function ViewMenu({
     setTyped(null);
     if (name && name !== view.name) actions.updateView.mutate({ viewId: view.id, name });
   };
-  // The side that is on the screen: in Arabic, a place towards the start is one to the right.
+  // Named by the side that is on the screen: in Arabic, a place towards the start is one to the right. The arrows turn with the line.
   const sides = [
-    { side: isRtl() ? "right" : "left", move: onBefore },
-    { side: isRtl() ? "left" : "right", move: onAfter },
+    { side: isRtl() ? "right" : "left", icon: <ArrowLeft size={14} />, move: onBefore },
+    { side: isRtl() ? "left" : "right", icon: <ArrowRight size={14} />, move: onAfter },
   ];
   return (
     <div>
@@ -1014,7 +1014,7 @@ function ViewMenu({
       ))}
       <div className="my-1 border-t border-neutral-200 dark:border-neutral-700" />
       {sides.map(
-        ({ side, move }) =>
+        ({ side, icon, move }) =>
           move && (
             <button
               key={side}
@@ -1025,7 +1025,7 @@ function ViewMenu({
               }}
               data-move-view={side}
             >
-              {side === "left" ? <ArrowLeft size={14} /> : <ArrowRight size={14} />} {t(side === "left" ? "view.moveLeft" : "view.moveRight")}
+              {icon} {t(side === "left" ? "view.moveLeft" : "view.moveRight")}
             </button>
           ),
       )}
