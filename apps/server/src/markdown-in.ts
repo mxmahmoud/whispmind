@@ -547,7 +547,7 @@ function parseBlocks(lines: string[], o: Opts, depth = 0): ProseMirrorNode[] {
       i = end + 1;
     } else if ((m = line.match(/^(#{1,6})(?:\s+([\s\S]*))?$/))) {
       const content = parseInline(headingText(m[2] ?? ""));
-      put({ type: "heading", attrs: { level: Math.min(3, m[1]!.length) }, ...(content.length ? { content } : {}) });
+      put({ type: "heading", attrs: { level: Math.min(4, m[1]!.length) }, ...(content.length ? { content } : {}) });
       i++;
     } else if (isDivider(line)) {
       put({ type: "horizontalRule" });

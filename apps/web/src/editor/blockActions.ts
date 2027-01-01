@@ -10,7 +10,7 @@ export interface Block {
 }
 
 /** What a block can be turned into, from the menu of its handle. */
-export const TURN_INTO = ["paragraph", "h1", "h2", "h3", "bulletList", "orderedList", "taskList", "blockquote", "callout", "codeBlock"] as const;
+export const TURN_INTO = ["paragraph", "h1", "h2", "h3", "h4", "bulletList", "orderedList", "taskList", "blockquote", "callout", "codeBlock"] as const;
 export type TurnInto = (typeof TURN_INTO)[number];
 
 /** Still the same block at the same place (the page may have changed under an open menu)? */
@@ -55,6 +55,7 @@ const MAKE: Record<TurnInto, (c: ChainedCommands) => ChainedCommands> = {
   h1: (c) => c.setHeading({ level: 1 }),
   h2: (c) => c.setHeading({ level: 2 }),
   h3: (c) => c.setHeading({ level: 3 }),
+  h4: (c) => c.setHeading({ level: 4 }),
   bulletList: (c) => c.toggleBulletList(),
   orderedList: (c) => c.toggleOrderedList(),
   taskList: (c) => c.toggleTaskList(),
