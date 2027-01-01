@@ -433,12 +433,15 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 ## Talking with the assistant
 
 Titles: Parler avec l'assistant | Mit dem Assistenten sprechen | Hablar con el asistente | Parlare con l'assistente | Asistanla konuşmak | التحدث مع المساعد
-Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictation, read aloud, microphone, mute, interrupt, loudspeaker | vocal, voix, chat vocal, commande vocale, parler, dicter, dictée, lire à voix haute, microphone, couper, interrompre | Sprachchat, Sprachbefehl, Stimme, sprechen, reden, vorlesen, diktieren, Mikrofon, stummschalten, unterbrechen | voz, chat de voz, comando de voz, hablar, dictar, dictado, leer en voz alta, micrófono, silenciar, interrumpir | vocale, voce, chat vocale, comando vocale, parlare, dettare, dettatura, leggere ad alta voce, microfono, silenziare, interrompere | sesli sohbet, sesli komut, ses, konuş, konuşmak, sesli oku, dikte, mikrofon, sustur | محادثة صوتية, أمر صوتي, صوت, أتحدث, قراءة بصوت عال, إملاء, ميكروفون, كتم, مقاطعة
+Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictation, read aloud, microphone, mute, interrupt, barge in, loudspeaker | vocal, voix, chat vocal, commande vocale, parler, dicter, dictée, lire à voix haute, microphone, couper, interrompre | Sprachchat, Sprachbefehl, Stimme, sprechen, reden, vorlesen, diktieren, Mikrofon, stummschalten, unterbrechen | voz, chat de voz, comando de voz, hablar, dictar, dictado, leer en voz alta, micrófono, silenciar, interrumpir | vocale, voce, chat vocale, comando vocale, parlare, dettare, dettatura, leggere ad alta voce, microfono, silenziare, interrompere | sesli sohbet, sesli komut, ses, konuş, konuşmak, sesli oku, dikte, mikrofon, sustur | محادثة صوتية, أمر صوتي, صوت, أتحدث, قراءة بصوت عال, إملاء, ميكروفون, كتم, مقاطعة
 
 - "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. When a
   suggested change waits, it asks "Shall I do it like that?": say "yes", or "undo" afterwards.
 - Tap its window to interrupt: the voice is silent, you are listened to, and the work goes on. What you say then is dealt
   with right after. "Cancel", pressed or said, ends the work.
+- "Interrupt by speaking" at the foot of the window: just start talking, and the voice falls silent. After a noise it reads on
+  from the beginning of the sentence. It is off at first, and set for each device: "Try it" says whether the device can tell your
+  voice from its own. Only where a speech service listens; with a browser's or phone's recognition, tap.
 - The microphone button beside the large one turns the microphone off until you press it again, or M on the keyboard.
 - "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device. With "Automatic", where a speech
   service listens, you can speak the app's languages by turns; a browser or phone hears in one only. A speech service that

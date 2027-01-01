@@ -686,6 +686,23 @@ and what you say meanwhile isn't lost: the voice says "Okay, right after this.",
 said as one question. An answer whose reading you stopped is written to its end and can be read above; only what it
 changed is still said.
 
+**Interrupt by speaking** at the foot of the window lets you start talking while the assistant reads aloud: it falls silent
+within a quarter of a second, and hears what you say from the first word on. What becomes of it is the same as after a press. It is
+a choice for each device, and off at first, as some devices hear their own voice and would interrupt themselves.
+
+- **Try it** beside it says a sentence during which you stay silent, and one that you interrupt with "stop". Then it says whether
+  this device can tell your voice from its own. It also finds out how loud somebody has to be here. Headphones help where a device
+  hears itself. A try sends no recording anywhere.
+- After a noise, a cough, a "mhm" or an "okay", the voice reads on from the beginning of the sentence, about a second and a half
+  later, and nothing of the answer is lost. After three of them it reads the rest of that answer without listening; a press still
+  interrupts it. A "yes" isn't taken for the answer to a question that the voice hasn't asked to its end: it asks it again.
+- While it reads, your device only looks at how loud it is. Nothing is recorded or sent before it has noticed somebody. From then on,
+  what is said goes to the speech service as in any turn, the last half second before it included; so does a noise that is long
+  and loud enough.
+- With the microphone turned off, nothing interrupts it.
+- It is there only where a speech service listens. The recognition of a browser or of the phone can't be open only for how loud it
+  is: it hears all there is, the voice that reads as well, and its maker may get that. There, a press interrupts.
+
 **Cancel** beside the time ends the work, and so does "Cancel" said as the whole message, in any language of the app
 ("Abbrechen", "Annuler", "Cancelar", "Annulla", "İptal", "إلغاء" and a few more). Nothing else ends it: "Cancel the
 appointment on Monday" is a task. "Stop" said right after you stopped the reading is about the reading alone. What was
@@ -704,7 +721,9 @@ forgotten, and the window says so.) What you had said to its end is sent as usua
 the focus. Each voice chat begins with the microphone on.
 
 With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you
-pause. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails, the voice chat is
+pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause is long
+enough. Go on talking before that, and it is dropped: the whole turn is sent again once you are done. That is one request more, so
+the browser does it once in a turn and less often when it was of no use lately, or many requests were made within a minute. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails, the voice chat is
 paused, and the large button goes on; while an answer is worked on, that time doesn't count. When the connection breaks,
 the voice says so in a sentence, and later what came of your question. When an answer fails, that is said too, and you are
 listened to again. A question that was refused, as the conversation is full, say, is in the field when the voice chat
@@ -851,7 +870,8 @@ aloud, can be changed apart from each other. A change holds from the moment it i
   try fails too, check the address, which often ends in `/v1`.
 - **Try the speech service** has a sentence read aloud, gives that very sound to the service that understands speech,
   and shows what was understood of it. Beside each step stand the model that answered, its voice, the service and the
-  time in seconds, from the browser's question to the whole answer. When it wasn't the first one, that is said. Where no
+  time in seconds, from the browser's question to the whole answer. For reading aloud, the time until the first words are there
+  stands before it: that is how long one waits in the voice chat. When it wasn't the first one, that is said. Where no
   service reads aloud, say a sentence yourself; the browser gives the microphone for that only over HTTPS or on the very
   computer. Where none understands speech, the sentence is only read. With **Automatic** chosen under it, the language that was
   found stands below the text, or that it isn't sure. That choice is your own, for speaking on this device, and no setting for
@@ -888,12 +908,16 @@ answer: nothing was said. A second try is no second request of the person.
   models refuse as such: then it is the recording, and no other one is sent it.
 - **An answer keeps its voice** as long as it can: once another model has read a piece of it, that one is asked first for the
   rest.
+- **A sound is played while it still comes**, a third of a second of it after its first byte, where it is MP3 or bare samples. Any
+  other kind is waited for to its end, and so is one that comes more slowly than it is spoken. When it breaks off, what is missing
+  is asked for once more, from the sentence on that was being read: of the next model, where there is one. After a second time, the
+  device reads on.
 - **An answer is read in few pieces**, as each one is a request: a short one at first, so that the reading begins soon, then
   longer ones of up to 1,000 characters, as long as there is something to play. An answer of 100 characters takes one or two, of 400
   two or three and of 1,000 two to four: more where it is still being written while it is read.
 
-Sound is asked for as MP3. A model that makes only bare samples (PCM) is asked for those, and the browser gets them as a WAV
-file, which is larger: about 5 MB for a minute at 44,100 samples a second. A service that refuses to be told a format, or
+Sound is asked for as MP3. A model that makes only bare samples (PCM) is asked for those, which are larger: about 5 MB for a
+minute at 44,100 samples a second. A service that refuses to be told a format, or
 breaks on it, is told none. What a model takes is remembered until the settings change.
 
 #### When no model answers
@@ -926,6 +950,9 @@ needed all the same.
 | Reading aloud: model | `heygen/heygen-voice-1-turbo:free, fish-audio/s2.1-pro-free:free, fish-audio/s3-pro:free` |
 | Reading aloud: voice | `nadine, <ID of a voice>, <ID of a voice>` |
 
+- The first model for reading aloud decides how soon you hear something. Measured on January 1, 2027 for a short sentence, until
+  the first sound is there: `fish-audio/s3-pro:free` 0.4 seconds, now and then up to 3.5, `fish-audio/s2.1-pro-free:free` 0.6 and
+  `heygen/heygen-voice-1-turbo:free` 1.3. For a voice that answers quickly, put a Fish model with the ID of a voice first.
 - HeyGen's voices are `nadine`, `tabitha`, `bram`, `gareth`, `noelle`, `meredith`, `sabrina`, `lucian`, `weston` and `vincent`.
   Fish Audio's models take the ID of a voice from [fish.audio](https://fish.audio), 32 digits and letters. Without one (`-`),
   they read each piece in another voice.
@@ -1453,10 +1480,13 @@ the limits above; without the service for it each answers 404 `not_enabled`:
   asks the service's `POST {address}/audio/transcriptions`, with the names and words of the settings as `prompt`. When a
   model answers that with 400 or 422, it is asked once more without what it names, else first without `verbose_json`, then
   without the names and words; what it took the recording without is left out for it until the plugin restarts.
-- `POST /voice/speech { text, model? }` (1,000 characters at most) → the sound, as `application/octet-stream`, always of
+- `POST /voice/speech { text, model?, stream? }` (1,000 characters at most) → the sound, as `application/octet-stream`, always of
   a kind that browsers decode, with the model that read in the header `x-voice-model` (through `encodeURIComponent`).
   Given back as `model` with the next piece of the same answer, that model is asked first. It asks `POST
-  {address}/audio/speech` of the service that reads aloud.
+  {address}/audio/speech` of the service that reads aloud. With `stream: true`, the sound is passed on as it comes, once its first
+  bytes are there. Bare samples stay so then: `x-voice-samples: 44100 1` says how many a second, and how many channels, of 16 bits
+  each, the lower byte first. A connection that ends with an error is a sound that broke off: the model is left out for a while,
+  and the caller asks for what is missing.
 
 When no model answers, the error (502) has `details.device: true`: the service can't do it now, and the browser goes on
 with what the device has. `details.retryAfter` (seconds) says when one of them may be asked again. Without `device`, it
