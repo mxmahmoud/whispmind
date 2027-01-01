@@ -103,6 +103,7 @@ import {
   listProperties,
   listRowPages,
   getRowPage,
+  fileEntries,
   findView,
   viewScope,
   listRowTemplates,
@@ -139,7 +140,7 @@ import { applyConversion, dryRunConversion, findOption, formerNames, mergeOption
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
 import { personFinder } from "../users.js";
-import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
+import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, revision, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
 import { sendDatabaseExport } from "../database-transfer.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
 import { getInstanceSettings } from "../settings.js";
@@ -238,14 +239,14 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
 }
 
 /** What cells are expected to hold (expectedCells), with columns and options by id. Only of columns that hold a value of their own. */
-function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>, person: (named: string) => string): typeof expected {
+function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>, person: (named: string) => string, files: (value: unknown) => unknown): typeof expected {
   return Object.fromEntries(
     Object.entries(expected).map(([key, was]) => {
       const [[id, value]] = Object.entries(valuesByIds(properties, Object.fromEntries([[key, was.value]]), person)) as [[string, unknown]];
       const prop = properties.find((p) => p.id === id);
       if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
       if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));
-      return [id, { ...was, value }];
+      return [id, { ...was, value: prop.type === "file" ? files(value) : value }];
     }),
   );
 }
@@ -264,6 +265,28 @@ function valuesByIds(properties: DatabaseProperty[], values: Record<string, unkn
       const option = (v: unknown) =>
         typeof v === "string" ? (prop.config.options?.find((o) => o.id === v) ?? prop.config.options?.find((o) => o.name.toLowerCase() === v.toLowerCase()))?.id ?? v : v;
       return [prop.id, isSingleOption(prop.type) ? option(value) : prop.type === "multi_select" && Array.isArray(value) ? value.map(option) : value];
+    }),
+  );
+}
+
+/**
+ * What the cells that a request names held before it changed them, in the form that `values` takes and under the names it used: sent back,
+ * they go back to that. Those that hold what they held are left out. People, rows and files by id, as a name may be somebody else's too.
+ */
+function previousCells(properties: DatabaseProperty[], named: readonly string[], before: Record<string, unknown>, after: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    named.flatMap((key) => {
+      const prop = findProperty(properties, key);
+      if (!prop || sameCell(before[prop.id], after[prop.id])) return [];
+      const was = before[prop.id] ?? null;
+      const options = prop.config.options ?? [];
+      const option = (id: string) => {
+        const name = options.find((o) => o.id === id)?.name;
+        return name && options.filter((o) => o.name.toLowerCase() === name.toLowerCase()).length === 1 ? name : id;
+      };
+      if (was === null || (Array.isArray(was) && !was.length)) return [[key, null]];
+      const written = isSingleOption(prop.type) ? option(String(was)) : prop.type === "multi_select" ? (was as string[]).map(option) : prop.type === "file" ? (was as { id: string }[]).map((f) => f.id) : was;
+      return [[key, written]];
     }),
   );
 }
@@ -1266,8 +1289,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       return { match: "not_editable" };
     }
     // The key's cells already match under the constraint's rules: they stay as stored (another case or spacing is no change).
-    const patch = Object.fromEntries(Object.entries(named).filter(([id]) => !keyed(id)));
-    const { values, title } = validateValues(db, properties, rowId, patch);
+    const { values, title } = validateValues(db, properties, rowId, Object.fromEntries(Object.entries(named).filter(([id]) => !keyed(id))));
+    // Under the names it came with, which the answer to the change uses too.
+    const patch = Object.fromEntries(Object.entries(input.values).filter(([name]) => !keyed(findProperty(properties, name)?.id ?? name)));
     const stored = (db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get()?.props ?? {}) as Record<string, unknown>;
     const same =
       Object.entries(values).every(([k, v]) => isDeepStrictEqual(v === null ? undefined : v, stored[k] ?? undefined)) &&
@@ -1477,9 +1501,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     };
   });
 
-  app.patch<{ Params: { id: string; rowId: string } }>("/:id/rows/:rowId", async (req) => {
+  // `?previous=true`: also what the changed cells held, and the row's revision now, for a way back.
+  app.patch<{ Params: { id: string; rowId: string }; Querystring: { previous?: string } }>("/:id/rows/:rowId", async (req) => {
     const user = requireUser(req);
     const input = parseBody(rowInput, req.body);
+    const named = Object.keys(input.values);
     const bulk = bulkRequest(req, "update");
     const { page: row } = requireRow(db, user.id, req.params.id, req.params.rowId, "editor");
     const properties = listProperties(db, req.params.id);
@@ -1501,9 +1527,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     checkRoleLinks(db, req.params.id, properties, req.params.rowId, values);
     // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
     // Android app changes a status that it showed a while ago (device-lists.ts).
-    const { expected: said } = parseBody(z.object({ expected: expectedCells }), req.body);
+    const { expected: said, expectedRevision } = parseBody(z.object({ expected: expectedCells, expectedRevision: revision.optional() }), req.body);
     if (said) assertUnambiguousValues(properties, said);
-    const expected = said && expectedByIds(properties, said, personFinder(db, user.id));
+    const expected = said && expectedByIds(properties, said, personFinder(db, user.id), (value) => fileEntries(db, req.params.rowId, value));
+    const cellsNow = () => toRow(db.select().from(pages).where(eq(pages.id, req.params.rowId)).get()!, properties).values;
+    const before = req.query.previous === "true" ? cellsNow() : null;
+    let previous: Record<string, unknown> | undefined;
     {
       // Values declared unique: checked with the row as it will be, before a receipt is reserved. Nothing awaits between
       // this check and the write, so no other writer can get in between.
@@ -1524,6 +1553,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         // Read as they are written, so that an edit of this very moment is never written over.
         const changed = expected ? cellsChanged(tx, req.params.id, req.params.rowId, expected) : [];
         if (changed.length) throw new HttpError(409, "cells_changed", t(isInternal(req.headers) ? "error.aiProposalChanged" : "error.cellsChanged"), { changed });
+        if (expectedRevision && (row.template || rowRevision(tx, req.params.id, req.params.rowId, listProperties(tx, req.params.id)) !== expectedRevision)) throw new HttpError(409, "stale_revision", t("error.cellsChanged"));
         if (key && bulk?.expectedRevision && rowRevision(tx, req.params.id, req.params.rowId, listProperties(tx, req.params.id)) !== bulk.expectedRevision) {
           markConflict(tx, key, lifecycle());
           return false;
@@ -1534,6 +1564,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         return true;
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
+      if (before) previous = previousCells(properties, named, before, cellsNow());
       if (!fromAutomation(req)) noteOrigin(db, req.params.id, req.params.rowId, changeOrigin(req));
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       const ran =
@@ -1548,10 +1579,14 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           recordActivity(tx, { userId: user.id, agent: req.tokenScope!.name, action: "row.update", pageId: req.params.rowId });
           completeReceipt(tx, key, historicalRevision, lifecycle());
         });
-        return bulkResponse({ status: "committed", rowId: req.params.rowId, historicalRevision });
+        return { ...bulkResponse({ status: "committed", rowId: req.params.rowId, historicalRevision }), ...(previous ? { previous } : {}) };
       }
       // Steps that ran may have added or changed other rows: the app then reads the database again.
-      return { ...rowResponse(user.id, req.params.id, req.params.rowId), ...(ran ? { automationsRan: true } : {}) };
+      return {
+        ...rowResponse(user.id, req.params.id, req.params.rowId),
+        ...(ran ? { automationsRan: true } : {}),
+        ...(previous ? { previous, ...(row.template ? {} : { revision: rowRevision(db, req.params.id, req.params.rowId, listProperties(db, req.params.id)) }) } : {}),
+      };
     } catch (error) {
       if (!key) throw error;
       req.log.error({ err: error }, "Bulk update did not reach its completion boundary");

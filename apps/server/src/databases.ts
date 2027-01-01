@@ -944,7 +944,7 @@ export function checkFormula(properties: DatabaseProperty[], propId: string | nu
  * A file cell may also be given as plain attachment IDs (or a mix): each ID takes the name the attachment was uploaded with.
  * IDs not attached to the row are left as they are, so that validation refuses them.
  */
-function fileEntries(db: DbLike, rowId: string | null, raw: unknown): unknown {
+export function fileEntries(db: DbLike, rowId: string | null, raw: unknown): unknown {
   // Oversized lists are left to the schema, which refuses them before any lookup.
   if (!Array.isArray(raw) || raw.length > 50 || !raw.some(item => typeof item === "string")) return raw;
   const ids = raw.filter((item): item is string => typeof item === "string");

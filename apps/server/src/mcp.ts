@@ -71,13 +71,13 @@ const TASKS: readonly [text: string, writes?: true][] = [
   ["Note something down quickly: capture_to_inbox. Today's note: open_daily_note, then append_to_page.", true],
   ["Write a page: create_page, or use_template with one of list_templates. Add to one that is there with append_to_page, change one part with replace_page_section; replace_page_content rewrites all of it.", true],
   ["Tasks, contacts and other rows: get_database names the columns and their choices, then add_database_row or update_database_row. Columns, choices and people are given by name.", true],
-  ["Many rows at once: add_database_rows, update_database_rows (with issue_bulk_operation_ids), upsert_database_rows.", true],
+  ["Many rows at once: add_database_rows, update_database_rows, upsert_database_rows.", true],
   ["A table of its own: create_database, create_database_property, create_database_view.", true],
   ["A dashboard: create_dashboard_widget for figures, charts and lists, create_linked_database_view for a table, create_map_block for a map.", true],
   ["Something that happens by itself (the app calls it a routine): create_database_automation.", true],
   ["What the settings of a view, a widget, a column or a routine take, and blocks that Markdown can't write (columns, a countdown, a button with a form): describe_format.", true],
   ["Files: upload_attachment up to 1 MiB, create_upload_url for larger ones; with insertIntoPage they show at the end of the page.", true],
-  ["Put away: move_page, trash_page (restore_from_trash brings it back). An older text: list_page_versions, restore_page_version.", true],
+  ["Put away: move_page, trash_page (one or many; restore_from_trash brings them back). An older text: list_page_versions, restore_page_version. Cells as they were: `previous` in the answer to their change.", true],
 ];
 
 /** The groups of tools by the names that people see, in English, as all that is said to an agent. */
@@ -381,6 +381,19 @@ const BACKLINKS_LISTED = 100;
 /** How many pages of a trash an agent is shown. */
 const TRASH_LISTED = 200;
 
+/** How many pages go to the trash, or come back, with one call, and how many without being told so twice. */
+const TRASH_AT_ONCE = 100;
+const TRASH_UNASKED = 10;
+const severalPages = (what: string) => z.array(z.string().min(1)).min(1).max(TRASH_AT_ONCE).optional().describe(`Instead of pageId: the ids of several ${what}, at most ${TRASH_AT_ONCE}.`);
+/** The ids a call is about, each once; null for the one of pageId. */
+const severalOf = (pageId: string | undefined, pageIds: string[] | undefined): string[] | null => {
+  if (!!pageId === !!pageIds) throw new ApiError("Give pageId for one, or pageIds for several.");
+  return pageIds ? [...new Set(pageIds)] : null;
+};
+
+/** How many characters of cells as they were the answer to one call holds. */
+const PREVIOUS_LISTED = 100_000;
+
 /** How many threads of comments on a page an agent is shown, and how many characters of all of them: people may write any number, of 10,000 each. */
 const THREADS_LISTED = 100;
 const COMMENTS_LISTED = 100_000;
@@ -421,6 +434,8 @@ const either = (now: string | undefined, older: string | undefined) => {
 const editedSince = z.string().regex(/^(\d{1,4}d|\d{4}-\d{2}-\d{2})$/);
 /** A calendar day as the person sees it. */
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay, "There is no such day.");
+/** The day a new row is added on. */
+const today = day.describe("The day it is for the person, for date columns that start with today: the server doesn't know their time zone.");
 const markdown = z.string().max(2_000_000).describe("Markdown: headings, lists, to-dos (- [ ]), dates ([Fri 8 Jan](date:2027-01-08) or date:2027-01-08T09:00: a to-do with one is planned for that day), quotes, code, tables, links, images, callouts (> 💡 text, or > [!note]), toggles (<details><summary>Title</summary>, the content, </details> on a line of its own), <u>underline</u>, ==highlight== (\\= writes the sign itself).");
 /** The editor's JSON instead of Markdown: for what Markdown can't say. The routes check it (checkContent). */
 const editorContent = z
@@ -2253,15 +2268,55 @@ function buildServer(
     "trash_page",
     {
       title: "Move to the trash",
-      description: "Moves a page, a database or a database row to the trash, with its subpages. restore_from_trash brings it back, and so can people in the app. linkedFrom says how many pages link to it: those links lead nowhere until then.",
-      inputSchema: { pageId: id("page") },
+      description: `Moves a page, a database or a database row to the trash, with its subpages, or with pageIds several of them (rows of one database in one step). restore_from_trash brings them back, and so can people in the app. linkedFrom says how many pages link to one: those links lead nowhere until then. For several, the answer names what went (trashed) and what didn't (failed). More than ${TRASH_UNASKED} need confirm: true.`,
+      inputSchema: { pageId: id("page").optional(), pageIds: severalPages("pages or rows"), confirm: z.boolean().optional().describe(`Needed for more than ${TRASH_UNASKED}: all of them are meant. Default false.`) },
       annotations: { ...overwrite, idempotentHint: true },
     },
-    async ({ pageId }) => {
-      const path = `/pages/${encodeURIComponent(pageId)}`;
-      const { page } = await call<{ page: { backlinks: Backlink[] } }>("GET", `${path}?backlinks=true`);
-      await call("DELETE", path);
-      return json({ ok: true, linkedFrom: page.backlinks.length });
+    async ({ pageId, pageIds, confirm }) => {
+      type Found = { id: string; kind: string; parentId: string | null; title: string; backlinks: Backlink[]; breadcrumb: { id: string }[] };
+      const pathOf = (one: string) => `/pages/${encodeURIComponent(one)}`;
+      const look = async (one: string) => (await call<{ page: Found }>("GET", `${pathOf(one)}?backlinks=true`)).page;
+      const ids = severalOf(pageId, pageIds);
+      if (!ids) {
+        const { backlinks } = await look(pageId!);
+        await call("DELETE", pathOf(pageId!));
+        return json({ ok: true, linkedFrom: backlinks.length });
+      }
+      if (ids.length > TRASH_UNASKED && !confirm) throw new ApiError(`These are ${ids.length} pages or rows. Pass confirm: true if all of them are to go to the trash. Nothing was moved.`);
+      const trashed: { id: string; title: string; linkedFrom?: number }[] = [];
+      const failed: { id: string; title?: string; message?: string }[] = [];
+      const inWords = reasons();
+      const attempt = async (them: { id: string; title?: string }[], move: () => Promise<void>) => {
+        try {
+          await move();
+        } catch (err) {
+          if (!(err instanceof ApiError)) throw err;
+          const why = inWords(err);
+          failed.push(...them.map(({ id, title }) => ({ id, ...(title !== undefined ? { title } : {}), ...why })));
+        }
+      };
+      const found: Found[] = [];
+      for (const one of ids) await attempt([{ id: one }], async () => void found.push(await look(one)));
+      const named = ({ id, title, backlinks }: Found) => ({ id, title, ...(backlinks.length ? { linkedFrom: backlinks.length } : {}) });
+      // What is under another one of them goes with that: on its own, it would stay in the trash when that comes back.
+      const isUnder = ({ breadcrumb }: Found) => breadcrumb.some(({ id }) => found.some((other) => other.id === id));
+      const tops = found.filter((page) => !isUnder(page));
+      for (const page of tops.filter(({ kind }) => kind !== "row"))
+        await attempt([page], async () => {
+          await call("DELETE", pathOf(page.id));
+          trashed.push(named(page), ...found.filter(({ breadcrumb }) => breadcrumb.some(({ id }) => id === page.id)).map(named));
+        });
+      const rows = tops.filter(({ kind }) => kind === "row");
+      for (const databaseId of new Set(rows.map(({ parentId }) => parentId!))) {
+        const its = rows.filter(({ parentId }) => parentId === databaseId);
+        await attempt(its, async () => {
+          await call("POST", `/databases/${encodeURIComponent(databaseId)}/rows/delete`, { ids: its.map(({ id }) => id) });
+          trashed.push(...its.flatMap((row) => [row, ...found.filter(({ breadcrumb }) => breadcrumb.some(({ id }) => id === row.id))]).map(named));
+        });
+      }
+      // Nothing went: a refusal, like that of any other tool.
+      if (!trashed.length) throw new ApiError(`Nothing was moved. ${failed.flatMap(({ message }) => message ?? []).join("\n")}`);
+      return json({ ok: !failed.length, trashed, ...(failed.length ? { failed } : {}) });
     },
   );
 
@@ -2283,15 +2338,31 @@ function buildServer(
     "restore_from_trash",
     {
       title: "Restore from the trash",
-      description: "Takes a page, database or row (see list_trash) out of the trash, with what is under it. It comes back where it was, or at the root of its space when what it was in is in the trash itself; the answer gives its parentId. A row is refused while another one holds a value that must not repeat.",
-      inputSchema: { pageId: id("page") },
+      description: "Takes a page, database or row (see list_trash) out of the trash, with what is under it, or with pageIds several of them. It comes back where it was, or at the root of its space when what it was in is in the trash itself; the answer gives its parentId. Of several, give a page before what was under it. A row is refused while another one holds a value that must not repeat.",
+      inputSchema: { pageId: id("page").optional(), pageIds: severalPages("pages or rows, as trash_page or list_trash gave them") },
       annotations: { ...write, idempotentHint: true },
     },
-    async ({ pageId }) => {
-      const path = `/pages/${encodeURIComponent(pageId)}`;
-      await call("POST", `${path}/restore`);
-      const { page } = await call<{ page: { parentId: string | null } }>("GET", path);
-      return json({ ok: true, parentId: page.parentId });
+    async ({ pageId, pageIds }) => {
+      const restore = async (one: string) => {
+        const path = `/pages/${encodeURIComponent(one)}`;
+        await call("POST", `${path}/restore`);
+        return (await call<{ page: { title: string; parentId: string | null } }>("GET", path)).page;
+      };
+      const ids = severalOf(pageId, pageIds);
+      if (!ids) return json({ ok: true, parentId: (await restore(pageId!)).parentId });
+      const restored: { id: string; title: string; parentId: string | null }[] = [];
+      const failed: { id: string; message?: string }[] = [];
+      const inWords = reasons();
+      for (const one of ids)
+        try {
+          const { title, parentId } = await restore(one);
+          restored.push({ id: one, title, parentId });
+        } catch (err) {
+          if (!(err instanceof ApiError)) throw err;
+          failed.push({ id: one, ...inWords(err) });
+        }
+      if (!restored.length) throw new ApiError(`Nothing came back. ${failed.flatMap(({ message }) => message ?? []).join("\n")}`);
+      return json({ ok: !failed.length, restored, ...(failed.length ? { failed } : {}) });
     },
   );
 
@@ -2579,7 +2650,7 @@ function buildServer(
         values: cellValues,
         markdown: markdown.optional(),
         content: editorContent.optional(),
-        today: day.optional().describe("The day it is for the person, for date columns that start with today: the server doesn't know their time zone."),
+        today: today.optional(),
       },
       annotations: write,
     },
@@ -2597,13 +2668,16 @@ function buildServer(
     "update_database_row",
     {
       title: "Change a row",
-      description: "Changes cells of a database row; cells not named stay as they are.",
-      inputSchema: { databaseId: id("database"), rowId: id("row"), values: cellValues },
+      description: "Changes cells of a database row; cells not named stay as they are. `previous` in the answer has what the changed cells held, as `values` takes it. To take a change back, send that as values, with what you had written as expected: cells that somebody changed since are then left alone.",
+      inputSchema: { databaseId: id("database"), rowId: id("row"), values: cellValues, expected: cellValues.optional().describe("What these cells must still hold, in the form of values. If one holds something else, nothing is written.") },
       annotations: { ...overwrite, idempotentHint: true },
     },
-    async ({ databaseId, rowId, values }) => {
-      await call("PATCH", `/databases/${encodeURIComponent(databaseId)}/rows/${encodeURIComponent(rowId)}`, { values });
-      return json({ ok: true });
+    async ({ databaseId, rowId, values, expected }) => {
+      const { previous } = await call<{ previous?: Record<string, unknown> }>("PATCH", `/databases/${encodeURIComponent(databaseId)}/rows/${encodeURIComponent(rowId)}?previous=true`, {
+        values,
+        ...(expected ? { expected: Object.fromEntries(Object.entries(expected).map(([column, value]) => [column, { value }])) } : {}),
+      });
+      return json({ ok: true, ...(previous ? { previous } : {}) });
     },
   );
 
@@ -2689,18 +2763,29 @@ function buildServer(
 
   type CreateItem = z.infer<typeof bulkCreateItem>;
   type UpdateItem = z.infer<typeof bulkUpdateItem>;
-  async function bulkRows(args: { databaseId: string; items: (CreateItem | UpdateItem)[]; conflictPolicy?: z.infer<typeof conflictPolicy> }, kind: "create" | "update", signal?: AbortSignal) {
+  /** Cells as they were, for the results of one call, as long as there is room for them. */
+  const previousWithin = () => {
+    let room = PREVIOUS_LISTED;
+    return (previous: Record<string, unknown> | undefined): { previous?: Record<string, unknown>; previousLeftOut?: true } => {
+      if (!previous || (room -= JSON.stringify(previous).length) < 0) return previous ? { previousLeftOut: true } : {};
+      return { previous };
+    };
+  };
+  async function bulkRows(args: { databaseId: string; items: (CreateItem | UpdateItem)[]; conflictPolicy?: z.infer<typeof conflictPolicy>; today?: string }, kind: "create" | "update", signal?: AbortSignal) {
     const keys = new Set<string>();
     const rowIds = new Set<string>();
     const policy = args.conflictPolicy ?? "require_revision";
     for (const item of args.items) {
-      const key = normalizeOperationId(item.operationId);
-      if (keys.has(key)) throw new ApiError("Duplicate operationId; no rows attempted.");
-      keys.add(key);
+      if (item.operationId !== undefined) {
+        const key = normalizeOperationId(item.operationId);
+        if (keys.has(key)) throw new ApiError("Duplicate operationId; no rows attempted.");
+        keys.add(key);
+      }
       if ("rowId" in item) {
         if (rowIds.has(item.rowId)) throw new ApiError("Duplicate rowId; no rows attempted.");
         rowIds.add(item.rowId);
-        if ((policy === "require_revision") !== (item.expectedRevision !== undefined)) throw new ApiError("Use expectedRevision for each guarded item, or explicitly choose unconditional_patch for all.");
+        // A chat changes rows as it changes one: a revision guards it where it is given.
+        if ((args.conflictPolicy !== undefined || item.operationId !== undefined) && (policy === "require_revision") !== (item.expectedRevision !== undefined)) throw new ApiError("Use expectedRevision for each guarded item, or explicitly choose unconditional_patch for all.");
       }
       const error = itemLimitError(item);
       if (error) throw new ApiError("Bulk item limit exceeded: " + error + "; no rows attempted.");
@@ -2708,23 +2793,30 @@ function buildServer(
     if (bytes(args) > MAX_BULK_BYTES) throw new ApiError("Bulk payload exceeds 256 KiB.");
     const started = performance.now();
     let stop: string | undefined;
-    const results: (BulkResult & { index: number; operationId: string; message?: string })[] = [];
+    type Result = BulkResult & { message?: string; previous?: Record<string, unknown>; previousLeftOut?: true };
+    const results: (Result & { index: number; operationId?: string })[] = [];
     const inWords = reasons();
+    const before = previousWithin();
     for (const [index, item] of args.items.entries()) {
       if (!stop && (shouldStop() || signal?.aborted || performance.now() - started >= BULK_BUDGET_MS)) stop = "budget_or_disconnect";
-      let result: BulkResult & { message?: string };
+      let result: Result;
       if (stop) {
         result = { status: "not_attempted", code: stop, retryable: !nonRetryableTail(stop) };
       } else {
         const path = "/databases/" + encodeURIComponent(args.databaseId) + "/rows";
-        const operation = { operationId: item.operationId, ...("rowId" in item ? { conflictPolicy: policy, ...(item.expectedRevision ? { expectedRevision: item.expectedRevision } : {}) } : {}) };
+        const revision = "rowId" in item && item.expectedRevision ? { expectedRevision: item.expectedRevision } : {};
+        // Without an identity, the row is written as by the tools for one: receipts are kept for months, and there is room for so many.
+        const operation = item.operationId === undefined ? revision : { bulkOperation: { operationId: item.operationId, ...("rowId" in item ? { conflictPolicy: policy, ...revision } : {}) } };
         try {
-          const answer = await call<{ bulkReceipt?: BulkResult }>(
+          const answer = await call<{ bulkReceipt?: BulkResult; row?: { id: string }; templateLeftOut?: true; previous?: Record<string, unknown>; revision?: string }>(
             kind === "create" ? "POST" : "PATCH",
-            "rowId" in item ? path + "/" + encodeURIComponent(item.rowId) : path,
-            { values: item.values, bulkOperation: operation, ...(item.icon !== undefined ? { icon: item.icon } : {}), ...("markdown" in item && item.markdown !== undefined ? { markdown: item.markdown } : {}) },
+            "rowId" in item ? path + "/" + encodeURIComponent(item.rowId) + "?previous=true" : path,
+            { values: item.values, ...operation, ...(kind === "create" && args.today ? { today: args.today } : {}), ...(item.icon !== undefined ? { icon: item.icon } : {}), ...("markdown" in item && item.markdown !== undefined ? { markdown: item.markdown } : {}) },
           );
-          result = answer.bulkReceipt ?? { status: "indeterminate", code: "missing_receipt" };
+          const written: BulkResult | undefined = item.operationId === undefined && answer.row
+            ? { status: "committed", rowId: answer.row.id, ...(answer.revision ? { historicalRevision: answer.revision } : {}), ...(answer.templateLeftOut ? { templateLeftOut: true } : {}) }
+            : answer.bulkReceipt;
+          result = { ...(written ?? { status: "indeterminate", code: "missing_receipt" }), ...before(answer.previous) };
           if (result.status === "indeterminate") stop = "previous_indeterminate";
           else if (identityStop(result.code)) { stop = identityStop(result.code); result.retryable = false; }
         } catch (error) {
@@ -2744,7 +2836,7 @@ function buildServer(
           }
         }
       }
-      results.push({ index, operationId: item.operationId, ...result });
+      results.push({ index, ...(item.operationId !== undefined ? { operationId: item.operationId } : {}), ...result });
     }
     const summary: Record<string, number> = {};
     for (const result of results) summary[result.status] = (summary[result.status] ?? 0) + 1;
@@ -2753,32 +2845,33 @@ function buildServer(
 
   tool("issue_bulk_operation_ids", {
     title: "Issue bounded bulk operation identities",
-    description: "Issue 1–100 nonrenewable V2 identities for newly intended operations after fresh list_databases(includeBulkContract=true) discovery. Persist the exact identity and request before dispatch. Never issue a replacement for an uncertain previous mutation.",
+    description: "For scripts that must know what became of each write; a chat needs none. Issue 1–100 nonrenewable V2 identities for newly intended operations after fresh list_databases(includeBulkContract=true) discovery. Persist the exact identity and request before dispatch. Never issue a replacement for an uncertain previous mutation.",
     inputSchema: { databaseId: bulkId, targets: issuanceTargets },
     annotations: write,
   }, async ({ databaseId, targets }) => json(await call("POST", "/databases/" + encodeURIComponent(databaseId) + "/bulk-operation-ids", { targets })));
 
   tool("add_database_rows", {
-    title: "Add database rows (bounded bulk)",
-    description: "Create 1–100 rows in one database. Obtain V2 operationIds from issue_bulk_operation_ids and retain them across retries; legacy UUIDs are replay-only. Sequential partial success; never blindly repeat indeterminate items. Values use native property IDs or names. Optional icon (an emoji, or an uploaded icon's icon:<id> as query_database returns it; null for none) and Markdown; bounded payload.",
-    inputSchema: { databaseId: bulkId, items: z.array(bulkCreateItem).min(1).max(MAX_BULK_ROWS) },
+    title: "Add several rows",
+    description: "Adds 1 to 100 rows to a database, each with its `values` by column name as for add_database_row, and if wanted an icon (an emoji, or an uploaded icon's icon:<id> as query_database returns it; null for none) and Markdown. `results` says what became of each: one that is refused doesn't keep the others from being added. After a lost connection, look which are there before you call it again, or it adds them twice; upsert_database_rows doesn't. For scripts: with an operationId from issue_bulk_operation_ids, kept for a retry, an item is written once. Legacy UUIDs are replay-only; never repeat an indeterminate item blindly.",
+    inputSchema: { databaseId: bulkId, items: z.array(bulkCreateItem).min(1).max(MAX_BULK_ROWS), today: today.optional() },
     annotations: write,
   }, async (args, signal) => bulkRows(args, "create", signal));
 
   tool("update_database_rows", {
-    title: "Update database rows (bounded bulk)",
-    description: "Patch 1–100 existing rows in one database. Default requires each expectedRevision from query_database(includeRowRevision=true); use unconditional_patch explicitly only when intended. Optional icon (an emoji, or an uploaded icon's icon:<id> as query_database returns it; omitted keeps it, null clears it). Use server-issued V2 identities for new intents and reuse exact identities for retries; legacy UUIDs are replay-only.",
+    title: "Change several rows",
+    description: "Changes cells of 1 to 100 rows of a database: a rowId and `values` for each, as for update_database_row, and if wanted an icon (omitted keeps it, null clears it). `results` says what became of each, with `previous`, what its changed cells held. To take a change back, send that as values, with the result's historicalRevision as expectedRevision: a row that somebody changed since is then left alone. expectedRevision, as query_database gives it with includeRowRevision, refuses a row that is another by now. For scripts: with an operationId from issue_bulk_operation_ids, kept for a retry, each item needs expectedRevision, or all of them conflictPolicy unconditional_patch. Legacy UUIDs are replay-only.",
     inputSchema: { databaseId: bulkId, items: z.array(bulkUpdateItem).min(1).max(MAX_BULK_ROWS), conflictPolicy: conflictPolicy.optional() },
     annotations: overwrite,
   }, async (args, signal) => bulkRows(args, "update", signal));
 
   tool("upsert_database_rows", {
     title: "Create or update database rows by a unique key (bounded bulk)",
-    description: "For 1–100 items, finds the row that holds the key of one unique constraint of the database (`constraintId` from get_database_schema; see set_database_unique_constraints) and updates it, or creates the row when there is none. An item's `values` must give every column of the constraint; the key is matched with the constraint's own rules (trim and case as declared, select options by name or id), never in trashed rows or templates. Omitted cells stay unchanged, null clears. Per item: created, updated, unchanged (the row already holds these values, nothing is written) or rejected with a code (empty_key, ambiguous_key when several rows hold the key, not_editable, unknown_constraint, unique_violation, locked, validation codes). Items run in order, each by your rights on its row. No operation identities or receipts: repeating a run, or one that stopped, is safe and reports unchanged for what is already there. At most 32 KiB per item and 256 KiB in all; after 15 seconds no further item starts. A write costs two requests for the rate limit, an unchanged item one. No whole-batch transaction.",
+    description: "For 1–100 items, finds the row that holds the key of one unique constraint of the database (`constraintId` from get_database_schema; see set_database_unique_constraints) and updates it, or creates the row when there is none. An item's `values` must give every column of the constraint; the key is matched with the constraint's own rules (trim and case as declared, select options by name or id), never in trashed rows or templates. Omitted cells stay unchanged, null clears. Per item: created, updated (`previous` has what its changed cells held), unchanged (the row already holds these values, nothing is written) or rejected with a code (empty_key, ambiguous_key when several rows hold the key, not_editable, unknown_constraint, unique_violation, locked, validation codes). Items run in order, each by your rights on its row. No operation identities or receipts: repeating a run, or one that stopped, is safe and reports unchanged for what is already there. At most 32 KiB per item and 256 KiB in all; after 15 seconds no further item starts. A write costs two requests for the rate limit, an unchanged item one. No whole-batch transaction.",
     inputSchema: {
       databaseId: bulkId,
       constraintId: z.string().min(1).max(64).describe("A unique constraint of the database (get_database_schema: uniqueConstraints)."),
       items: z.array(z.object({ values: bulkValues, icon: bulkIcon }).strict()).min(1).max(MAX_BULK_ROWS),
+      today: today.optional(),
     },
     annotations: { ...overwrite, idempotentHint: true },
   }, async (args, signal) => {
@@ -2791,8 +2884,9 @@ function buildServer(
     const started = performance.now();
     let stop: string | undefined;
     type Item = (typeof args.items)[number];
-    type UpsertResult = { index: number; status: string; rowId?: string; templateLeftOut?: boolean; code?: string; message?: string; retryable?: boolean; retryAfterSeconds?: number };
+    type UpsertResult = { index: number; status: string; rowId?: string; previous?: Record<string, unknown>; previousLeftOut?: true; templateLeftOut?: boolean; code?: string; message?: string; retryable?: boolean; retryAfterSeconds?: number };
     type Match = { match: "none" | "unchanged" | "changed" | "empty_key" | "ambiguous" | "not_editable"; rowId?: string; patch?: Record<string, unknown> };
+    const before = previousWithin();
     const icon = (item: Item) => (item.icon !== undefined ? { icon: item.icon } : {});
     /** One item: where its key is, then a creation, a patch or nothing, through the native routes. */
     const upsert = async (item: Item): Promise<Omit<UpsertResult, "index">> => {
@@ -2800,7 +2894,7 @@ function buildServer(
       let found = await find();
       if (found.match === "none") {
         try {
-          const { row, templateLeftOut } = await call<{ row: { id: string }; templateLeftOut?: boolean }>("POST", base, { values: item.values, ...icon(item) });
+          const { row, templateLeftOut } = await call<{ row: { id: string }; templateLeftOut?: boolean }>("POST", base, { values: item.values, ...icon(item), ...(args.today ? { today: args.today } : {}) });
           return { status: "created", rowId: row.id, ...(templateLeftOut ? { templateLeftOut } : {}) };
         } catch (error) {
           // Another writer took the key first: the row is there now, and this item updates it.
@@ -2810,8 +2904,8 @@ function buildServer(
         }
       }
       if (found.match === "changed") {
-        await call("PATCH", base + "/" + encodeURIComponent(found.rowId!), { values: found.patch, ...icon(item) });
-        return { status: "updated", rowId: found.rowId! };
+        const { previous } = await call<{ previous?: Record<string, unknown> }>("PATCH", base + "/" + encodeURIComponent(found.rowId!) + "?previous=true", { values: found.patch, ...icon(item) });
+        return { status: "updated", rowId: found.rowId!, ...before(previous) };
       }
       if (found.match === "unchanged") return { status: "unchanged", rowId: found.rowId! };
       return { status: "rejected", code: found.match === "ambiguous" ? "ambiguous_key" : found.match };

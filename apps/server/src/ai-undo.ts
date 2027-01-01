@@ -163,12 +163,12 @@ const plainValue = (v: unknown): unknown =>
   v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length) ? null : isDate(v) ? [v.start, v.end ?? null] : v;
 const sameValue = (a: unknown, b: unknown) => isDeepStrictEqual(plainValue(a), plainValue(b));
 
-/** What cells are expected to hold, by column, and the type of the column. */
-export const expectedCells = z.record(z.string(), z.object({ type: z.string(), value: z.unknown() })).optional();
+/** What cells are expected to hold, by column, and the type of the column, where that matters. */
+export const expectedCells = z.record(z.string(), z.object({ type: z.string().optional(), value: z.unknown() })).optional();
 /** The columns of a row whose cells hold something else now, or that take other values than then. */
 export const cellsChanged = (db: DbLike, databaseId: string, rowId: string, expected: NonNullable<z.infer<typeof expectedCells>>): string[] => {
   const now = new Map(cellsIn(db, databaseId, rowId, Object.keys(expected)).map(({ property, value }) => [property.id, { type: property.type as string, value }]));
-  return Object.entries(expected).flatMap(([id, was]) => (now.get(id)?.type === was.type && sameValue(now.get(id)!.value, was.value) ? [] : [id]));
+  return Object.entries(expected).flatMap(([id, was]) => (now.has(id) && (was.type ?? now.get(id)!.type) === now.get(id)!.type && sameValue(now.get(id)!.value, was.value) ? [] : [id]));
 };
 
 const sameBlock = (now: ProseMirrorNode | undefined, added: ProseMirrorNode) => !!now && isDeepStrictEqual(plainBlock(now, added), plainBlock(added, added));

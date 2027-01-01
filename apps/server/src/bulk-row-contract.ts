@@ -32,14 +32,16 @@ export const bulkValues = z.record(z.string().min(1).max(200), z.unknown());
 // so that a row's icon read can be written back; at most 64 characters. null clears it (on creation: no icon, even
 // from a template).
 export const bulkIcon = z.string().max(64).nullable().optional();
+/** Only for a script that has to know what became of a write: without one, the row is written as by the tools for one row, and no receipt is kept. */
+const ownIdentity = operationId.optional().describe("For scripts: from issue_bulk_operation_ids.");
 export const bulkCreateItem = z.object({
-  operationId,
+  operationId: ownIdentity,
   values: bulkValues,
   icon: bulkIcon,
   markdown: z.string().max(MAX_MARKDOWN_BYTES).optional(),
 }).strict();
 export const bulkUpdateItem = z.object({
-  operationId,
+  operationId: ownIdentity,
   rowId: bulkId,
   values: bulkValues,
   icon: bulkIcon,
