@@ -5497,6 +5497,16 @@ describe("an answer that says what is true", () => {
     expect([spoken.steps, spoken.end.text]).toEqual([["end"], say("ai.quick.stillWaits", { count: 2 })]);
     expect((await talk("Did you note the key", ["Yes, I've noted it."], chat)).end.text).toBe("");
     expect(say("ai.quick.stillWaits", { count: 2 })).toContain("2 changes from earlier answers still wait");
+    // It was made long ago: more came since than a model is told of.
+    await atOnce(true);
+    const long = { ...chat, chatId: "chat-long" };
+    await talk("The pump is broken", [jot("Pump is broken", "It goes into your notes.")], { ...long, openPageId: notes });
+    for (let i = 0; i < 31; i++) await talk(`Shelf ${i}`, [jot(`Shelf ${i} is loose`, "It goes into your notes.")], { ...long, openPageId: notes });
+    for (const [question, ...so] of [["Did you note the pump?", ["end"], ""], ["Did you note the attic window?", ["again", "end"], say("ai.quick.notAmong")]] as const) {
+      const got = await talk(question, ["Yes, I've noted it.", "Yes, it's noted."], long);
+      expect([got.steps, got.end.text], question).toEqual(so);
+    }
+    await atOnce(false);
     // Asked whether something was done that no change has a word of, the model has to look once more, whoever is said to have done it.
     const asked = await talk("Did you note the attic window?", ["Yes, it's noted.", "No, the window isn't noted yet. Shall I?"], chat);
     expect([asked.steps, asked.end.text]).toEqual([["again", "end"], ""]);

@@ -1599,6 +1599,11 @@ const ANSWERS_BACK = 20;
 const EARLIER_READ = 2 * AI_QUICK_LIMITS.kept;
 /** Of those that are made, as many as a model is told of: all that one answer keeps. */
 const MADE_READ = AI_QUICK_LIMITS.kept;
+/** And as many are looked through where the app is asked whether something was done: in a long conversation that may be far back. */
+const MADE_LOOKED = 2_000;
+/** The texts of a change as the model wrote it, without the ids in it. */
+const textsIn = (value: unknown): string[] =>
+  typeof value === "string" ? (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(value) ? [] : [value]) : value && typeof value === "object" ? Object.values(value).flatMap(textsIn) : [];
 /** The characters that a model is told of those that wait and of those that are made, the newest ones, and of each of them. */
 const EARLIER_TOLD = { open: 2_500, applied: 2_000 };
 const SMALL_EARLIER_TOLD = { open: 800, applied: 500 };
@@ -2834,6 +2839,9 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     return asked.filter((w) => there.some((one) => w === one || (Math.min(w.length, one.length) >= 4 && (w.startsWith(one) || one.startsWith(w))))).length;
   };
   const mentions = (line: string): boolean => wordsShared(line) > 0;
+  /** Whether anything that this conversation made, however long ago, has one of these words. */
+  const wasMade = (words: string[]): boolean =>
+    storedBefore(db, userId, { chatId, last }, answerId, ["applied"], null, MADE_LOOKED).some(({ proposal }) => !isTakenBack(undoView(proposal).undo) && wordsShared(textsIn(proposal.arguments).join("\n"), words) > 0);
   /** Whether such a line holds all that the message says. One word more may be all that is new: "a lamp for the bath" after "a lamp for the hall". */
   const isAbout = (line: string): boolean => {
     const asked = wordsOf(question).length;
@@ -3724,7 +3732,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const spoke = reminded || short;
     // It says yes to "did you note the cellar?", and nothing that this conversation changed has the word: it may stand there in other words, or not at all.
     const things = thingsAsked(question);
-    const unsureOf = nothing && short && acts && !answer && !closing && ifDone && saysItDid(shown) && !claims && !!earlierSays.made.length && things.length > 0 && ![...earlierSays.made, ...earlierSays.open].some((line) => wordsShared(line, things) > 0);
+    const unsureOf = nothing && short && acts && !answer && !closing && ifDone && saysItDid(shown) && !claims && !!earlierSays.made.length && things.length > 0 && ![...earlierSays.made, ...earlierSays.open].some((line) => wordsShared(line, things) > 0) && !wasMade(things);
     saidSo ||= short && (claims || saysItWrites(shown)) && !asksToKnow(question);
     const unwritten = nothing && !lost && spoke && (claims || !/[?\uFF1F\u061F]/.test(shown)) && !answer && !madeBefore && !closing && acts && (reminds || saidSo || asksForChange(question, namesTheirs));
     if (((announced && !sentToLook) || ((unwritten || unsureOf) && !reminded)) && replies < callsMost && !signal.aborted) {
