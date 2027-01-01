@@ -3,6 +3,15 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.7.1] - 2027-01-02
+
+Sichere vor dem Update wie immer den Datenordner, und lade danach alle offenen Tabs neu.
+
+### Fixed
+
+- Sprachchat: Schaltest du das Mikrofon direkt nach dem Sprechen aus, wird beantwortet, was du gesagt hast
+  ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
+
 ## [6.7.0] - 2027-01-01
 
 In Whispmind 6.7.0 geht es um einen Sprachchat, der früher antwortet und den du durch Sprechen unterbrechen kannst, und

@@ -13,6 +13,15 @@ only Whispmind's own changes, or holding a release of Nootion whose number Whisp
 patch number. One with larger new functions of Whispmind's own may take the next minor number (see
 [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.7.1] - 2027-01-02
+
+Before you update, make a backup of the data folder, as always; afterwards, reload all open tabs.
+
+### Fixed
+
+- Voice chat: turn the microphone off right after speaking, and what you said is answered
+  ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
+
 ## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0 is about a voice chat that answers sooner and that you can interrupt by speaking, and about AI agents

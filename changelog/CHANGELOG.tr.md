@@ -3,6 +3,15 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
+## [6.7.1] - 2027-01-02
+
+Güncellemeden önce her zamanki gibi veri klasörünü yedekleyin, sonra da açık olan tüm sekmeleri yenileyin.
+
+### Fixed
+
+- Sesli sohbet: Konuştuktan hemen sonra mikrofonu kapattığınızda söyledikleriniz yanıtlanıyor
+  ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
+
 ## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0'ın konusu, daha erken yanıt veren ve konuşarak sözünü kesebildiğiniz bir sesli sohbet ile MCP üzerinden

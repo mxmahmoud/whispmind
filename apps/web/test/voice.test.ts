@@ -589,6 +589,26 @@ describe("the voice chat", () => {
     s.chat.end();
   });
 
+  it("asks again when the conversation was busy, also where something was said meanwhile", async () => {
+    const s = scene();
+    await s.chat.start();
+    await s.say("Write the plan of the week into my notes");
+    s.chat.press();
+    await s.say("Put milk on the list");
+    s.answer({ text: "It is there.", done: true });
+    s.mouth().onDone();
+    expect(s.log.at(-1)).toBe("ask Put milk on the list (said before)");
+    s.chat.press();
+    await s.say("And eggs");
+    s.clear();
+    s.taken({ busy: true });
+    await settle();
+    expect([s.log, s.chat.shown().waiting]).toEqual([["end of text"], ["Put milk on the list", "And eggs"]]);
+    s.mouth().onDone();
+    expect(s.log.slice(1)).toEqual(["ask Put milk on the list\nAnd eggs (said before)"]);
+    s.chat.end();
+  });
+
   it("does nothing at an \"undo\" or an \"apply it\" said before the answer was there, and says so", async () => {
     const s = scene();
     await s.chat.start();
@@ -786,51 +806,102 @@ describe("the voice chat", () => {
       s.chat.end();
     });
 
-    it("sends no half sentence: it stays in sight, to be sent or forgotten", async () => {
+    it("takes what is just being said for said: it is understood and answered as after a pause, and nobody is listened to after that", async () => {
       const s = scene();
       await s.chat.start();
       s.begins();
       s.events().heard!("Put milk on");
       s.clear();
       s.chat.mute();
-      expect([s.log, s.chat.shown()]).toEqual([["drop", "rest"], expect.objectContaining({ state: "muted", heard: "", held: "Put milk on" })]);
-      await vi.advanceTimersByTimeAsync(IDLE_MS);
-      expect(s.log).toHaveLength(2);
-      s.chat.release(false);
-      expect([s.log.length, s.chat.shown().held]).toEqual([2, ""]);
-      s.chat.mute();
-      await settle();
-      s.begins();
-      s.events().heard!("Put eggs on");
-      s.chat.mute();
-      s.clear();
-      s.chat.release(true);
-      // Sent by a press, and still nobody is listened to.
-      expect([s.log, s.chat.shown()]).toEqual([["ask Put eggs on"], expect.objectContaining({ state: "thinking", held: "", muted: true })]);
-      s.answer({ text: "Eggs are on the list.", done: true });
+      expect([s.log, s.chat.shown()]).toEqual([["finish", "rest"], expect.objectContaining({ state: "thinking", muted: true, heard: "Put milk on", note: null, waiting: [] })]);
+      await s.understands("Put milk on the list");
+      expect(s.log.slice(2)).toEqual(["ask Put milk on the list"]);
+      s.answer({ text: "Milk is on the list.", done: true });
       s.mouth().onDone();
-      expect(s.state()).toBe("muted");
+      await vi.advanceTimersByTimeAsync(IDLE_MS);
+      expect([s.log.slice(3), s.state(), s.ear.open.mock.calls.length]).toEqual([["read Milk is on the list.", "end of text"], "muted", 1]);
       s.chat.end();
     });
 
-    it("says that half a sentence is gone where a speech service has no words of it yet, and nothing where nobody spoke", async () => {
+    it("sends nothing where nobody spoke, and waits for the words of a recognition, which tells of them later", async () => {
       const s = scene();
       await s.chat.start();
-      s.chat.mute();
-      expect(s.chat.shown()).toMatchObject({ state: "muted", note: null, held: "" });
-      s.chat.mute();
-      await settle();
-      s.begins();
       s.clear();
       s.chat.mute();
-      expect([s.log, s.chat.shown()]).toEqual([["drop", "rest"], expect.objectContaining({ state: "muted", held: "", note: tIn("en", "ai.voice.cutOff") })]);
+      expect([s.log, s.chat.shown()]).toEqual([["drop", "rest"], expect.objectContaining({ state: "muted", note: null })]);
+      for (const text of ["Yes, please", ""]) {
+        s.ear.steady = false;
+        s.chat.mute();
+        await settle();
+        s.clear();
+        s.chat.mute();
+        expect([s.log, s.state()]).toEqual([["finish", "rest"], "thinking"]);
+        await s.understands(text);
+        expect([s.log.slice(2), s.state()]).toEqual(text ? [["ask Yes, please"], "thinking"] : [[], "muted"]);
+        s.answer({ text: "All right.", done: true });
+        s.mouth()?.onDone();
+        expect(s.state()).toBe("muted");
+      }
+      s.chat.end();
+    });
+
+    it("says so when nothing of what was said was understood, as nobody is listened to again by itself", async () => {
+      const s = scene();
+      await s.chat.start();
+      s.begins();
+      s.chat.mute();
+      await s.understands("");
+      expect(s.chat.shown()).toMatchObject({ state: "muted", note: tIn("en", "ai.voice.nothing") });
       s.chat.mute();
       await settle();
+      expect(s.chat.shown()).toMatchObject({ state: "listening", note: null });
+      // After a pause it listens, and there is nothing to say.
+      await s.say("");
       expect(s.chat.shown()).toMatchObject({ state: "listening", note: null });
       s.chat.end();
     });
 
-    it("keeps the half sentence in sight until the person sends or discards it, whatever is sent meanwhile", async () => {
+    it("listens during the work when it is turned off and on again at once, also where a recognition had heard nobody", async () => {
+      for (const steady of [true, false]) {
+        const s = scene();
+        s.ear.steady = steady;
+        await s.chat.start();
+        await s.say("Write the plan of the week into my notes");
+        s.chat.press();
+        if (steady) s.begins();
+        s.chat.mute();
+        s.chat.mute();
+        expect([steady, s.state()]).toEqual([steady, "thinking"]);
+        s.clear();
+        await s.understands("");
+        expect([steady, s.log, s.state()]).toEqual([steady, ["listen"], "listening"]);
+        s.chat.end();
+      }
+    });
+
+    it("says that it is off when the answer was over while the microphone was asked for, and doesn't go on thinking", async () => {
+      const s = scene();
+      await s.chat.start();
+      await s.say("What is left?");
+      s.answer({ text: "Two tasks are left. The" });
+      s.mouth().onStart();
+      s.chat.press();
+      s.chat.mute();
+      let given = () => {};
+      s.ear.open.mockImplementationOnce(() => new Promise<void>((resolve) => (given = resolve)));
+      s.chat.mute();
+      s.answer({ text: "Two tasks are left. The first is due.", done: true });
+      expect([s.state(), s.chat.shown().since]).toEqual(["thinking", null]);
+      s.chat.mute();
+      expect([s.state(), s.chat.shown().muted]).toEqual(["muted", true]);
+      s.clear();
+      given();
+      await settle();
+      expect([s.log, s.state()]).toEqual([["rest"], "muted"]);
+      s.chat.end();
+    });
+
+    it("deals with what was said during the work once that is over, like with anything said then, and keeps nothing back", async () => {
       const left: string[] = [];
       const s = scene({ onLeft: (words) => left.push(words) });
       await s.chat.start();
@@ -839,66 +910,121 @@ describe("the voice chat", () => {
       await s.say("Put milk on the list");
       s.mouth().onQuiet!();
       s.begins();
-      s.events().heard!("And eggs");
+      s.clear();
       s.chat.mute();
+      // The answer is there before that is understood: it is told after it.
       s.answer({ text: "It is there.", done: true });
+      await s.understands("And eggs");
+      expect([s.log, s.chat.shown().waiting]).toEqual([["finish", "rest", "read It is there.", "end of text"], ["Put milk on the list", "And eggs"]]);
       s.mouth().onDone();
-      // What waits goes by itself, and not the half sentence.
-      expect([s.log.at(-1), s.chat.shown().held]).toEqual(["ask Put milk on the list (said before)", "And eggs"]);
-      s.answer({ text: "It is on the list.", done: true });
-      s.mouth().onDone();
+      expect([s.log.at(-1), s.chat.shown().waiting]).toEqual(["ask Put milk on the list\nAnd eggs (said before)", []]);
+      // "Cancel" ends the work with the microphone off as well.
       s.chat.mute();
       await settle();
-      await s.say("What is left?");
-      expect([s.log.at(-1), s.chat.shown().held]).toEqual(["ask What is left?", "And eggs"]);
-      s.chat.press();
       s.begins();
-      s.events().heard!("and bread");
       s.chat.mute();
-      expect(s.chat.shown().held).toBe("And eggs and bread");
+      s.clear();
+      await s.understands("Cancel");
+      expect(s.log).toEqual(["stop answer", says("ai.voice.cancelled")]);
       s.chat.end();
-      expect(left).toEqual(["And eggs and bread"]);
+      expect(left).toEqual([]);
     });
 
-    it("loses nothing that is just being understood or said when the half sentence is sent", async () => {
+    it("sends what was said once when it is turned off and on again at once, and then listens anew", async () => {
       const s = scene();
       await s.chat.start();
       s.begins();
-      s.events().heard!("Put milk on");
+      s.clear();
       s.chat.mute();
       s.chat.mute();
       await settle();
-      s.begins();
-      s.events().over!();
-      s.clear();
-      s.chat.release(true);
-      expect([s.log, s.chat.shown()]).toEqual([[], expect.objectContaining({ held: "", waiting: ["Put milk on"] })]);
-      await s.say("the list for Friday");
-      expect(s.log).toEqual(["ask Put milk on\nthe list for Friday (said before)"]);
+      // It isn't forgotten for it, nor is anybody listened to before it is understood.
+      expect([s.log, s.chat.shown()]).toEqual([["finish", "rest"], expect.objectContaining({ state: "thinking", muted: false })]);
+      await s.understands("Put milk on the list");
+      expect([s.log.slice(2), s.state(), s.ear.open.mock.calls.length]).toEqual([["ask Put milk on the list", "listen"], "listening", 2]);
+      // What they go on to say comes after it.
+      await s.say("And eggs");
+      expect([s.log.slice(4), s.chat.shown().waiting]).toEqual([[says("ai.voice.later")], ["And eggs"]]);
       s.chat.end();
     });
 
-    it("still tells the answer when the half sentence is sent while the microphone can't be had", async () => {
+    it("loses nothing of what is being understood when something else still waits as it is turned on again", async () => {
+      let free = false;
+      const s = scene({ free: () => free });
+      await s.chat.start();
+      await s.say("Put milk on the list");
+      s.taken({ busy: true });
+      await settle();
+      s.mouth().onDone();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect([s.state(), s.chat.shown().waiting]).toEqual(["listening", ["Put milk on the list"]]);
+      s.begins();
+      s.chat.mute();
+      free = true;
+      s.clear();
+      s.chat.mute();
+      await settle();
+      expect(s.log).toEqual([]);
+      await s.understands("And eggs");
+      expect(s.log).toEqual(["ask Put milk on the list\nAnd eggs (said before)", "listen"]);
+      // Busy again: they are still listened to, and the window says so.
+      free = false;
+      s.taken({ busy: true });
+      await settle();
+      expect([s.log.length, s.state(), s.chat.shown().waiting]).toEqual([2, "listening", ["Put milk on the list\nAnd eggs"]]);
+      s.chat.end();
+    });
+
+    it("still tells the answer when it is turned on again and can't be had", async () => {
       const s = scene();
       await s.chat.start();
       await s.say("Write the plan of the week into my notes");
       s.chat.press();
       s.begins();
-      s.events().heard!("Put milk on the list");
       s.chat.mute();
       s.ear.open.mockRejectedValueOnce(new EarError("busy"));
       s.chat.mute();
-      await settle();
-      expect([s.state(), s.chat.shown().problem]).toEqual(["thinking", expect.stringContaining("can't be used")]);
       s.clear();
-      s.chat.release(true);
+      await s.understands("Put milk on the list");
       s.mouth().onStart();
       s.mouth().onQuiet!();
-      expect([s.log, s.state(), s.chat.shown().since]).toEqual([[says("ai.voice.later"), "silent"], "thinking", expect.any(Number)]);
+      await settle();
+      expect([s.log, s.state(), s.chat.shown().problem, s.chat.shown().since]).toEqual([[says("ai.voice.later"), "silent", "rest"], "thinking", expect.stringContaining("can't be used"), expect.any(Number)]);
       s.answer({ text: "It is there.", done: true });
       expect(s.log.slice(-2)).toEqual(["read It is there.", "end of text"]);
       s.mouth().onDone();
       expect(s.log.at(-1)).toBe("ask Put milk on the list (said before)");
+      s.chat.end();
+    });
+
+    it("takes a yes and a no as after a pause, and keeps a recording that the service doesn't take", async () => {
+      const apply = vi.fn(async (_agreed: boolean) => ["Done."]);
+      const s = scene({ apply });
+      await s.chat.start();
+      await s.say("Put milk on the list");
+      s.answer({ text: "I can add milk.", done: true, changes: 1, byWord: true });
+      s.mouth().onDone();
+      await vi.advanceTimersByTimeAsync(3000);
+      s.begins();
+      s.chat.mute();
+      await s.understands("Yes");
+      expect([apply.mock.calls, s.log.at(-2)]).toEqual([[[true]], "read Done."]);
+      s.mouth().onDone();
+      expect(s.state()).toBe("muted");
+
+      s.chat.mute();
+      await settle();
+      s.begins();
+      s.chat.mute();
+      // The service names a time: that stays in sight, whatever is pressed.
+      s.chat.waitsFor(20);
+      const { note } = s.chat.shown();
+      s.chat.mute();
+      s.chat.mute();
+      expect([note, s.chat.shown().note]).toEqual([expect.stringContaining("20 s"), note]);
+      s.chat.waitsFor(null);
+      await s.fail(new Error("No answer."));
+      expect(s.chat.shown()).toMatchObject({ state: "muted", problem: "No answer." });
       s.chat.end();
     });
 
@@ -909,7 +1035,7 @@ describe("the voice chat", () => {
       s.events().over!();
       s.clear();
       s.chat.mute();
-      expect([s.log, s.chat.shown().held]).toEqual([["rest"], ""]);
+      expect([s.log, s.state()]).toEqual([["rest"], "thinking"]);
       await s.say("What is left?");
       expect(s.log).toEqual(["rest", "ask What is left?"]);
       s.chat.end();
@@ -3620,7 +3746,7 @@ describe("the microphone and the speech service", () => {
     await v.shows([asks, pool({ pending: true, activity: [{ kind: "web", state: "running" }] })]);
     await v.shows([asks, pool({ content: "The pool opens at nine. It closes at eight.", activity: [{ kind: "web", state: "done" }] })]);
     expect(v.spoken.slice(1)).toEqual(["Okay.", "I'm looking it up on the web.", "The pool opens at nine.", "It closes at eight."]);
-    expect([v.state(), hint()]).toEqual(["listening", "Say something. It is sent when you pause."]);
+    expect([v.state(), hint()]).toEqual(["listening", "Say something. To send it, pause or turn the microphone off."]);
     await v.leave();
   });
 
@@ -3794,7 +3920,7 @@ describe("the microphone and the speech service", () => {
       expect(sent).toEqual([["c1", [["p1", "r-p1"], ["p2", "r-p2"]], true]]);
       expect(v.c.asked).toEqual(["Put milk and eggs on the list"]);
       expect(v.spoken.slice(3)).toEqual(["Done.", "Say “undo” to take it back."]);
-      expect([v.state(), hint()]).toEqual(["listening", "Say something. It is sent when you pause."]);
+      expect([v.state(), hint()]).toEqual(["listening", "Say something. To send it, pause or turn the microphone off."]);
       // Once more: they are made, and no model is asked for them again.
       await v.pass(2000);
       await v.say("Apply it");
@@ -4430,6 +4556,23 @@ describe("the microphone and the speech service", () => {
     await v.leave();
   });
 
+  it("answers who turns the microphone off right after the last word, and says nothing of anything lost", async () => {
+    const v = await talk();
+    answersPool(v);
+    v.c.words = "When does the pool open?";
+    level = 0.2;
+    await v.pass(500);
+    await act(async () => void (pressNode(v.box.querySelector("[data-voice-mute]")!), await settle()));
+    // It is being understood, and nothing more is heard.
+    expect([v.state(), v.box.querySelector("[data-voice-microphone]")!.textContent, tracks[0]!.enabled]).toEqual(["thinking", "Microphone off", false]);
+    await v.pass(150);
+    expect([v.c.asked, v.box.querySelector("[data-voice-note]")!.textContent, v.box.querySelectorAll("button").map((b) => b.textContent).filter((text) => text === "Send" || text === "Discard")]).toEqual([["When does the pool open?"], "", []]);
+    await v.shows([asks, pool({ content: "The pool opens at nine." })]);
+    expect([v.spoken, v.state(), v.box.querySelector("[data-voice-hint]")!.textContent]).toEqual([["The pool opens at nine."], "muted", "I can't hear you until you turn the microphone on again."]);
+    await v.leave();
+    expect(v.c.left).toEqual([]);
+  });
+
   it("turns the microphone off and on with M where nothing is typed or chosen", async () => {
     const v = await talk();
     const window = () => propsOf(v.box.querySelector("[data-voice-chat]")!);
@@ -4842,6 +4985,28 @@ describe("the browser's own recognition", () => {
     ear.rest();
     expect([made[2]!.aborted, made[2]!.onresult]).toEqual([true, null]);
     ear.close();
+  });
+
+  it("is told to stop when the microphone is turned off, and what it makes of the last words is sent, also where it had told of none", async () => {
+    for (const [before, after, asks] of [["What is", "What is left?", ["What is left?"]], ["", "Yes", ["Yes"]], ["", "", []], ["What is left", null, ["What is left"]]] as const) {
+      browser();
+      const ear = recognitionEar({ seconds: 60 });
+      const asked: string[] = [];
+      const chat = createVoiceChat({ ear, mouth: () => ({ add: () => {}, end: () => {}, stop: () => {}, hold: () => {}, go: () => {}, saying: () => ({ now: "", around: "" }) }), ready: () => true, ask: async (question) => (asked.push(question), true), stopAnswer: () => {}, describe: String });
+      await chat.start();
+      const stop = (made[0]!.stop = vi.fn());
+      if (before) made[0]!.hear(before);
+      chat.mute();
+      expect([before, chat.shown().state, stop.mock.calls.length, made[0]!.aborted]).toEqual([before, "thinking", 1, false]);
+      // Turned on again at once, it takes the words of nobody twice.
+      if (after === "Yes") chat.mute();
+      if (after) made[0]!.hear(after);
+      // A browser may say nothing of its end: what it had told of is all there is then.
+      if (after !== null) made[0]!.onend!();
+      await vi.advanceTimersByTimeAsync(1600);
+      expect([asked, made.length, chat.shown().state]).toEqual([asks, after === "Yes" ? 2 : 1, after === "Yes" ? "listening" : asks.length ? "thinking" : "muted"]);
+      chat.end();
+    }
   });
 
   it("counts the pause from the last word, and not from when the browser is sure of it, and waits for nothing more then", async () => {

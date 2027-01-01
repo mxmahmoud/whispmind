@@ -3,6 +3,15 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
+## [6.7.1] - 2027-01-02
+
+Avant la mise à jour, sauvegardez comme toujours le dossier de données ; ensuite, rechargez tous les onglets ouverts.
+
+### Fixed
+
+- Chat vocal : quand vous coupez le microphone juste après avoir parlé, ce que vous avez dit reçoit une réponse
+  ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
+
 ## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0 porte sur un chat vocal qui répond plus tôt et que vous pouvez interrompre en parlant, et sur les

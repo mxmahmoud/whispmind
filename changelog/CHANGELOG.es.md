@@ -3,6 +3,16 @@
 Traducción de las notas de versión de [CHANGELOG.md](../CHANGELOG.md), mostrada en la ventana «Novedades de Whispmind»
 tras una actualización. Una versión que falta aquí se muestra en inglés.
 
+## [6.7.1] - 2027-01-02
+
+Antes de actualizar, haz como siempre una copia de seguridad de la carpeta de datos; después, recarga todas las pestañas
+abiertas.
+
+### Fixed
+
+- Chat de voz: cuando apagas el micrófono justo después de hablar, lo que has dicho recibe respuesta
+  ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
+
 ## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0 trata de un chat de voz que responde antes y que puedes interrumpir hablando, y de los agentes de IA
