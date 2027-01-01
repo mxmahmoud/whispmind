@@ -65,6 +65,19 @@ describe("pages to pick", () => {
     }
   });
 
+  it("show their titles on one line, without signs that nobody sees or that turn them", async () => {
+    const above = await boris.createPage(hotel, "Prices\u202e\n2027");
+    await boris.createPage(hotel, "gpj.\u202eyaler\u202c \u001b[2KBreak\u200bfast\r\nat eight", above);
+    await boris.createPage(hotel, "\u200b\u2060 ");
+    for (const { client } of await bothClients(base, await newToken())) {
+      const { resources } = await client.listResources();
+      expect(resources.map(({ name, title, description }) => [name, title, description])).toEqual([
+        ["gpj.yaler [2KBreakfast at eight", "gpj.yaler [2KBreakfast at eight", "Prices 2027"],
+        ["Prices 2027", "Prices 2027", undefined],
+      ]);
+    }
+  });
+
   it("are a hundred, and fifty databases, all at once", async () => {
     const now = Date.now();
     const many = (kind: "page" | "database", count: number) =>

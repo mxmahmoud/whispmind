@@ -1,5 +1,6 @@
 import { type McpServer, ProtocolError, ProtocolErrorCode, ResourceNotFoundError, ResourceTemplate } from "@modelcontextprotocol/server";
 import { foldText, type SearchResult } from "@whispmind/shared";
+import { INVISIBLE } from "./ai-web.js";
 import type { Call } from "./mcp.js";
 
 /** How many pages a search gives at once (routes/search.ts). */
@@ -17,6 +18,9 @@ function label({ id, title }: { id: string; title: string }): string {
   return words ? `${words}-${id}` : id;
 }
 
+/** A title as it stands in a client's list, perhaps in a terminal: on one line, without signs that nobody sees or that turn the direction. */
+const shown = (title: string) => title.replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+
 /**
  * Pages to pick in a client, as with @ in Claude Code: those changed last in a list, any other by the words of its title. All of it goes
  * through the search and the reading of the tools (`read`), and so reaches what they reach. Nobody is told of a change. The list has no
@@ -25,7 +29,7 @@ function label({ id, title }: { id: string; title: string }): string {
 export function offerPages(server: McpServer, call: Call, read: (pageId: string) => Promise<string>) {
   const search = async (query: Record<string, string>) => (await call<{ results: SearchResult[] }>("GET", `/search?${new URLSearchParams({ limit: String(AT_ONCE), ...query })}`)).results;
   /** Those changed last that have a name to be picked by. */
-  const latest = async (kind: "page" | "database", offset = 0) => (await search({ kind, offset: String(offset) })).filter(({ title }) => title.trim());
+  const latest = async (kind: "page" | "database", offset = 0) => (await search({ kind, offset: String(offset) })).filter(({ title }) => shown(title));
   server.registerResource(
     "page",
     new ResourceTemplate("whispmind://page/{id}", {
@@ -34,10 +38,10 @@ export function offerPages(server: McpServer, call: Call, read: (pageId: string)
         return {
           resources: found.map((page) => ({
             uri: `whispmind://page/${encodeURIComponent(label(page))}`,
-            name: page.title,
-            title: page.title,
+            name: shown(page.title),
+            title: shown(page.title),
             // Said also when there is nothing above it: otherwise each would get the description of the template.
-            description: page.path.length ? page.path.join(" / ") : undefined,
+            description: page.path.length ? page.path.map(shown).join(" / ") : undefined,
             annotations: { lastModified: page.updatedAt },
           })),
         };
