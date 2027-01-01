@@ -1201,12 +1201,14 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   // --- Rows ---
 
+  const rowsIn = (databaseId: string) => and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
+
   /** Renumbers the rows of a database so that `rowId` comes right after `after` (null: first). */
   function placeRow(tx: DbLike, databaseId: string, rowId: string, after: string | null) {
     const rows = tx
       .select({ id: pages.id, position: pages.position, createdAt: pages.createdAt })
       .from(pages)
-      .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt)))
+      .where(rowsIn(databaseId))
       .all()
       .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
     const moved = rows.find((r) => r.id === rowId);
@@ -1337,6 +1339,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     }
     const { values, title } = validateValues(db, properties, null, input.values);
     checkRoleLinks(db, database.id, properties, null, values);
+    // Asked before the row is there: refused only when it is placed, it would stay, and come twice with the next try.
+    if (input.after && !db.select({ id: pages.id }).from(pages).where(and(rowsIn(database.id), eq(pages.id, input.after))).get()) throw new HttpError(400, "unknown_row", t("error.rowNotInDatabase"));
     const position = nextPosition(db, database.workspaceId, database.id);
     // Without a choice, new rows start from the database's default template.
     const templateId = input.templateId === undefined ? database.defaultTemplateId : input.templateId;

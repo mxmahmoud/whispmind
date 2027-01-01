@@ -346,7 +346,7 @@ changes nothing of what the token may do.
 | `describe_format` | All that the larger settings of other tools take, with examples: of a view, a widget, a property and an automation, and the blocks that Markdown can't write (columns, a countdown, a habit tracker, a button with a form…). Only for connections that write. |
 | `create_database_export` | A short-lived, single-use download URL for one database: as CSV for a spreadsheet or as JSON, all of it or one view, or as a lossless export (schema, views, constraints, rows, relations by id, file references). Available to read-only tokens. |
 | `import_database` | Adds the rows of a CSV file to a database, or imports a lossless export, uploaded with `create_upload_url`, as a new one; `dryRun` only reports. See [CSV files](#csv-files). |
-| `add_database_row`, `update_database_row` | Adds a row (with its page content, as Markdown or as the editor's JSON), or changes cells and says what they held before. |
+| `add_database_row`, `update_database_row` | Adds a row (with its page content, as Markdown or as the editor's JSON; `afterRowId` says after which row of the manual order), or changes cells and says what they held before. |
 | `duplicate_database_row`, `move_database_row` | Copies a row right after it, or changes its place in the manual order. |
 | `list_row_templates`, `create_row_template`, `set_default_row_template` | The row templates of a database (the list also for read-only tokens): makes an empty one, to be filled like a row, and chooses the one new rows start from. |
 | `reorder_database_properties`, `reorder_database_views` | Puts all columns, or all views of a database, in a new order at once. |

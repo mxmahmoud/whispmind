@@ -2972,13 +2972,15 @@ function buildServer(
         markdown: markdown.optional(),
         content: editorContent.optional(),
         today: today.optional(),
+        afterRowId: z.string().min(1).max(64).nullable().optional().describe("The row it comes right after in the manual order; null for the first place. The last by default."),
       },
       annotations: write,
     },
-    async ({ databaseId, values, today, ...content }) => {
+    async ({ databaseId, values, today, afterRowId, ...content }) => {
       const { row, templateLeftOut } = await call<{ row: { id: string }; templateLeftOut?: boolean }>("POST", `/databases/${encodeURIComponent(databaseId)}/rows`, {
         values,
         ...(today ? { today } : {}),
+        ...(afterRowId !== undefined ? { after: afterRowId } : {}),
         ...sentContent(content),
       });
       return answer({ id: row.id, created: true, url: urlOf(row.id), ...(templateLeftOut ? { templateLeftOut } : {}), ...noted(content) });
