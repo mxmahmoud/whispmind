@@ -105,6 +105,28 @@ describe("blocks indented under another one", () => {
       expect(file.pages[0].content).toEqual(OUTLINE);
     });
 
+    it("stay whole when the section before them is rewritten, and a heading among them isn't taken alone", async () => {
+      const part = (title: string) => ({ ...heading(title), content: [{ type: "text", text: title }] });
+      const under = nested(part("Brakes"), p("Disc"));
+      const among = nested(p("See also"), { ...part("Lights"), attrs: { level: 1 } });
+      const write = async (...content: ProseMirrorNode[]) => expect((await boris.put(`/api/pages/${page}/content`, { content: { type: "doc", content } })).statusCode).toBe(200);
+      const rewrite = (title: string, more: object = {}) => boris.put(`/api/pages/${page}/section`, { heading: title, markdown: "New", ...more });
+      await write(part("Wheels"), p("Four"), under, p("Pads"), among, p("End"));
+      for (const keep of [false, true]) {
+        const res = await rewrite("Wheels", { keep, confirmLoss: true });
+        expect(res.json(), res.body).toMatchObject({ replacedBlocks: 1, insertedBlocks: 1 });
+        expect(stored(page).content).toEqual([part("Wheels"), p("New"), under, p("Pads"), among, p("End")]);
+      }
+      expect((await boris.get(`/api/pages/${page}/content?section=Wheels`)).json().markdown).toBe("New");
+      const refused = await rewrite("Brakes");
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().message).toContain("indented under it");
+      // One of a lower level is part of the section, as it is where it stands by itself.
+      await write(part("Wheels"), nested({ ...part("Tyres"), attrs: { level: 3 } }, p("Winter")), part("Brakes"));
+      expect((await rewrite("Wheels")).json()).toMatchObject({ replacedBlocks: 1 });
+      expect(stored(page).content).toEqual([part("Wheels"), p("New"), part("Brakes")]);
+    });
+
     it("come back with an older version of the page, all of it or that one block", async () => {
       await boris.put(`/api/pages/${page}/content`, { content: { type: "doc", content: [p("End")] } });
       const versions = (await boris.get(`/api/pages/${page}/history`)).json().versions as { id: string }[];

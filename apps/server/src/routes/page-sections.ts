@@ -29,6 +29,11 @@ const plainText = (node: ProseMirrorNode, dates = true): string =>
 /** A heading as it is asked for, with its dates as words, also when they are sent as they stand in the Markdown. */
 const asWords = (heading: string) => heading.replace(/\[[^[\]]*\]\(date:([\dT:-]+)\)/g, (_, date: string) => dateWords(date));
 
+const isHeading = (node: ProseMirrorNode | undefined) => node?.type === "heading";
+/** Whether a block is a heading that ends a section of this level, or holds one among its indented blocks, which stays whole then. */
+const ends = (node: ProseMirrorNode, level: number): boolean =>
+  node.type === "nestedBlock" ? (node.content ?? []).some((child) => ends(child, level)) : isHeading(node) && Number(node.attrs?.level ?? 1) <= level;
+
 /** How many headings a refusal names. */
 const HEADINGS_TOLD = 50;
 
@@ -36,19 +41,22 @@ const HEADINGS_TOLD = 50;
 export function sectionRange(doc: ProseMirrorNode, heading: string): { from: number; to: number } {
   const blocks = doc.content ?? [];
   const named = asWords(heading);
-  const found = (dates: boolean) => blocks.flatMap((node, index) => (node.type === "heading" && plainText(node, dates).trim() === named ? [index] : []));
+  const found = (dates: boolean) => blocks.flatMap((node, index) => (isHeading(node) && plainText(node, dates).trim() === named ? [index] : []));
   let matches = found(true);
   // Before 6.7.0 a date in a heading was passed over, and such a call goes on working.
   if (!matches.length) matches = found(false);
   if (!matches.length) {
-    const headings = blocks.filter((node) => node.type === "heading");
+    // Read, it looks like any other, but the blocks under it are in one block with it.
+    if (blocks.some(({ type, content }) => type === "nestedBlock" && isHeading(content?.[0]) && plainText(content![0]!).trim() === named))
+      throw invalid("This heading has blocks indented under it and can't be taken alone: use the whole page, or have somebody move them out first.");
+    const headings = blocks.filter(isHeading);
     throw new HttpError(404, "section_not_found", "No top-level heading has this exact text.", { headings: headings.slice(0, HEADINGS_TOLD).map((node) => plainText(node).trim().slice(0, HEADING_MAX)), total: headings.length });
   }
   if (matches.length > 1) throw invalid("Several top-level headings have this text; make it unique first.");
   const start = matches[0]!;
   const level = Number(blocks[start]!.attrs?.level ?? 1);
   let end = start + 1;
-  while (end < blocks.length && !(blocks[end]!.type === "heading" && Number(blocks[end]!.attrs?.level ?? 1) <= level)) end++;
+  while (end < blocks.length && !ends(blocks[end]!, level)) end++;
   return { from: start + 1, to: end };
 }
 
