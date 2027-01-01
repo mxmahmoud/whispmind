@@ -663,6 +663,14 @@ describe("the voice chat, interrupted by speaking", () => {
     }
   });
 
+  it("takes \"search the web\", said over anything else, for a question, and for no yes to what was asked before", async () => {
+    const s = await reading();
+    await s.loud(250);
+    await s.understood("Search the web.");
+    expect(s.log.slice(3)).toEqual(["silent", "ask Search the web. (said before)"]);
+    s.chat.end();
+  });
+
   it("asks for the web sentence by sentence, in every language, and in one where nobody can speak over it", async () => {
     for (const language of LOCALES)
       for (const words of ["Dr. No? {words} $& 2.5", null]) {

@@ -590,7 +590,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const said = heard || (no ? text : "");
     // They didn't let it ask to the end. That is enough for a no, and for nothing else, also not for "search it": it may have heard itself.
     if (!said || (asking && consentWords(said, spokenIn) === "yes")) return readOn(true);
-    // And a yes said later is none to that question.
+    // Where it asks nothing, "search the web" is a question of its own, and no yes to what stands in the conversation from before.
+    unvoiced ||= !asking && consentWords(said, spokenIn) === "yes";
+    // And a yes said later is none to the question that was cut off.
     const refuses = shallI && no;
     silence();
     offered = refuses && !early;
