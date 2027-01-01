@@ -17,7 +17,6 @@ import { EditedWords } from "./EditedAt";
 import { FontTiles } from "./FontPicker";
 import { OwnWordsItem, useOutsideMarks } from "./OwnWords";
 import { printKeys } from "../lib/hotkeys";
-import { controlKey } from "../lib/keys";
 import { SyncWords } from "./SyncStatus";
 
 /** What a narrow header leaves out, by the name each part of it has in `data-or-in-menu`. */
