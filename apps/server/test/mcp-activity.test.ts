@@ -143,6 +143,10 @@ it("holds a line for each change that a tool makes", async () => {
   const uploaded = await (await send((await call("create_upload_url", { pageId: page })).url, zip, "tasks.zip")).json() as { attachment: { id: string } };
   await change("import_database", { attachmentId: uploaded.attachment.id, spaceId: space });
 
+  await change("set_database_structure", { databaseId, subItems: true }, databaseId);
+  const { id: weekly } = await change("create_row_template", { databaseId, title: "Weekly" });
+  await change("set_template_schedule", { templateId: weekly, rule: { frequency: "weekly", weekdays: ["monday"], timeZone: "Europe/Berlin" } }, weekly);
+
   // To-dos, reminders and comments.
   const { pageId: about } = await change("add_reminder", { text: "Call the plumber", at: "2099-01-15T09:00", timeZone: "Europe/Berlin" });
   expect((await activity())[0]).toMatchObject({ action: "reminder.add", pageId: about });

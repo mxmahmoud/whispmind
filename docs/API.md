@@ -293,7 +293,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `POST /api/databases/:id/properties/:propId/restore` | Puts back the latest snapshot (type, options, cells, and the view conditions the conversion adapted that nobody changed since). `409` when the type or options changed since (a new order of the same options does not count), or rows were filled in after the conversion (`{ "confirm": true }` clears them). |
 | `POST /api/databases/:id/properties/:propId/merge-options` | `{ "from": [option], "into": option }` on a select or multi-select, each option an id or a name (case and accents ignored; a name shared by several options is refused, an unknown one is refused with the available options): moves the cells, removes the merged options and rewrites the views' filters, conditions and collapsed groups that named them, the conditions of its form, and what automations say of them: the `to` of the trigger, the conditions, `each` and `marks`; rows that wait for an OK get the target too. `409` while a formula or rollup reads the property and rows use a merged option. |
 | `DELETE /api/databases/:id/properties/:propId` | Removes a property and its values in every row. The tool `delete_database_property` does it with checks before. |
-| `PUT /api/databases/:id/structure` | Enables/disables native subitems or dependencies. |
+| `PUT /api/databases/:id/structure` | Turns sub-items or dependencies on or off: `{ "subItems"?, "dependencies"? }`, each true or false. Off deletes their two columns with all links in them; with `?guard=removal`, as the tool `set_database_structure` asks for it, that is refused with `409 values_present` and the number of rows until `&confirm=true` is added, and with `409 property_in_use` while a calculation reads one of them. |
 | `POST /api/databases/:id/templates` | Creates an empty row template. |
 | `PUT /api/databases/:id/default-template` | Sets/clears the default row template. |
 | `POST /api/databases/:id/views` | Creates a native view. |
@@ -848,6 +848,7 @@ template's title and the day ("Weekly review — 2 Nov 2026").
 
 | Request | What it does |
 | --- | --- |
+| `GET /api/pages/recurrences` | `{ "recurrences": [ … ] }`: the schedules of all templates you can read, each with its `templateId`. |
 | `GET /api/pages/:id/recurrence` | The template's schedule, with `nextRunAt`, `lastRunAt` and `lastError`; null if it doesn't repeat. |
 | `PUT /api/pages/:id/recurrence` | Sets it (see below). |
 | `DELETE /api/pages/:id/recurrence` | Stops it. |
@@ -858,7 +859,7 @@ The body: `{ "frequency": "daily" | "weekly" | "monthly", "interval": 1, "weekda
 The app's Quarterly and Yearly choices are monthly schedules with an `interval` of 3 or 12, counted from the month of
 `startDate`; Yearly takes the day of `startDate` as `monthDay`.
 A page template needs `parentId`, the page the new pages go in; a row template can give `dateProperty`, a date
-column that gets the day of each run. While `enabled`, it answers 400 `template_editors` when somebody may edit the
+column (id or name) that gets the day of each run. While `enabled`, it answers 400 `template_editors` when somebody may edit the
 template, a page above it or one below, who can't edit the place its copies go to. A schedule for which this becomes so
 later makes nothing, and says why in `lastError`. One saved with a token makes its pages only within the token's spaces, and
 the automations they bring keep to them too, until it is saved again in the app. Only the person who last saved the schedule reads there why a run

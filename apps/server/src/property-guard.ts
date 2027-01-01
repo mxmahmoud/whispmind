@@ -91,12 +91,14 @@ export function propertyDependents(db: Db, databaseId: string, prop: DatabasePro
   return out;
 }
 
+const isHeld = (v: unknown): boolean => v !== null && v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length);
+
 /** Rows holding a value for `prop` (restricted to `optionIds` when given). */
 export function rowsWithValues(db: Db, databaseId: string, prop: DatabaseProperty, optionIds?: Set<string>): number {
   let count = 0;
   for (const row of listRowPages(db, databaseId)) {
     const v = (row.props as Record<string, unknown> | null)?.[prop.id];
-    if (v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length)) continue;
+    if (!isHeld(v)) continue;
     if (optionIds && !(Array.isArray(v) ? v : [v]).some((x) => typeof x === "string" && optionIds.has(x))) continue;
     count++;
   }
@@ -122,5 +124,18 @@ export function assertRemovable(db: Db, userId: string, databaseId: string, prop
   }
   if (count && !guard.confirm) {
     throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} values that would be erased. Repeat with confirm: true to remove them.`);
+  }
+}
+
+/**
+ * Refuses a guarded removal of the columns of sub-items or dependencies (`pair`) while calculations depend on one of them, or while
+ * rows are linked by them without confirmation.
+ */
+export function assertStructureRemovable(db: Db, userId: string, databaseId: string, pair: DatabaseProperty[], guard: RemovalGuard) {
+  for (const prop of pair) assertRemovable(db, userId, databaseId, prop, { confirm: true });
+  const count = listRowPages(db, databaseId).filter((row) => pair.some((prop) => isHeld((row.props as Record<string, unknown> | null)?.[prop.id]))).length;
+  if (count && !guard.confirm) {
+    const names = pair.map(({ name }) => `"${name}"`).join(" and ");
+    throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} links in ${names} that would be erased for good. Repeat with confirm: true to remove them.`);
   }
 }

@@ -70,7 +70,7 @@ describe("clients of the older versions", () => {
     const sent: Sent[] = [];
     const client = await oldClient(await token(false), sent, version);
     expect(client.getServerVersion()).toMatchObject({ name: "whispmind" });
-    expect((await client.listTools()).tools).toHaveLength(88);
+    expect((await client.listTools()).tools).toHaveLength(90);
     const made = (await client.callTool({ name: "create_page", arguments: { spaceId: personal, title: "Rooms" } })) as { content: { text: string }[] };
     const { id } = JSON.parse(made.content[0]!.text) as { id: string };
     const read = (await client.callTool({ name: "read_page", arguments: { pageId: id } })) as { content: { text: string }[] };
@@ -113,7 +113,7 @@ describe("clients of version 2026-07-28", () => {
     const client = await newClient(await token(false), sent);
     expect(client.getServerVersion()).toMatchObject({ name: "whispmind" });
     expect(client.getInstructions()).toContain("Search first");
-    expect((await client.listTools()).tools).toHaveLength(88);
+    expect((await client.listTools()).tools).toHaveLength(90);
     const made = (await client.callTool({ name: "create_page", arguments: { spaceId: personal, title: "Rooms" } })) as { content: { text: string }[] };
     expect(JSON.parse(made.content[0]!.text)).toMatchObject({ created: true });
     expect(sent.map((one) => one.method)).toEqual(["server/discover", "tools/list", "tools/call"]);

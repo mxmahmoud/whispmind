@@ -223,8 +223,10 @@ describe("MCP server", () => {
       "convert_database_property",
       "restore_database_property_snapshot",
       "merge_select_options",
+      "set_database_structure",
       "set_database_unique_constraints",
       "create_database_automation",
+      "set_template_schedule",
       "import_database",
       "update_database_automation",
       "delete_database_automation",
@@ -520,7 +522,7 @@ describe("MCP server", () => {
       const client = await connect(await token([personal], readOnly));
       try {
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(readOnly ? 27 : imageImports ? 89 : 88);
+        expect(tools).toHaveLength(readOnly ? 27 : imageImports ? 91 : 90);
         for (const tool of tools) checkPatterns(tool.inputSchema, tool.name);
         for (const name of ["read_page", "query_database"]) {
           const schema = tools.find(t => t.name === name)!.inputSchema;

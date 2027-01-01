@@ -1,13 +1,13 @@
 import type { FastifyInstance } from "fastify";
-import { and, eq, isNotNull, lte } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 import { atLeast, dayIn, intlLocale, nextOccurrence, recurrenceInput, t, tIn, type Locale, type Recurrence, type RecurrenceRule } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { recurrences, users } from "./db/schema.js";
+import { pages, recurrences, users } from "./db/schema.js";
 import { withinSpaces } from "./api-tokens.js";
 import { mayStillEnter } from "./guests.js";
 import { getPageMeta } from "./pages.js";
 import { addNotification } from "./notifications.js";
-import { getPageRole } from "./permissions.js";
+import { getPageRole, pageReader } from "./permissions.js";
 import { whyNotCopied } from "./templates.js";
 import { ACT_AS_HEADER, INTERNAL_HEADER, INTERNAL_SECRET } from "./internal.js";
 import { originHeader } from "./origin.js";
@@ -170,6 +170,19 @@ export function createRecurrences(app: FastifyInstance) {
 }
 
 export type Recurrences = ReturnType<typeof createRecurrences>;
+
+/** The schedules of all templates this person can read. */
+export function listRecurrences(db: Db, viewerId: string): Recurrence[] {
+  const reader = pageReader(db, viewerId);
+  return db
+    .select({ recurrence: recurrences })
+    .from(recurrences)
+    .innerJoin(pages, eq(pages.id, recurrences.templateId))
+    .where(and(eq(pages.template, true), isNull(pages.deletedAt)))
+    .all()
+    .filter(({ recurrence }) => reader.role(recurrence.templateId))
+    .map(({ recurrence }) => toRecurrence(recurrence, viewerId));
+}
 
 export function getRecurrence(db: Db, templateId: string, viewerId: string): Recurrence | null {
   const row = db.select().from(recurrences).where(eq(recurrences.templateId, templateId)).get();

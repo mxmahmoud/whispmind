@@ -15,14 +15,14 @@ export const GROUP_TOOLS: Readonly<Record<ToolGroup, readonly string[]>> = {
   databases: [
     "create_database", "get_database_schema", "create_database_property", "update_database_property", "delete_database_property", "convert_database_property", "restore_database_property_snapshot",
     "merge_select_options", "set_database_unique_constraints", "reorder_database_properties", "list_database_views", "create_database_view", "update_database_view", "delete_database_view", "reorder_database_views",
-    "list_row_templates", "create_row_template", "set_default_row_template",
+    "list_row_templates", "create_row_template", "set_default_row_template", "set_database_structure",
   ],
   dashboards: [
     "list_dashboard_widgets", "create_dashboard_widget", "update_dashboard_widget", "list_dashboard_layout", "create_dashboard_column_group", "resize_dashboard_column_group", "delete_page_block",
     "list_database_charts", "append_database_chart", "list_linked_database_views", "create_linked_database_view", "add_linked_database_view", "update_linked_database_view",
     "create_map_block", "update_map_block", "get_database_schema", "list_database_views",
   ],
-  routines: ["list_database_automations", "create_database_automation", "update_database_automation", "delete_database_automation", "get_database_schema", "list_database_views"],
+  routines: ["list_database_automations", "create_database_automation", "update_database_automation", "delete_database_automation", "set_template_schedule", "list_templates", "list_row_templates", "get_database_schema", "list_database_views"],
   bulk: [
     "add_database_rows", "update_database_rows", "upsert_database_rows", "issue_bulk_operation_ids", "get_bulk_receipts", "get_database_schema", "set_page_covers", "import_images_from_urls",
     "create_database_export", "import_database", "create_upload_url", "download_attachment",

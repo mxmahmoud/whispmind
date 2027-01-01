@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { FastifyError, FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { type CallToolResult, classifyInboundRequest, createMcpHandler, McpServer, PROTOCOL_VERSION_META_KEY, type StandardSchemaWithJSON, type ToolAnnotations, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
-import { appName, type Backlink, DEFAULT_APP_NAME, allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type PageHeading, pluginNodeName, type RelatedRow, type SearchResult, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, isCalendarDay, plainFileName, commentMentions, commentPlainText, type CommentThread, dayIn, isTimeZone, type Reminder, REMINDER_TEXT_MAX, TASKS_DONE_DAYS, type TaskEntry, tasksByDate, type TasksResponse, timeIn, tIn, TOOL_GROUPS, type ToolGroup } from "@whispmind/shared";
+import { appName, type Backlink, DEFAULT_APP_NAME, allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, type PageHeading, pluginNodeName, type RelatedRow, type SearchResult, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, isCalendarDay, plainFileName, commentMentions, commentPlainText, type CommentThread, dayIn, isTimeZone, type Reminder, REMINDER_TEXT_MAX, TASKS_DONE_DAYS, type TaskEntry, tasksByDate, type TasksResponse, timeIn, tIn, TOOL_GROUPS, type ToolGroup, type Recurrence, subItemProps, dependencyProps } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { fenceBlock, fenceTag } from "./ai-fence.js";
 import { INVISIBLE } from "./ai-web.js";
@@ -72,9 +72,9 @@ const TASKS: readonly [text: string, writes?: true][] = [
   ["Write a page: create_page, or use_template with one of list_templates. Add to one that is there with append_to_page, change one part with replace_page_section; replace_page_content rewrites all of it.", true],
   ["Tasks, contacts and other rows: get_database names the columns and their choices, then add_database_row or update_database_row. Columns, choices and people are given by name.", true],
   ["Many rows at once: add_database_rows, update_database_rows, upsert_database_rows.", true],
-  ["A table of its own: create_database, create_database_property, create_database_view.", true],
+  ["A table of its own: create_database, create_database_property, create_database_view. Sub-tasks, or tasks that wait for others: set_database_structure.", true],
   ["A dashboard: create_dashboard_widget for figures, charts and lists, create_linked_database_view for a table, create_map_block for a map.", true],
-  ["Something that happens by itself (the app calls it a routine): create_database_automation.", true],
+  ["Something that happens by itself (the app calls it a routine): create_database_automation. A page or row from a template every Monday: set_template_schedule.", true],
   ["What the settings of a view, a widget, a column or a routine take, and blocks that Markdown can't write (columns, a countdown, a button with a form): describe_format.", true],
   ["Files: upload_attachment up to 1 MiB, create_upload_url for larger ones; with insertIntoPage they show at the end of the page.", true],
   ["Put away: move_page, trash_page (one or many; restore_from_trash brings them back). An older text: list_page_versions, restore_page_version. Cells as they were: `previous` in the answer to their change.", true],
@@ -371,6 +371,20 @@ function automationAnswer(a: Automation) {
     ...a,
     steps: a.steps.map((s) => (s.type === "webhook" ? { type: "webhook" as const, url: "[redacted]" } : s)),
     latestRunFailed: a.runs[0]?.status === "error",
+  };
+}
+
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+
+/** The schedule of a template as an agent reads it, and as set_template_schedule takes it: the days of the week by name, and nothing that says nothing. */
+function scheduleAnswer({ templateId: _, weekdays, monthDay, parentId, dateProperty, frequency, ...rest }: Recurrence) {
+  return {
+    frequency,
+    ...(frequency === "weekly" ? { weekdays: weekdays.map((n) => WEEKDAYS[n]) } : {}),
+    ...(frequency === "monthly" ? { monthDay } : {}),
+    ...(parentId ? { parentId } : {}),
+    ...(dateProperty ? { dateProperty } : {}),
+    ...rest,
   };
 }
 
@@ -1031,7 +1045,7 @@ function buildServer(
     {
       title: "Read a page",
       description:
-        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. linkedFrom counts the pages that link to it, openComments the comment threads that aren't resolved (list_comments); public: true means that a public link leads to it, so that anyone who has the link reads what you add. hiddenBlocks names the blocks the Markdown says nothing of (charts, widgets, buttons…), with their path in the page; a map also with what update_map_block takes. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database. " +
+        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. linkedFrom counts the pages that link to it, openComments the comment threads that aren't resolved (list_comments); public: true means that a public link leads to it, so that anyone who has the link reads what you add. hiddenBlocks names the blocks the Markdown says nothing of (charts, widgets, buttons…), with their path in the page; a map also with what update_map_block takes. A template that repeats has its schedule. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database. " +
         `A page of more than ${READ_AT_ONCE.usual.toLocaleString("en")} characters comes in parts, the first with its headings: go on with nextOffset, or take one heading. Only the whole page has a contentRevision; what stands under a heading has a sectionRevision for replace_page_section.`,
       inputSchema: {
         pageId: id("page"),
@@ -1059,6 +1073,7 @@ function buildServer(
       if (!given) throw new ApiError(`There is nothing at offset ${asked.offset}: the Markdown has ${content.markdown.length} characters.`);
       const { attachments: pageFiles } = given.first ? await call<{ attachments: unknown[] }>("GET", `/pages/${pid}/attachments`) : { attachments: [] };
       const hidden = await hiddenIn(call, pageId, asJson || !given.first ? [] : hiddenBlocks(content.content).map(({ type, path: [at, ...path] }) => ({ type, path: [at! + (content.from ?? 0), ...path] })));
+      const schedule = given.first && page.template ? (await call<{ recurrence: Recurrence | null }>("GET", `/pages/${pid}/recurrence`)).recurrence : null;
       const head: Record<string, unknown> = {
         id: page.id,
         title: page.title,
@@ -1079,6 +1094,7 @@ function buildServer(
         ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
         ...(page.font ? { font: page.font } : {}),
         ...flags(page),
+        ...(schedule ? { schedule: scheduleAnswer(schedule) } : {}),
         ...(pageFiles.length ? { attachments: pageFiles } : {}),
         ...(hidden.length ? { hiddenBlocks: hidden } : {}),
       };
@@ -1520,12 +1536,18 @@ function buildServer(
     },
   );
 
+  /** The schedules of the templates in reach, by template; not asked for where there is none to ask about. */
+  const schedules = async (wanted: boolean) => {
+    const { recurrences } = wanted ? await call<{ recurrences: Recurrence[] }>("GET", "/pages/recurrences") : { recurrences: [] };
+    const byTemplate = new Map(recurrences.map((one) => [one.templateId, scheduleAnswer(one)]));
+    return (templateId: string) => (byTemplate.has(templateId) ? { schedule: byTemplate.get(templateId) } : {});
+  };
   tool(
     "list_templates",
     {
       title: "List templates",
       description:
-        "The templates a page can start from: ready-made ones (`builtin:…`), those administrators shared with the whole server, and the template pages of your spaces. Each has an id, source, name, description, icon and what it contains. Use the id with use_template.",
+        "The templates a page can start from: ready-made ones (`builtin:…`), those administrators shared with the whole server, and the template pages of your spaces. Each has an id, source, name, description, icon and what it contains; one of your spaces that repeats also its schedule, with nextRunAt and, if the last run failed, lastError. Use the id with use_template.",
       inputSchema: { ...listArguments, spaceId: listArguments.spaceId.describe("Only the template pages of this space (see list_spaces).") },
       annotations: read,
     },
@@ -1534,10 +1556,11 @@ function buildServer(
       const found = spaceId ? g.templates.filter((template) => template.workspaceId === spaceId) : g.templates;
       if (spaceId && !found.length) await inReach(spaceId);
       const { entries, ...place } = listPart(found, offset, limit ?? found.length);
+      const scheduleOf = await schedules(entries.some(({ source }) => source === "space"));
       return json({
         galleryEnabled: g.enabled,
         ...(limit === undefined && offset === undefined ? {} : place),
-        templates: entries.map(({ id, source, name, description, icon, category, contents }) => ({ id, source, name, description, icon, category, contents })),
+        templates: entries.map(({ id, source, name, description, icon, category, contents }) => ({ id, source, name, description, icon, category, contents, ...scheduleOf(id) })),
       });
     },
   );
@@ -1560,13 +1583,14 @@ function buildServer(
     "list_row_templates",
     {
       title: "List row templates",
-      description: "The row templates of a database (id, title, icon) and the one that new rows start from (defaultTemplateId, null for none). Read or change one like a row, by its id.",
+      description: "The row templates of a database (id, title, icon, and for one that repeats its schedule, as list_templates has it) and the one that new rows start from (defaultTemplateId, null for none). Read or change one like a row, by its id.",
       inputSchema: { databaseId: id("database") },
       annotations: read,
     },
     async ({ databaseId }) => {
-      const { database } = await call<{ database: { templates: unknown[]; defaultTemplateId: string | null } }>("GET", `/databases/${encodeURIComponent(databaseId)}`);
-      return json({ defaultTemplateId: database.defaultTemplateId, templates: database.templates });
+      const { database } = await call<{ database: { templates: { id: string }[]; defaultTemplateId: string | null } }>("GET", `/databases/${encodeURIComponent(databaseId)}`);
+      const scheduleOf = await schedules(database.templates.length > 0);
+      return json({ defaultTemplateId: database.defaultTemplateId, templates: database.templates.map((template) => ({ ...template, ...scheduleOf(template.id) })) });
     },
   );
 
@@ -1632,6 +1656,49 @@ function buildServer(
         ...(spaceId ? { workspaceId: spaceId } : { pageId }),
       });
       return json({ pageId: made.pageId, created: !!spaceId, url: urlOf(made.pageId), automations: made.automations, ...(made.leftOut ? { leftOut: made.leftOut } : {}) });
+    },
+  );
+
+  tool(
+    "set_template_schedule",
+    {
+      title: "Repeat a template",
+      description:
+        "Makes a new page from a page template, or a new row from a row template, by itself on a schedule, or ends that (rule null). It goes on after this conversation is over: as you, and only within the spaces of this connection. The rule takes the place of the one there is. The answer has the schedule with nextRunAt, null while it is paused; tell the person when it runs next. Templates: list_templates (source space), list_row_templates; update_page makes a page one (template: true). Refused when somebody may edit the template who can't edit the place its copies go to.",
+      inputSchema: {
+        templateId: id("page or row template"),
+        rule: z
+          .object({
+            frequency: z.enum(["daily", "weekly", "monthly"]),
+            interval: z.number().int().min(1).max(52).optional().describe("Every how many days, weeks or months. Default 1; 3 or 12 months for a quarter or a year."),
+            weekdays: z.array(z.enum(WEEKDAYS)).min(1).max(7).optional().describe("With weekly, which needs them."),
+            monthDay: z.number().int().min(1).max(31).optional().describe("With monthly: the day, 31 for the last of every month. Default 1."),
+            time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("Default 08:00."),
+            timeZone: z.string().min(1).max(64).describe("The person's IANA time zone, Europe/Berlin: the server doesn't know it."),
+            startDate: day.optional().describe("The first day it may run, from which the intervals count. Default today."),
+            parentId: id("page the new pages go under").optional().describe("For a page template, which needs it: the page the new pages go under."),
+            dateProperty: z.string().min(1).max(200).optional().describe("For a row template: a date column (name or id) that gets the day of the run."),
+            enabled: z.boolean().optional().describe("false pauses it. Default true."),
+          })
+          .nullable(),
+      },
+      annotations: { ...overwrite, idempotentHint: true },
+    },
+    async ({ templateId, rule }) => {
+      const path = `/pages/${encodeURIComponent(templateId)}/recurrence`;
+      if (!rule) {
+        await call("DELETE", path);
+        return json({ templateId, schedule: null });
+      }
+      if (!isTimeZone(rule.timeZone)) throw new ApiError(`There is no time zone "${rule.timeZone}". Give an IANA name, such as Europe/Berlin.`);
+      if ((rule.frequency === "weekly") !== !!rule.weekdays) throw new ApiError("Give weekdays with weekly, and only there.");
+      if (rule.monthDay && rule.frequency !== "monthly") throw new ApiError("monthDay goes with monthly only.");
+      const { recurrence } = await call<{ recurrence: Recurrence }>("PUT", path, {
+        ...rule,
+        ...(rule.weekdays ? { weekdays: [...new Set(rule.weekdays)].map((name) => WEEKDAYS.indexOf(name)) } : {}),
+        startDate: rule.startDate ?? dayIn(new Date(), rule.timeZone),
+      });
+      return json({ templateId, schedule: scheduleAnswer(recurrence) });
     },
   );
 
@@ -2470,7 +2537,7 @@ function buildServer(
     "delete_database_property",
     {
       title: "Delete database property",
-      description: "Permanently deletes a property and its values in every row; values are not kept in page history. Refused while a formula or rollup depends on it (they are listed), for the title and for sub-item or dependency properties. A property that still holds values needs confirm: true. Deleting one side of a two-way relation leaves the other side as a one-way relation.",
+      description: "Permanently deletes a property and its values in every row; values are not kept in page history. Refused while a formula or rollup depends on it (they are listed), for the title and for sub-item or dependency properties (set_database_structure turns those off). A property that still holds values needs confirm: true. Deleting one side of a two-way relation leaves the other side as a one-way relation.",
       inputSchema: { databaseId: id("database"), propertyId: id("property"), confirm: z.boolean().optional().describe("Allow erasing existing values. Default false.") },
       annotations: overwrite,
     },
@@ -2481,6 +2548,28 @@ function buildServer(
       await call("DELETE", `/databases/${encodeURIComponent(databaseId)}/properties/${encodeURIComponent(propertyId)}?guard=removal${confirm ? "&confirm=true" : ""}`);
       const reciprocal = existing.type === "relation" ? existing.config.twinPropertyId ?? null : null;
       return json({ deleted: true, propertyId, ...(reciprocal ? { reciprocalNowOneWay: reciprocal } : {}) });
+    },
+  );
+
+  tool(
+    "set_database_structure",
+    {
+      title: "Turn sub-items or dependencies on or off",
+      description:
+        "Sub-items: a row can belong to a parent row, and tables fold them. Dependencies: a row can wait for others, and timelines draw arrows between them. Each is a pair of relation columns of the database to itself, whose ids and names the answer gives; fill one of the two with update_database_row (a list of row ids, one at most for the parent), and the other follows. A relation made with create_database_property looks alike but does none of that. Turning one off deletes its two columns with all their links for good: refused, with the number of rows, without confirm: true. A locked database refuses it.",
+      inputSchema: {
+        databaseId: id("database"),
+        subItems: z.boolean().optional().describe("true turns them on, false off. Left out, they stay as they are."),
+        dependencies: z.boolean().optional().describe("The same for dependencies."),
+        confirm: z.boolean().optional().describe("Allow erasing the links of what is turned off. Default false."),
+      },
+      annotations: { ...overwrite, idempotentHint: true },
+    },
+    async ({ databaseId, subItems, dependencies, confirm }) => {
+      if (subItems === undefined && dependencies === undefined) throw new ApiError("Give subItems, dependencies or both.");
+      const { properties } = await call<{ properties: DatabaseProperty[] }>("PUT", `/databases/${encodeURIComponent(databaseId)}/structure?guard=removal${confirm ? "&confirm=true" : ""}`, { subItems, dependencies });
+      const named = (pair: Record<string, DatabaseProperty> | null) => pair && Object.fromEntries(Object.entries(pair).map(([role, { id, name }]) => [role, { id, name }]));
+      return json({ subItems: named(subItemProps(properties)), dependencies: named(dependencyProps(properties)) });
     },
   );
 

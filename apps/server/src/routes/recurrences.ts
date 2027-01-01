@@ -6,7 +6,8 @@ import { recurrences } from "../db/schema.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { getPageRole, requirePageRole } from "../permissions.js";
 import { listProperties } from "../databases.js";
-import { getRecurrence, nextRun } from "../recurrences.js";
+import { findProperty } from "../query-rows.js";
+import { getRecurrence, listRecurrences, nextRun } from "../recurrences.js";
 import { whyNotCopied } from "../templates.js";
 
 /** The schedule of a recurring template, set by the people who may edit the template. */
@@ -18,6 +19,8 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
     if (!page.template) throw new HttpError(400, "not_a_template", t("recurrence.notTemplate"));
     return page;
   }
+
+  app.get("/recurrences", async (req) => ({ recurrences: listRecurrences(db, requireUser(req).id) }));
 
   app.get<{ Params: { id: string } }>("/:id/recurrence", async (req) => {
     const user = requireUser(req);
@@ -40,8 +43,9 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
       rule.parentId = null;
       // Left in a database of another space, or let go of by one: it is a template of no database, and nothing could be made from it.
       if (!template.parentId) throw new HttpError(400, "not_a_template", t("recurrence.notTemplate"));
-      const prop = rule.dateProperty ? listProperties(db, template.parentId).find((p) => p.id === rule.dateProperty) : null;
+      const prop = rule.dateProperty ? findProperty(listProperties(db, template.parentId), rule.dateProperty) : null;
       if (rule.dateProperty && prop?.type !== "date") throw new HttpError(400, "bad_column", t("recurrence.badColumn"));
+      rule.dateProperty = prop?.id ?? null;
     } else {
       rule.dateProperty = null;
       if (!rule.parentId || !atLeast(getPageRole(db, user.id, rule.parentId), "editor")) throw new HttpError(400, "bad_parent", t("recurrence.badParent"));

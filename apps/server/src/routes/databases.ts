@@ -131,11 +131,11 @@ import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
 import { afterRoleLinks, editRows, formerCell, givenCell, writeCells, type NextCell } from "../row-cells.js";
-import { checkRoleLinks, roleTwin, setStructure } from "../subitems.js";
+import { checkRoleLinks, roleTwin, setStructure, structureColumnsToGo } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
-import { assertRemovable, removalGuard } from "../property-guard.js";
+import { assertRemovable, assertStructureRemovable, removalGuard } from "../property-guard.js";
 import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
@@ -275,7 +275,7 @@ function valuesByIds(properties: DatabaseProperty[], values: Record<string, unkn
  */
 function previousCells(properties: DatabaseProperty[], named: readonly string[], before: Record<string, unknown>, after: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
-    named.flatMap((key) => {
+    named.flatMap((key): [string, unknown][] => {
       const prop = findProperty(properties, key);
       if (!prop || sameCell(before[prop.id], after[prop.id])) return [];
       const was = before[prop.id] ?? null;
@@ -1094,7 +1094,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const pair = roleTwin(properties, prop);
     const guard = removalGuard(req.query);
     if (guard) {
-      if (pair || prop.config.role) throw new HttpError(400, "structure_property", "Turn sub-items or dependencies off in the database structure instead.");
+      if (pair || prop.config.role) throw new HttpError(400, "structure_property", "Turn sub-items or dependencies off in the database structure instead (set_database_structure).");
       assertRemovable(db, user.id, req.params.id, prop, guard);
     }
     db.transaction((tx) => {
@@ -1174,11 +1174,17 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return mergeOptions(db, req.params.id, req.params.propId, input.from, input.into);
   });
 
-  // Turns sub-items (a parent and its sub-items) or dependencies (blocked by / blocking) on or off.
+  // Turns sub-items (a parent and its sub-items) or dependencies (blocked by / blocking) on or off. Off, their two columns go with all
+  // that is in them: with `guard=removal`, as for a column, only once that is confirmed.
   app.put<{ Params: { id: string } }>("/:id/structure", async (req) => {
     const user = requireUser(req);
     const input = parseBody(z.object({ subItems: z.boolean().optional(), dependencies: z.boolean().optional() }), req.body);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    const guard = removalGuard(req.query);
+    if (guard) {
+      const properties = listProperties(db, req.params.id);
+      for (const kind of ["subItems", "dependencies"] as const) if (input[kind] !== undefined) assertStructureRemovable(db, user.id, req.params.id, structureColumnsToGo(properties, kind, input[kind]), guard);
+    }
     db.transaction((tx) => {
       if (input.subItems !== undefined) setStructure(tx, req.params.id, "subItems", input.subItems);
       if (input.dependencies !== undefined) setStructure(tx, req.params.id, "dependencies", input.dependencies);
