@@ -157,7 +157,7 @@ describe("clients of version 2026-07-28", () => {
       const res = await post(value, message, headers);
       return [res.status, res.json().error.code];
     };
-    expect(await wrong(now("prompts/list"), says("prompts/list"))).toEqual([404, -32601]);
+    expect(await wrong(now("tasks/list"), says("tasks/list"))).toEqual([404, -32601]);
     // The header says another tool than the body: whoever stands between would have let another one through.
     expect(await wrong(now("tools/call", { name: "whoami", arguments: {} }), says("tools/call", "search"))).toEqual([400, -32020]);
     expect(await wrong(now("tools/list"), { "mcp-protocol-version": NEW })).toEqual([400, -32020]);
