@@ -67,6 +67,14 @@ it("says what each offers to an agent, and changes it", async () => {
   expect(tools("new")!.textContent).toContain(t("tokens.pickTools"));
 });
 
+it("says where an app is that names itself by an address, whatever it calls itself", async () => {
+  tokens = [token("known", { name: "Agent", appHost: "agent.example.org" }), token("other", { name: "Agent", appHost: "elsewhere.example" }), token("registered", { name: "Agent" })];
+  await drawApp(<ApiTokens />, "/account");
+  await pass(100);
+  const host = (id: string) => find("[data-api-tokens]")!.all().find((node) => propsOf(node)["data-token"] === id)!.all().find((node) => propsOf(node)["data-token-host"] !== undefined)?.textContent;
+  expect(["known", "other", "registered"].map(host)).toEqual(["agent.example.org", "elsewhere.example", undefined]);
+});
+
 it("says of a connection that it works without the person, once they ticked that", async () => {
   await drawApp(<ApiTokens />, "/account");
   await pass(100);

@@ -23,6 +23,8 @@ export interface ApiToken {
   unattended: boolean;
   /** Given to an app connected with OAuth (such as a Claude connector), which renews it by itself. */
   app: boolean;
+  /** Where the address is by which that app says who it is: the name is its own word, and may be that of another one. */
+  appHost?: string;
   expiresAt: string | null;
   lastUsedAt: string | null;
   createdAt: string;

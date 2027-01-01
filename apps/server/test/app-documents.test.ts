@@ -94,10 +94,14 @@ describe("an app at an address", () => {
     boris = new Client(app);
     expect((await boris.post("/api/auth/login", ADMIN)).statusCode).toBe(200);
     web.answer = () => ({ body: says({ client_name: "Agent 2" }) });
+    // The name is the app's own word, and may be that of another one: whose address it is stands beside it where the connections are listed.
+    expect((await boris.post("/api/tokens", { name: "Agent", workspaceIds: [personal], readOnly: true, expiresInDays: null })).statusCode).toBe(200);
     const allowed = await allow(boris);
     expect(allowed.statusCode, allowed.body).toBe(200);
     expect((await exchange(allowed.json().redirectUrl)).statusCode).toBe(200);
     expect(app.db.select().from(oauthClients).where(eq(oauthClients.id, APP)).get()).toMatchObject({ name: "Agent 2" });
+    const listed = (await boris.get("/api/tokens")).json().tokens as { name: string; appHost?: string }[];
+    expect(listed.map(({ name, appHost }) => `${name} ${appHost}`).sort()).toEqual(["Agent 2 app.example.org", "Agent undefined"]);
   });
 
   it("is shown by its name without signs that hide or turn something", async () => {

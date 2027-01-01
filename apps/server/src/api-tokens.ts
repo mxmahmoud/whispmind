@@ -76,6 +76,8 @@ const toApiToken = (r: typeof apiTokens.$inferSelect): ApiToken => ({
   toolGroups: r.toolGroups,
   unattended: r.unattended,
   app: r.clientId !== null,
+  // One that registered has an id of ours.
+  ...(r.clientId?.startsWith("https://") ? { appHost: new URL(r.clientId).host } : {}),
   expiresAt: r.expiresAt?.toISOString() ?? null,
   lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
   createdAt: r.createdAt.toISOString(),

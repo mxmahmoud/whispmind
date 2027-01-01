@@ -55,6 +55,11 @@ export function ApiTokens() {
                     ) : (
                       <code className="ms-1 text-xs text-neutral-500">{tk.prefix}…</code>
                     )}
+                    {tk.appHost && (
+                      <span className="ms-1 text-xs font-normal text-neutral-500 [overflow-wrap:anywhere]" data-token-host>
+                        {tk.appHost}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-neutral-500">
                     {tk.readOnly ? t("tokens.readOnly") : t("tokens.readWrite")} · {listText(tk.workspaceIds.map((id) => names.get(id) ?? "?"))}
