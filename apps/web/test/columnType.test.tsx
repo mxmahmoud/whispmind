@@ -27,9 +27,10 @@ vi.mock("../src/lib/confirm", async (original) => ({
 }));
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
 
+import { PropertyIcon } from "../src/database/icons";
 import { PropertyMenu } from "../src/database/PropertyMenu";
 import { propsOf } from "./fakeDom";
-import { all, does, draw, settled, setup, teardown } from "./routineStandIn";
+import { all, doc, does, draw, settled, setup, teardown } from "./routineStandIn";
 
 const WHEN = { id: "when", name: "When", type: "text", config: {}, position: 1 } as DatabaseProperty;
 const DATA = { id: "db1", title: "Stays", properties: [WHEN], views: [], rows: [], people: {} } as unknown as DatabaseData;
@@ -73,6 +74,33 @@ describe("the menu of a column of files", () => {
   it("is the only one that has it", async () => {
     await draw(menu(WHEN));
     expect(box()).toBeUndefined();
+  });
+});
+
+describe("a column of amounts", () => {
+  const PRICE = (config: object, type = "currency") => ({ id: "price", name: "Price", type, config, position: 1 }) as DatabaseProperty;
+  const codes = () => all("option").map((option) => option.textContent).filter((text) => /^[A-Z]{3}$/.test(text));
+  const currency = () => all("select").find((select) => select.querySelectorAll("option").some((option) => option.textContent === "EUR"))!;
+
+  it("names its currency in the menu, also one that isn't offered", async () => {
+    const menu = (prop: DatabaseProperty) => draw(<PropertyMenu prop={prop} properties={[prop]} databaseId="db1" data={DATA} onRename={nothing} onChangeType={nothing} onChangeConfig={changed} onChangeOption={nothing} onDeleteOption={nothing} onDelete={nothing} />);
+    await menu(PRICE({ currency: "ISK", decimals: 0 }));
+    expect([codes().length, codes().at(-1), propsOf(currency()).value]).toEqual([28, "ISK", "ISK"]);
+    await teardown();
+    setup();
+    await menu(PRICE({ currency: "GBP" }));
+    expect([codes().length, propsOf(currency()).value]).toEqual([27, "GBP"]);
+  });
+
+  it("has the sign of its currency, and a banknote for one without", async () => {
+    const drawn = async (code?: string) => {
+      await draw(<PropertyIcon type="currency" currency={code} />);
+      const sign = doc.body.all().map((node) => node.getAttribute("class") ?? "").join(" ").match(/lucide-([a-z-]+)/)?.[1];
+      await teardown();
+      setup();
+      return sign;
+    };
+    expect([await drawn(), await drawn("USD"), await drawn("CAD"), await drawn("GBP"), await drawn("CNY"), await drawn("TRY"), await drawn("ISK")]).toEqual(["euro", "dollar-sign", "dollar-sign", "pound-sterling", "japanese-yen", "turkish-lira", "banknote"]);
   });
 });
 

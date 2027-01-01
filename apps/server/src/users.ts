@@ -38,6 +38,7 @@ export function toPublicUser(u: UserRow): PublicUser {
     pageProperties: u.pageProperties,
     nameNewPages: u.nameNewPages,
     fullWidthPages: u.fullWidthPages,
+    defaultCurrency: u.defaultCurrency,
     applyAiChanges: u.applyAiChanges,
     createdAt: u.createdAt.toISOString(),
   };

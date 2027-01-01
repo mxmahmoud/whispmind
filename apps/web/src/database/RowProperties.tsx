@@ -39,7 +39,7 @@ export function PropertyLabel({ prop, onOpen }: { prop: DatabaseProperty; onOpen
   const inner = (
     <>
       <span className="mt-[3px] flex">
-        <PropertyIcon type={prop.type} size={14} />
+        <PropertyIcon type={prop.type} currency={prop.config.currency} size={14} />
       </span>
       <span dir={dirFor(prop.name)} className="line-clamp-2 min-w-0 break-words">{prop.name}</span>
       {description && <Info size={12} aria-hidden className="mt-1 shrink-0 text-neutral-400" data-column-described />}

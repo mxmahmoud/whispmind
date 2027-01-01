@@ -40,6 +40,7 @@ export const en = {
     "<b>CSV or JSON files</b> (Excel, Google Sheets, Airtable…): open a database, then <b>•••</b> › <b>Import</b>. Missing columns are created.",
   "account.importIntro": "Bring your notes and tables into Whispmind.",
   "account.language": "Language",
+  "account.defaultCurrency": "Default currency",
   "account.nav.address": "Email address",
   "account.nav.api": "API tokens",
   "account.nav.appearance": "Appearance",

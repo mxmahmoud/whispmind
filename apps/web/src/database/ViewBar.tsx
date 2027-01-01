@@ -590,7 +590,7 @@ export function ViewBar({
               .filter((p) => canGroupBy(p.type))
               .map((p) => (
                 <button key={p.id} className={menuItem} onClick={() => (save({ groupBy: p.id, collapsedGroups: [] }), close())}>
-                  <PropertyIcon type={p.type} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
+                  <PropertyIcon type={p.type} currency={p.config.currency} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
                   {groupProp?.id === p.id && <span className="ms-auto text-blue-600">✓</span>}
                 </button>
               ))}
@@ -604,7 +604,7 @@ export function ViewBar({
             .filter((p) => DATE_TYPES.includes(p.type))
             .map((p) => (
               <button key={p.id} className={menuItem} onClick={() => (save({ dateProperty: p.id }), close())}>
-                <PropertyIcon type={p.type} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
+                <PropertyIcon type={p.type} currency={p.config.currency} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
                 {dateProp?.id === p.id && <span className="ms-auto text-blue-600">✓</span>}
               </button>
             ))}
@@ -928,7 +928,7 @@ function PropertiesMenu({
           .map((c) => (
             <div key={c.prop.id} className="flex items-center">
               <button className={menuItem} onClick={() => setHidden(c.prop.id, !c.col.hidden)}>
-                <PropertyIcon type={c.prop.type} /> <span dir={dirFor(c.prop.name)} className="truncate">{c.prop.name}</span>
+                <PropertyIcon type={c.prop.type} currency={c.prop.config.currency} /> <span dir={dirFor(c.prop.name)} className="truncate">{c.prop.name}</span>
                 <span className="ms-auto text-neutral-400" aria-label={c.col.hidden ? t("view.hidden") : t("view.shown")}>
                   {c.col.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
                 </span>

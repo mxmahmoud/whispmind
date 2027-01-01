@@ -117,6 +117,8 @@ A click on a column's header opens its menu. Beside its name and settings:
   on gallery cards, in "Recently visited" and on public pages. It changes with the cell. A row without an image there
   shows the cover set by hand, which is never overwritten and comes back when you untick the box. One column of a
   database can do that. A gallery that shows another column of files on its cards goes on showing that one.
+- **Currency**, in a column of amounts: its sign stands before the name of the column. New columns start with the one chosen
+  in **My account › Language › Default currency**, the euro at first; columns that are there keep theirs.
 - **Wrap long text**: long values go on over several lines instead of being cut at the column's edge. Each view has its
   own choice, and a phone, where a table shows as cards, follows it. It is offered for columns that can hold a long
   value, and the names of the options in a multi-select column wrap too; the title always wraps.

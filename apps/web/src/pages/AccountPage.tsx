@@ -29,6 +29,7 @@ import {
 import {
   AVATAR_MAX_BYTES,
   EMAIL_KINDS,
+  CURRENCIES,
   intlLocale,
   t,
   type EmailKind,
@@ -599,8 +600,26 @@ const THEMES: { value: ThemeChoice; label: () => string; icon: ReactNode }[] = [
   { value: "system", label: () => t("account.themeSystem"), icon: <Monitor size={18} /> },
 ];
 
+/** "USD · US Dollar": the name as the person's language has it, where the browser knows one. */
+function currencyLabel(code: string) {
+  const name = new Intl.DisplayNames(intlLocale(), { type: "currency" }).of(code);
+  return name && name !== code ? `${code} · ${name}` : code;
+}
+
 function LanguageSection({ user }: { user: PublicUser }) {
   const [error, setError] = useState<unknown>(null);
+  const { refresh } = useSession();
+  // What this device kept of the person before an update may not have it.
+  const currency = user.defaultCurrency ?? "EUR";
+  async function changeCurrency(defaultCurrency: string) {
+    setError(null);
+    try {
+      await api("/auth/me", { method: "PATCH", body: { defaultCurrency } });
+      await refresh();
+    } catch (err) {
+      setError(err);
+    }
+  }
   async function change(locale: Locale) {
     setError(null);
     try {
@@ -616,6 +635,18 @@ function LanguageSection({ user }: { user: PublicUser }) {
     <Section title={t("account.language")} id="language">
       <div className="max-w-xs">
         <LanguageSelect value={user.locale} onChange={change} />
+        {user.role !== "guest" && (
+          <label className="mt-4 block">
+            <span className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">{t("account.defaultCurrency")}</span>
+            <Select value={currency} onChange={(e) => void changeCurrency(e.target.value)} className="w-full py-2" data-default-currency>
+              {[...new Set<string>([...CURRENCIES, currency])].map((code) => (
+                <option key={code} value={code}>
+                  {currencyLabel(code)}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
       </div>
       <ErrorText error={error} />
     </Section>

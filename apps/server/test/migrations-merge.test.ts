@@ -66,6 +66,8 @@ const UPSTREAM_SEARCH = { tag: "0064_search_nested_blocks", when: 1798112767607,
 const UPSTREAM_CONFIG_HASH = { tag: "0065_public_form_config_hash", when: 1798112767608, sql: "ALTER TABLE `public_forms` ADD `config_hash` text;" };
 // The original's release 6.4.0 adds a personal setting. This fork ships the same file, with the same date, as 0090_full_width_pages.
 const UPSTREAM_FULL_WIDTH = { tag: "0066_full_width_pages", when: 1798406793315, hash: "88bbd1d68c1c7f83d5da0f6e727a28b038f3d2f3857558cbf12584260a34f746" };
+// Another one of its, for the currency of new columns: here the same file, with the same date, is 0100_default_currency.
+const UPSTREAM_CURRENCY = { tag: "0069_default_currency", when: 1798800570709, hash: "795e1359e1b1f2ad585d10b1b1a83c7f56429d2eb47eaa3bf22cf4ac8dc788cb" };
 
 // The other fork of the original (borotj/Nootion) stores the spaces of what a token set up. This fork ships the same file with the same
 // date as 0091_token_spaces.
@@ -479,6 +481,34 @@ it("upgrades a data folder of the original's 6.4.0, whose setting for new pages 
   ]);
   // The schema of a fresh database, but for the column that only the original has.
   db.$client.exec("ALTER TABLE public_forms DROP COLUMN config_hash");
+  expect(structure(db.$client)).toEqual(structure(fresh()));
+  expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+});
+
+it("keeps the currency that people chose in a data folder of the original", () => {
+  const tag = forkTag("default_currency");
+  expect(hashOf(tag)).toBe(UPSTREAM_CURRENCY.hash);
+  expect(entries[position(tag)].when).toBe(UPSTREAM_CURRENCY.when);
+  const dir = upstreamDevelopFolder(true);
+  const journalFile = path.join(dir, "meta/_journal.json");
+  const upstream = JSON.parse(fs.readFileSync(journalFile, "utf8"));
+  upstream.entries.push({ idx: upstream.entries.length, version: "6", when: UPSTREAM_CURRENCY.when, tag: UPSTREAM_CURRENCY.tag, breakpoints: true });
+  fs.writeFileSync(journalFile, JSON.stringify(upstream));
+  fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(dir, `${UPSTREAM_CURRENCY.tag}.sql`));
+  const db = open();
+  migrate(db, { migrationsFolder: dir });
+  db.$client.exec(`
+    INSERT INTO users (id, email, name, password_hash, default_currency) VALUES ('p', 'p@example.org', 'Synthetic', 'x', 'GBP');
+    INSERT INTO users (id, email, name, password_hash) VALUES ('q', 'q@example.org', 'Synthetic', 'x');
+  `);
+
+  applyMigrations(db, migrations);
+
+  expect(recorded(db.$client).filter((r) => r.hash === UPSTREAM_CURRENCY.hash)).toHaveLength(1);
+  expect(db.$client.prepare("SELECT id, default_currency AS currency FROM users ORDER BY id").all()).toEqual([
+    { id: "p", currency: "GBP" },
+    { id: "q", currency: "EUR" },
+  ]);
   expect(structure(db.$client)).toEqual(structure(fresh()));
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });

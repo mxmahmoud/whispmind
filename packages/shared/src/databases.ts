@@ -220,12 +220,19 @@ export type ColumnDefault = z.infer<typeof columnDefaultSchema>;
 /** The longest description of a column, in characters. */
 export const PROPERTY_DESCRIPTION_MAX = 1000;
 
+/** The currencies offered for a column of amounts and as the one of a person (ISO 4217). A column keeps any other it was given. */
+export const CURRENCIES = [
+  ...["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "NZD", "JPY", "CNY", "HKD", "SGD", "KRW", "INR", "BRL", "MXN", "ZAR"],
+  ...["SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "TRY", "ILS", "SAR", "AED"],
+] as const;
+export const currencySchema = z.string().regex(/^[A-Z]{3}$/);
+
 export const propertyConfigSchema = z
   .object({
     /** select / multi_select / status */
     options: z.array(selectOptionSchema).max(OPTIONS_MAX).optional(),
     /** currency: ISO 4217 code */
-    currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+    currency: currencySchema.optional(),
     /** file: the first image in a row's cell is the row's cover, before the one set by hand. One column of a database at most. */
     cover: z.boolean().optional(),
     /** number / currency / percent */

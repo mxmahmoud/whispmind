@@ -41,6 +41,7 @@ export const tr: Catalogue = {
     "<b>CSV veya JSON dosyaları</b> (Excel, Google E-Tablolar, Airtable…): bir veritabanı açın, ardından <b>•••</b> › <b>İçe aktar</b>. Eksik sütunlar oluşturulur.",
   "account.importIntro": "Notlarınızı ve tablolarınızı Whispmind'a taşıyın.",
   "account.language": "Dil",
+  "account.defaultCurrency": "Varsayılan para birimi",
   "account.nav.address": "E-posta adresi",
   "account.nav.api": "API jetonları",
   "account.nav.appearance": "Görünüş",

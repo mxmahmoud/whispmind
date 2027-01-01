@@ -40,6 +40,7 @@ export const fr: Messages = {
     "<b>Fichiers CSV ou JSON</b> (Excel, Google Sheets, Airtable…) : ouvrez une base, puis <b>•••</b> › <b>Importer</b>. Les colonnes manquantes sont créées.",
   "account.importIntro": "Faites venir vos notes et vos tableaux dans Whispmind.",
   "account.language": "Langue",
+  "account.defaultCurrency": "Devise par défaut",
   "account.nav.address": "Adresse e-mail",
   "account.nav.api": "Jetons d'API",
   "account.nav.appearance": "Apparence",

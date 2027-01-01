@@ -41,6 +41,7 @@ export const de: Catalogue = {
     "<b>CSV- oder JSON-Dateien</b> (Excel, Google Sheets, Airtable…): Öffne eine Datenbank, dann <b>•••</b> › <b>Importieren</b>. Fehlende Spalten werden erstellt.",
   "account.importIntro": "Hol deine Notizen und Tabellen nach Whispmind.",
   "account.language": "Sprache",
+  "account.defaultCurrency": "Standardwährung",
   "account.nav.address": "E-Mail-Adresse",
   "account.nav.api": "API-Tokens",
   "account.nav.appearance": "Darstellung",

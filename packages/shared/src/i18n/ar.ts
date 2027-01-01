@@ -44,6 +44,7 @@ export const ar: Catalogue = {
   "account.importCsv": "<b>ملفات CSV أو JSON</b> (من Excel وGoogle Sheets وAirtable…): افتح قاعدة بيانات ثم <b>•••</b> › <b>استيراد</b>. تُنشأ الأعمدة الناقصة.",
   "account.importIntro": "انقل ملاحظاتك وجداولك إلى Whispmind.",
   "account.language": "اللغة",
+  "account.defaultCurrency": "العملة الافتراضية",
   "account.nav.address": "عنوان البريد الإلكتروني",
   "account.nav.api": "رموز API",
   "account.nav.appearance": "المظهر",

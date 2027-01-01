@@ -812,7 +812,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       checkNotifyColumns(listProperties(db, req.params.id), input.config.button.steps);
       checkButtons(db, user.id, [input.config.button], { databaseId: req.params.id });
     }
-    const config: PropertyConfig = withDescription({ ...defaultConfig(input.type), ...input.config }, input.config.description ?? "");
+    const config: PropertyConfig = withDescription({ ...defaultConfig(input.type, user.defaultCurrency), ...input.config }, input.config.description ?? "");
     delete config.twinPropertyId;
     // Sub-items and dependencies are turned on with PUT /:id/structure.
     delete config.role;
@@ -965,7 +965,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         const current = rows.map((r) => toRow(r, properties).values[prop.id]);
         const target = input.type as PropertyType;
         const { values, config } = convertColumn(current, prop, target, {
-          ...defaultConfig(target),
+          ...defaultConfig(target, user.defaultCurrency),
           // A column hidden on the pages of rows, and so on public ones, stays hidden whatever it becomes.
           ...(prop.config.pageVisibility ? { pageVisibility: prop.config.pageVisibility } : {}),
           ...(prop.config.description ? { description: prop.config.description } : {}),

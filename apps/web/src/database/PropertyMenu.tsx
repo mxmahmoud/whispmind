@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftToLine, ArrowRightToLine, BellRing, Check, Copy, CopyPlus, EyeOff, Info, Trash2, WrapText, X } from "lucide-react";
 import {
   calcLabel,
+  CURRENCIES,
   type CalcFunction,
   t,
   COMPUTED_TYPES,
@@ -34,7 +35,7 @@ import {
 } from "@whispmind/shared";
 import { CheckSetting } from "../components/HelpSign";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
-import { CURRENCIES, typeLabel } from "./format";
+import { typeLabel } from "./format";
 import { columnProblem, dbKey, readDatabaseSnapshot, useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { readButtonConfig } from "../buttons/buttonConfig";
@@ -213,7 +214,8 @@ export function PropertyMenu({
         <label className="block">
           <span className="mb-0.5 block text-xs text-neutral-500">{t("property.currency")}</span>
           <select className={field} value={prop.config.currency ?? "EUR"} onChange={(e) => onChangeConfig({ ...prop.config, currency: e.target.value })}>
-            {CURRENCIES.map((c) => (
+            {/* Another one, which an app or a script gave it, is named too: the first of the list would look chosen. */}
+            {[...new Set<string>([...CURRENCIES, prop.config.currency ?? "EUR"])].map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
@@ -649,6 +651,7 @@ function FormulaEditor({
 }) {
   const [expression, setExpression] = useState(prop.config.expression ?? "");
   const problem = useMemo(() => formulaProblem(expression, properties), [expression, properties]);
+  const currency = useSession().user?.defaultCurrency ?? "EUR";
   const dirty = expression !== (prop.config.expression ?? "");
   const save = () => onChange({ ...prop.config, expression });
 
@@ -680,7 +683,7 @@ function FormulaEditor({
           value={prop.config.formulaFormat ?? "number"}
           onChange={(e) => {
             const formulaFormat = e.target.value as (typeof FORMATS)[number];
-            onChange({ ...prop.config, formulaFormat, ...(formulaFormat === "currency" && !prop.config.currency ? { currency: "EUR", decimals: 2 } : {}) });
+            onChange({ ...prop.config, formulaFormat, ...(formulaFormat === "currency" && !prop.config.currency ? { currency, decimals: 2 } : {}) });
           }}
         >
           {FORMATS.map((f) => (

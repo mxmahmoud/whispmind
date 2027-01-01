@@ -135,7 +135,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/auth/me` | The token's user. With `?places=true`, also `places`: the ids of their `home` page, the page the app opens with (`start`, if they chose one), their `inbox` and their `journal`, each only if there is one that the token reaches. Asking makes none of them. |
+| `GET /api/auth/me` | The token's user. With `?places=true`, also `places`: the ids of their `home` page, the page the app opens with (`start`, if they chose one), their `inbox` and their `journal`, each only if there is one that the token reaches. Asking makes none of them. `defaultCurrency` is the currency (ISO 4217) of the currency columns they add without one in `config.currency`, also with a token; `PATCH /api/auth/me` (native session) changes it. |
 | `GET /api/users` | The people you work with (`id`, `name`, `email`), for person columns and mentions: those who share a space or a page with you. Administrators get everyone. |
 | `GET /api/workspaces` | The token's spaces, with your role in each (`viewer` with a read-only token). With `?members=true`, each also has `members`: who is in it, by `id` and `name`, those of its groups included. |
 | `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…), with its settings: `fullWidth`, `compact`, `locked`, `font` (null for the server's default) and `description` (a database's, otherwise empty). `parentId` is null at the top of the space, also for a page that an earlier version left below a page of another space. Database rows are not listed: query their database. `dates=true` adds `updatedAt`. |

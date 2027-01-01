@@ -41,6 +41,7 @@ export const es: Catalogue = {
     "<b>Archivos CSV o JSON</b> (Excel, Google Sheets, Airtable…): abre una base de datos y luego <b>•••</b> › <b>Importar</b>. Las columnas que faltan se crean.",
   "account.importIntro": "Trae tus notas y tablas a Whispmind.",
   "account.language": "Idioma",
+  "account.defaultCurrency": "Moneda predeterminada",
   "account.nav.address": "Correo electrónico",
   "account.nav.api": "Tokens de API",
   "account.nav.appearance": "Apariencia",
