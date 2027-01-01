@@ -2686,7 +2686,7 @@ describe("what ends the voice", () => {
   /** A page with events and a visibility. */
   function page() {
     const window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
-    const document = Object.assign(new EventTarget(), { visibilityState: "visible", body: {} });
+    const document = Object.assign(new EventTarget(), { visibilityState: "visible", body: {}, explains: false, querySelector: (selector: string) => (document.explains && selector.startsWith("[data-help-sign]") ? {} : null) });
     vi.stubGlobal("window", window);
     vi.stubGlobal("document", document);
     const press = (key: string, target: unknown, more: object = {}) => {
@@ -2712,6 +2712,10 @@ describe("what ends the voice", () => {
     press("a", inside);
     // Dropping a word of an input method, in the field of the chat.
     for (const how of [{ isComposing: true }, { keyCode: 229 }]) expect(press("Escape", inside, how)).toEqual({ stopped: false, prevented: false });
+    // An explanation that is open behind its sign closes first, and by itself.
+    document.explains = true;
+    expect(press("Escape", inside)).toEqual({ stopped: false, prevented: false });
+    document.explains = false;
     expect(stop).toHaveBeenCalledTimes(0);
     // The panel around it stays open; a dialog in front of it closes as well.
     expect(press("Escape", inside)).toEqual({ stopped: true, prevented: true });
