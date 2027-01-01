@@ -79,8 +79,8 @@ Or drag one block, or the selected blocks, by their handle onto a link to anothe
 link lights up, and on drop the blocks go to the end of that page (before its empty last line) and leave this one,
 without leaving it. They stay faded until that page has them; if it can't take them (no right to edit it, locked, a
 database), they stay where they were and a message says why. If they can't leave this page by then (you opened another
-page meanwhile, for one), a message says they are on both. Items of a list arrive in a list like theirs. Undo (Ctrl+Z)
-brings them back here, and leaves the copy in the other page.
+page, or somebody wrote in them meanwhile), a message says they are on both. Items of a list arrive in a list like theirs.
+Undo (Ctrl+Z) brings them back here, and leaves the copy in the other page.
 
 **Links follow.** A link to a block (*Copy link to block* in its menu) leads to the page the block is in now, also after several
 moves, for whoever may open both pages. Else, and when the block was deleted, the page says that it is gone or that you can't
@@ -781,8 +781,8 @@ most recently come first. Actions you can't do (editing a read-only page, for ex
 
 **My account › Keyboard shortcuts** has the keys for the search, the sidebar, today's note (once daily notes are on) and quick
 capture. Press the keys of one, then the new ones: Ctrl, Alt or ⌘ with another key, or an F key. Delete leaves it without any, and
-the arrow beside it brings the usual ones back. Keys that the editor or the browser uses can't be given. They belong to your
-account, and are not offered on a phone.
+the arrow beside it brings the usual ones back. Keys that the editor or the browser uses can't be given, nor what AltGr, or Option
+on a Mac, types by itself. They belong to your account, and are not offered on a phone.
 
 The browser's **Back** and **Forward** show a page again at the place where you left it, and so does a tab of the open
 pages, and a row opened beside its page, until the app is reloaded or closed. With a picture, a PDF, the page history, the

@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { PageSummary } from "@whispmind/shared";
 
 /*
- * Which pages of the sidebar's tree are unfolded, and which of its sections are folded. Those a person unfolds are kept on this device, by their ids, until the
- * sign-in ends (clearOfflineData). The way down to the page that is open is unfolded only for the time being: kept too, it
+ * Which pages of the sidebar's tree are unfolded, and which of its sections are folded. What a person unfolds or folds is kept on
+ * this device until the sign-in ends (clearOfflineData). The way down to the page that is open is unfolded only for the time being: kept too, it
  * would leave a branch unfolded for good for each page ever opened.
  */
 
