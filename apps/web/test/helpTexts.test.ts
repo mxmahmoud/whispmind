@@ -74,6 +74,7 @@ const BEHIND = [
   "ai.admin.webMore",
   "ai.atOnce.helpMore",
   "ai.usage.helpMore",
+  "ai.voice.overHelp", // that what is said goes to the service, and to which one, is in sight in the same window
   "automation.aiCostMore",
   "automation.aiInstructionsMore",
   "automation.aiRowsMore",

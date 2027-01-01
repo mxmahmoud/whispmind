@@ -286,3 +286,33 @@ export function actsOnAnswer(message: string, language?: SpokenIn): boolean {
   if (message.length > LONGEST) return false;
   return undoWords(message, language) !== null || (!asks(message) && said(message, ADD, language)) || applyWords(message, language);
 }
+
+/** Said by who listens, and wants to hear more. */
+const LISTENS = list({
+  en: "mhm, mm, hm, hmm, uh huh, aha, ah, oh, wow, i see, right, got it, understood, nice, interesting, really, exactly, true",
+  de: "mhm, mh, hm, hmm, aha, ah, oh, ach, ach so, achso, verstehe, ich verstehe, verstanden, richtig, stimmt, genau, schön, interessant, wirklich, echt",
+  fr: "mhm, hum, hmm, ah, oh, ah bon, je vois, je comprends, compris, exact, exactement, c'est vrai, bien, intéressant, vraiment",
+  es: "mhm, mm, hmm, ajá, ah, oh, ya veo, entiendo, entendido, exacto, es verdad, bien, qué bien, interesante, de verdad",
+  it: "mhm, mm, hmm, ah, oh, capisco, capito, ho capito, esatto, è vero, bene, interessante, davvero",
+  tr: "mhm, hm, hmm, hı hı, ah, oh, aa, anlıyorum, anladım, doğru, aynen, güzel, ilginç, gerçekten",
+  ar: "همم, هممم, آه, أه, أها, فهمت, مفهوم, صحيح, بالضبط, جميل, مثير للاهتمام, حقا",
+});
+
+/**
+ * What of the words heard while the voice reads is for the assistant; "" when nothing is, and it reads on. Who listens may say "mhm", or a
+ * plain "yes", which is one to nothing yet: what is asked comes at the end. And the microphone may hear a part of what is being read
+ * (`reading`), alone or before a word that is for the app. A question is for the assistant, whatever its words are.
+ */
+export function heardOver(heard: string, reading: string, language?: SpokenIn): string {
+  const words = plain(heard);
+  if (asks(heard)) return heard;
+  const read = ` ${plain(reading)} `;
+  if (!words || read.includes(` ${words} `)) return "";
+  const each = heard.split(/\s+/);
+  for (let i = 1; i < each.length; i++) {
+    const rest = each.slice(i).join(" ");
+    const before = plain(each.slice(0, i).join(" "));
+    if (before && read.includes(` ${before} `) && (cancelWords(rest, language) || actsOnAnswer(rest, language))) return rest;
+  }
+  return said(heard, LISTENS, language) || (agreeWords(heard, language) && !applyWords(heard, language)) ? "" : heard;
+}

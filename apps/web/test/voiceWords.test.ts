@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actsOnAnswer, agreeWords, applyWords, cancelWords, CATALOGUES, consentWords, echoes, LOCALES, tIn, type Locale, type MessageKey } from "@whispmind/shared";
+import { actsOnAnswer, agreeWords, applyWords, cancelWords, CATALOGUES, consentWords, echoes, heardOver, LOCALES, tIn, type Locale, type MessageKey } from "@whispmind/shared";
 
 /** What is said to the voice chat itself while the assistant works or reads aloud: whole messages of a closed list. */
 
@@ -41,6 +41,29 @@ describe("words that end what the assistant does", () => {
       "", "   ", "?", "cancel ".repeat(30),
     ])
       expect([words, cancelWords(words)]).toEqual([words, null]);
+  });
+});
+
+describe("words heard while the voice reads", () => {
+  const reading = "Morgen um zehn kommt der Maler. Sag „abbrechen“, um mich zu stoppen.";
+  it("are for the assistant, but for those of somebody who only listens", () => {
+    for (const heard of ["Und wer gießt den Garten?", "Nein, erst am Freitag.", "Stopp!", "Abbrechen, bitte alles", "Übernehmen", "Rückgängig", "Ja, und schreib das auf."]) expect(heardOver(heard, "Die Handtücher sind da.")).toBe(heard);
+    for (const heard of ["", "...", "Mhm.", "Ja.", "Okay", "Genau!", "Ach so.", "I see.", "Right.", "D'accord.", "Ah bon", "Vale.", "Ya veo.", "Capito.", "Va bene", "Tamam.", "Hı hı", "فهمت", "نعم"]) expect([heard, heardOver(heard, "Die Handtücher sind da.")]).toEqual([heard, ""]);
+    // Asked, they want to know something.
+    for (const heard of ["Ja?", "Okay?", "حقا؟"]) expect(heardOver(heard, "Die Handtücher sind da.")).toBe(heard);
+  });
+
+  it("are none where they are a part of what is being read, and only what follows that where it is a word for the app", () => {
+    for (const heard of ["kommt der Maler", "zehn", "Maler. Sag abbrechen"]) expect([heard, heardOver(heard, reading)]).toEqual([heard, ""]);
+    expect(heardOver("kommt der Maler. Stopp!", reading)).toBe("Stopp!");
+    expect(heardOver("der Maler. Rückgängig!", reading)).toBe("Rückgängig!");
+    // What else they say with words of it stays whole.
+    for (const heard of ["Der Maler, nein, der Gärtner", "kommt der Maler auch am Freitag", "zehn Uhr passt mir nicht"]) expect(heardOver(heard, reading)).toBe(heard);
+    expect(heardOver("kommt der Maler?", reading)).toBe("kommt der Maler?");
+  });
+
+  it("count in the language that was heard, where that is found out", () => {
+    expect([heardOver("Süre.", "", "tr"), heardOver("Sure.", "", "en"), heardOver("Genau.", "", "de")]).toEqual(["Süre.", "", ""]);
   });
 });
 

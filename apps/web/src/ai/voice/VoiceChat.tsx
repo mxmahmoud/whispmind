@@ -14,6 +14,8 @@ import { languagesToAsk, onVoiceLanguage, spoken, useVoiceLanguage, voiceLanguag
 import { LanguageChoice, LanguageQuestion } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
 import { findsLanguage, hearer, hearsHow, makeEar, makeMouth, onlyThis, standsIn, whereTo, type SameVoice, type VoiceInfo, type VoiceRequest } from "./means";
+import { onTalksOver, talksOver } from "./over";
+import { OverChoice } from "./OverChoice";
 import { sleepSound } from "./sound";
 import { SpeedChoice } from "./SpeedChoice";
 
@@ -179,6 +181,7 @@ const AT_FIRST: Omit<VoiceShown, "language"> & { language?: Locale } = {
   muted: false,
   held: "",
   offers: false,
+  overheard: false,
   unsent: false,
 };
 const nothing = () => () => {};
@@ -205,11 +208,11 @@ function pressOf({ state, aside, muted }: Pick<VoiceShown, "state" | "aside" | "
 }
 
 /** What can be done or said now, below what was heard. */
-function hintOf({ state, muted, since, offers }: Pick<VoiceShown, "state" | "muted" | "since" | "offers">, waits: boolean): string {
+function hintOf({ state, muted, since, offers, overheard }: Pick<VoiceShown, "state" | "muted" | "since" | "offers" | "overheard">, waits: boolean): string {
   if (state === "listening") return t(since !== null ? "ai.voice.meanwhile" : waits || offers ? "ai.voice.yesOrNo" : "ai.voice.hint");
   if (muted) return t("ai.voice.mutedHint");
   // Not while what was said is being understood: a press beside the buttons doesn't take that back.
-  return state === "speaking" || (state === "thinking" && since !== null) ? t("ai.voice.tap") : "";
+  return state === "speaking" || (state === "thinking" && since !== null) ? t(overheard ? "ai.voice.tapOrTalk" : "ai.voice.tap") : "";
 }
 
 /** That an answer is worked on, for how long by now, and the way to end it. */
@@ -365,6 +368,7 @@ export function VoiceChat(props: VoiceChatProps) {
         },
         onlyThis,
         saysAgain: !!(instead && kept?.lost),
+        talksOver,
         stopAnswer: () => now.current.onStop(),
         describe: (e) => now.current.describe(e),
         onLevel: (level) => button.current?.style.setProperty("--voice-level", level.toFixed(2)),
@@ -415,8 +419,10 @@ export function VoiceChat(props: VoiceChatProps) {
       // An answer that is awaited or read goes on to its end: the conversation takes no other question before.
       if (!open.chat.answering()) change();
     });
+    const unwatchOver = onTalksOver(() => open.chat.overChanged());
     return () => {
       unwatch();
+      unwatchOver();
       open.end();
       sleep();
     };
@@ -458,7 +464,7 @@ export function VoiceChat(props: VoiceChatProps) {
   const still = off || (muted && state !== "speaking");
   const tapped = (e: MouseEvent) => {
     // Not a press on something of its own, nor the end of marking the words.
-    if ((e.target as Element).closest("button, select, label, a") || window.getSelection?.()?.toString()) return;
+    if ((e.target as Element).closest("button, select, label, input, a, [data-help-text]") || window.getSelection?.()?.toString()) return;
     chat?.tap();
   };
   const typed = (e: KeyboardEvent) => {
@@ -588,6 +594,7 @@ export function VoiceChat(props: VoiceChatProps) {
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         <LanguageChoice auto={finds} />
         <SpeedChoice />
+        {by === "service" && <OverChoice onTry={!muted && since === null && (state === "listening" || (state === "paused" && !choose)) ? () => void chat?.tryOver() : undefined} />}
       </div>
       {(sent || props.effort) && (
         <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">
