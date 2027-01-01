@@ -67,6 +67,13 @@ export function blocksMarkdown({ db, userId, appUrl }: KeepContext, blocks: read
   return (inlineSyncedBlocks(db, apart, canReadSynced(db, userId)).content ?? []).map((one) => toMarkdown(one, { ...addresses(appUrl), dates }));
 }
 
+/** How often each date stands in a text as words: counted in one go, as a page may have thousands. */
+function datesSaid(text: string): Map<string, number> {
+  const said = new Map<string, number>();
+  for (const [, day, time] of text.matchAll(/(?=(\d{4}-\d{2}-\d{2})( \d{2}:\d{2})?)/g))
+    for (const words of time ? [day!, day! + time] : [day!]) said.set(words, (said.get(words) ?? 0) + 1);
+  return said;
+}
 /** The dates in these blocks. */
 const datesIn = (nodes: readonly ProseMirrorNode[]): string[] =>
   nodes.flatMap((node) => (node.type === "dateMention" ? [String(node.attrs?.date ?? "")] : datesIn(node.content ?? [])));
@@ -386,8 +393,8 @@ export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNod
 
   // A date that comes back as words alone, in a text that was changed, would be no date any more. Words that were there before don't count.
   const dates = new Set(datesIn(next));
-  const [had, has] = inWords === markdown ? ["", ""] : [current, next].map((nodes) => nodes.map((node) => prosemirrorToText(withoutDates(node))).join("\n")) as [string, string];
-  const times = (text: string, date: string) => text.split(dateWords(date)).length;
+  const [had, has] = [current, next].map((nodes) => datesSaid(inWords === markdown ? "" : nodes.map((node) => prosemirrorToText(withoutDates(node))).join("\n"))) as [Map<string, number>, Map<string, number>];
+  const times = (text: Map<string, number>, date: string) => text.get(dateWords(date)) ?? 0;
   const unsaid = (node: ProseMirrorNode) => datesIn([node]).some((date) => !dates.has(date) && times(has, date) > times(had, date));
   const lost = shown.filter((i, k) => places[k] === null && (loses(holds([current[i]!], ctx.appUrl), holds(makes[k]!, ctx.appUrl)) || unsaid(current[i]!)));
   if (lost.length && !confirmLoss) {

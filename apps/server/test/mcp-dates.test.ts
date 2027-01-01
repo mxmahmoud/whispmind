@@ -99,6 +99,21 @@ describe("a date written in Markdown", () => {
     expect(dates(stored(page)).slice(0, 2)).toEqual(["2026-12-30", "2027-06-03"]);
   });
 
+  it("is looked for once, and not once for each of thousands", async () => {
+    const tool = await agent();
+    const day = (i: number) => new Date(Date.UTC(1900, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
+    const page = await pageWith(p(...Array.from({ length: 9_000 }, (_, i) => [date(day(i)), text(` ${i} `)]).flat()));
+    // What nearly is a date, all over a long text.
+    const began = performance.now();
+    await tool("replace_page_content", { pageId: page, markdown: "1900-0".repeat(300_000) });
+    expect(performance.now() - began).toBeLessThan(5_000);
+    // The words of a date are found where others stand right before and behind them, with its time or without.
+    const other = await pageWith(p(text("On "), date("2027-01-08"), text(" and "), date("2027-02-01T09:00")));
+    expect(await refused(tool("replace_page_content", { pageId: other, markdown: "On 12027-01-089" }))).toContain("no date any more");
+    expect(await refused(tool("replace_page_content", { pageId: other, markdown: "At 2027-02-01 09:00." }))).toContain("no date any more");
+    await tool("replace_page_content", { pageId: other, markdown: "At 2027-02-01 alone." });
+  });
+
   it("isn't taken out of a line with a reminder, which Markdown doesn't say", async () => {
     const tool = await agent();
     const at = new Date(Date.now() + 7 * 86_400_000).toISOString();
