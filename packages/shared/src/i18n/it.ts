@@ -2018,6 +2018,7 @@ export const it: Catalogue = {
   "common.delete": "Elimina",
   "common.discard": "Scarta",
   "common.discardChanges": "Scartare le modifiche non salvate?",
+  "common.done": "Fine",
   "common.errorStatus": "Errore {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Caricamento…",

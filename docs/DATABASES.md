@@ -304,6 +304,12 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
 
 On a phone-sized screen tables show as cards, without these keys.
 
+## Editing a cell on a phone
+
+Choices, people, relations, dates and files open in a sheet that comes up from below, without the keyboard, which a tap on
+the search field brings. A single choice is made with one tap; of several, **Done** closes the sheet. A tap on the page
+behind it and the phone's Back close it too.
+
 ## The choices of a column
 
 The choices of a select, multi-select or status column are listed under **Choices** in the column's menu: click its

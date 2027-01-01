@@ -2382,6 +2382,7 @@ export const ar: Catalogue = {
   "common.delete": "حذف",
   "common.discard": "تجاهل",
   "common.discardChanges": "هل تريد تجاهل التغييرات غير المحفوظة؟",
+  "common.done": "تم",
   "common.errorStatus": "خطأ {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "جارٍ التحميل…",

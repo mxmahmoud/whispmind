@@ -2051,6 +2051,7 @@ export const fr: Messages = {
   "common.delete": "Supprimer",
   "common.discard": "Abandonner",
   "common.discardChanges": "Abandonner vos modifications non enregistrées ?",
+  "common.done": "Terminé",
   "common.errorStatus": "Erreur {status}",
   "common.labelled": "{label} : {value}",
   "common.loading": "Chargement…",

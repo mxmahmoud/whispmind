@@ -2079,6 +2079,7 @@ export const tr: Catalogue = {
   "common.delete": "Sil",
   "common.discard": "Değişiklikleri sil",
   "common.discardChanges": "Kaydedilmemiş değişiklikler silinsin mi?",
+  "common.done": "Bitti",
   "common.errorStatus": "Hata {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Yükleniyor…",

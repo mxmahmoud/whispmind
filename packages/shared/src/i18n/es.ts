@@ -2041,6 +2041,7 @@ export const es: Catalogue = {
   "common.delete": "Eliminar",
   "common.discard": "Descartar",
   "common.discardChanges": "¿Descartar los cambios sin guardar?",
+  "common.done": "Listo",
   "common.errorStatus": "Error {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Cargando…",

@@ -2076,6 +2076,7 @@ export const de: Catalogue = {
   "common.delete": "Löschen",
   "common.discard": "Verwerfen",
   "common.discardChanges": "Deine nicht gespeicherten Änderungen verwerfen?",
+  "common.done": "Fertig",
   "common.errorStatus": "Fehler {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Wird geladen…",

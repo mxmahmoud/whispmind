@@ -42,6 +42,7 @@ import { SearchDialog } from "../src/components/SearchDialog";
 import { openTemplateGallery, TemplateGalleryHost } from "../src/components/TemplateGallery";
 import { openImageViewer } from "../src/editor/imageViewer";
 import { watchHistory } from "../src/lib/leaving";
+import { Popover } from "../src/database/Popover";
 import { PdfViewer } from "../src/pdf/PdfViewer";
 import { Overlay } from "../src/routines/Overlay";
 import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
@@ -105,11 +106,14 @@ let client: QueryClient;
 let root: { unmount: () => void } | null = null;
 /** The person asked for less motion: what is closed goes at once. */
 let still: boolean;
+/** The window is as wide as a phone. */
+let phone: boolean;
 
 beforeEach(() => {
   doc = new FakeDocument();
   history = new FakeHistory();
   still = true;
+  phone = false;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.stubGlobal("document", doc);
   vi.stubGlobal("HTMLElement", FakeNode);
@@ -118,7 +122,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("PopStateEvent", class extends Event {});
   vi.stubGlobal("navigator", { platform: "Linux" });
-  const media = (query: string) => ({ matches: query.includes("reduced-motion") && still, addEventListener: () => {}, removeEventListener: () => {} });
+  const media = (query: string) => ({ matches: (query.includes("reduced-motion") && still) || (query.includes("max-width") && phone), addEventListener: () => {}, removeEventListener: () => {} });
   vi.stubGlobal(
     "window",
     Object.defineProperties(Object.assign(new EventTarget(), { document: doc, history, matchMedia: media, getSelection: () => null, innerWidth: 1280, innerHeight: 800 }), {
@@ -150,7 +154,7 @@ const shown = (selector: string) => !!one(selector);
 
 const page = { id: "page1", title: "Ideas", kind: "page", role: "editor", locked: false } as unknown as PageDetail;
 type InFrame = "search" | "capture";
-type InPage = "history" | "pdf";
+type InPage = "history" | "pdf" | "sheet";
 let openInFrame: (layer: InFrame) => void;
 let openInPage: (layer: InPage) => void;
 let address = "";
@@ -166,6 +170,7 @@ function Page() {
     <>
       {open === "history" && <HistoryDialog page={page} onClose={close} />}
       {open === "pdf" && <PdfViewer attachmentId="00000000-0000-4000-8000-000000000001" currentPageId="page1" onOpenThread={() => {}} onClose={close} />}
+      {open === "sheet" && <Popover sheet="Stage" anchor={null} onClose={close}>Planned</Popover>}
     </>
   );
 }
@@ -234,6 +239,7 @@ const layers: [string, () => void, string][] = [
   ["the search", () => openInFrame("search"), "[data-command-palette]"],
   ["the gallery", () => openTemplateGallery(), "[data-template-gallery]"],
   ["quick capture with nothing in it", () => openInFrame("capture"), "[data-quick-capture]"],
+  ["the sheet of a cell on a phone", () => ((phone = true), openInPage("sheet")), "[data-sheet-done]"],
 ];
 
 const layer = (name: string) => layers.find(([one]) => one === name)!;

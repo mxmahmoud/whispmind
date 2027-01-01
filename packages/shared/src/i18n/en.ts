@@ -1983,6 +1983,7 @@ export const en = {
   "common.delete": "Delete",
   "common.discard": "Discard",
   "common.discardChanges": "Discard your unsaved changes?",
+  "common.done": "Done",
   "common.errorStatus": "Error {status}",
   "common.labelled": "{label}: {value}",
   "common.loading": "Loading…",
