@@ -41,7 +41,7 @@ import { MAX_TEXT } from "./extract.js";
 import { avifExtension, IMAGE_MIME, imageExtension } from "./images.js";
 import { remindsAt } from "./reminders.js";
 
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 
 const MAP_NODE = pluginNodeName("map", "map");
 
