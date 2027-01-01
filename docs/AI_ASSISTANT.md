@@ -723,7 +723,7 @@ the focus. Each voice chat begins with the microphone on.
 With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you
 pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause is long
 enough. Go on talking before that, and it is dropped: the whole turn is sent again once you are done. That is one request more, so
-the browser does it once in a turn and less often when it was of no use lately, or many requests were made within a minute. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails, the voice chat is
+the browser does it once in a turn, and not at all after 16 requests within a minute, or 8 when one of them was of no use. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails, the voice chat is
 paused, and the large button goes on; while an answer is worked on, that time doesn't count. When the connection breaks,
 the voice says so in a sentence, and later what came of your question. When an answer fails, that is said too, and you are
 listened to again. A question that was refused, as the conversation is full, say, is in the field when the voice chat
@@ -909,7 +909,8 @@ answer: nothing was said. A second try is no second request of the person.
 - **An answer keeps its voice** as long as it can: once another model has read a piece of it, that one is asked first for the
   rest.
 - **A sound is played while it still comes**, a third of a second of it after its first byte, where it is MP3 or bare samples. Any
-  other kind is waited for to its end, and so is one that comes more slowly than it is spoken. When it breaks off, what is missing
+  other kind is waited for to its end, and so is one that comes more slowly than it is spoken, and what follows that within five
+  minutes. When a sound breaks off, what is missing
   is asked for once more, from the sentence on that was being read: of the next model, where there is one. After a second time, the
   device reads on.
 - **An answer is read in few pieces**, as each one is a request: a short one at first, so that the reading begins soon, then

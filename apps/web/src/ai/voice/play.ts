@@ -134,8 +134,9 @@ export interface Track {
   onMore: () => void;
 }
 
-/** A sound came more slowly than it was played: those after it are waited for to their end, until the page is left. */
-let patient = false;
+/** When a sound came more slowly than it was played. Those after it are waited for to their end for so long (ms). */
+let dryAt = -Infinity;
+const PATIENT_MS = 5 * 60_000;
 
 /** Decodes a sound as it comes, and gives it as soon as it can begin. Rejects with BrokeOff when it breaks off before, and with a text for people when it is none. */
 export async function decoded(data: ArrayBuffer | Coming, context: AudioContext): Promise<Track> {
@@ -156,7 +157,7 @@ export async function decoded(data: ArrayBuffer | Coming, context: AudioContext)
   };
   const enough = () => {
     if (data.over) return true;
-    if (patient) return false;
+    if (began - dryAt < PATIENT_MS) return false;
     if (!rate) return data.size >= least;
     const seconds = data.size / rate;
     return seconds >= START_S && seconds >= ((Date.now() - began) / 1000) * FASTER * voiceSpeed();
@@ -265,7 +266,8 @@ export function play(context: AudioContext, track: Track, { seconds, over, onSpe
     node.onended = () => {
       if (parts.at(-1)?.node !== node) return;
       if (track.whole) return finish();
-      dry = patient = true;
+      dry = true;
+      dryAt = Date.now();
     };
     const last = parts.at(-1);
     const soon = context.currentTime + LEAD_S;

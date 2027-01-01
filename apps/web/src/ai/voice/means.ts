@@ -124,7 +124,7 @@ export function whereTo(voice: VoiceInfo, by = hearer(voice)): string {
 /**
  * When this page asked a speech service for something, for hearing and for reading together, and when that was of no use. A service may take
  * only so many requests a minute, twenty of its free ones, for example. Understood while it is waited for whether the person goes on, a
- * recording costs one more only if they do. That may happen twice a minute: after that it is done only while half of the twenty are left. And
+ * recording costs one more only if they do. When that happened within the last minute, it is done only while twelve of the twenty are left. And
  * it isn't any more when they are nearly used up.
  */
 let asks: number[] = [];
@@ -132,7 +132,7 @@ let vain: number[] = [];
 const MINUTE_MS = 60_000;
 const lately = (times: number[]) => times.filter((at) => Date.now() - at < MINUTE_MS);
 const asked = () => void (asks = [...lately(asks), Date.now()]);
-const spares = () => lately(asks).length < (lately(vain).length < 2 ? 16 : 10);
+const spares = () => lately(asks).length < (lately(vain).length ? 8 : 16);
 
 /** A recording that the service can't take now is sent again after the time it names, when that is no longer than this (seconds): a limit of a minute. */
 const PATIENCE_S = 60;

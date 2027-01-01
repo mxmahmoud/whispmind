@@ -333,10 +333,10 @@ describe("the sentence that is read", () => {
   });
 });
 
-// The last one: what it finds out of the service holds until the page is left.
-it("goes on once all of it is there when it ran dry, and the next one is waited for from then on", async () => {
+// The last one, as what it finds out of the service holds for a while.
+it("goes on once all of it is there when it ran dry, and the next ones are waited for, for five minutes", async () => {
   const all = speech([ONE, TWO]);
-  const { asked, mouth: m } = reads((samples, n) => coming(samples, n ? { pace: 3 } : { first: 0.5, stalls: 2500 }));
+  const { asked, mouth: m } = reads((samples, n) => coming(samples, n ? {} : { first: 0.5, stalls: 2500 }));
   m.add([ONE, TWO]);
   await until("quiet");
   const silent = parts.find((part, i) => i && part.at - parts[i - 1]!.until > 1);
@@ -349,4 +349,12 @@ it("goes on once all of it is there when it ran dry, and the next one is waited 
   m.end();
   await until("done");
   expect([asked.length, parts.length - before]).toEqual([2, 1]);
+  await pass(5 * 60_000);
+  log = [];
+  const later = parts.length;
+  const other = reads((samples) => coming(samples)).mouth;
+  other.add([ONE]);
+  other.end();
+  await until("done");
+  expect(parts.length - later).toBeGreaterThan(1);
 });
