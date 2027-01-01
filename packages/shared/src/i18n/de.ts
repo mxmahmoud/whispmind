@@ -619,7 +619,7 @@ export const de: Catalogue = {
     other: "Die Antwort ist abgebrochen: {count} Änderungen sind da, weitere können fehlen. Bitte mich danach um den Rest.",
   },
   "ai.quick.forDay": "Verstanden habe ich: {days}.",
-  "ai.quick.newNotMade": "Die neue Änderung wurde nicht gemacht. Bitte noch einmal darum.",
+  "ai.quick.newNotMade": "Die neue Änderung wurde nicht gemacht. Sag mir noch einmal, was ich ändern soll.",
   "ai.quick.noAnswer": "Das war zu viel für eine Antwort. Frag noch einmal oder teile es in kleinere Fragen auf.",
   "ai.quick.notAmong": "Unter den Änderungen in diesem Chat finde ich das aber nicht.",
   "ai.quick.notHere": "Es wurde nichts geändert, weil der Assistent hier keine Änderungen mehr machen darf.",
