@@ -3170,10 +3170,10 @@ describe("MCP server", () => {
     expect((await invoke("update_database_automation", { ...target, enabled: false })).automation).toMatchObject({ enabled: false, conditions, timeZone: "Europe/Paris" });
     expect((await invoke("update_database_automation", { ...target, conditions: [], timeZone: null })).automation).toMatchObject({ name: "Renamed", conditions: [], timeZone: null });
 
-    // A time zone that doesn't exist, and a condition on a row where there is none, are refused as in the app, in the
-    // person's language (only the texts of error.* are given to agents in English).
+    // A time zone that doesn't exist, and a condition on a row where there is none, are refused as in the app, but
+    // in English, as all that agents are told.
     const zone = await call(client, "update_database_automation", { ...target, timeZone: "Nowhere/City" });
-    expect([zone.error, zone.text]).toEqual([true, expect.stringContaining(tIn("fr", "recurrence.badTimeZone"))]);
+    expect([zone.error, zone.text]).toEqual([true, expect.stringContaining(tIn("en", "recurrence.badTimeZone"))]);
     const daily = { type: "schedule", frequency: "daily", timeZone: "Europe/Paris", startDate: "2030-01-01" };
     const scheduled = (more: object) => call(client, "create_database_automation", { databaseId: tasks.id, trigger: daily, steps: [{ type: "add_row", databaseId: tasks.id, values: {} }], ...more });
     const noRow = await scheduled({ conditions });
