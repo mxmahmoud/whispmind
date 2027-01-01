@@ -98,8 +98,8 @@ names all that would go, it goes to the trash, and Undo brings it back.
 In the voice chat you speak, and the answer is read aloud and written down. "Add batteries to the shopping list" is done
 while your hands are full, and "Undo" takes it back. "Remind me tomorrow at 8 to call the plumber" sets a reminder, and
 you can lock the phone while it works: the answer waits for you. Notes you dictate one after the other go to the same
-page. Tap to interrupt the voice, turn the microphone off with a button, and choose how fast it speaks. The clip is
-silent here; the
+page. Tap to interrupt the voice; with a speech service, you can choose to interrupt it by speaking, too. Turn the
+microphone off with a button, and choose how fast it speaks. The clip is silent here; the
 [website](https://mxmahmoud.github.io/whispmind/#voice) has it with sound.
 [More about talking with the assistant](docs/AI_ASSISTANT.md#talking-with-the-assistant)
 

@@ -64,7 +64,8 @@ Coming from Nootion? Whispmind starts on its data folder as it is: see [Upgradin
 
 If Whispmind sits behind an HTTPS reverse proxy, put the `https://…` URL in `APP_URL`: the session cookie then becomes `Secure`
 (examples for Caddy and Nginx in [Securing your instance](#securing-your-instance)).
-To connect Claude's connectors to Whispmind, that address must be reachable from the internet (see [MCP.md](MCP.md)).
+To connect Claude, ChatGPT or the Gemini app to Whispmind, that address must be reachable from the internet over HTTPS (see
+[MCP.md](MCP.md#which-agents-work)); agents on your own computer, such as Claude Code or Codex, only have to reach it themselves.
 Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `create_upload_url`) hold their secret in the path, so a proxy or tunnel access log records it. It works once and expires within minutes; turn off path logging for `/api/uploads/` if that is not enough for you. Whispmind's own log hides it.
 
 The proxy must let **WebSockets** through on `/collab` (real-time collaborative editing): in Nginx Proxy Manager, tick *Websockets Support*.
