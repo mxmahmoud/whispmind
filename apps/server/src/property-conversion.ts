@@ -5,7 +5,7 @@ import { automationRuns, automations, databaseForms, databaseProperties, databas
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { listProperties, listRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
-import { propertyDependents, type PropertyDependent } from "./property-guard.js";
+import { assertConfirmed, propertyDependents, type PropertyDependent, type RemovalGuard } from "./property-guard.js";
 import { withMergedCells, withMergedChoices, withMergedTrigger } from "./routine-steps.js";
 import { assertNotConstrained, assertStillUnique } from "./unique-constraints.js";
 
@@ -681,7 +681,7 @@ export function restoreSnapshot(db: Db, databaseId: string, propertyId: string, 
   // Rows added since hold values of the converted type: they have nothing to go back to.
   const added = rows.filter((r) => !known.has(r.id) && r.props && r.props[prop.id] !== undefined && r.props[prop.id] !== null);
   if (added.length && !confirm) {
-    throw new HttpError(409, "rows_added", `${added.length} row(s) were filled in after the conversion and cannot be restored. Repeat with confirm: true to clear them.`);
+    throw new HttpError(409, "rows_added", `${added.length} row(s) were filled in after the conversion and cannot be restored. Repeat with confirm: true to clear them.`, { rows: added.length });
   }
   let restoredViews = 0;
   let restoredForms = 0;
@@ -741,7 +741,7 @@ export function findOption(options: SelectOption[], key: string): { option?: Sel
   return matches.length > 1 ? { ambiguous: matches } : { option: matches[0] };
 }
 
-export function mergeOptions(db: Db, databaseId: string, propertyId: string, from: string[], into: string): MergeReport {
+export function mergeOptions(db: Db, databaseId: string, propertyId: string, from: string[], into: string, guard: RemovalGuard | null = null): MergeReport {
   const properties = listProperties(db, databaseId);
   const prop = properties.find((p) => p.id === propertyId);
   if (!prop) throw new HttpError(404, "not_found", t("error.notFound"));
@@ -773,6 +773,8 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
     assertStillUnique(db, databaseId, prop, prop.type, moved, false);
     const dependents = propertyDependents(db, databaseId, prop);
     if (dependents.length) throw new HttpError(409, "property_in_use", `Property is used by: ${dependents.map((d) => `${d.type} "${d.name}"`).join("; ")}. Update or remove them first.`);
+    // Which of them a row had can't be told afterwards.
+    assertConfirmed(guard, { rows: touched.length, from: options.filter((o) => gone.has(o.id)).map((o) => o.name), into: options.find((o) => o.id === into)!.name });
   }
   let viewCount = 0;
   let formCount = 0;

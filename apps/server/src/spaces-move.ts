@@ -20,6 +20,12 @@ export function subtreeIds(db: Db, page: { id: string; workspaceId: string }): s
   return [page.id, ...idsBelow(db, page.id)];
 }
 
+/** How many pages and rows somebody knows of who moves this one: itself and those below it, without the trash and the hidden pages of synced blocks. */
+export function pagesMoving(db: Db, pageId: string): number {
+  const below = JSON.stringify(idsBelow(db, pageId, { live: true }));
+  return 1 + db.get<{ n: number }>(sql`SELECT count(*) AS n FROM pages WHERE id IN (SELECT value FROM json_each(${below})) AND kind <> 'block'`)!.n;
+}
+
 /** A space kept in sync with a server by the desktop app (local mode). */
 export function isSyncedSpace(db: Db, workspaceId: string): boolean {
   return !!db.select({ id: syncLinks.workspaceId }).from(syncLinks).where(eq(syncLinks.workspaceId, workspaceId)).get();

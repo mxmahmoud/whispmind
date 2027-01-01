@@ -134,7 +134,7 @@ import { checkRoleLinks, roleTwin, setStructure, structureColumnsToGo } from "..
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
-import { assertRemovable, assertStructureRemovable, removalGuard } from "../property-guard.js";
+import { assertConfirmed, assertRemovable, assertStructureRemovable, removalGuard } from "../property-guard.js";
 import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
@@ -1172,7 +1172,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const input = parseBody(z.object({ from: z.array(z.string().min(1).max(64)).min(1).max(100), into: z.string().min(1).max(64) }), req.body);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
-    return mergeOptions(db, req.params.id, req.params.propId, input.from, input.into);
+    return mergeOptions(db, req.params.id, req.params.propId, input.from, input.into, removalGuard(req.query));
   });
 
   // Turns sub-items (a parent and its sub-items) or dependencies (blocked by / blocking) on or off. Off, their two columns go with all
@@ -1184,7 +1184,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const guard = removalGuard(req.query);
     if (guard) {
       const properties = listProperties(db, req.params.id);
-      for (const kind of ["subItems", "dependencies"] as const) if (input[kind] !== undefined) assertStructureRemovable(db, user.id, req.params.id, structureColumnsToGo(properties, kind, input[kind]), guard);
+      // Both at once: whoever confirms, confirms all that goes.
+      assertStructureRemovable(db, user.id, req.params.id, (["subItems", "dependencies"] as const).flatMap((kind) => (input[kind] === undefined ? [] : structureColumnsToGo(properties, kind, input[kind]))), guard);
     }
     db.transaction((tx) => {
       if (input.subItems !== undefined) setStructure(tx, req.params.id, "subItems", input.subItems);
@@ -1800,6 +1801,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (!view) throw notFound();
     const views = db.select({ id: databaseViews.id }).from(databaseViews).where(viewScope(req.params.id, owner)).all();
     if (views.length === 1) throw new HttpError(400, "last_view", t("error.lastView"));
+    assertConfirmed(removalGuard(req.query), { name: view.name });
     db.delete(databaseViews).where(eq(databaseViews.id, req.params.viewId)).run();
     return { ok: true };
   });
