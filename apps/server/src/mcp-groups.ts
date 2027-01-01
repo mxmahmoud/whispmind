@@ -29,7 +29,7 @@ export const GROUP_TOOLS: Readonly<Record<ToolGroup, readonly string[]>> = {
   ],
 };
 
-/** What every connection gets: to find its way, and to read. */
+/** What every connection gets: to find its way, and to read. `fetch`, which only ChatGPT gets (mcp.ts), is in no group either. */
 export const TOOLS_OF_ALL: readonly string[] = ["whoami", "list_spaces", "list_pages", "search", "read_page", "list_databases", "get_database", "query_database", "aggregate_database", "describe_format"];
 
 const groupsOf = new Map<string, ToolGroup[]>();

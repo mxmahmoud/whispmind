@@ -1,7 +1,9 @@
+import { createHash, randomBytes } from "node:crypto";
 import { Client as NewClient, StreamableHTTPClientTransport as NewTransport } from "@modelcontextprotocol/client";
 import { Client as OldClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport as OldTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
+import type { Client as Person } from "./helpers.js";
 
 // The MCP server as its clients see it: by the two libraries they are built with, and by none.
 
@@ -69,4 +71,19 @@ export async function rawRequest(app: FastifyInstance, token: string, method: st
     }),
   });
   return res.json() as { result?: any; error?: { code: number; message: string; data?: unknown } };
+}
+
+/** The token of an app that a person allowed, which was sent back to this address. */
+export async function appToken(app: FastifyInstance, person: Person, redirectUri: string, workspaceIds: string[], readOnly = true) {
+  const clientId = (await app.inject({ method: "POST", url: "/api/oauth/register", payload: { client_name: "App", redirect_uris: [redirectUri] } })).json().client_id as string;
+  const verifier = randomBytes(32).toString("base64url");
+  const allowed = await person.post("/api/oauth/authorize", { clientId, redirectUri, codeChallenge: createHash("sha256").update(verifier).digest("base64url"), workspaceIds, readOnly });
+  const code = new URL(allowed.json().redirectUrl).searchParams.get("code")!;
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/oauth/token",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    payload: new URLSearchParams({ grant_type: "authorization_code", client_id: clientId, redirect_uri: redirectUri, code, code_verifier: verifier }).toString(),
+  });
+  return res.json().access_token as string;
 }

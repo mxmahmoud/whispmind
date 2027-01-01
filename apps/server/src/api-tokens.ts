@@ -124,7 +124,7 @@ export function deleteApiToken(db: Db, userId: string, id: string): boolean {
   );
 }
 
-/** The user and scope of a token, or null when it is unknown, expired, or its user disabled. */
+/** The user and scope of a token, and the app it was given to, if any; null when it is unknown, expired, or its user disabled. */
 export function findTokenUser(db: Db, token: string, now = new Date()) {
   if (!token.startsWith(API_TOKEN_PREFIX)) return null;
   const row = db
@@ -138,7 +138,7 @@ export function findTokenUser(db: Db, token: string, now = new Date()) {
   if (!row.t.lastUsedAt || now.getTime() - row.t.lastUsedAt.getTime() > 60_000) {
     db.update(apiTokens).set({ lastUsedAt: now }).where(eq(apiTokens.id, row.t.id)).run();
   }
-  return { user: row.user, scope: scopeOf(row.t) };
+  return { user: row.user, scope: scopeOf(row.t), clientId: row.t.clientId };
 }
 
 const scopeOf = (r: typeof apiTokens.$inferSelect): TokenScope => ({ tokenId: r.id, name: r.name, workspaceIds: r.workspaceIds, readOnly: r.readOnly, toolGroups: r.toolGroups });

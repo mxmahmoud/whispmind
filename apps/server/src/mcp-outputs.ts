@@ -29,6 +29,8 @@ export const OUTPUTS: Readonly<Record<string, Json>> = {
   add_database_rows: many,
   update_database_rows: many,
   upsert_database_rows: many,
+  // For ChatGPT, whose research wants just these.
+  fetch: object({ id: text, title: text, text, url: text, metadata: some }, ["id", "title", "text", "url"]),
 };
 
 /** As the protocol's package takes it. The answers aren't checked with it while the server runs: refused, a page that was made would be made again. Tests do. */
