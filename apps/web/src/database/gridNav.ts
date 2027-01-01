@@ -52,8 +52,8 @@ export function gridMove(pos: GridPos, size: { rows: number; cols: number }, e: 
 
 /**
  * Whether a key pressed on a cell types a character into it: a character other than the space, without the modifier of
- * a shortcut. AltGr types too (@ or € on many keyboards), but for a sign that is a shortcut of the app beside Ctrl: what that
- * opens would take the focus, and the cell would save the sign.
+ * a shortcut. AltGr types too (@ or € on many keyboards). What a shortcut of the app opens would take the focus, and the cell
+ * would save the letter.
  *
  * `composing`: the key belongs to an input method (see forInputMethod), which types only in a field.
  */

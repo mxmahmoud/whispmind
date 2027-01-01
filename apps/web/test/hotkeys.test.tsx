@@ -83,8 +83,9 @@ describe("a key press", () => {
 
   it("is a sign however it is typed beside Ctrl, and not without it", () => {
     expect(is("Mod+\\", { key: "\\", code: "Backslash", ...ctrl })).toBe(true);
-    expect(is("Mod+\\", { key: "\\", code: "Minus", ...altGr })).toBe(true);
-    expect(is("Mod+\\", { key: "\\", code: "Minus", altGraph: true })).toBe(false);
+    expect(is("Mod+\\", { key: "\\", code: "Minus", ...ctrl, altGraph: true })).toBe(true);
+    // AltGr alone types it, also where it comes as Ctrl and Alt.
+    for (const held of [altGr, { altGraph: true }]) expect(is("Mod+\\", { key: "\\", code: "Minus", ...held })).toBe(false);
     expect(is("Mod+/", { key: "/", code: "Digit7", ...ctrl, shiftKey: true })).toBe(true);
   });
 
@@ -97,13 +98,21 @@ describe("a key press", () => {
     expect(fromPress({ key: "∆", code: "KeyJ", ctrlKey: true, altKey: true })).toBe("Ctrl+Alt+J");
   });
 
+  it("is none on a Mac with Option alone, which types a sign there: the shortcut is one on other keyboards only", () => {
+    const at = { key: "@", code: "KeyL", altKey: true };
+    expect(is("Alt+L", { key: "l", code: "KeyL", altKey: true })).toBe(true);
+    on("MacIntel");
+    expect([is("Alt+L", at), is("Alt+@", at), fromPress(at), keysText("Alt+L")]).toEqual([false, false, null, ""]);
+    expect(is("Alt+F2", { key: "F2", code: "F2", altKey: true })).toBe(true);
+  });
+
   it("is written down as the shortcut it would be", () => {
     expect(fromPress({ key: "p", code: "KeyP", ...ctrl })).toBe("Mod+P");
     expect(fromPress({ key: "م", code: "KeyL", ...ctrl, shiftKey: true })).toBe("Mod+Shift+L");
-    expect(fromPress({ key: "\\", code: "Minus", ...altGr })).toBe("Mod+\\");
+    expect(fromPress({ key: "\\", code: "Minus", ...ctrl, altGraph: true })).toBe("Mod+\\");
     expect(fromPress({ key: "/", code: "Digit7", ...ctrl, shiftKey: true })).toBe("Mod+Shift+7");
     expect(fromPress({ key: "F8", code: "F8" })).toBe("F8");
-    for (const e of [{ key: "p", code: "KeyP" }, { key: "P", code: "KeyP", shiftKey: true }, { key: "€", code: "KeyE", ...altGr }, { key: "Enter", code: "Enter", ...ctrl }, { key: "l", code: "KeyL", metaKey: true }, { key: " ", code: "Space", ...ctrl }]) expect(fromPress(e), JSON.stringify(e)).toBeNull();
+    for (const e of [{ key: "p", code: "KeyP" }, { key: "P", code: "KeyP", shiftKey: true }, { key: "€", code: "KeyE", ...altGr }, { key: "\\", code: "Minus", ...altGr }, { key: "Enter", code: "Enter", ...ctrl }, { key: "l", code: "KeyL", metaKey: true }, { key: " ", code: "Space", ...ctrl }]) expect(fromPress(e), JSON.stringify(e)).toBeNull();
   });
 });
 

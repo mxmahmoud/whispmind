@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { parseShortcut, resolveShortcuts, sameShortcut, SHORTCUT_IDS, writeShortcut, type ShortcutId } from "@whispmind/shared";
+import { parseShortcut, resolveShortcuts, sameShortcut, SHORTCUT_IDS, writeShortcut, type Shortcut, type ShortcutId } from "@whispmind/shared";
 import { forInputMethod } from "./focus";
 import { controlKey, isMac, shiftKey } from "./keys";
 
@@ -27,14 +27,20 @@ const byAltGr = (e: Press) => !isMac() && !!(e.altGraph ?? e.getModifierState?.(
 const placed = ({ key, code = "" }: Press) => (/^(?:[a-z0-9]|F\d+)$/i.test(key) ? key.toUpperCase() : (/^(?:Key|Digit)([A-Z0-9])$/.exec(code)?.[1] ?? null));
 const signOf = ({ key }: Press) => (key.toUpperCase().length === 1 ? key.toUpperCase() : key);
 
+/** A shortcut as this keyboard has it. On a Mac, Option with a key types a sign (@ on a German one): by itself it makes none. */
+function onKeyboard(text: string): Shortcut | null {
+  const s = parseShortcut(text);
+  return s && isMac() && s.alt && !s.mod && !s.ctrl && !/^F\d/.test(s.key) ? null : s;
+}
+
 /** Whether a key press is this shortcut. */
 export function isPressed(shortcut: string, e: Press): boolean {
-  const s = parseShortcut(shortcut);
+  const s = onKeyboard(shortcut);
   if (!s) return false;
   const mac = isMac();
   if (!!e.ctrlKey !== (s.ctrl || (s.mod && !mac)) || !!e.metaKey !== (s.mod && mac)) return false;
-  // Alt and Shift may be held besides: they are part of typing it.
-  if (s.sign) return signOf(e) === s.key && (!s.alt || !!e.altKey);
+  // Alt and Shift may be held besides: they are part of typing it. AltGr that comes as Ctrl and Alt only types it.
+  if (s.sign) return signOf(e) === s.key && (!s.alt || !!e.altKey) && !(byAltGr(e) && e.altKey);
   return placed(e) === s.key && !byAltGr(e) && !!e.altKey === s.alt && !!e.shiftKey === s.shift;
 }
 
@@ -42,9 +48,9 @@ export function isPressed(shortcut: string, e: Press): boolean {
 export function fromPress(e: Press): string | null {
   const mac = isMac();
   const key = placed(e);
-  if ((!mac && e.metaKey) || (key && byAltGr(e))) return null;
+  if ((!mac && e.metaKey) || (byAltGr(e) && (key || e.altKey))) return null;
   const text = writeShortcut({ mod: !!(mac ? e.metaKey : e.ctrlKey), ctrl: mac && !!e.ctrlKey, alt: !!e.altKey, shift: !!e.shiftKey, key: key ?? signOf(e) });
-  const s = parseShortcut(text);
+  const s = onKeyboard(text);
   return s && writeShortcut(s);
 }
 
@@ -53,7 +59,7 @@ export const isHotkey = (e: Press): boolean => SHORTCUT_IDS.some((id) => isPress
 
 /** How a shortcut is written for a person: "Strg Alt N", "⌘⌥N". Empty for none. */
 export function keysText(shortcut: string, between = " "): string {
-  const s = parseShortcut(shortcut);
+  const s = onKeyboard(shortcut);
   if (!s) return "";
   const mac = isMac();
   const names = mac ? ["⌘", "⌃", "⌥", "⇧"] : [controlKey(), controlKey(), "Alt", shiftKey()];

@@ -50,7 +50,7 @@ export function ShortcutSettings({ user, onSaved }: { user: PublicUser; onSaved:
     if (e.key === "Escape") return setWaiting(null);
     if (alone && (e.key === "Delete" || e.key === "Backspace")) return void give(id, "");
     const keys = fromPress(e.nativeEvent);
-    if (!keys) return setError(t("shortcuts.invalid", { keys: isMac() ? "⌘ / ⌃ / ⌥" : `${controlKey()} / Alt` }));
+    if (!keys) return setError(t("shortcuts.invalid", { keys: isMac() ? "⌘ / ⌃" : `${controlKey()} / Alt` }));
     if (isReservedShortcut(keys)) return setError(t("shortcuts.reserved", { keys: keysText(keys) }));
     void give(id, keys);
   }

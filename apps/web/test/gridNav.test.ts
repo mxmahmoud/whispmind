@@ -101,12 +101,11 @@ describe("a key that types into a cell", () => {
       expect(typesIntoCell({ key: "ń", code, altGraph: true })).toBe(true);
       expect(typesIntoCell({ key: "ñ", code, ...altGr })).toBe(true);
     }
-    // Ctrl and a sign that takes AltGr, on a German keyboard.
-    expect(typesIntoCell({ key: "\\", code: "Minus", ...altGr })).toBe(false);
-    expect(typesIntoCell({ key: "{", code: "Digit7", ...altGr })).toBe(true);
-    setHotkeys({ sidebar: "Mod+{" });
+    // Also the sign of a shortcut, on a German keyboard.
     expect(typesIntoCell({ key: "\\", code: "Minus", ...altGr })).toBe(true);
-    expect(typesIntoCell({ key: "{", code: "Digit7", ...altGr })).toBe(false);
+    const altB = { key: "b", code: "KeyB", ctrlKey: true, altKey: true };
+    setHotkeys({ capture: "Mod+Alt+B" });
+    expect([typesIntoCell(altB), typesIntoCell({ ...altB, key: "“", altGraph: true })]).toEqual([false, true]);
     setHotkeys({});
   });
 });

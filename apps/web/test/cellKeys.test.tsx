@@ -398,12 +398,10 @@ describe("a cell with a text field, in a table", () => {
       ["k", { ctrlKey: true, code: "KeyK" }],
       ["n", { ctrlKey: true, altKey: true, code: "KeyN" }],
       ["j", { ctrlKey: true, altKey: true, code: "KeyJ" }],
-      // Ctrl and "\\", which takes AltGr on a German keyboard.
-      ["\\", { ctrlKey: true, altKey: true, altGraph: true, code: "Minus" }],
     ] as [string, Held][])
       expect(await press(cell(), key, held), key).toEqual({ prevented: false, stopped: false });
     expect(field()).toBeNull();
-    for (const [key, code] of [["@", "KeyQ"], ["ñ", "KeyN"]] as const) {
+    for (const [key, code] of [["@", "KeyQ"], ["ñ", "KeyN"], ["\\", "Minus"]] as const) {
       await open("text");
       await press(cell(), key, { ctrlKey: true, altKey: true, altGraph: true, code });
       expect(propsOf(field()!).value).toBe(key);
