@@ -48,6 +48,8 @@ export const users = sqliteTable(
     nameNewPages: integer("name_new_pages", { mode: "boolean" }).notNull().default(true),
     // The pages, databases and rows this person creates start full width; off until they turn it on.
     fullWidthPages: integer("full_width_pages", { mode: "boolean" }).notNull().default(false),
+    // The keyboard shortcuts this person chose, where they aren't the usual ones (shared/shortcuts.ts).
+    shortcuts: text("shortcuts", { mode: "json" }).$type<Record<string, string>>().notNull().default({}),
     // What this person asks the assistant to change is changed at once, where ai-waits.ts allows it; off until they turn it on.
     applyAiChanges: integer("apply_ai_changes", { mode: "boolean" }).notNull().default(false),
     // How the properties of database rows opened as pages show for this person, unless a page chooses for everyone.
@@ -1678,6 +1680,24 @@ export const auditEvents = sqliteTable(
     index("audit_events_actor_idx").on(t.actorId, t.createdAt),
     index("audit_events_action_idx").on(t.action, t.createdAt),
   ],
+);
+
+/**
+ * Where blocks went that were moved to another page, by the page they were in: a link to one names that page (block-links.ts). One row
+ * for a block and a page, also after several moves. Not synced.
+ */
+export const blockMoves = sqliteTable(
+  "block_moves",
+  {
+    fromPageId: text("from_page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    blockId: text("block_id").notNull(),
+    toPageId: text("to_page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.fromPageId, t.blockId] }), index("block_moves_to_idx").on(t.toPageId)],
 );
 
 /**
