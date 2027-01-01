@@ -9,7 +9,7 @@ export const GROUP_TOOLS: Readonly<Record<ToolGroup, readonly string[]>> = {
   pages: [
     "create_page", "capture_to_inbox", "update_page", "append_to_page", "replace_page_content", "replace_page_section", "delete_page_block", "duplicate_page", "move_page",
     "trash_page", "list_trash", "restore_from_trash", "list_page_versions", "read_page_version", "restore_page_version", "open_daily_note", "list_daily_notes", "list_templates", "use_template",
-    "add_database_row", "update_database_row", "duplicate_database_row", "move_database_row",
+    "add_database_row", "update_database_row", "add_database_rows", "update_database_rows", "duplicate_database_row", "move_database_row",
     "list_todos", "check_todo", "add_reminder", "list_comments", "add_comment", "resolve_comment", "read_attachment", "upload_attachment", "create_upload_url", "delete_attachment",
   ],
   databases: [

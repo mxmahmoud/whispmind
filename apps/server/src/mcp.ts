@@ -71,13 +71,15 @@ const TASKS: readonly [text: string, writes?: true][] = [
   ["Note something down quickly: capture_to_inbox. Today's note: open_daily_note, then append_to_page.", true],
   ["Write a page: create_page, or use_template with one of list_templates. Add to one that is there with append_to_page, change one part with replace_page_section; replace_page_content rewrites all of it.", true],
   ["Tasks, contacts and other rows: get_database names the columns and their choices, then add_database_row or update_database_row. Columns, choices and people are given by name.", true],
-  ["Many rows at once: add_database_rows, update_database_rows, upsert_database_rows.", true],
+  ["Many rows at once: add_database_rows, update_database_rows.", true],
+  ["Rows that may be there already, by a value that doesn't repeat: upsert_database_rows.", true],
   ["A table of its own: create_database, create_database_property, create_database_view. Sub-tasks, or tasks that wait for others: set_database_structure.", true],
   ["A dashboard: create_dashboard_widget for figures, charts and lists, create_linked_database_view for a table, create_map_block for a map.", true],
   ["Something that happens by itself (the app calls it a routine): create_database_automation. A page or row from a template every Monday: set_template_schedule.", true],
   ["What the settings of a view, a widget, a column or a routine take, and blocks that Markdown can't write (columns, a countdown, a button with a form): describe_format.", true],
   ["Files: upload_attachment up to 1 MiB, create_upload_url for larger ones; with insertIntoPage they show at the end of the page.", true],
   ["A CSV file into a database: import_database.", true],
+  ["A database, or a view of it, as a file for a spreadsheet: create_database_export."],
   ["Put away: move_page, trash_page (one or many; restore_from_trash brings them back). An older text: list_page_versions, restore_page_version. Cells as they were: `previous` in the answer to their change.", true],
 ];
 

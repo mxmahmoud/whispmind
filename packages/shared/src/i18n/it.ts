@@ -4501,7 +4501,7 @@ export const it: Catalogue = {
   "tokens.tools": "Strumenti per gli agenti IA",
   "tokens.tools.all": "Tutti gli strumenti per gli agenti IA",
   "tokens.tools.bulk": "In blocco e scambio",
-  "tokens.tools.bulkHelp": "Fino a 100 righe alla volta, database interi, immagini dal web",
+  "tokens.tools.bulkHelp": "File CSV da importare o esportare, database interi, immagini dal web",
   "tokens.tools.change": "Cambia strumenti",
   "tokens.tools.changed": "L'app se ne accorge quando ricarica i suoi strumenti, di solito in una nuova chat.",
   "tokens.tools.dashboards": "Dashboard",
@@ -4511,7 +4511,7 @@ export const it: Catalogue = {
   "tokens.tools.pages": "Pagine e righe",
   "tokens.tools.pagesHelp": "Scrivere, spuntare, commentare, ricordare",
   "tokens.tools.routines": "Routine",
-  "tokens.tools.routinesHelp": "Creare, modificare e mettere in pausa",
+  "tokens.tools.routinesHelp": "Creare, modificare e mettere in pausa, ripetere un modello",
   "tokens.toolsHelp":
     "Con meno strumenti un agente è più veloce e sbaglia meno. Non è un blocco: tramite l'API il token può comunque fare tutto ciò che i suoi spazi e il suo accesso consentono.",
   "toolbar.bulletList": "Elenco puntato",

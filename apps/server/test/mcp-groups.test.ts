@@ -72,6 +72,18 @@ describe("a connection with some of the groups", () => {
     }
   });
 
+  it("has all that is asked for every day with the first one", async () => {
+    const { client, call, names } = await connect((await make({ toolGroups: ["pages"] })).token);
+    // "Set these 40 to done" and "remove the cancelled ones" are no calls of one row after the other.
+    expect(await names()).toEqual(expect.arrayContaining(["add_database_rows", "update_database_rows", "trash_page", "check_todo"]));
+    const instructions = client.getInstructions()!;
+    expect(instructions).toContain("Many rows at once: add_database_rows, update_database_rows.");
+    expect(instructions).not.toContain("upsert_database_rows");
+    expect((await call("import_database", { databaseId: "x", csv: "A\n1" })).text).toContain('its group of tools is off ("Bulk and exchange")');
+    expect((await call("set_template_schedule", { templateId: "x", rule: null })).text).toContain('("Routines")');
+    expect((await call("set_database_structure", { databaseId: "x", subItems: true })).text).toContain('("Building databases")');
+  });
+
   it("can do over REST what it always could", async () => {
     const { token } = await make({ toolGroups: ["pages"] });
     const res = await app.inject({ method: "POST", url: "/api/databases", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, payload: JSON.stringify({ workspaceId: personal, parentId: null, title: "Rooms" }) });
@@ -80,8 +92,7 @@ describe("a connection with some of the groups", () => {
 
   it("is given a list that is much shorter", async () => {
     const size = async (groups: ToolGroup[]) => JSON.stringify((await (await connect((await make({ toolGroups: groups })).token)).client.listTools()).tools).length;
-    expect(await size(["pages"])).toBeLessThan(60_000);
-    for (const group of TOOL_GROUPS) expect(await size([group]), group).toBeLessThan(60_000);
+    for (const group of TOOL_GROUPS) expect(await size([group]), group).toBeLessThan(62_000);
   });
 });
 
@@ -133,7 +144,7 @@ it("keeps what was chosen on the page where an app is allowed", async () => {
   const given = await exchange({ grant_type: "authorization_code", code: codeOf(await allow({ toolGroups: ["pages", "routines"] })), redirect_uri: redirectUri, code_verifier: verifier });
   const groups = async (token: string) => {
     const names = await (await connect(token)).names();
-    return TOOL_GROUPS.filter((group) => names.includes(GROUP_TOOLS[group][0]!));
+    return TOOL_GROUPS.filter((group) => GROUP_TOOLS[group].every((name) => names.includes(name) || name === "import_images_from_urls"));
   };
   expect(await groups(given.access_token)).toEqual(["pages", "routines"]);
   // The app renews its access by itself.

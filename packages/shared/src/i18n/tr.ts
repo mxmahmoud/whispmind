@@ -4611,7 +4611,7 @@ export const tr: Catalogue = {
   "tokens.tools": "Yapay zekâ ajanları için araçlar",
   "tokens.tools.all": "Yapay zekâ ajanları için tüm araçlar",
   "tokens.tools.bulk": "Toplu işlem ve aktarım",
-  "tokens.tools.bulkHelp": "Tek seferde en fazla 100 satır, veritabanlarının tamamı, web'den görseller",
+  "tokens.tools.bulkHelp": "CSV dosyalarını içe ve dışa aktarma, veritabanlarının tamamı, web'den görseller",
   "tokens.tools.change": "Araçları değiştir",
   "tokens.tools.changed": "Uygulama bunu, araçlarını yeniden yüklediğinde, çoğunlukla yeni bir sohbette fark eder.",
   "tokens.tools.dashboards": "Panolar",
@@ -4621,7 +4621,7 @@ export const tr: Catalogue = {
   "tokens.tools.pages": "Sayfalar ve satırlar",
   "tokens.tools.pagesHelp": "Yazma, işaretleme, yorum, hatırlatma",
   "tokens.tools.routines": "Rutinler",
-  "tokens.tools.routinesHelp": "Kurma, değiştirme ve duraklatma",
+  "tokens.tools.routinesHelp": "Kurma, değiştirme ve duraklatma, şablon yineleme",
   "tokens.toolsHelp":
     "Daha az araçla bir ajan daha hızlı çalışır ve daha az hata yapar. Bu bir kilit değildir: Jeton, API üzerinden alanlarının ve erişiminin izin verdiği her şeyi yine yapabilir.",
   "toolbar.bulletList": "Madde işaretli liste",

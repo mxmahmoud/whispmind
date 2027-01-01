@@ -13,7 +13,7 @@ import { Client, makeApp, setupAdmin } from "./helpers.js";
 // How much an agent is given before its first word, and that what was left out of it can be asked for and is still checked.
 
 /** In characters of JSON. A tool more, or a longer text, is a decision: what is over this has to be worth it. */
-const ALL_TOOLS_MAX = 120_000;
+const ALL_TOOLS_MAX = 126_000;
 const EVERYDAY_MAX = 20_000;
 
 let app: FastifyInstance;

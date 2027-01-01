@@ -4612,7 +4612,7 @@ export const de: Catalogue = {
   "tokens.tools": "Werkzeuge für KI-Agenten",
   "tokens.tools.all": "Alle Werkzeuge für KI-Agenten",
   "tokens.tools.bulk": "Viele Zeilen und Austausch",
-  "tokens.tools.bulkHelp": "Bis zu 100 Zeilen auf einmal, ganze Datenbanken, Bilder aus dem Web",
+  "tokens.tools.bulkHelp": "CSV-Dateien importieren und exportieren, ganze Datenbanken, Bilder aus dem Web",
   "tokens.tools.change": "Werkzeuge ändern",
   "tokens.tools.changed": "Die App merkt es, sobald sie ihre Werkzeuge neu lädt, meist in einem neuen Chat.",
   "tokens.tools.dashboards": "Dashboards",
@@ -4622,7 +4622,7 @@ export const de: Catalogue = {
   "tokens.tools.pages": "Seiten und Zeilen",
   "tokens.tools.pagesHelp": "Schreiben, abhaken, kommentieren, erinnern",
   "tokens.tools.routines": "Routinen",
-  "tokens.tools.routinesHelp": "Einrichten, ändern und pausieren",
+  "tokens.tools.routinesHelp": "Einrichten, ändern und pausieren, eine Vorlage wiederholen",
   "tokens.toolsHelp":
     "Mit weniger Werkzeugen ist ein Agent schneller und macht weniger Fehler. Eine Sperre ist das nicht: Über die API kann das Token weiterhin alles, was seine Bereiche und sein Zugriff erlauben.",
   "toolbar.bulletList": "Aufzählung",

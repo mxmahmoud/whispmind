@@ -4422,7 +4422,7 @@ export const en = {
   "tokens.tools": "Tools for AI agents",
   "tokens.tools.all": "All tools for AI agents",
   "tokens.tools.bulk": "Bulk and exchange",
-  "tokens.tools.bulkHelp": "Up to 100 rows at once, whole databases, images from the web",
+  "tokens.tools.bulkHelp": "CSV files in and out, whole databases, images from the web",
   "tokens.tools.change": "Change tools",
   "tokens.tools.changed": "The app notices once it loads its tools anew, usually in a new chat.",
   "tokens.tools.dashboards": "Dashboards",
@@ -4432,7 +4432,7 @@ export const en = {
   "tokens.tools.pages": "Pages and rows",
   "tokens.tools.pagesHelp": "Write, tick off, comment, remind",
   "tokens.tools.routines": "Routines",
-  "tokens.tools.routinesHelp": "Set up, change and pause",
+  "tokens.tools.routinesHelp": "Set up, change and pause, and repeat a template",
   "tokens.toolsHelp":
     "With fewer tools an agent is quicker and makes fewer mistakes. This is no lock: over the API, the token can still do all that its spaces and its access allow.",
   "toolbar.bulletList": "Bulleted list",
