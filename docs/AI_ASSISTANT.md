@@ -652,9 +652,9 @@ Where an administrator set up a speech service that understands speech, or allow
 recognition, the chat has two more buttons beside the question field:
 
 - **Voice chat** (in the place of **Send** while nothing is typed) opens the voice chat where the field was. It listens,
-  and sends what you said once you pause for about a second and a half. The answer is written in the chat as always and
-  read aloud, sentence by sentence, while the rest is still being written. Then it listens again, until you press **End
-  voice chat**.
+  and sends what you said once you pause for about a second and a half, or turn the microphone off. The answer is written
+  in the chat as always and read aloud, sentence by sentence, while the rest is still being written. Then it listens
+  again, until you press **End voice chat**.
 - **Voice command** (the microphone) writes what you say in the field, after what is there. Press it to speak, and take
   your time: a pause for thought doesn't end it. Press it again when you are done (it is a tick then, **Done**), or press
   the cross beside it, **Discard**, and the field is as it was before. Held down while you speak, it ends when you let go.
@@ -719,13 +719,15 @@ What you say during the work was said before you knew the answer. So a "yes" is 
 that comes up later, and "undo", "add it anyway" or "apply it" don't touch a change that you haven't heard of: the voice
 asks you to say it again. Two sentences or more that wait stand below each other in the window.
 
-**The microphone button** beside the large one turns the microphone off, for a noise, a conversation in the room or a
-chance word. It is let go of at once, so that the sign of the browser or of the phone goes out, and the window says
-**Microphone off**. The assistant goes on reading and working, and what waits is still dealt with; a press while it reads
-makes it silent. Nothing but this button turns the microphone on again. Half a sentence that was heard isn't sent: it
-stays in the window until you press **Send** or **Discard** beside it. (A speech service only understands whole turns: there, it is
-forgotten, and the window says so. After a silence of 0.7 seconds, the service may have got the recording by then, see below.) What you had said to its end is sent as usual. **M** on the keyboard does the same while the voice window has
-the focus. Each voice chat begins with the microphone on.
+**The microphone button** beside the large one turns the microphone off, for a noise or a conversation in the room, or
+because you are done. What you said until then is sent at once, as after a pause: a question, a yes or a no, "cancel", and
+what you say over the voice. If you had said nothing, nothing is sent. Nothing after the press is recorded. The microphone is
+let go of as soon as the last word is taken from it, a tenth of a second later at most, so that the sign of the browser or of
+the phone goes out, and the window says **Microphone off**. If it wasn't meant for the assistant, **Cancel** ends the work on
+it. The assistant goes on reading and working, and what waits is still dealt with; a press while it reads makes it silent.
+Nothing but this button turns the microphone on again. Do that at once, and you are listened to as soon as what you said
+before is sent. **M** on the keyboard does the same while the voice window has the focus. Each voice chat begins with the
+microphone on. Before 6.7.1, what you were just saying wasn't sent.
 
 With the browser's or the device's recognition, your words appear as you say them, and the pause is half a second longer, as
 each word is known only once it was said; with a speech service, they appear once you pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause
