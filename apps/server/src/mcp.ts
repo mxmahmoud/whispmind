@@ -1785,7 +1785,7 @@ function buildServer(
     {
       title: "Repeat a template",
       description:
-        "Makes a page or row from a template again and again on a schedule, or ends that (rule null). It goes on after this conversation, as you and only within the spaces of this connection. The rule replaces the one there is. Tell the person when it runs next: nextRunAt in the answer, null while paused. Templates: list_templates (source space), list_row_templates, or a page after update_page with template: true.",
+        "Makes a page or row from a template again and again on a schedule, or ends that (rule null). It goes on after this conversation, as you and only within the spaces of this connection. The rule replaces the one there is (`previous` in the answer). Tell the person when it runs next: nextRunAt in the answer, null while paused. Templates: list_templates (source space), list_row_templates, or a page after update_page with template: true.",
       inputSchema: {
         templateId: id("page or row template"),
         rule: z
@@ -1807,19 +1807,26 @@ function buildServer(
     },
     async ({ templateId, rule }) => {
       const path = `/pages/${encodeURIComponent(templateId)}/recurrence`;
+      /** The schedule there was, perhaps one that a person set: nobody is asked before it goes, and nothing else keeps it. */
+      const before = async () => {
+        const { recurrence } = await call<{ recurrence: Recurrence | null }>("GET", path);
+        return recurrence ? { previous: scheduleAnswer(recurrence) } : {};
+      };
       if (!rule) {
+        const was = await before();
         await call("DELETE", path);
-        return json({ templateId, schedule: null });
+        return json({ templateId, schedule: null, ...was });
       }
       if (!isTimeZone(rule.timeZone)) throw new ApiError(`There is no time zone "${rule.timeZone}". Give an IANA name, such as Europe/Berlin.`);
       if ((rule.frequency === "weekly") !== !!rule.weekdays) throw new ApiError("Give weekdays with weekly, and only there.");
       if (rule.monthDay && rule.frequency !== "monthly") throw new ApiError("monthDay goes with monthly only.");
+      const was = await before();
       const { recurrence } = await call<{ recurrence: Recurrence }>("PUT", path, {
         ...rule,
         ...(rule.weekdays ? { weekdays: [...new Set(rule.weekdays)].map((name) => WEEKDAYS.indexOf(name)) } : {}),
         startDate: rule.startDate ?? dayIn(new Date(), rule.timeZone),
       });
-      return json({ templateId, schedule: scheduleAnswer(recurrence) });
+      return json({ templateId, schedule: scheduleAnswer(recurrence), ...was });
     },
   );
 

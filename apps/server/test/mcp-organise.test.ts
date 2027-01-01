@@ -313,7 +313,8 @@ describe("templates that repeat", () => {
     expect(JSON.stringify(await reader("list_templates"))).not.toContain(parentId);
     expect(ok(await boris.get(`/api/pages/${templateId}/recurrence`)).recurrence.parentId).toBe(parentId);
 
-    expect(await tool("set_template_schedule", { templateId, rule: null })).toEqual({ templateId, schedule: null });
+    // What there was is in the answer, in the form that sets it again: nobody was asked.
+    expect(await tool("set_template_schedule", { templateId, rule: null })).toEqual({ templateId, schedule: null, previous: expect.objectContaining({ frequency: "weekly", weekdays: ["monday"], time: "08:00", timeZone: "Europe/Berlin" }) });
     expect((await activity())[0]).toEqual(["recurrence.remove", templateId]);
     expect(await tool("read_page", { pageId: templateId })).not.toHaveProperty("schedule");
   });
@@ -330,7 +331,9 @@ describe("templates that repeat", () => {
     expect((await tool("list_row_templates", { databaseId: base.id })).templates).toEqual([{ id: templateId, title: "Check the pool", icon: null, schedule }]);
     await app.recurrences.tick(new Date(new Date(schedule.nextRunAt).getTime() + 1000));
     expect((await schema(base.id)).rows[0]!.values[on.id]).toMatchObject({ start: dayIn(new Date(schedule.nextRunAt), "Europe/Berlin") });
-    expect((await tool("set_template_schedule", { templateId, rule: { ...daily, enabled: false } })).schedule).toMatchObject({ enabled: false, nextRunAt: null });
+    const paused = await tool("set_template_schedule", { templateId, rule: { ...daily, enabled: false } });
+    expect(paused.schedule).toMatchObject({ enabled: false, nextRunAt: null });
+    expect(paused.previous).toMatchObject({ enabled: true, dateProperty: on.id });
 
     const no = (rule: object, id = templateId) => tool("set_template_schedule", { templateId: id, rule }).then(() => "not refused", (err: Error) => err.message);
     expect(await no({ ...daily, frequency: "weekly" })).toContain("weekdays");
