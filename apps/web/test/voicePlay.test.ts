@@ -318,7 +318,8 @@ it("loses nothing of a long answer, wherever it is held, and asks for nothing tw
     expect(differ(rest, all.subarray(all.length - rest.length))).toBe(0);
     expect(Math.max(0, ...after.slice(1).map((part, i) => part.at - after[i]!.until))).toBeLessThan(0.02);
   }
-});
+  // It holds the answer at forty places: more than the usual five seconds on a slow machine.
+}, 30_000);
 
 describe("the sentence that is read", () => {
   const texts = [ONE, "Yes.", TWO, "Then it is quiet, as far as anybody knows, until the evening at least.", THREE];
