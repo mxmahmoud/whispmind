@@ -3,7 +3,7 @@
 Traduction des notes de version de [CHANGELOG.md](../CHANGELOG.md), affichée dans la fenêtre « Quoi de neuf dans
 Whispmind » après une mise à jour. Une version absente de ce fichier s'affiche en anglais.
 
-## [6.7.0] - 2027-01-02
+## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0 porte sur un chat vocal qui répond plus tôt et que vous pouvez interrompre en parlant, et sur les
 agents IA que vous connectez par MCP. Avec un service vocal, vous entendez la réponse environ une seconde plus tôt. Les

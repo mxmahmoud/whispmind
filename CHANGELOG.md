@@ -13,7 +13,7 @@ only Whispmind's own changes, or holding a release of Nootion whose number Whisp
 patch number. One with larger new functions of Whispmind's own may take the next minor number (see
 [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
-## [6.7.0] - 2027-01-02
+## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0 is about a voice chat that answers sooner and that you can interrupt by speaking, and about AI agents
 that you connect over MCP. With a speech service, you hear the answer about a second sooner. Agents get a list of tools

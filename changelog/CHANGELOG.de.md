@@ -3,7 +3,7 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
-## [6.7.0] - 2027-01-02
+## [6.7.0] - 2027-01-01
 
 In Whispmind 6.7.0 geht es um einen Sprachchat, der früher antwortet und den du durch Sprechen unterbrechen kannst, und
 um KI-Agenten, die du über MCP verbindest. Mit einem Sprachdienst hörst du die Antwort etwa eine Sekunde früher.

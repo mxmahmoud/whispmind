@@ -3,7 +3,7 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
-## [6.7.0] - 2027-01-02
+## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0'ın konusu, daha erken yanıt veren ve konuşarak sözünü kesebildiğiniz bir sesli sohbet ile MCP üzerinden
 bağladığınız yapay zekâ ajanları. Bir konuşma hizmetiyle yanıtı yaklaşık bir saniye daha erken duyuyorsunuz. Ajanlara
