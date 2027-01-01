@@ -4,6 +4,7 @@ import { isTick, OPTION_COLORS, yesOrNo, type CellValue, type DatabaseProperty, 
 import { parseDate, parseNumber } from "./databases.js";
 import type { DbLike } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
+import { withoutQuote } from "./export.js";
 import { rowOf } from "./pages.js";
 
 export const IMPORT_MAX_ROWS = 5000;
@@ -14,6 +15,9 @@ const IMPORT_MAX_COLUMNS = 5000;
 
 /** What a column of checkboxes is known by. A column of 1 or "x" may as well be one of numbers, or of texts. */
 const isYesOrNo = (text: string) => yesOrNo(text) !== null || text === "✓" || text === "✔";
+
+/** Between the two days of a period. The spaces around it are parseDate's matter: looked for here, a long row of them would take hours. */
+const ARROW = /→|->/;
 
 /** How many of the values that a column couldn't take are named. */
 const DROPPED_NAMED = 5;
@@ -136,7 +140,8 @@ export function planImport(
    */
   opts: { createColumns: boolean; createOptions?: boolean; canLink: (prop: DatabaseProperty) => boolean; columns?: ReadonlyMap<string, string>; people?: ReadonlySet<string> | null },
 ): ImportPlan {
-  const [header = [], ...lines] = csv;
+  const [first = [], ...lines] = csv;
+  const header = first.map(withoutQuote);
   const byName = new Map(properties.map((p) => [p.name.trim().toLowerCase(), p]));
   const title = properties.find((p) => p.type === "title")!;
   /** The column that a header names, in small letters. */
@@ -251,7 +256,7 @@ export function planImport(
     const values: Record<string, CellValue> = {};
     let rowTitle = "";
     for (const { index, target } of taken) {
-      const raw = (line[index] ?? "").trim();
+      const raw = withoutQuote((line[index] ?? "").trim());
       if (!raw) continue;
       if (target === "new") {
         values[`new:${index}`] = raw.slice(0, 20000);
@@ -279,7 +284,7 @@ export function planImport(
           : { type: "number" },
       );
     } else if (every(isYesOrNo)) c.type = "checkbox";
-    else if (every((v) => !!parseDate(v.split(/\s*(?:→|->)\s*/)[0]!))) c.type = "date";
+    else if (every((v) => !!parseDate(v.split(ARROW)[0]!))) c.type = "date";
     if (c.type === "text") continue;
     const prop = { id: key, name: c.name, type: c.type, config: c.config, position: 0 } as DatabaseProperty;
     for (const row of plan.rows) {
@@ -305,7 +310,7 @@ export function planImport(
       case "checkbox":
         return isTick(raw);
       case "date": {
-        const [start, end] = raw.split(/\s*(?:→|->)\s*/).map(parseDate);
+        const [start, end] = raw.split(ARROW).map(parseDate);
         return start ? { start, end: end ?? null } : drop(prop, raw);
       }
       case "select":

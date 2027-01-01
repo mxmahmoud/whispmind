@@ -116,13 +116,22 @@ export function csvField(s: string, separator = ","): string {
   return s.includes(separator) || /["\n\r]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** A text that a spreadsheet would work out as a formula: also behind spaces, and behind the quote that says it isn't one. */
+const FORMULA = /^'*(?:[\t\r\n]|\s*[=+\-@])/;
+/**
+ * A cell for a spreadsheet, where a text that looks like a formula gets a quote before it: it may be anybody's, such as an answer to a
+ * form. Not so a number, and one written with signs between, as of a telephone. An import takes the quote away again (withoutQuote).
+ */
+const notFormula = (s: string): string => (FORMULA.test(s) && !/^[+-][\d.,() /-]*(?:e[+-]?\d+)?$/.test(s) ? `'${s}` : s);
+export const withoutQuote = (s: string): string => (s.startsWith("'") && FORMULA.test(s) ? s.slice(1) : s);
+
 /** CSV with a byte order mark, so spreadsheet software reads accents correctly. */
 export function databaseCsv(data: DatabaseData, viewId?: string, separator = ","): string {
   const columns = exportColumns(data, viewId);
   // Spreadsheets set to French read "12,5" as a number, not "12.5".
   const excel = (t: string) => (separator === ";" && /^-?\d+\.\d+$/.test(t) ? t.replace(".", ",") : t);
-  const lines = [columns.map((p) => csvField(p.name, separator)).join(separator)];
-  for (const row of exportRows(data, viewId)) lines.push(columns.map((p) => csvField(excel(exportText(p, cellOf(p, row), data)), separator)).join(separator));
+  const lines = [columns.map((p) => csvField(notFormula(p.name), separator)).join(separator)];
+  for (const row of exportRows(data, viewId)) lines.push(columns.map((p) => csvField(notFormula(excel(exportText(p, cellOf(p, row), data))), separator)).join(separator));
   return `﻿${lines.join("\r\n")}\r\n`;
 }
 

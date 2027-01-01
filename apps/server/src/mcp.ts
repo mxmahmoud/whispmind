@@ -412,6 +412,9 @@ const severalOf = (pageId: string | undefined, pageIds: string[] | undefined): s
 
 /** How many rows, and how many columns, that came from a CSV file an answer lists. */
 const IMPORTED_LISTED = 1_000;
+const IMPORTED_CHARS = 60_000;
+/** A name or a value from a file, as it is told: without signs that nobody sees, and no longer than `columns` takes it. */
+const fromFile = (name: string) => name.replace(INVISIBLE, "").slice(0, 200);
 
 /** How many characters of cells as they were the answer to one call holds. */
 const PREVIOUS_LISTED = 100_000;
@@ -2635,17 +2638,21 @@ function buildServer(
       if ((csv === undefined) === (attachmentId === undefined)) throw new ApiError("Give the CSV either as csv or as attachmentId.");
       interface Done { imported: number; linesAbove?: number; createdColumns: string[]; ignoredColumns: string[]; matchedColumns: Record<string, string>; createdOptions: Record<string, string[]>; droppedValues: Record<string, { count: number; examples: string[] }>; rowIds?: string[] }
       const done = await call<Done>("POST", `/databases/${encodeURIComponent(databaseId)}/import${dry}`, { csv, attachmentId, columns, createColumns: !!createColumns, createOptions: !!createOptions });
-      const few = <T>(list: T[], cut: string) => (list.length > IMPORTED_LISTED ? { [cut]: `Only the first ${IMPORTED_LISTED} of ${list.length} are listed.` } : {});
+      let room = IMPORTED_CHARS;
+      /** The names of a list that there is room for, and how many it has if that isn't all. */
+      const names = (key: string, list: readonly string[]) => {
+        const told = list.slice(0, IMPORTED_LISTED).map(fromFile).filter((name) => (room -= name.length + 3) >= 0);
+        return { [key]: told, ...(told.length < list.length ? { [`${key}Cut`]: `Only the first ${told.length} of ${list.length} are listed.` } : {}) };
+      };
       const { rowIds } = done;
       return json({
         ...(dryRun ? { dryRun, wouldAdd: done.imported } : { added: done.imported }),
         ...(done.linesAbove ? { linesAbove: done.linesAbove } : {}),
-        matchedColumns: done.matchedColumns,
-        leftOutColumns: done.ignoredColumns.slice(0, IMPORTED_LISTED),
-        ...few(done.ignoredColumns, "leftOutColumnsCut"),
-        createdColumns: done.createdColumns.slice(0, IMPORTED_LISTED),
-        createdOptions: done.createdOptions,
-        droppedValues: done.droppedValues,
+        matchedColumns: Object.fromEntries(Object.entries(done.matchedColumns).map(([header, column]) => [fromFile(header), column])),
+        ...names("leftOutColumns", done.ignoredColumns),
+        ...names("createdColumns", done.createdColumns),
+        createdOptions: Object.fromEntries(Object.entries(done.createdOptions).flatMap(([column, options]) => Object.entries(names(column, options)))),
+        droppedValues: Object.fromEntries(Object.entries(done.droppedValues).map(([column, { count, examples }]) => [column, { count, examples: examples.map(fromFile) }])),
         ...(rowIds ? { rowIds: rowIds.slice(0, IMPORTED_LISTED), ...(rowIds.length > IMPORTED_LISTED ? { rowIdsCut: `Only the first ${IMPORTED_LISTED} of ${rowIds.length} are listed. The others follow them in the database: query_database without sorts.` } : {}) } : {}),
       });
     },

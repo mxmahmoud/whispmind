@@ -766,7 +766,9 @@ export const databaseTransferRoutes: FastifyPluginAsync = async (app) => {
     if (!mayStillEnter(db, issuer)) throw notFound();
     const format = EXPORT_FILES.find((one) => one === ticket.format) ?? "whispmind";
     // Asked for with a token, it gives no more than that reaches: the names of linked rows come from other databases.
-    return withTokenScope(ticket.tokenId ? tokenScopeById(db, ticket.tokenId) : null, async () => {
+    const scope = ticket.tokenId ? tokenScopeById(db, ticket.tokenId) : null;
+    if (ticket.tokenId && !scope) throw notFound();
+    return withTokenScope(scope, async () => {
       // The issuer's rights now, not when the address was made.
       const { page, role } = requirePageRole(db, ticket.userId, ticket.databaseId, "viewer");
       // A view that is gone by now isn't the whole database.
