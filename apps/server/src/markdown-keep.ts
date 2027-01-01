@@ -50,7 +50,8 @@ export interface Rewrite {
   hidden: HiddenBlock[];
 }
 
-const addresses = (appUrl: string): MarkdownLinks => ({ file: (id) => `${appUrl}/api/attachments/${id}`, page: (id) => `${appUrl}/page/${id}` });
+/** The full addresses of files and pages, as they stand in the Markdown that people and agents are given. */
+export const addresses = (appUrl: string): MarkdownLinks => ({ file: (id) => `${appUrl}/api/attachments/${id}`, page: (id) => `${appUrl}/page/${id}` });
 
 /**
  * The Markdown of a page's content as this person reads it, with the synced blocks written out. Some words in it ("Database",

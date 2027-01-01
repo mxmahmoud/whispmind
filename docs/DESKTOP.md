@@ -36,6 +36,10 @@ Whispmind servers (see [Android](#android) and [iPhone and iPad](#iphone-and-ipa
   Who has access to a space is still managed on the server. A computer on which the app did not reach the server for
   more than 90 days has to link the server again: *Sync* says that the server refused; nothing on the computer is lost,
   and what was written there is sent once the same spaces are linked again.
+- <a id="new-versions"></a>**New versions.** The app never updates itself. For *On this computer*, Administration › Security
+  has a switch that tells you when a new version is out (off at first; GitHub is asked while it is on). To update,
+  download the new version from the [releases](https://github.com/mxmahmoud/whispmind/releases) and install it over the
+  one you have: your servers and what you wrote on this computer stay.
 - **Several servers.** Each one is kept with a name; *Whispmind > Switch server…* (Ctrl/Cmd+Shift+O) goes back to the
   list. The last server opens by itself at start.
 - **Like the browser, in its own window.** The interface is the server's own web app: sign-in (password, SSO, 2FA,
@@ -607,6 +611,8 @@ with a certificate of your own.
   language, and only with one that needs no network. When that voice is gone, the answer is only shown. Voices are chosen
   and added in Android's settings for text-to-speech. It reads as fast as these settings say, times the **Speed** chosen
   in the voice window; an app from before 6.5.0 takes no notice of that choice.
+- On Android 13 or later, the recognition is given the **Names and words the speech recognition should know** that administrators
+  typed in the assistant's settings, from version 6.6.0 of the app on. How much it makes of them is up to it.
 - Some devices play a short sound each time they begin to listen. It is Android's, not the app's. Android stops listening
   after a few seconds of silence, and the app begins again: in a voice command with long pauses, the sound comes each time.
 - A device without a recognition service (some come without Google's apps) has none to lend: the buttons then appear only

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   atLeast,
   currentLocale,
@@ -19,8 +19,9 @@ import {
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { isTrashed, pageReader, spacesReadBy } from "../permissions.js";
 import { leftElsewhere } from "../pages.js";
-import { savedSearches } from "../db/schema.js";
+import { pages, savedSearches, users } from "../db/schema.js";
 import type { Db } from "../db/index.js";
+import { personFinder } from "../users.js";
 import { refreshCellsText } from "../search-index.js";
 import { bestOfBoth, fileMatches, openMatches, pageMatches, readBy, wordAsked, type Match, type OpenMatch } from "../search-matches.js";
 
@@ -157,6 +158,7 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const query = ftsQuery(String(req.query.q ?? "").slice(0, 200));
     const filters = readFilters(req.query);
+    if (filters.authorId) filters.authorId = personFinder(db, user.id)(filters.authorId);
     if (!query && !hasSearchFilters(filters)) return { results: [] };
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
     // Rows changed a moment ago are found at once, without waiting for the background indexer.
@@ -165,7 +167,7 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
     const spaces = spacesReadBy(db, user.id).filter((id) => !filters.workspaceId || id === filters.workspaceId);
     const matches = openMatches(db, findMatches(db, query, filters, spaces), readBy(db, user.id, reader));
 
-    const found: { match: OpenMatch; page: Pick<SearchResult, "id" | "title" | "icon" | "kind" | "path"> }[] = [];
+    const found: { match: OpenMatch; page: Pick<SearchResult, "id" | "title" | "icon" | "kind" | "path" | "workspaceId" | "databaseId"> }[] = [];
     const seen = new Set<string>();
     for (const match of matches) {
       // Words found in a synced block lead to the page where it lives.
@@ -180,20 +182,32 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
       if (!match.file) seen.add(leadsTo);
       // Where the page sits, as far as the user can see.
       const parents = chain.filter((_, i) => i > 0 && atLeast(roles[i], "viewer"));
-      const { id, title, icon, kind } = chain[0]!;
+      const { id, title, icon, kind, workspaceId, parentId } = chain[0]!;
       const path = parents.map((c) => c.title || t("common.untitled")).reverse();
-      found.push({ match, page: { id, title, icon, kind: kind as SearchResult["kind"], path } });
+      const database = kind === "row" && parentId && atLeast(roles[1], "viewer") ? { databaseId: parentId } : {};
+      found.push({ match, page: { id, title, icon, kind: kind as SearchResult["kind"], path, workspaceId, ...database } });
       if (found.length >= limit) break;
     }
     const chosen = found.map((f) => f.match);
     const texts = [extracts(db, query, chosen, 0), extracts(db, query, chosen, 1)] as const;
+    const writers = new Map(
+      db
+        .select({ page: pages.id, id: users.id, name: users.name })
+        .from(pages)
+        .innerJoin(users, eq(users.id, sql`coalesce(${pages.updatedBy}, ${pages.createdBy})`))
+        .where(inArray(pages.id, found.map((f) => f.page.id)))
+        .all()
+        .map(({ page, ...writer }) => [page, writer]),
+    );
     const results = found.map(({ match, page }): SearchResult => {
       const text = texts[match.file].get(match.at) ?? {};
+      const updatedBy = writers.get(page.id);
       return {
         ...page,
         // Of a block, its text is shown, not its title.
         ...describe({ ...text, ...(match.kind === "block" ? { titleSnippet: undefined } : {}), kind: page.kind }),
         updatedAt: new Date(match.updatedAt).toISOString(),
+        ...(updatedBy ? { updatedBy } : {}),
         ...(text.fileId ? { file: { id: text.fileId, name: text.fileName! } } : {}),
       };
     });

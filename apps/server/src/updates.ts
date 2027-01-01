@@ -49,20 +49,39 @@ export interface LatestRelease {
 }
 
 const EVERY_MS = 12 * 3600_000;
+/** The most bytes of an answer that are read: GitHub's holds the notes of the release and its files, a few hundred thousand at most. */
+const MAX_ANSWER = 2 * 1024 * 1024;
 
-/** Asks the configured address (UPDATE_CHECK_URL) for the latest release, at start and twice a day, for administrators. */
+async function readAnswer(res: Response): Promise<unknown> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body ?? []) {
+    if ((size += chunk.length) > MAX_ANSWER) throw new Error("The answer is too long");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+/**
+ * Asks an address for the latest release while that is on, for administrators: as it is turned on, a little after the server
+ * starts, and twice a day. Nothing is sent of the server, not even its version, and nothing is installed.
+ */
 export function createUpdates(opts: {
-  enabled: boolean;
+  /** Whether it is on now, by the environment or the setting. */
+  enabled: () => boolean;
   url: string;
   log: { warn: (o: unknown, msg: string) => void };
 }) {
   let latest: LatestRelease | null = null;
   let checkedAt: Date | null = null;
-  let timer: NodeJS.Timeout | null = null;
+  let failed = false;
+  let on = false;
+  let soon: NodeJS.Timeout | undefined;
+  let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> | null = null;
 
   async function check(): Promise<void> {
-    if (!opts.enabled) return;
+    if (!opts.enabled()) return;
     running ??= (async () => {
       try {
         const res = await fetch(opts.url, {
@@ -73,13 +92,15 @@ export function createUpdates(opts: {
           signal: AbortSignal.timeout(15_000),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const body = (await res.json()) as {
+        const body = (await readAnswer(res)) as {
           tag_name?: string;
           html_url?: string;
           published_at?: string;
           draft?: boolean;
           prerelease?: boolean;
         };
+        // Turned off meanwhile.
+        if (!on) return;
         if (
           body.tag_name &&
           parseVersion(body.tag_name) &&
@@ -88,12 +109,15 @@ export function createUpdates(opts: {
         ) {
           latest = {
             version: body.tag_name.replace(/^v/, ""),
-            url: body.html_url ?? "",
+            // It becomes a link.
+            url: /^https?:\/\//i.test(body.html_url ?? "") ? body.html_url! : "",
             publishedAt: body.published_at ?? null,
           };
         }
         checkedAt = new Date();
+        failed = false;
       } catch (err) {
+        failed = on;
         opts.log.warn({ err }, "Couldn't check for a new Whispmind release");
       } finally {
         running = null;
@@ -102,22 +126,34 @@ export function createUpdates(opts: {
     return running;
   }
 
+  function stop() {
+    on = false;
+    clearTimeout(soon);
+    clearInterval(timer);
+    latest = checkedAt = null;
+    failed = false;
+  }
+
+  /** Begins or ends as the setting says by now. `wait`: how long until it asks for the first time (ms). */
+  function follow(wait = 0) {
+    if (opts.enabled() === on) return;
+    if (on) return stop();
+    on = true;
+    if (wait) soon = setTimeout(() => void check(), wait).unref();
+    else void check();
+    timer = setInterval(() => void check(), EVERY_MS).unref();
+  }
+
   return {
-    start() {
-      if (!opts.enabled || timer) return;
-      // A little after start, so that it never slows it down.
-      setTimeout(() => void check(), 10_000).unref();
-      timer = setInterval(() => void check(), EVERY_MS);
-      timer.unref();
-    },
-    stop() {
-      if (timer) clearInterval(timer);
-      timer = null;
-    },
+    // A little after start, so that it never slows it down.
+    start: () => follow(10_000),
+    follow: () => follow(),
+    stop,
     check,
-    enabled: () => opts.enabled,
+    enabled: opts.enabled,
     latest: () => latest,
     checkedAt: () => checkedAt,
+    failed: () => failed,
   };
 }
 

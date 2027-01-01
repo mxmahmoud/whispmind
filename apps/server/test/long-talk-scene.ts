@@ -12,6 +12,10 @@ export interface Said {
   notes?: string;
   /** It answers with nothing at all at first, as services do now and then. */
   empty?: true;
+  /** Its reply breaks off, as it got too long. */
+  cut?: true;
+  /** What it answers in place of a note: made of the last message it was given, and the mark that its object stands behind. */
+  reply?(given: string, act: string): string;
 }
 
 export const PLACES = { notes: "Notizen", tasks: "Aufgaben", news: "Nachrichten" };
@@ -65,6 +69,7 @@ export async function standIn(script: readonly Said[]): Promise<{ address: strin
     const act = /<(act-[0-9a-f]{12})>/.exec(system)?.[1];
     const given = messages.at(-1)!.content;
     if (said.empty && calls.filter((call) => call.says === says).length === 1) return "";
+    if (said.reply) return said.reply(given, act!);
     if (said.notes === undefined) return `Ich sehe ${rowsIn(given).join(", ") || "nichts"}.`;
     // The page of the notes, by its title or as the page that is open.
     const ref = [...given.matchAll(/ ref="(\w+)"[^>]* title="([^"]*)"/g)].find((place) => place[2] === PLACES.notes || place[2] === "(the page they have open)")?.[1];
@@ -80,12 +85,14 @@ export async function standIn(script: readonly Said[]): Promise<{ address: strin
         return void res.end(JSON.stringify({ data: body.input.map((_, index) => ({ index, embedding: [1, 0.5] })) }));
       }
       const [system, ...messages] = body.messages;
-      const last = messages.at(-1)!.content;
-      const call: Call = { says: script.find((one) => last.split("\n\n").includes(one.says))?.says ?? "", system: system!.content, messages, body: body as unknown as Record<string, unknown> };
+      // As the person said it, or as the results of a lookup repeat it.
+      const last = messages.at(-1)!.content.split("\n\n").map((part) => part.replace(/^Their question was: /, ""));
+      const call: Call = { says: script.find((one) => last.includes(one.says))?.says ?? "", system: system!.content, messages, body: body as unknown as Record<string, unknown> };
       calls.push(call);
       const piece = (content: string, finish: string | null) => `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: finish }] })}\n\n`;
       res.writeHead(200, { "content-type": "text/event-stream" });
-      res.end(`${piece(answer(call), null)}${piece("", "stop")}data: [DONE]\n\n`);
+      const isCut = script.some((one) => one.says === call.says && one.cut);
+      res.end(`${piece(answer(call), null)}${piece("", isCut ? "length" : "stop")}data: [DONE]\n\n`);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -14,6 +14,7 @@ import { useRefreshPages, useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { IMPORT_COUNTS, importCompletion, importPhase, importOutcome, importDetail, importDetails, importReportCsv } from "../lib/notion-report";
 import { OwnWordsTick } from "./OwnWords";
+import { CheckSetting, LineWithHelp, WithHelp } from "./HelpSign";
 import { Button, ErrorText, Field, Rich, Select } from "./ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -78,7 +79,18 @@ export function NotionImport() {
   return (
     <div id="notion" className="space-y-6 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
       <div>
-        <h3 className="mb-1 font-semibold">{t("notion.title")}</h3>
+        <WithHelp
+          about={t("notion.title")}
+          more={
+            <>
+              <span className="mb-1.5 block">{t("notion.introMore")}</span>
+              {t("notion.limitsMore")}
+            </>
+          }
+          className="mb-1"
+        >
+          <h3 className="font-semibold">{t("notion.title")}</h3>
+        </WithHelp>
         <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("notion.intro")}</p>
       </div>
 
@@ -157,20 +169,19 @@ export function NotionImport() {
                       date: formatMoment(status.data.lastImportAt),
                     })}
                 </p>
-                <p className="text-sm text-neutral-500">{t("notion.againHelp")}</p>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
-                    checked={refresh}
-                    disabled={running}
-                    onChange={(e) => setRefresh(e.target.checked)}
-                  />
-                  <span>
-                    {t("notion.refresh")}
-                    <span className="block text-xs text-neutral-500">{t("notion.refreshHelp")}</span>
-                  </span>
-                </label>
+                <p className="text-sm text-neutral-500">
+                  <LineWithHelp about={t("notion.again")} text={t("notion.againHelp")} more={t("notion.againMore")} />
+                </p>
+                <CheckSetting
+                  small
+                  plain
+                  label={t("notion.refresh")}
+                  help={t("notion.refreshHelp")}
+                  more={t("notion.refreshMore")}
+                  checked={refresh}
+                  disabled={running}
+                  onChange={(e) => setRefresh(e.target.checked)}
+                />
                 <OwnWordsTick checked={own} onChange={setOwn} disabled={running} />
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => start.mutate(false)} disabled={running || start.isPending}>
@@ -253,7 +264,9 @@ function JobView({ job }: { job: NotionImportJob }) {
       )}
       {notes.length > 0 && (
         <div>
-          <h3 className="mb-1 text-sm font-semibold">{t("notion.notesTitle")}</h3>
+          <WithHelp about={t("notion.notesTitle")} more={hasDetails && t("notion.details.helpMore")} className="mb-1">
+            <h3 className="text-sm font-semibold">{t("notion.notesTitle")}</h3>
+          </WithHelp>
           {hasDetails && <p className="mb-1 text-xs text-neutral-500">{t("notion.details.help")}</p>}
           <ul className="space-y-0.5 text-sm text-neutral-600 dark:text-neutral-400">
             {notes.map(([kind, n]) => {

@@ -6,22 +6,47 @@
 import { useSyncExternalStore } from "react";
 import { currentLocale, isLocale, tIn, type Locale, type MessageKey } from "@whispmind/shared";
 
-/** Where the choice made on this device is kept. */
+/** Chosen in place of a language: the speech service finds out by itself which one is spoken, turn by turn. */
+export const AUTO = "auto" as const;
+export type VoiceChoice = Locale | typeof AUTO;
+export const isVoiceChoice = (value: unknown): value is VoiceChoice => value === AUTO || isLocale(value);
+
+/** Where the choice made on this device is kept, and beside "Automatic" the language heard last. */
 const KEPT = "whispmind-voice-language";
+const HEARD = "whispmind-voice-heard";
 
 /** Chosen where the browser keeps nothing: it holds for this page. */
-let unkept: Locale | null = null;
-const watching = new Set<() => void>();
+const unkept = new Map<string, VoiceChoice>();
+/** `chosen`: the person chose it, and it wasn't only heard. */
+const watching = new Set<(chosen: boolean) => void>();
 
-/** The language chosen on this device; null: none was. */
-export function chosenLanguage(): Locale | null {
+function kept(key: string): VoiceChoice | null {
   try {
-    const kept = localStorage.getItem(KEPT);
-    if (isLocale(kept)) return kept;
+    const value = localStorage.getItem(key);
+    if (isVoiceChoice(value)) return value;
   } catch {
     // Storage blocked: only what was chosen on this page is known.
   }
-  return unkept;
+  return unkept.get(key) ?? null;
+}
+function keep(key: string, value: VoiceChoice) {
+  unkept.set(key, value);
+  try {
+    localStorage.setItem(key, value);
+    if (localStorage.getItem(key) === value) unkept.delete(key);
+  } catch {
+    // Not remembered: it holds until the page is left.
+  }
+}
+
+/** Whether "Automatic" was chosen. It counts only where something finds the language out (`listensIn` of means.ts). */
+export const choseAuto = () => kept(KEPT) === AUTO;
+
+/** The language chosen on this device; null: none was. With "Automatic", the one heard last: what is said, and all that hears in one language only, goes on in it. */
+export function chosenLanguage(): Locale | null {
+  const choice = kept(KEPT);
+  const language = choice === AUTO ? kept(HEARD) : choice;
+  return language === AUTO ? null : language;
 }
 
 /** The first language of the device that the voice has; null: none of them is one. */
@@ -57,26 +82,33 @@ export function heardAs(language: Locale): string {
   return `ar-${(region ?? "EG").toUpperCase()}`;
 }
 
-/** Chooses the language, for this device, and tells whoever hears or reads to begin anew. */
-export function setVoiceLanguage(language: Locale) {
-  unkept = language;
-  try {
-    localStorage.setItem(KEPT, language);
-    if (localStorage.getItem(KEPT) === language) unkept = null;
-  } catch {
-    // Not remembered: it holds until the page is left.
-  }
-  for (const told of [...watching]) told();
+const tell = (chosen: boolean) => {
+  for (const told of [...watching]) told(chosen);
+};
+
+/** Chooses the language, or "Automatic", for this device, and tells whoever hears or reads to begin anew. */
+export function setVoiceLanguage(choice: VoiceChoice) {
+  // Until something was heard, it goes on in the language of before.
+  if (choice === AUTO) keep(HEARD, voiceLanguage());
+  keep(KEPT, choice);
+  tell(true);
 }
 
-/** Tells when another language was chosen. */
-export function onVoiceLanguage(listener: () => void): () => void {
+/** With "Automatic": the language to go on in, as it was just heard, or chosen (`chosen`) while something hears in one language only. */
+export function goOnIn(language: Locale, chosen = false) {
+  if (!choseAuto() || kept(HEARD) === language) return;
+  keep(HEARD, language);
+  tell(chosen);
+}
+
+/** Tells when another language was chosen, or heard. */
+export function onVoiceLanguage(listener: (chosen: boolean) => void): () => void {
   watching.add(listener);
   return () => void watching.delete(listener);
 }
 
 /** What is drawn from it: also whether it was chosen here, as choosing the one listened in already changes what is asked. */
-const drawn = () => `${voiceLanguage()} ${chosenLanguage() ?? ""}`;
+const drawn = () => `${voiceLanguage()} ${chosenLanguage() ?? ""} ${choseAuto()}`;
 
 /** The language listened in, for what is drawn (a hook). */
 export const useVoiceLanguage = (): Locale => useSyncExternalStore(onVoiceLanguage, drawn, drawn).split(" ")[0] as Locale;
@@ -88,7 +120,7 @@ export const useVoiceLanguage = (): Locale => useSyncExternalStore(onVoiceLangua
 export function languagesToAsk(): [Locale, Locale] | null {
   const device = deviceLanguage();
   const shown = currentLocale();
-  return device && device !== shown && !chosenLanguage() ? [device, shown] : null;
+  return device && device !== shown && !kept(KEPT) ? [device, shown] : null;
 }
 
 /** A sentence the voice says itself, in the language it speaks. */

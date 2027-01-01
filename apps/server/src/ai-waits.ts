@@ -181,6 +181,8 @@ export interface AskedChanges {
   applies: boolean;
   /** False once nothing may be changed for them any more, be it a reminder: AI runs were turned off meanwhile. */
   acts?: boolean;
+  /** The reply broke off while they were being written: whoever asked is to see first what is there. */
+  broke?: boolean;
   /** Whether something from outside was read for it. */
   outside: boolean;
   /** The spaces whose others may have written something that was read for it. */
@@ -208,6 +210,7 @@ export function waitOf(db: Db, asked: AskedChanges, change: AskedChange, written
   // What isn't made at once anyway doesn't hold up the others.
   const counted = changes.filter((c) => !c.there && !c.settled);
   if (counted.length > AI_QUICK_LIMITS.changes || counted.reduce((n, c) => n + c.rows, 0) > AI_QUICK_LIMITS.rows) why.push("many");
+  if (asked.broke) why.push("broke");
   if (change.tool === "trash_row") why.push("trash");
   if (change.tool === "use_template") why.push("template");
   const { tells, fills } = change.databaseId ? setOffBy(db, userId, change.databaseId, change) : { tells: false, fills: new Set<string>() };

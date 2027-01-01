@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
-import { Check, FileText, MessageSquare, MoreHorizontal, RotateCcw, X } from "lucide-react";
+import { Bot, Check, FileText, MessageSquare, MoreHorizontal, RotateCcw, X } from "lucide-react";
 import { foldText, formatTime, intlLocale, plainFileName, t, type CommentInfo, type CommentThread, type UserDirectoryEntry } from "@whispmind/shared";
 import { openPdfViewer } from "../pdf/open";
 import { api } from "../lib/api";
@@ -239,6 +239,12 @@ function Comment({ comment, pageId, threadId, canComment }: { comment: CommentIn
           </button>
         )}
       </div>
+      {comment.agent && (
+        <p className="mb-0.5 ps-7 text-xs text-violet-700 dark:text-violet-400" title={t("comments.agentHint")} data-comment-agent>
+          <Bot size={12} className="me-1 inline" />
+          {t("history.agent", { name: comment.agent })}
+        </p>
+      )}
       {editing ? (
         <Composer
           autoFocus

@@ -2,7 +2,7 @@ import { act, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES, setLocaleResolver, t, type AiInfo, type AiStep, type ButtonConfig, type ButtonStep, type DatabaseData } from "@whispmind/shared";
-import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
+import { FakeDocument, inSight, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
 // The list of steps taken out of the button editor, drawn for real: what adding, removing and moving give back, the
@@ -576,17 +576,16 @@ describe("an open folded step", () => {
     expect(await says([told], { hasRow: false, databaseId: "db1" })).toBe(true);
   });
 
-  it("keeps the longer help behind a button", async () => {
+  it("keeps the longer help behind the help sign, but not what the AI service gets and what is counted", async () => {
     const list = await opened(hook);
-    const help = () => list.box.querySelectorAll("[data-routine-help]")[0];
-    expect(list.box.textContent).not.toContain(t("button.webhookPolicyBlocked"));
-    await list.press(help());
-    expect(list.box.textContent).toContain(t("button.webhookPolicyBlocked"));
+    const help = (box: FakeNode) => box.querySelectorAll("[data-help-text]")[0]!.textContent;
+    expect(inSight(list.box)).not.toContain(t("button.webhookPolicyBlocked"));
+    expect(help(list.box)).toBe(t("button.webhookPolicyBlocked"));
     await act(async () => root!.unmount());
     const ai = await opened(ask, { sourcesElsewhere: true });
-    for (const key of ["automation.aiInstructionsHint", "automation.aiTextHint", "automation.aiCost"] as const) expect(ai.box.textContent).not.toContain(t(key));
-    await ai.press(ai.box.querySelectorAll("[data-routine-help]")[0]);
-    for (const key of ["automation.aiTextHint", "automation.aiCost"] as const) expect(ai.box.textContent).toContain(t(key));
+    for (const key of ["automation.aiInstructionsHint", "automation.aiTextHint", "automation.aiCostMore"] as const) expect(inSight(ai.box)).not.toContain(t(key));
+    for (const key of ["automation.aiTextHint", "automation.aiCostMore"] as const) expect(help(ai.box)).toContain(t(key));
+    expect(inSight(ai.box)).toContain(t("automation.aiCost"));
   });
 
   it("says in a line that webhooks are off", async () => {
@@ -646,7 +645,7 @@ describe("the steps of a button", () => {
     const list = await draw([row({ w_3: "Three" }), { type: "notify", to: [{ kind: "users", userIds: ["u2"] }], title: "" }, hook], { automation: false, data: wide });
     const values = list.box.querySelectorAll("[data-column-values]")[0]!;
     expect(values.all().filter((n) => n.nodeName === "INPUT").map((n) => n.getAttribute("aria-label"))).toEqual(wide.properties.map((p) => p.name));
-    for (const mark of ["[data-value-line]", "[data-add-value-toggle]", "[data-routine-help]", "[data-step-opens]"]) expect(list.box.querySelectorAll(mark)).toHaveLength(0);
+    for (const mark of ["[data-value-line]", "[data-add-value-toggle]", "[data-help-sign]", "[data-step-opens]"]) expect(list.box.querySelectorAll(mark)).toHaveLength(0);
     for (const key of ["button.openAfter", "button.notifyHint", "button.webhookPolicyBlocked"] as const) expect(list.box.textContent).toContain(t(key));
     for (const key of ["routine.step.toldHint", "routine.step.addValue"] as const) expect(list.box.textContent).not.toContain(t(key));
     expect(list.fields().flatMap((f) => f.options.map((o) => o.textContent))).toContain(t("share.byEmail"));

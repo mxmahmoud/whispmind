@@ -4,6 +4,7 @@ import { AI_LOOK_LIMITS, AI_QUICK_LIMITS, atLeast, dayIn, isCalendarDay, namesFi
 import { changeTargets, describeTargets, fold, type ChangeTarget, type ChangeTool } from "./ai-changes.js";
 import { above, databasesOn, isSample, readableDatabases, readDatabaseRows, readRowCells, rowsFound, rowsNear, type DatabaseNames, type NearLeft, type NearRow } from "./ai-databases.js";
 import { aiFence } from "./ai-fence.js";
+import { inPersonsLanguage } from "./ai-help-names.js";
 import { linkKey } from "./ai-links.js";
 import type { QuickLookup } from "./ai-quick.js";
 import { AI_PASSING_ERRORS, providerErrorOf, type AiPassage, type AiProvider } from "./ai-types.js";
@@ -365,6 +366,18 @@ export const wordsTyped = (text: string): string[] => {
   }
   return [...words.values()].slice(0, 16);
 };
+/**
+ * What Turkish writes onto the end of a noun ("notlarıma": to my notes), and Arabic onto both of its ends ("لملاحظاتي"): with these, a word finds no
+ * title that is the noun alone, as the index only knows the longer words that begin with one.
+ */
+const NOUN_IN: Partial<Record<Locale, RegExp>> = {
+  tr: /^(\p{L}{3,}?)(?:[ıiuü]?m[ıiuü]z|[ıiuü]n[ıiuü]z|[ıiuü]?m|[ıiuü]n|s?[ıiuü])?(?:[yn]?[ae]|[yn][ıiuü]|n?[dt][ae]n?)?$/iu,
+  ar: /^[وف]?(?:[بك]?ال|لل|[بل])?(\p{L}{3,}?)(?:ي|نا|ك|كم|ه|ها|هم)?$/u,
+};
+/** The nouns of such words, in the language of whoever writes them, beside the words themselves. */
+export const withNouns = (words: readonly string[], locale: Locale): string[] => [
+  ...new Set([...words, ...words.flatMap((word) => NOUN_IN[locale]?.exec(word)?.[1] ?? []).flatMap((noun) => (locale === "ar" ? [noun, `ال${noun}`] : [noun]))]),
+];
 /** The same words as they are compared. */
 export const wordsOf = (text: string): string[] => wordsTyped(text).map(fold);
 
@@ -1065,7 +1078,7 @@ export async function help(ctx: LookContext, words: string): Promise<LookResult>
     if (left < 500 || shown.length >= 10) break;
     const title = String(section.title ?? "");
     const n = ctx.state.sources.number({ type: "help", id: section.id, title });
-    const block = aiFence.block(ctx.tag, cut(section.text, left - 200), { n, kind: "help", title: titleGiven(title) });
+    const block = aiFence.block(ctx.tag, cut(inPersonsLanguage(section.text, ctx.locale), left - 200), { n, kind: "help", title: titleGiven(title) });
     blocks.push(block);
     shown.push({ n, title: titleShown(title) });
     left -= block.length + 2;

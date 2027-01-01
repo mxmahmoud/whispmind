@@ -392,6 +392,16 @@ describe("the files of the Android app", () => {
     expect(rust).toMatch(/#\[cfg\(mobile\)\]\n {4}let builder = builder\.plugin\(tauri_plugin_opener::Builder::new\(\)\.open_js_links_on_click\(false\)\.build\(\)\);/);
   });
 
+  it("hands words to go by to the recognition where Android knows of that, and no more than some", () => {
+    const text = speech().replace(/^\s*\/\/.*$/gm, "");
+    expect(text).toContain('"listen" -> listen(lang, asked.optString("by") == ON_PHONE, wordsIn(asked), reply)');
+    // A page of an older server sends none.
+    expect(text).toContain('asked.optJSONArray("words") ?: return arrayListOf()');
+    expect(text).toContain("minOf(words.length(), MOST_WORDS)");
+    expect(text.match(/EXTRA_BIASING_STRINGS/g)).toHaveLength(1);
+    expect(text).toContain("if (Build.VERSION.SDK_INT >= 33 && words.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, words)");
+  });
+
   // docs/DESKTOP.md promises that a text read aloud never leaves the device.
   it("reads with no other voice than the one it chose, which needs no network", () => {
     const text = speech().replace(/^\s*\/\/.*$/gm, "");

@@ -103,10 +103,14 @@ const enable = (values: Record<string, unknown>) => boris.patch("/api/admin/plug
 describe("AI assistant plugin: what it says of itself to administrators", () => {
   const manifest = JSON.parse(fs.readFileSync(new URL("../plugins/assistant/manifest.json", import.meta.url), "utf8")) as {
     description: Record<string, string>;
-    settings: { key: string; help?: Record<string, string> }[];
+    settings: { key: string; help?: Record<string, string>; notice?: Record<string, string> | "" }[];
   };
   const LANGUAGES = ["en", "fr", "de", "es", "it", "tr", "ar"];
-  const help = (key: string) => manifest.settings.find((setting) => setting.key === key)!.help!;
+  /** All that is said of a setting: its help, and what always stays in sight. */
+  const help = (key: string) => {
+    const { help, notice } = manifest.settings.find((setting) => setting.key === key)!;
+    return Object.fromEntries(LANGUAGES.map((language) => [language, `${help![language]} ${notice ? notice[language] : ""}`]));
+  };
 
   it("has every text in the languages of the app", () => {
     /** Every text that is given by language, wherever it stands. */
@@ -133,15 +137,17 @@ describe("AI assistant plugin: what it says of itself to administrators", () => 
     expect(manifest.description.en).toContain("looks things up on the web, after asking you");
     for (const language of LANGUAGES) expect(manifest.description[language], language).not.toMatch(/in steps|par étapes|in Schritten|por pasos|a passaggi/);
     // More effort, more rounds of looking up; and every call of the model and every search of the web is a request of the day.
-    expect(help("effortChat").en).toContain("lets an answer look things up in more rounds");
+    expect(help("effortChat").en).toContain("looks things up in more rounds");
     expect(help("effortChat").en).toContain("Each call of the model for an answer counts as one request of the day, and so does each web search.");
     expect(help("effortChat").en).not.toContain("It still counts as one request.");
     // Work in steps is what routines start; the chat starts none.
-    expect(help("effortRuns").en).toContain("Routines give it such tasks");
-    expect(help("effortRuns").en).toContain("the chat starts none any more");
+    expect(help("effortRuns").en).toContain("AI runs come from routines");
+    expect(help("effortRuns").en).toContain("the chat starts none");
     // The search service is the chat's and the routines', and the chat asks first.
     expect(help("webService").en).toContain("The service the chat and routines search the web with");
     expect(help("webService").en).toContain("The chat asks the person first");
+    // The administrator who reads this is who allows the web: it says where.
+    expect(help("webService").en).toContain("once the web is allowed in Administration › AI.");
     expect(help("webService").en).toContain("Each search of the chat counts as one request of the day.");
     // Each of them says it in every language: none is left as it was.
     for (const key of ["effortChat", "effortRuns", "webService"]) {

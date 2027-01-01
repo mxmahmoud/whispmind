@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Info, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import {
   DATE_OFFSET_UNITS,
   DATE_TRIGGER_TIME,
@@ -15,6 +15,7 @@ import {
 } from "@whispmind/shared";
 import { CountInput } from "../../components/CountInput";
 import { FREQUENCY_CHOICES, fixedInterval, frequencyChoice, shownChoice, type FrequencyChoice } from "../../components/recurrenceChoice";
+import { HelpSign } from "../../components/HelpSign";
 import { Button, Select } from "../../components/ui";
 import { WeatherConditionEditor } from "../../database/AutomationConditions";
 import { TargetValue } from "../../database/TargetValue";
@@ -117,44 +118,24 @@ export function When(props: SectionProps) {
 }
 
 /**
- * Help to the field or fields given: a line under them where one line holds it, and behind a button beside them on a
- * phone, where it would take two.
+ * Help to the field or fields given, about what is called `about`: a line under them where one line holds it, and behind the
+ * help sign beside them on a phone, where it would take two.
  */
-function Help({ text, children }: { text: MessageKey; children: ReactNode }) {
-  const phone = useIsMobile();
-  const [shown, setShown] = useState(false);
-  const id = useId();
-  const line = (
-    <p id={id} className={hint}>
-      {t(text)}
-    </p>
-  );
-  if (!phone)
+function Help({ about, text, children }: { about: string; text: MessageKey; children: ReactNode }) {
+  if (!useIsMobile())
     return (
       <>
         {children}
-        {line}
+        <p className={hint}>{t(text)}</p>
       </>
     );
   return (
-    <>
-      <div className="flex items-start gap-1">
-        <div className="min-w-0 flex-1">{children}</div>
-        <button
-          type="button"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-500 dark:text-neutral-400 outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60"
-          aria-label={t("routine.when.help")}
-          title={t("routine.when.help")}
-          aria-expanded={shown}
-          aria-controls={shown ? id : undefined}
-          onClick={() => setShown(!shown)}
-          data-routine-help
-        >
-          <Info size={16} aria-hidden />
-        </button>
-      </div>
-      {shown && line}
-    </>
+    <div className="flex items-start gap-1">
+      <div className="min-w-0 flex-1">{children}</div>
+      <span className="flex h-11 items-center">
+        <HelpSign about={about}>{t(text)}</HelpSign>
+      </span>
+    </div>
   );
 }
 
@@ -387,7 +368,7 @@ function BeforeDate(props: SectionProps) {
           ))}
         </Select>
       )}
-      <Help text="routine.when.dateHint">
+      <Help about={t("automation.offset")} text="routine.when.dateHint">
         <div className="flex flex-wrap items-center gap-2">
           <Select
             className="max-md:min-h-11"
@@ -461,7 +442,7 @@ function Changes(props: SectionProps) {
   const prop = trigger.type === "property_changed" ? properties.find((p) => p.id === trigger.propertyId) : undefined;
   return (
     <>
-      <Help text="routine.when.calendarHint">
+      <Help about={t("common.database")} text="routine.when.calendarHint">
         <DatabaseLine {...props} />
       </Help>
       <Select

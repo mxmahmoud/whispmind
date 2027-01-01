@@ -451,8 +451,10 @@ export const uploadTickets = sqliteTable(
     consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
     insertIntoPage: integer("insert_into_page", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
+    // The token the address was asked for with: it is held to what that may reach, and ends with it.
+    tokenId: text("token_id").references(() => apiTokens.id, { onDelete: "cascade" }),
   },
-  (t) => [index("upload_tickets_user_idx").on(t.userId), index("upload_tickets_page_idx").on(t.pageId)],
+  (t) => [index("upload_tickets_user_idx").on(t.userId), index("upload_tickets_page_idx").on(t.pageId), index("upload_tickets_token_idx").on(t.tokenId)],
 );
 
 /**
@@ -997,6 +999,8 @@ export const comments = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     // Plain text; `<@userId>` mentions someone.
     body: text("body").notNull(),
+    // The name of the token the text was written with; null in the app.
+    agent: text("agent"),
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
     // When it last changed, for the sync (sync.ts).
@@ -1625,6 +1629,8 @@ export const pageTasks = sqliteTable(
     // The people it mentions.
     mentions: text("mentions", { mode: "json" }).$type<string[]>().notNull().default([]),
     repeat: text("repeat"),
+    // Checked, the day from which it is to be done again.
+    repeatAt: text("repeat_at"),
     // When it was seen checked (null when it was already checked when first seen).
     checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
   },

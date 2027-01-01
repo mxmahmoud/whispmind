@@ -30,7 +30,7 @@ import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/s
 import { HttpError, notFound, routedPath, unauthorized } from "./http.js";
 import { guestForbidden, guestPluginForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
-import { t } from "@whispmind/shared";
+import { RELEASES_URL, t } from "@whispmind/shared";
 import type { UserRow } from "./users.js";
 import { setupRoutes } from "./routes/setup.js";
 import { desktopRoutes } from "./routes/desktop.js";
@@ -99,6 +99,7 @@ import { aiAdminRoutes, aiRoutes } from "./routes/ai.js";
 import { aiProposalRoutes } from "./routes/ai-proposals.js";
 import { oauthDiscoveryRoutes, oauthRoutes } from "./routes/oauth.js";
 import { mcpRoutes } from "./mcp.js";
+import { rateLimiter } from "./rate-limiter.js";
 import { pageSectionRoutes } from "./routes/page-sections.js";
 import { pageBlockRoutes } from "./routes/page-blocks.js";
 import { ACT_AS_HEADER, AGENT_HEADER, ASSISTANT_AGENT, INTERNAL_HEADER, INTERNAL_SECRET, isInternal, withAgent } from "./internal.js";
@@ -112,7 +113,7 @@ import { brandingRoutes } from "./routes/branding.js";
 import { fontRoutes } from "./routes/fonts.js";
 import { themeRoutes } from "./routes/themes.js";
 import { galleryRoutes } from "./routes/gallery.js";
-import { getInstanceSettings, loadAppName } from "./settings.js";
+import { getInstanceSettings, loadAppName, watchInstanceSettings } from "./settings.js";
 import { brandIndexHtml, brandManifest, getBranding, logoType } from "./branding.js";
 import { domainUrl, previewTags, siteForHost, sitePageHtml } from "./sites.js";
 import { agentAction, findTokenUser, recordActivity, tokenRefusal, withTokenScope, type TokenScope } from "./api-tokens.js";
@@ -151,6 +152,8 @@ declare module "fastify" {
     afterReply: (() => void)[] | null;
     /** Set by a route as soon as it has made pages go: everybody's editors are closed after its answer, also if that is an error. */
     pagesGone: boolean;
+    /** The page or database that the request changed, for the activity of an app or agent, where neither its address nor its answer names it. */
+    changedPage: string | null;
   }
 }
 
@@ -200,24 +203,6 @@ const assistantName = (req: FastifyRequest): string | null =>
 
 /** Requests a personal token can make per minute. */
 const TOKEN_REQUESTS_PER_MINUTE = Number(process.env.API_RATE_LIMIT ?? 300);
-
-/** Counts requests per key over a sliding minute; once the limit is reached, the seconds until a request is counted again. */
-function rateLimiter(perMinute: number) {
-  const hits = new Map<string, number[]>();
-  return (key: string, now = Date.now()): true | number => {
-    const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000);
-    if (recent.length >= perMinute) {
-      hits.set(key, recent);
-      if (perMinute <= 0) return 60;
-      return Math.max(1, Math.ceil((recent[recent.length - perMinute]! + 60_000 - now) / 1000));
-    }
-    recent.push(now);
-    hits.set(key, recent);
-    // Keys that went quiet are forgotten now and then.
-    if (hits.size > 1000) for (const [k, times] of hits) if (now - times[times.length - 1]! >= 60_000) hits.delete(k);
-    return true;
-  };
-}
 
 export async function buildApp(opts: {
   db: Db;
@@ -283,6 +268,7 @@ export async function buildApp(opts: {
   app.decorateRequest("sessionToken", null);
   app.decorateRequest("afterReply", null);
   app.decorateRequest("pagesGone", false);
+  app.decorateRequest("changedPage", null);
   const tokenLimiter = rateLimiter(TOKEN_REQUESTS_PER_MINUTE);
   // Reads the text of attached files in the background, for search.
   const extractor = createExtractor(opts.db, opts.config.dataDir, app.log);
@@ -309,11 +295,16 @@ export async function buildApp(opts: {
   app.decorate("weather", createWeather({ endpoints: opts.weatherEndpoints, allowPrivate: allowTestOrigin, log: app.log }));
   // Single sign-on, once administrators set a provider.
   app.decorate("sso", createSso({ db: opts.db, appSecret: opts.config.appSecret, appUrl: opts.config.appUrl }));
-  // Tells administrators when a newer Whispmind is out (only when UPDATE_CHECK_URL is set).
-  const updates = createUpdates({ enabled: opts.config.updateCheck ?? false, url: opts.config.updateCheckUrl ?? "", log: app.log });
+  // Tells administrators when a newer Whispmind is out, once they turn that on, or where the environment does.
+  const { updateCheck, updateCheckUrl = RELEASES_URL } = opts.config;
+  const updates = createUpdates({ enabled: () => (updateCheck ? updateCheck === "on" : getInstanceSettings(opts.db).updateCheck), url: updateCheckUrl, log: app.log });
   app.decorate("updates", updates);
+  const unwatchUpdates = watchInstanceSettings(opts.db, updates.follow);
   app.addHook("onReady", async () => updates.start());
-  app.addHook("onClose", async () => updates.stop());
+  app.addHook("onClose", async () => {
+    unwatchUpdates();
+    updates.stop();
+  });
   app.addHook("onClose", async () => mailer.idle());
   const notifier = createNotifier(opts.db, {
     dataDir: opts.config.dataDir,
@@ -501,9 +492,9 @@ export async function buildApp(opts: {
     if (!action) return payload;
     const params = req.params as { id?: string; rowId?: string; pageId?: string };
     // The page changed, or the one made (named in the answer).
-    let pageId = params.rowId ?? params.pageId ?? params.id ?? null;
+    let pageId = req.changedPage ?? params.rowId ?? params.pageId ?? params.id ?? null;
     // A comment thread names its page in the answer.
-    if (action.startsWith("comment.") && !params.pageId && typeof payload === "string") {
+    if (action.startsWith("comment.") && !req.changedPage && !params.pageId && typeof payload === "string") {
       try {
         pageId = (JSON.parse(payload) as { thread?: { pageId?: string } }).thread?.pageId ?? null;
       } catch {
@@ -660,7 +651,7 @@ export async function buildApp(opts: {
   await app.register(galleryRoutes, { prefix: "/api" });
   await app.register(oauthRoutes, { prefix: "/api/oauth" });
   await app.register(oauthDiscoveryRoutes);
-  await app.register(mcpRoutes);
+  await app.register(mcpRoutes, { limiter: rateLimiter(TOKEN_REQUESTS_PER_MINUTE) });
   await app.register(userRoutes, { prefix: "/api/users" });
   await app.register(publicRoutes, { prefix: "/api/public" });
   await app.register(attachmentRoutes, { prefix: "/api" });

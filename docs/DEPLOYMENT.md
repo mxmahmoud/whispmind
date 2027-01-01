@@ -51,13 +51,13 @@ Coming from Nootion? Whispmind starts on its data folder as it is: see [Upgradin
 | `MAX_UPLOAD_MB` | no | Maximum size of an attached file, in MB (default `50`). |
 | `IMPORT_MAX_MB` | no | Maximum size of an import from files (all the files sent at once, archives included), in MB (default `500`), as long as administrators set none in Administration › Security. Once uncompressed, archives may hold up to four times as much. |
 | `DEMO_PAGE` | no | `false` to stop giving new users a demo page on their first visit (default: given). |
-| `UPDATE_CHECK_URL` | no | Where to look for new releases, as an address that answers like GitHub's latest-release API, e.g. `https://api.github.com/repos/mxmahmoud/whispmind/releases/latest`. Empty by default: the server then looks for nothing and contacts no one. Once set, the server asks it at startup and twice a day, sending nothing about your server, and tells administrators when a newer release is out. |
-| `UPDATE_CHECK` | no | `false` to stop looking for new releases even when `UPDATE_CHECK_URL` is set. |
+| `UPDATE_CHECK_URL` | no | Another address to look for new releases, one that answers like GitHub's latest-release API. Once set, the server always looks there, whatever Administration › Security says. Unset or empty, the switch there decides ([Being told of new versions](#being-told-of-new-versions)). |
+| `UPDATE_CHECK` | no | `false`: the server never looks for new releases, not even with `UPDATE_CHECK_URL` set, and the switch can't be turned on. Anything else counts as unset. |
 | `OCR_LANGS` | no | Languages read in images and scanned PDFs, joined by `+` (default `fra+eng`). The image ships French and English; other languages need their `tesseract-ocr-<lang>` package. |
 | `TRUST_PROXY` | no | Which reverse proxies are believed about the visitor's address (`X-Forwarded-For`, `X-Forwarded-Proto`). Default: proxies on the server itself or its private network (10.x, 172.16–31.x, 192.168.x, fc00::/7). `true` trusts any, `false` none, or give a list of addresses and ranges (`203.0.113.4, 198.51.100.0/24`). See [Securing your instance](#securing-your-instance). |
 | `CONTENT_SECURITY_POLICY` | no | `off` to stop sending the Content-Security-Policy with the interface (only needed for a hand-installed plugin that loads scripts from another site). |
 | `PLUGIN_INSTALL` | no | `off` to stop administrators from installing, updating and uninstalling plugins (.zip) from Administration › Plugins. Plugins then go in `/data/plugins` by hand. |
-| `API_RATE_LIMIT` | no | Requests a personal API token can make per minute (default `300`). See [API.md](API.md). |
+| `API_RATE_LIMIT` | no | Requests a personal API token can make per minute (default `300`). The requests of an AI agent to `/mcp` are counted apart, up to the same number. See [API.md](API.md) and [MCP.md](MCP.md). |
 | `UPLOAD_URLS_MAX` | no | Unused single-use upload addresses one person may hold at once (default `20`, 1–1000). Raise it for clients that send many files in parallel. A wrong value stops the server at start. |
 | `UPLOAD_RATE_LIMIT` | no | Uploads per minute accepted on single-use addresses, per client address (default `30`, 1–10000). A wrong value stops the server at start. |
 | `FILES_S3_BUCKET` … | no | Keeps attached files in an S3-compatible bucket instead of `/data/uploads`. See [Attached files in S3-compatible storage](#attached-files-in-s3-compatible-storage). |
@@ -140,9 +140,21 @@ a database. Read the [CHANGELOG](../CHANGELOG.md) before you update. To stay on 
 
 The version running shows to administrators at the bottom of the Administration page; the health check
 (`/api/health`) and the sidebar don't tell it, and other people see it only in the "What's new" notes after an
-update. With the update check on
-(`UPDATE_CHECK_URL`, off by default), administrators see a ⚠ next to "Administration" when a newer release is out,
-and a notice at the top of that page, which they can hide until the next release.
+update.
+
+#### Being told of new versions
+
+Administration › Security has a switch, **Tell administrators when a new version is out**. It is off at first: a server
+contacts nobody by itself. While it is on, the server asks
+`https://api.github.com/repos/mxmahmoud/whispmind/releases/latest` as soon as it is turned on, at startup and twice a
+day. It sends nothing about itself, not even its version; GitHub sees the address the request comes from, as with any
+request. When a newer release is out, administrators see a ⚠ next to "Administration" and a notice at the top of that
+page, which says how to update and which they can hide until the next release. Nothing is installed by itself.
+
+`UPDATE_CHECK_URL` and `UPDATE_CHECK=false` decide in place of the switch (see
+[Environment variables](#environment-variables)); it then says so and can't be changed. With the published
+`docker-compose.yml`, write them into `.env`; one from before version 6.6.0 doesn't pass them on: take the two lines
+from the new one, or use the switch.
 
 ### Building the image from the source code
 
@@ -193,8 +205,8 @@ Keep these exactly as they are:
 - **`APP_URL`**: passkeys belong to its host name.
 - **The data volume or folder**, as described below.
 
-People stay signed in, and settings and files carry over. What changes: the update check is off until
-`UPDATE_CHECK_URL` is set (see [Environment variables](#environment-variables)), the Openverse cover search is off
+People stay signed in, and settings and files carry over. What changes: the update check is off until an administrator
+turns it on ([Being told of new versions](#being-told-of-new-versions)), the Openverse cover search is off
 until an administrator turns it on in Administration › Cover images, and so is the weather widget (Administration ›
 Security; see [Outside services](#outside-services)). Template, theme and database files exported by Nootion still
 import. "What's new" then shows each person, once, the notes they haven't read: Whispmind's own changes, and
@@ -245,7 +257,7 @@ turn them on:
 
 | Feature | What is contacted, and when | Turned on in |
 | --- | --- | --- |
-| Update check | The address in `UPDATE_CHECK_URL`, at startup and twice a day | `UPDATE_CHECK_URL` |
+| Update check | GitHub (`api.github.com`), or the address in `UPDATE_CHECK_URL`: when it is turned on, at startup and twice a day | Administration › Security, or `UPDATE_CHECK_URL` |
 | Cover search | Openverse, Unsplash or Pexels, when someone searches for a photo | Administration › Cover images |
 | Weather | Open-Meteo, asked by the server for the places pages show and routines ask about (answers kept 15 minutes per place), and for place names when someone looks for one | Administration › Security |
 | Image imports | The addresses that editors, their API tokens or agents give for images to attach to database rows or set as their covers (public addresses on ports 80 and 443 only; only the hosts you list, if you list any) | Administration › Security |

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { dayString, type TaskEntry, type TasksResponse } from "@whispmind/shared";
+import { dayString, TODAY_HEADER, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { showAlert } from "../lib/confirm";
 
@@ -53,7 +53,8 @@ export function useTasks(filters: TaskFilters = {}, opts: { enabled?: boolean } 
   const query = params.toString();
   return useQuery({
     queryKey: [...tasksKey, query],
-    queryFn: () => api<TasksResponse>(`/tasks${query ? `?${query}` : ""}`),
+    // A repeating to-do is open again on its day, which is told beside the address: the copy for offline use is kept by that.
+    queryFn: () => api<TasksResponse>(`/tasks${query ? `?${query}` : ""}`, { headers: { [TODAY_HEADER]: dayString(new Date()) } }),
     enabled: opts.enabled ?? true,
     staleTime: 0,
     refetchOnWindowFocus: true,

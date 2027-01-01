@@ -216,7 +216,9 @@ describe("personal API tokens", () => {
       ["PUT", `/api/pages/${page}/public-link`],
       ["DELETE", `/api/pages/${page}/permanent`],
       ["GET", "/api/pages/shared"],
-      ["GET", "/api/reminders"],
+      ["GET", "/api/reminders/device"],
+      ["DELETE", `/api/reminders/${page}`],
+      ["GET", `/api/attachments/${page}/info`],
       // Daily notes and templates are within reach; the template notes start from, sharing a template with the
       // server, template files and the fonts' administration are not.
       ["PUT", "/api/journal/settings"],

@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isLocale, t, type Locale, type PublicUser, type UserRole } from "@whispmind/shared";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db, DbLike } from "./db/index.js";
-import { users, workspaceMembers, workspaces } from "./db/schema.js";
+import { effectiveWorkspaceMembers, users, workspaceMembers, workspaces } from "./db/schema.js";
 import { hashPassword } from "./auth/password.js";
 import { guestKnownUserIds } from "./guests.js";
+import { HttpError } from "./http.js";
+import { memberWorkspaceIds } from "./permissions.js";
+import { scopeAllows } from "./api-tokens.js";
 
 export type UserRow = typeof users.$inferSelect;
 
@@ -110,4 +113,47 @@ export function knownUserIds(db: Db, user: Pick<UserRow, "id" | "role">): Set<st
     ),
   );
   return known;
+}
+
+/**
+ * The people of the spaces that a request reaches, groups counted, each once and by name. These are who an app or agent is told of, and
+ * whom a name finds: not the wider directory of those the person works with (knownUserIds).
+ */
+export function peopleInReach(db: Db, userId: string): { id: string; name: string; spaces: string[] }[] {
+  const spaces = memberWorkspaceIds(db, userId).filter(scopeAllows);
+  if (!spaces.length) return [];
+  const rows = db
+    .selectDistinct({ id: users.id, name: users.name, space: effectiveWorkspaceMembers.workspaceId })
+    .from(effectiveWorkspaceMembers)
+    .innerJoin(users, eq(users.id, effectiveWorkspaceMembers.userId))
+    .where(and(inArray(effectiveWorkspaceMembers.workspaceId, spaces), eq(users.disabled, false)))
+    .orderBy(users.name, users.id)
+    .all();
+  const people = new Map<string, { id: string; name: string; spaces: string[] }>();
+  for (const { id, name, space } of rows) {
+    const known = people.get(id);
+    if (known) known.spaces.push(space);
+    else people.set(id, { id, name, spaces: [space] });
+  }
+  return [...people.values()];
+}
+
+const USER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Who is meant by a text that names a person: an id as it is, "me", or the name of somebody in the spaces that the request reaches, in
+ * capitals or not. A name that nobody has, or several have, is refused; the refusal lists those several.
+ */
+export function personFinder(db: Db, userId: string): (named: string) => string {
+  let people: ReturnType<typeof peopleInReach> | undefined;
+  return (named) => {
+    if (USER_ID.test(named)) return named;
+    if (named === "me") return userId;
+    people ??= peopleInReach(db, userId);
+    const sameName = people.filter((p) => p.name === named);
+    const found = sameName.length ? sameName : people.filter((p) => p.name.toLowerCase() === named.trim().toLowerCase());
+    if (found.length === 1) return found[0]!.id;
+    if (found.length) throw new HttpError(400, "ambiguous_person", t("error.ambiguousPerson", { name: named.slice(0, 100) }), { people: found.slice(0, 30) });
+    throw new HttpError(400, "unknown_user", t("error.unknownPersonName", { name: named.slice(0, 100) }));
+  };
 }

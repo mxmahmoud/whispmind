@@ -418,29 +418,39 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 - It also does what you ask for: add rows, change cells, write a page or add text to one, move something to the trash.
   It shows each change, to be applied with a click, or makes the small ones right away if you turn that on. Anything
   it changed can be undone for 30 days: press "Undo", or say or type "undo that".
+- Notes you give in one conversation go to the page that the first ones went to, as items of the list it ends in. A line
+  that stands there already isn't added twice; say "add it anyway" if you want it.
+- An answer holds up to 30 changes; ask for the rest when there are more. A newer suggestion closes the older one that it
+  replaces. Until 5 in the morning, tomorrow is the day about to begin.
 - Nothing goes to the model without a click, or a routine someone set up. Pages and databases you can't read are never used
   for you.
 - Administrators choose the service (Anthropic, OpenAI or a compatible server, Mistral, Ollama), the requests per day
   for each person and for the whole server, the thinking effort of each use, and whether guests may use it
   (Administration › Plugins › AI assistant). For the voice, one speech service can understand and another read aloud;
-  "Try the speech service" there tests them.
+  "Try the speech service" there tests them. Each takes several models, separated by commas: the next one is asked when the
+  one before fails.
 
 ## Talking with the assistant
 
 Titles: Parler avec l'assistant | Mit dem Assistenten sprechen | Hablar con el asistente | Parlare con l'assistente | Asistanla konuşmak | التحدث مع المساعد
 Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictation, read aloud, microphone, mute, interrupt, loudspeaker | vocal, voix, chat vocal, commande vocale, parler, dicter, dictée, lire à voix haute, microphone, couper, interrompre | Sprachchat, Sprachbefehl, Stimme, sprechen, reden, vorlesen, diktieren, Mikrofon, stummschalten, unterbrechen | voz, chat de voz, comando de voz, hablar, dictar, dictado, leer en voz alta, micrófono, silenciar, interrumpir | vocale, voce, chat vocale, comando vocale, parlare, dettare, dettatura, leggere ad alta voce, microfono, silenziare, interrompere | sesli sohbet, sesli komut, ses, konuş, konuşmak, sesli oku, dikte, mikrofon, sustur | محادثة صوتية, أمر صوتي, صوت, أتحدث, قراءة بصوت عال, إملاء, ميكروفون, كتم, مقاطعة
 
-- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud.
+- "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. When a
+  suggested change waits, it asks "Shall I do it like that?": say "yes", or "undo" afterwards.
 - Tap its window to interrupt: the voice is silent, you are listened to, and the work goes on. What you say then is dealt
   with right after. "Cancel", pressed or said, ends the work.
 - The microphone button beside the large one turns the microphone off until you press it again, or M on the keyboard.
-- "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device.
+- "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device. With "Automatic", where a speech
+  service listens, you can speak the app's languages by turns; a browser or phone hears in one only. A speech service that
+  reads aloud finds the language in the text.
 - "Voice command" (the microphone beside the field) writes what you say in the field: press to speak and again when you are
   done, or hold it down. A pause for thought doesn't end it, only half a minute without a word; the cross discards it. Look
   the text over, then press "Send".
 - Escape stops both. They are there once an administrator sets up a service that understands speech, or allows the
   browser's or the device's speech recognition. They need HTTPS, but not in the Android app.
 - The loudspeaker beside "Copy" reads any answer aloud, and stops it.
+- When the speech service doesn't answer, a voice of the device reads, and the browser or the device listens if administrators
+  allow it. Else what you said is kept: "Send again".
 
 ## What the AI assistant changes at once
 
@@ -460,8 +470,9 @@ Keywords: at once, apply, waits, waiting, trust, trusted, spaces, undo, undone, 
   page's ⋯ menu.
 - Several changes that wait stand in one list with a box each: "Apply all" makes them at one press, "Apply 9 of 10" those that
   are ticked. What replaces a value, goes to the trash or rests on something from outside isn't ticked at first; when you
-  asked only to delete, all is ticked and the button says how many go, with the pages below them. "Undo all" takes them
-  back. The line above says whether something is done yet.
+  asked only to delete, all is ticked and the button says how many go. "Undo all" takes them back.
+- Say or type "Apply" to have what waits under the newest answer applied: enough for what only adds something, isn't read by
+  others and rests on nothing from outside.
 - What is there already and not done isn't added a second time by itself: the card says "Already in …". Press "Add
   again", or say "add it anyway". "Already so" means that nothing had to be changed.
 - "Stop" ends an answer; what it changed before stays, with "Undo".
@@ -526,8 +537,9 @@ Keywords: api, token, tokens, mcp, agent, agents, integration, plugin, plugins, 
 
 - My account › API tokens: personal tokens, per space, read-only or read and write, for the REST API: pages as
   Markdown, database queries, rows, files, search.
-- The built-in MCP server connects Claude or another AI agent to search, read and write your pages and databases
-  within the spaces you choose; every change it makes is logged.
+- The built-in MCP server connects Claude or another AI agent to search, read and write your pages and databases, tick
+  off to-dos, read attached files, answer comments and remind you, within the spaces you choose; every change it makes
+  is logged. An app gets "Read only" unless you choose "Read and write" when you allow it.
 - Plugins add blocks, column types, routes, scheduled tasks and formula functions. Administrators turn them on in
   Administration › Plugins and install new ones from a .zip. Built in: Embeds, Nextcloud, Google Calendar, CalDAV
   calendar, Ratings, Test management, Map, AI assistant.

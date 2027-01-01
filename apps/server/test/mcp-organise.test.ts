@@ -64,7 +64,7 @@ describe("copies made with a token", () => {
     ok(await boris.post(`/api/databases/${table.id}/automations`, { name: "Tidy", trigger: { type: "row_added" }, steps: [{ type: "add_row", databaseId: table.id, values: {} }] }));
     const tool = await agent();
     const copy = await tool("duplicate_page", { pageId: page });
-    expect(copy).toEqual({ id: expect.any(String), title: "Lanes (copie)", automations: { added: 1, paused: 1, left: 0 } });
+    expect(copy).toEqual({ id: expect.any(String), title: "Lanes (copie)", url: `http://localhost:3000/page/${copy.id}`, automations: { added: 1, paused: 1, left: 0 } });
     expect(await kids(near, null)).toEqual(["Lanes", "Lanes (copie)", "After"]);
     expect(await kids(near, copy.id)).toEqual(["Rules", "Times"]);
     expect((await activity())[0]).toEqual(["page.create", copy.id]);

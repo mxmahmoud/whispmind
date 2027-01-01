@@ -9,6 +9,7 @@ import { api } from "../lib/api";
 import { pageTitle } from "../lib/tree";
 import { disablePush, enablePush, formatMentionDate, goesOffAt, pushState, reminderBody, remindersKey, useReminders, type PushState } from "../lib/reminders";
 import { useSession } from "../lib/session";
+import { LineWithHelp } from "../components/HelpSign";
 import { Button } from "../components/ui";
 import { LaterMenu, ReminderDialog } from "../components/ReminderDialog";
 import { showAlert } from "../lib/confirm";
@@ -414,7 +415,9 @@ export function PushSwitch({ user }: { user: string }) {
   const box =
     "mb-6 flex flex-wrap items-center gap-2 rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600 dark:bg-neutral-800/60 dark:text-neutral-300";
   // In the Android app, which looks at the server by itself: what may be expected of it.
-  const expect = hasAppNotices() ? t("reminders.notifyAppExpect") : null;
+  const expect = hasAppNotices() ? (
+    <LineWithHelp about={t("reminders.title")} text={t("reminders.notifyAppExpect")} more={t("reminders.notifyAppExpectMore")} />
+  ) : null;
   if (state === "on" || state === "held")
     return (
       <div className={box} data-push={state}>

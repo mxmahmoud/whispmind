@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, parsePath, Route, Routes, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@whispmind/shared";
-import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
+import { FakeDocument, FakeNode, inSight, press, propsOf } from "./fakeDom";
 import { settled } from "./settled";
 
 // The plugins of the instance drawn for real: the link from the assistant's row to "Administration › AI", and the row
@@ -15,7 +15,7 @@ const server = vi.hoisted(() => {
   g.document = { querySelector: () => null, documentElement: {}, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   /** The list is answered only once this is resolved: it is on its way. */
-  return { held: null as Promise<void> | null };
+  return { held: null as Promise<void> | null, plugins: null as object[] | null };
 });
 vi.mock("../src/lib/api", async (original) => {
   const real = await original<typeof import("../src/lib/api")>();
@@ -24,7 +24,7 @@ vi.mock("../src/lib/api", async (original) => {
     ...real,
     api: async () => {
       await server.held;
-      return { plugins: [plugin("assistant", "Assistant"), plugin("other", "Other")], broken: [], canInstall: false, folder: null, desktop: false };
+      return { plugins: server.plugins ?? [plugin("assistant", "Assistant"), plugin("other", "Other")], broken: [], canInstall: false, folder: null, desktop: false };
     },
   };
 });
@@ -42,6 +42,7 @@ beforeEach(() => {
   doc = new FakeDocument();
   scrolled = [];
   server.held = null;
+  server.plugins = null;
   Object.assign(FakeNode.prototype, {
     scrollIntoView(this: FakeNode) {
       scrolled.push(this.getAttribute("data-plugin"));
@@ -116,6 +117,108 @@ async function draw(at: string, props: { only?: string[] } = {}) {
     back: () => does(() => void follow(-1)),
   };
 }
+
+describe("the long help of a plugin's setting", () => {
+  const line = "The address of the service that draws the maps of a page.";
+  const rest = "Leave it empty if you don't want it. Every address somebody types is sent to that service, and each one costs a cent.";
+  const plugin = (builtin: boolean, more: object) => ({ id: "atlas", name: "Atlas", description: "", version: "1.0.0", builtin, enabled: true, values: {}, settings: [{ key: "url", label: "Address", type: "text", help: `${line} ${rest}`, ...more }] });
+  const drawn = async (builtin: boolean, more = {}) => {
+    server.plugins = [plugin(builtin, more)];
+    const page = await draw("/admin/plugins");
+    await page.press("atlas");
+    return { all: inSight(page.row("atlas")!), signs: page.row("atlas")!.querySelectorAll("[data-help-sign]").length };
+  };
+
+  it("stays in sight in a plugin somebody added: nobody knows whether it warns of something", async () => {
+    const { all, signs } = await drawn(false);
+    expect([all.includes(line), all.includes(rest), signs]).toEqual([true, true, 0]);
+  });
+
+  it("is split once its author says what has to stay in sight, or that nothing has to", async () => {
+    const { all, signs } = await drawn(false, { notice: "Each address costs a cent." });
+    expect([all.includes(`${line} Each address costs a cent.`), all.includes(rest), signs]).toEqual([true, false, 1]);
+  });
+
+  it("is split with an empty notice too, and in the plugins that come along", async () => {
+    expect(await drawn(false, { notice: "" })).toMatchObject({ signs: 1 });
+    await act(async () => root?.unmount());
+    root = null;
+    client.clear();
+    doc.body.childNodes = [];
+    expect(await drawn(true)).toMatchObject({ signs: 1 });
+  });
+});
+
+describe("the settings of a plugin with many of them", () => {
+  it("stand under headings, each above the first of its settings", async () => {
+    const setting = (key: string, section?: string) => ({ key, label: `The ${key}`, type: "text", section });
+    server.plugins = [{ id: "atlas", name: "Atlas", description: "", version: "1.0.0", builtin: true, enabled: true, values: {}, settings: [setting("url", "Service"), setting("key"), setting("color", "Looks")] }];
+    const page = await draw("/admin/plugins");
+    await page.press("atlas");
+    const form = page.row("atlas")!.querySelector("form")!;
+    expect(form.querySelectorAll("h3").map((h) => h.textContent)).toEqual(["Service", "Looks"]);
+    expect(inSight(form)).toMatch(/^ServiceThe urlThe keyLooksThe color/);
+  });
+});
+
+describe("a field of a plugin's settings", () => {
+  it("is called by its name alone, with the text below it as its description", async () => {
+    const long = `The address of the service that draws the maps. ${"It may be on your local network. ".repeat(4)}`.trim();
+    const settings = [
+      { key: "url", label: "Address", type: "text", help: "Empty: none.", notice: "What is typed goes there." },
+      { key: "map", label: "Maps", type: "text", help: long },
+      { key: "key", label: "Key", type: "password", tiedTo: ["url"], notice: "Another address deletes it." },
+      { key: "kind", label: "Kind", type: "select", options: [{ value: "a", label: "A" }] },
+    ];
+    server.plugins = [{ id: "atlas", name: "Atlas", description: "", version: "1.0.0", builtin: true, enabled: true, values: { key: { set: true } }, settings }];
+    const page = await draw("/admin/plugins");
+    await page.press("atlas");
+    const form = page.row("atlas")!.querySelector("form")!;
+    const byId = (id: string) => form.querySelectorAll("[id]").find((node) => node.getAttribute("id") === id)!.textContent;
+    const fields = () => [...form.querySelectorAll("input"), ...form.querySelectorAll("select")];
+    const said = () =>
+      fields().map((field) => {
+        const by = field.getAttribute("aria-labelledby");
+        const name = by ? byId(by) : form.querySelectorAll("label").find((label) => propsOf(label).htmlFor === field.getAttribute("id"))!.textContent;
+        return [name, (field.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean).map(byId)];
+      });
+    expect(said()).toEqual([
+      ["Address", ["Empty: none. What is typed goes there."]],
+      ["Maps", ["The address of the service that draws the maps."]],
+      ["Key", ["Another address deletes it."]],
+      ["Kind", []],
+    ]);
+    // A saved secret that this save would delete: whoever hears the field hears that first.
+    await does(() => propsOf(fields()[0]!).onChange({ target: { value: "https://maps.example" } }));
+    expect(said()[2]).toEqual(["Key", [t("plugins.passwordDropped", { setting: "Address", secret: "Key" }), "Another address deletes it."]]);
+  });
+});
+
+describe("the button that saves the settings", () => {
+  it("stays at the edge of the window while there is something to save, and says there that it was saved", async () => {
+    server.plugins = [{ id: "atlas", name: "Atlas", description: "", version: "1.0.0", builtin: true, enabled: true, values: {}, settings: [{ key: "url", label: "Address", type: "text" }] }];
+    const page = await draw("/admin/plugins");
+    await page.press("atlas");
+    const form = page.row("atlas")!.querySelector("form")!;
+    const bar = () => form.querySelector("[data-save-settings]")!;
+    const stays = () => /(^| )sticky( |$)/.test(bar().getAttribute("class")!);
+    const moved = vi.fn();
+    const focus = (visibly: boolean) => propsOf(form).onFocus({ target: { matches: (which: string) => which === ":focus-visible" && visibly, scrollIntoView: moved } });
+    focus(true);
+    expect([stays(), moved.mock.calls]).toEqual([false, []]);
+    await does(() => propsOf(form.querySelector("input")).onChange({ target: { value: "https://maps.example" } }));
+    expect(stays()).toBe(true);
+    // The keyboard never goes to something that lies behind it; under a press, nothing moves.
+    focus(false);
+    expect(moved).not.toHaveBeenCalled();
+    focus(true);
+    expect(moved.mock.calls).toEqual([[{ block: "nearest" }]]);
+    await does(() => void propsOf(form).onSubmit({ preventDefault: () => {} }));
+    expect([stays(), bar().textContent]).toEqual([true, `${t("plugins.saveSettings")}${t("common.saved")}`]);
+    // A box around it that hides what doesn't fit counts as one that scrolls: the button would stay at the end of that, out of sight.
+    for (let node = bar().parentNode as FakeNode | null; node?.getAttribute; node = node.parentNode as FakeNode | null) expect(node.getAttribute("class") ?? "").not.toMatch(/overflow-(hidden|auto|y-auto|scroll)/);
+  });
+});
 
 describe("the links between the plugins and Administration › AI", () => {
   it("links the assistant's row to Administration › AI", async () => {

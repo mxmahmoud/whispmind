@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCalendarDay } from "./databases.js";
 import { shiftDate } from "./views.js";
 
 /**
@@ -52,6 +53,9 @@ export function taskHref(task: Pick<TaskEntry, "pageId" | "key">): string {
   return `/page/${task.pageId}${task.key.startsWith("b:") ? `#block-${task.key.slice(2)}` : `#task-${task.key.slice(2)}`}`;
 }
 
+/** The day it is for the person ("YYYY-MM-DD") as the app sends it with the list; elsewhere it is `today` in the address. */
+export const TODAY_HEADER = "x-whispmind-today";
+
 /** How many days "Done lately" goes back. */
 export const TASKS_DONE_DAYS = 7;
 
@@ -64,10 +68,7 @@ export const checkTaskInput = z.object({
   date: z.string().max(40).nullable().optional(),
   checked: z.boolean(),
   /** The day it is for the person ("YYYY-MM-DD"), for a repeating to-do's next day. */
-  today: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
+  today: z.string().refine(isCalendarDay).optional(),
 });
 export type CheckTaskInput = z.infer<typeof checkTaskInput>;
 

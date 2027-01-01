@@ -71,6 +71,8 @@ const addMonths = (day: string, n: number, dayOfMonth: number) => {
 export function nextTaskDay(repeat: TaskRepeat, from: string): string {
   const [y, m, d] = parts(from);
   const n = repeat.every;
+  // Past the year 9999 a day has more digits, and as text it comes before all others.
+  const isAfter = (day: string) => day.length > from.length || day > from;
   switch (repeat.unit) {
     case "d":
       return addDays(from, n);
@@ -82,7 +84,7 @@ export function nextTaskDay(repeat: TaskRepeat, from: string): string {
       for (let week = 0; ; week += n) {
         for (let i = 0; i < 7; i++) {
           const day = addDays(monday, week * 7 + i);
-          if (day > from && repeat.weekdays.includes((i + 1) % 7)) return day;
+          if (isAfter(day) && repeat.weekdays.includes((i + 1) % 7)) return day;
         }
       }
     }
@@ -90,7 +92,7 @@ export function nextTaskDay(repeat: TaskRepeat, from: string): string {
       if (!repeat.monthDay) return addMonths(from, n, d);
       for (let k = 0; ; k += n) {
         const day = addMonths(from, k, repeat.monthDay);
-        if (day > from) return day;
+        if (isAfter(day)) return day;
       }
     }
     case "y":

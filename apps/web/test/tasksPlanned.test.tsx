@@ -2,7 +2,7 @@ import { act, createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { t, type TaskEntry, type TasksResponse } from "@whispmind/shared";
+import { dayString, t, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import { FakeDocument, press } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -13,11 +13,12 @@ const { kept, server } = vi.hoisted(() => {
   g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   const kept = new Map<string, string>();
   g.localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
-  return { kept, server: { asked: [] as string[], sent: [] as unknown[], answer: (_: string): unknown => null } };
+  return { kept, server: { asked: [] as string[], sent: [] as unknown[], days: [] as unknown[], answer: (_: string): unknown => null } };
 });
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
-  api: async (path: string, options?: { body?: unknown }) => {
+  api: async (path: string, options?: { body?: unknown; headers?: Record<string, string> }) => {
+    if (options?.headers) server.days.push(options.headers["x-whispmind-today"]);
     if (options?.body) return void server.sent.push(options.body);
     if (!path.startsWith("/tasks")) return { workspaces: [] };
     server.asked.push(path);
@@ -54,7 +55,7 @@ let root: { render: (node: ReactNode) => void; unmount: () => void } | null = nu
 beforeEach(() => {
   doc = new FakeDocument();
   kept.clear();
-  server.asked.length = 0;
+  server.asked.length = server.days.length = 0;
   server.answer = answer;
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) }));
@@ -89,7 +90,8 @@ const hidden = () => doc.body.querySelector("[data-tasks-hidden]");
 describe("the switch for planned to-dos", () => {
   it("is off at first: nothing is left out", async () => {
     await draw(<TasksPage />);
-    expect(server.asked).toEqual(["/tasks"]);
+    // The day goes beside the address, by which the copy for offline use is kept.
+    expect([server.asked, server.days]).toEqual([["/tasks"], [dayString(new Date())]]);
     expect(button(t("tasks.planned")).getAttribute("aria-pressed")).toBe("false");
     for (const text of ["Call Alex", "Cinnamon", "Cloves"]) expect(says()).toContain(text);
     expect(hidden()).toBeNull();

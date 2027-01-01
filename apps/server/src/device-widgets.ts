@@ -187,7 +187,7 @@ export function deviceWidgets(db: Db, user: typeof users.$inferSelect, input: De
   const { tz } = input;
   const room = Math.floor(ANSWER_MAX / input.widgets.length);
   let found: ReturnType<typeof listTasks> | undefined;
-  const planned = () => (found ??= listTasks(db, user.id, { planned: true, soonest: true }, now));
+  const planned = () => (found ??= listTasks(db, user.id, { planned: true, soonest: true, today: dayIn(now, tz) }, now));
 
   const tasks = (): Omit<WidgetAnswer, "id"> => ({
     ...fitting(planned().tasks.map((task) => short(taskItem(task, locale))), TASKS_MAX, room),

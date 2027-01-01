@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redo2, Trash2, Undo2 } from "lucide-react";
 import { listText, t, type AiProposalPreview, type AiRunProposalView, type AiStays, type AiUndoState } from "@whispmind/shared";
 import { Button, ErrorText } from "../components/ui";
@@ -21,8 +21,7 @@ const WAYS: Readonly<Record<AiUndoState, TurnBack | null>> = { ready: "undo", un
 export const wayOf = (proposal: Pick<AiRunProposalView, "undo">): TurnBack | null => (proposal.undo ? WAYS[proposal.undo] : null);
 
 /** What the server says of changes takes the place of what was known of them, wherever they are shown. */
-export function useNewState(answer: string) {
-  const qc = useQueryClient();
+export function newState(qc: QueryClient, answer: string) {
   return {
     put: (now: AiRunProposalView[]) => {
       const fresh = (p: AiRunProposalView) => now.find((n) => n.id === p.id) ?? p;
@@ -33,6 +32,7 @@ export function useNewState(answer: string) {
     refresh: () => Promise.all([qc.invalidateQueries({ queryKey: aiRunKey(answer) }), qc.invalidateQueries({ queryKey: AI_RUNS_KEY })]),
   };
 }
+export const useNewState = (answer: string) => newState(useQueryClient(), answer);
 
 /**
  * After a press whose answer was lost on its way: nobody knows whether it was done. The changes are read again until the

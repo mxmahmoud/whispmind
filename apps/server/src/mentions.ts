@@ -10,6 +10,7 @@ import { noteQuiet } from "./notifications.js";
 import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 import { once } from "./once.js";
 import { getPageRole } from "./permissions.js";
+import { rateLimiter } from "./rate-limiter.js";
 import type { Writers } from "./writers.js";
 
 const EXCERPT = 200;
@@ -18,6 +19,9 @@ const EXCERPT = 200;
  * so many at once, another message says nothing more. Routines have a limit of their own, by the hour (NOTIFY_PER_HOUR).
  */
 const NOTIFIED_PER_SAVE = 30;
+/** The same for one person from one writer in an hour, over all saves and pages: an app or agent may save hundreds of times a minute. */
+const NOTIFIED_PER_HOUR = 120;
+const notifiedLately = rateLimiter(NOTIFIED_PER_HOUR, 3600_000);
 
 interface Found {
   mentionId: string;
@@ -61,7 +65,8 @@ export function findMentions(content: ProseMirrorNode | null | undefined): Found
  * group mentioned tells everyone in it who can read the page, once.
  * Templates tell nobody: the pages made from them do.
  * The mentions are written before it returns, or none of them is and it throws: called again for the same content, it
- * then tells everybody, and nobody twice. The notifications are sent after that, to each person at most NOTIFIED_PER_SAVE.
+ * then tells everybody, and nobody twice. The notifications are sent after that, to each person at most NOTIFIED_PER_SAVE, and
+ * NOTIFIED_PER_HOUR.
  * It is told as from who wrote it (`writers`), or from someone when that isn't known; with null, from whom the content names.
  */
 export function syncMentions(app: FastifyInstance, pageId: string, content: ProseMirrorNode | null | undefined, writers: Writers | null) {
@@ -131,7 +136,7 @@ export function syncMentions(app: FastifyInstance, pageId: string, content: Pros
         }
         const times = (timesTold.get(userId) ?? 0) + 1;
         timesTold.set(userId, times);
-        if (times > NOTIFIED_PER_SAVE) continue;
+        if (times > NOTIFIED_PER_SAVE || notifiedLately(`${actorId}:${userId}`) !== true) continue;
         const vars = {
           name: (actorId && nameOf(actorId)) ?? tIn(locale, "mentions.someone"),
           page: `${iconText(page.icon)}${page.title || tIn(locale, "common.untitled")}`,

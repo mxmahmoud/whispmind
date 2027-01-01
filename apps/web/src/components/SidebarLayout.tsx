@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import { inlineKey, inlineSign } from "../lib/direction";
 import { forInputMethod } from "../lib/focus";
 import { usePageHeader } from "../lib/pageHeader";
 import { useScrollMemory } from "../lib/scrollMemory";
+import { useTabs } from "../lib/tabs";
 import { t } from "@whispmind/shared";
 
 interface SidebarState {
@@ -25,11 +27,15 @@ interface SidebarState {
   collapsed: boolean;
   toggle: () => void;
   peek: (on: boolean) => void;
+  /** The tab bar stands over the content, once it is on. */
+  tabBar: boolean;
 }
 const SidebarContext = createContext<SidebarState | null>(null);
 const COLLAPSED_KEY = "whispmind-sidebar-collapsed";
 /** How long the page takes to fade in (--nt-dur-slow in index.css). */
 const SLIDE_MS = 240;
+/** The keys that put the sidebar away or bring it back, as a tooltip names them. */
+const toggleKeys = () => `${isMac() ? "⌘" : `${controlKey()}+`}\\`;
 const reducedMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const WIDTH_KEY = "whispmind-sidebar-width";
@@ -58,8 +64,9 @@ function readCollapsed() {
 
 /**
  * Sidebar next to the content on wide screens, which can be put away (« or Ctrl+\) and then shows over the content
- * when the menu button or the edge it stands at is hovered. On phones it slides in over the content from the
- * menu button, and closes when a link is followed.
+ * when the menu button or the edge it stands at is hovered. The button « lies over the first line of the sidebar, which leaves
+ * it its room (--beside-toggle). On phones it slides in over the content from the menu button, and closes when a link is
+ * followed.
  */
 export function SidebarLayout({
   sidebar,
@@ -88,6 +95,8 @@ export function SidebarLayout({
   const hideTimer = useRef<number | undefined>(undefined);
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
+  const aside = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   useScrollMemory(main);
   useEffect(() => setOpen(false), [location.pathname]);
   // A gentle fade when moving to another page; nothing is remounted for it.
@@ -119,6 +128,15 @@ export function SidebarLayout({
       return !c;
     });
   }, []);
+  // What has the focus may be out of reach now, in the sidebar or as the button that brought it back: the other button takes it over.
+  // The browser only drops it once this has run. In a narrow window nothing moves, and an open drawer keeps the focus.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    const button = aside.current?.querySelector<HTMLElement>("[data-sidebar-toggle]");
+    if (!focused || !button?.offsetParent || !(collapsed ? aside.current?.contains(focused) : focused.matches("[data-menu-button]"))) return;
+    const menu = () => [...(content.current?.querySelectorAll<HTMLElement>("[data-menu-button]") ?? [])].find((other) => other.offsetParent);
+    (collapsed ? menu() : button)?.focus({ preventScroll: true });
+  }, [collapsed]);
   // Ctrl+\ (⌘\ on a Mac) puts the sidebar away or brings it back.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -130,12 +148,16 @@ export function SidebarLayout({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggle]);
-  // Leaving it hides it a moment later, so that the mouse can go from the button to the sidebar.
-  const peek = useCallback((on: boolean) => {
-    window.clearTimeout(hideTimer.current);
-    if (on) setPeeking(true);
-    else hideTimer.current = window.setTimeout(() => setPeeking(false), 300);
-  }, []);
+  // Leaving it hides it a moment later, so that the mouse can go from the button to the sidebar. While it slides out, nothing brings
+  // it back: the page glides along under the mouse that has just pressed «, and the menu button with it.
+  const peek = useCallback(
+    (on: boolean) => {
+      window.clearTimeout(hideTimer.current);
+      if (!on) hideTimer.current = window.setTimeout(() => setPeeking(false), 300);
+      else if (floating) setPeeking(true);
+    },
+    [floating],
+  );
   // Following a link from it puts it away.
   useEffect(() => setPeeking(false), [location.pathname]);
   const saveWidth = useCallback((w: number) => {
@@ -198,9 +220,10 @@ export function SidebarLayout({
     saveWidth(w);
   };
 
+  const tabBar = !!top;
   const state = useMemo(
-    () => ({ open: () => setOpen(true), collapsed, toggle, peek }),
-    [collapsed, toggle, peek],
+    () => ({ open: () => setOpen(true), collapsed, toggle, peek, tabBar }),
+    [collapsed, toggle, peek, tabBar],
   );
 
   // On phones it takes the visible height (above the browser's toolbars) and scrolls as a whole, so that its
@@ -236,20 +259,21 @@ export function SidebarLayout({
           />
         )}
         <aside
+          ref={aside}
           aria-label={t("sidebar.label")}
           data-sidebar
           inert={collapsed && !peeking && !open ? true : undefined}
           onMouseEnter={collapsed ? () => peek(true) : undefined}
           onMouseLeave={collapsed ? () => peek(false) : undefined}
           onTransitionEnd={(e) => collapsed && e.target === e.currentTarget && e.propertyName === "translate" && setFloating(true)}
-          className={`print:hidden group/sidebar fixed top-0 start-0 z-50 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-e pb-[env(safe-area-inset-bottom)] md:h-auto md:overflow-visible md:pb-0 border-neutral-200 bg-neutral-50 transition-[translate,box-shadow] duration-(--nt-dur-slow) ease-(--nt-ease-in-out) md:w-(--sidebar-w) dark:border-neutral-800 dark:bg-neutral-950 ${open ? "translate-x-0 max-md:shadow-2xl" : "translate-x-[calc(-100%*var(--nt-dir))]"} ${desktop}`}
+          className={`print:hidden [--beside-toggle:--spacing(10)] touch:[--beside-toggle:--spacing(13)] fixed top-0 start-0 z-50 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto overscroll-y-contain border-e pb-[env(safe-area-inset-bottom)] md:h-auto md:overflow-visible md:pb-0 border-neutral-200 bg-neutral-50 transition-[translate,box-shadow] duration-(--nt-dur-slow) ease-(--nt-ease-in-out) md:w-(--sidebar-w) dark:border-neutral-800 dark:bg-neutral-950 ${open ? "translate-x-0 max-md:shadow-2xl" : "translate-x-[calc(-100%*var(--nt-dir))]"} ${desktop}`}
         >
           <button
             onClick={toggle}
-            title={`${collapsed ? t("sidebar.dock") : t("sidebar.collapse")} (${isMac() ? "⌘" : `${controlKey()}+`}\\)`}
+            title={`${collapsed ? t("sidebar.dock") : t("sidebar.collapse")} (${toggleKeys()})`}
             aria-label={collapsed ? t("sidebar.dock") : t("sidebar.collapse")}
             data-sidebar-toggle
-            className="absolute top-3 end-2 z-10 hidden rounded-md bg-neutral-50 p-1 text-neutral-500 opacity-0 transition-opacity group-hover/sidebar:opacity-100 hover:bg-neutral-200 focus-visible:opacity-100 md:block dark:bg-neutral-950 dark:hover:bg-neutral-800"
+            className="absolute top-3.25 end-2 z-10 hidden size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-200 md:flex touch:top-1.75 touch:size-10 dark:hover:bg-neutral-800"
           >
             {collapsed ? (
               <ChevronsRight size={18} />
@@ -267,7 +291,7 @@ export function SidebarLayout({
             aria-valuemax={MAX_WIDTH}
             aria-valuenow={width}
             tabIndex={0}
-            title={`${collapsed ? t("sidebar.edgeDock") : t("sidebar.edgeClose", { keys: `${isMac() ? "⌘" : `${controlKey()}+`}\\` })}\n${t("sidebar.edgeResize")}`}
+            title={`${collapsed ? t("sidebar.edgeDock") : t("sidebar.edgeClose", { keys: toggleKeys() })}\n${t("sidebar.edgeResize")}`}
             onPointerDown={onHandleDown}
             onKeyDown={onHandleKey}
             data-sidebar-resize
@@ -282,7 +306,7 @@ export function SidebarLayout({
           className={`hidden shrink-0 md:block print:hidden ${resizing ? "" : "transition-[width] duration-(--nt-dur-slow) ease-(--nt-ease-in-out)"} ${collapsed ? "w-0" : "w-(--sidebar-w)"}`}
           aria-hidden
         />
-        <div className="flex min-w-0 flex-1 flex-col print:block">
+        <div ref={content} className="flex min-w-0 flex-1 flex-col print:block">
           {top}
           <main ref={main} className="min-h-0 min-w-0 flex-1 overflow-y-auto print:overflow-visible">
             {children}
@@ -293,10 +317,15 @@ export function SidebarLayout({
   );
 }
 
-/** Opens the sidebar: the drawer on phones; on wide screens, shown only when the sidebar is put away. */
-export function MenuButton({ className = "" }: { className?: string }) {
+/**
+ * Opens the sidebar: the drawer on phones; on wide screens, shown only when the sidebar is put away. It stands in the corner of the
+ * window then: in the tab bar (`inTabBar`) while that is on, and in the head of what is shown otherwise.
+ */
+export function MenuButton({ className = "", inTabBar = false }: { className?: string; inTabBar?: boolean }) {
   const ctx = useContext(SidebarContext);
+  const { enabled } = useTabs();
   if (!ctx) return null;
+  const onWide = ctx.collapsed && (inTabBar || !(ctx.tabBar && enabled));
   return (
     <button
       onClick={() =>
@@ -307,8 +336,9 @@ export function MenuButton({ className = "" }: { className?: string }) {
       onMouseEnter={() => ctx.collapsed && ctx.peek(true)}
       onMouseLeave={() => ctx.collapsed && ctx.peek(false)}
       aria-label={t("sidebar.open")}
+      title={onWide ? `${t("sidebar.dock")} (${toggleKeys()})` : undefined}
       data-menu-button
-      className={`-ms-1 rounded-md p-2 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${ctx.collapsed ? "" : "md:hidden"} ${className}`}
+      className={`-ms-1 rounded-md p-2 text-neutral-600 hover:bg-neutral-100 md:touch:-my-0.5 md:touch:p-2.5 dark:text-neutral-300 dark:hover:bg-neutral-800 ${onWide ? "" : "md:hidden"} ${className}`}
     >
       <Menu size={20} />
     </button>

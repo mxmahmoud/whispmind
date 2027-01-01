@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Send, Square } from "lucide-react";
-import { listText, numberFormat, t } from "@whispmind/shared";
+import { isLocale, listText, LOCALE_NAMES, numberFormat, t } from "@whispmind/shared";
 import { Button } from "../../components/ui";
+import { AUTO, choseAuto, useVoiceLanguage } from "./language";
+import { LanguageChoice } from "./LanguageChoice";
 import { endVoice, onScreen, watchLeaving } from "./leaving";
 import { nowReading } from "./ListenButton";
 import { makeEar, readerHost, type VoiceRequest } from "./means";
 import { createMouth, readable } from "./mouth";
 import { asRecording } from "./recording";
+import type { ModelState } from "./rows";
 import { sleepSound, sound, wakeSound } from "./sound";
 import type { VoiceSetup } from "./VoiceStatus";
 
@@ -16,9 +19,13 @@ const KEPT = 5;
 /** What one service did: its model and where it is, how long it took, and what it understood or why it failed. */
 interface Step {
   by: string;
+  /** The usual model, where another one answered in its place. */
+  instead?: string;
   /** Not known of one that failed, or wasn't asked. */
   seconds?: number;
   text?: string;
+  /** With "Automatic": the language that was found, in words. */
+  language?: string;
   problem?: string;
   /** Why it wasn't asked. */
   skipped?: string;
@@ -40,14 +47,21 @@ const SAYS: Record<Exclude<State, "off">, () => string> = {
 };
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** What the service says of the language: one of the app's, "other" for any else, or nothing where that isn't sure. */
+const foundIn = (language: string | undefined) => (isLocale(language) ? LOCALE_NAMES[language] : t(language ? "ai.admin.voiceTryOther" : "ai.admin.voiceTryUnsure"));
+interface Heard {
+  text: string;
+  model?: string;
+  language?: string;
+}
 const named = (...parts: (string | null | undefined)[]) => listText(parts.filter((part): part is string => !!part));
 
 /**
  * Tries the speech services as they are saved, by the ways and the limits of the voice chat: one reads a sentence aloud, and
  * the other gets that very sound. Where none reads, the administrator says something. Nothing of it is kept but on screen.
- * `shown`: false while what is around it is closed, which ends a try as leaving the page does.
+ * `shown`: false while what is around it is closed, which ends a try as leaving the page does. `onTried`: one is over.
  */
-export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup; request: VoiceRequest; unsaved: boolean; shown: boolean }) {
+export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: VoiceSetup; request: VoiceRequest; unsaved: boolean; shown: boolean; onTried?: () => void }) {
   const [state, setState] = useState<State>("off");
   const [tries, setTries] = useState<Tried[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -55,8 +69,12 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
   /** What a press does to the try under way, and what ends it at once. */
   const under = useRef<{ press: () => void; stop: () => void } | null>(null);
   useEffect(() => () => under.current?.stop(), [shown]);
+  // Drawn again when another language is chosen here.
+  useVoiceLanguage();
   const reads = voice.speak === "service";
   const hears = voice.listen === "service";
+  // The service itself, and not what may stand in for it.
+  const alone = { ...voice, own: false };
   if (!reads && !hears) return null;
   const sentence = t("ai.admin.voiceTrySentence");
 
@@ -88,8 +106,19 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
       if (signal.aborted) return;
       setTries((all) => (all[0]?.id === id ? [{ ...all[0], ...step }, ...all.slice(1)] : [{ id, ...step }, ...all].slice(0, KEPT)));
     };
-    const reader = named(voice.models?.speak, voice.models?.voice, readerHost(voice));
-    const listener = named(voice.models?.listen, voice.host);
+    const { listen = [], speak = [] } = voice.rows ?? {};
+    /** Which model answered, as it says itself. One that fails is known where it is the only one: else what is said names each of them. */
+    const answered = (row: ModelState[], usual: string | null | undefined, model: string | null | undefined, ...more: (string | null | undefined)[]) => ({
+      by: named(model ?? (row.length > 1 ? null : usual), ...more),
+      ...(model && row.length > 1 && model !== row[0]!.model ? { instead: row[0]!.model } : {}),
+    });
+    const reader = (model?: string | null) => {
+      const voiceOf = speak.find((one) => one.model === model)?.voice;
+      return answered(speak, voice.models?.speak, model, model && speak.length ? voiceOf : speak.length > 1 ? null : voice.models?.voice, readerHost(voice));
+    };
+    const listener = (model?: string | null) => answered(listen, voice.models?.listen, model, voice.host);
+    const auto = !!voice.auto && choseAuto();
+    const understood = ({ text, model, language }: Heard) => ({ ...listener(model), text, ...(auto && text ? { language: foundIn(language) } : {}) });
 
     const readAndHear = async () => {
       show("asking");
@@ -98,12 +127,14 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
       let data: ArrayBuffer;
       let recording: Blob;
       try {
-        data = await readable((await request("/voice/speech", { method: "POST", body: { text: sentence }, signal })).arrayBuffer());
+        const res = await request("/voice/speech", { method: "POST", body: { text: sentence }, signal });
+        data = await readable(res.arrayBuffer());
         const seconds = took(from);
         recording = await readable(asRecording(data));
-        put({ read: { by: reader, seconds } });
+        const model = res.headers.get("x-voice-model");
+        put({ read: { ...reader(model && decodeURIComponent(model)), seconds } });
       } catch (e) {
-        return put({ read: { by: reader, problem: reason(e) }, ...(hears && { heard: { by: listener, skipped: t("ai.admin.voiceTrySkipped") } }) });
+        return put({ read: { ...reader(), problem: reason(e) }, ...(hears && { heard: { ...listener(), skipped: t("ai.admin.voiceTrySkipped") } }) });
       }
       if (signal.aborted) return;
       show("speaking");
@@ -131,10 +162,12 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
         // Silent again, and the text isn't there yet: it says what it waits for.
         void played.then(() => waits && show("writing"));
         try {
-          const { text } = await readable((await request("/voice/text", { method: "POST", body: recording, signal })).json() as Promise<{ text: string }>);
-          put({ heard: { by: listener, seconds: took(since), text } });
+          // The sentence is in the language of the account: that needn't be the one chosen to speak in.
+          const res = await request(`/voice/text${auto ? `?lang=${AUTO}` : ""}`, { method: "POST", body: recording, signal });
+          const heard = await readable(res.json() as Promise<Heard>);
+          put({ heard: { ...understood(heard), seconds: took(since) } });
         } catch (e) {
-          put({ heard: { by: listener, problem: reason(e) } });
+          put({ heard: { ...listener(), problem: reason(e) } });
         }
         waits = false;
       }
@@ -143,8 +176,14 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
 
     const sayAndHear = async () => {
       let sent = 0;
-      // The service itself, and not the phone that may stand in for it.
-      const ear = makeEar({ ...voice, own: false }, (path, init) => ((sent = Date.now()), request(path, init)));
+      let heard = null as Partial<Heard> | null;
+      const ear = makeEar(alone, async (path, init) => {
+        sent = Date.now();
+        const res = await request(path, init);
+        // What hears only hands on the text.
+        heard = (await res.clone().json().catch(() => null)) as Partial<Heard> | null;
+        return res;
+      });
       signal.addEventListener("abort", ear.close);
       show("starting");
       try {
@@ -160,10 +199,10 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
         const text = await turn.text;
         // Silence is sent nowhere.
         if (!sent) return setProblem(t("ai.admin.voiceTryNothing"));
-        put({ heard: { by: listener, seconds: (Date.now() - sent) / 1000, text } });
+        put({ heard: { ...understood({ ...heard, text }), seconds: (Date.now() - sent) / 1000 } });
       } catch (e) {
         if (signal.aborted) return;
-        if (sent) put({ heard: { by: listener, problem: reason(e) } });
+        if (sent) put({ heard: { ...listener(), problem: reason(e) } });
         else setProblem(reason(e));
       }
     };
@@ -172,6 +211,7 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
       await (reads ? readAndHear() : sayAndHear());
     } finally {
       stop();
+      onTried?.();
     }
   };
 
@@ -192,6 +232,12 @@ export function VoiceTry({ voice, request, unsaved, shown }: { voice: VoiceSetup
       <p className="mt-2 text-xs text-neutral-500">
         {unsaved ? t("ai.admin.voiceTrySave") : !reads ? t("ai.admin.voiceTrySay") : t(hears ? "ai.admin.voiceTryBoth" : "ai.admin.voiceTryReads", { sentence })}
       </p>
+      {hears && voice.auto && (
+        <div className="mt-2">
+          <LanguageChoice auto />
+          <p className="mt-1 text-xs text-neutral-500">{t("ai.admin.voiceTryOwn")}</p>
+        </div>
+      )}
       {problem && (
         <p role="alert" className="mt-2 text-red-600 dark:text-red-400">
           {problem}
@@ -217,6 +263,7 @@ function StepLine({ label, step }: { label: string; step: Step }) {
         {step.seconds !== undefined && <> · {t("ai.admin.voiceTrySeconds", { seconds: numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(step.seconds) })}</>}
         <span className="text-neutral-500 [overflow-wrap:anywhere] dark:text-neutral-400"> · {step.by}</span>
       </p>
+      {step.instead && <p className="text-amber-700 [overflow-wrap:anywhere] dark:text-amber-400">{t("ai.admin.voiceTryInstead", { model: step.instead })}</p>}
       {step.problem ? (
         <p className="text-red-600 [overflow-wrap:anywhere] dark:text-red-400">{step.problem}</p>
       ) : step.skipped ? (
@@ -224,6 +271,7 @@ function StepLine({ label, step }: { label: string; step: Step }) {
       ) : (
         step.text !== undefined && <p className="[overflow-wrap:anywhere]">{step.text ? t("ai.admin.voiceTryText", { text: step.text }) : t("ai.admin.voiceTryNothing")}</p>
       )}
+      {step.language && <p>{t("ai.admin.voiceTryLanguage", { language: step.language })}</p>}
     </div>
   );
 }

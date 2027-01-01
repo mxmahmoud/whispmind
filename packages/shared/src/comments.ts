@@ -13,6 +13,8 @@ export interface CommentInfo {
   body: string;
   createdAt: string;
   editedAt: string | null;
+  /** The app or agent (the name of its token) that wrote the text; null for one written in the app. */
+  agent: string | null;
 }
 
 export interface CommentThread {

@@ -44,6 +44,13 @@ describe("repeating to-do rules", () => {
     expect(nextTaskDay(every("1m:31"), "2027-01-31")).toBe("2027-02-28");
     expect(nextTaskDay(every("3m:10"), "2026-11-12")).toBe("2027-02-10");
   });
+
+  it("also after the last day of the year 9999, without looking for ages", () => {
+    const started = performance.now();
+    expect(nextTaskDay(every("1w:1"), "9999-12-31")).toBe("10000-01-03");
+    expect(nextTaskDay(every("1m:31"), "9999-12-31")).toBe("10000-01-31");
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });
 
 // The date in the text, as in the editor (without its view).

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { RELEASES_URL } from "@whispmind/shared";
 import { s3SettingsFromEnv, type S3Settings } from "./s3.js";
 
 export interface Config {
@@ -20,14 +21,11 @@ export interface Config {
   /** Gives each new user a demo page (on their first visit). Off with DEMO_PAGE=false. */
   demoPage?: boolean;
   /**
-   * Looks for new Whispmind releases to tell administrators. Off unless UPDATE_CHECK_URL is set: no address is built in.
-   * UPDATE_CHECK=false turns it off even then.
+   * Whether the server looks for new Whispmind releases, to tell administrators, where the environment says so: "off" with
+   * UPDATE_CHECK=false, else "on" where UPDATE_CHECK_URL is set. Null leaves it to their setting (updateCheck).
    */
-  updateCheck?: boolean;
-  /**
-   * Where the latest release is read from (UPDATE_CHECK_URL, a GitHub "latest release" API address such as
-   * https://api.github.com/repos/mxmahmoud/whispmind/releases/latest); empty when unset.
-   */
+  updateCheck?: "on" | "off" | null;
+  /** Where the latest release is read from: UPDATE_CHECK_URL, an address that answers as GitHub's API does, or this project's releases. */
   updateCheckUrl?: string;
   /**
    * Which reverse proxies are believed about the visitor's address (X-Forwarded-For…): true (any), false (none), or
@@ -95,8 +93,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     importMaxMb: importMaxMb(env.IMPORT_MAX_MB),
     notionRequestInterval: Number(env.NOTION_REQUEST_INTERVAL ?? 340),
     demoPage: env.DEMO_PAGE !== "false",
-    updateCheck: !!updateCheckUrl && env.UPDATE_CHECK !== "false",
-    updateCheckUrl,
+    updateCheck: /^(off|false|no|0)$/i.test(env.UPDATE_CHECK?.trim() ?? "") ? "off" : updateCheckUrl ? "on" : null,
+    updateCheckUrl: updateCheckUrl || RELEASES_URL,
     trustProxy: trustProxy(env.TRUST_PROXY),
     contentSecurityPolicy: !/^(off|false|no|0)$/i.test(env.CONTENT_SECURITY_POLICY?.trim() ?? ""),
     pluginInstall: !/^(off|false|no|0)$/i.test(env.PLUGIN_INSTALL?.trim() ?? ""),

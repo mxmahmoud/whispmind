@@ -132,7 +132,7 @@ export function PublicPage() {
   return (
     <SidebarLayout
       sidebar={
-        <div className="flex-1 overflow-y-auto p-2">
+        <div className="flex-1 overflow-y-auto p-2 md:mt-(--beside-toggle)">
           <PublicTree nodes={tree} token={token} currentId={currentId} rootId={root.id} />
         </div>
       }

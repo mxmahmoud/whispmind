@@ -156,6 +156,22 @@ describe("whether the phone is used", () => {
     expect(canVoice(null)).toBe(false);
   });
 
+  it("is given the names and words that administrators typed, to go by", async () => {
+    const app = phone();
+    const { canVoice, makeEar } = await page();
+    canVoice(browser);
+    app.can("device", true);
+    for (const words of [["OpenRouter", "Müller"], [], undefined]) {
+      const ear = makeEar({ ...browser, words }, nobody);
+      const opening = ear.open();
+      app.opened("device", true);
+      await opening;
+      ear.listen({});
+      expect(app.latest("listen")).toEqual({ id: expect.any(Number), do: "listen", lang: "en", by: "device", ...(words?.length ? { words } : {}) });
+      ear.close();
+    }
+  });
+
   it("comes after the speech service and before the browser, and in the service's place where a page gets no microphone", async () => {
     const app = phone();
     const { hearer, whereTo, makeEar } = await page();
@@ -219,6 +235,32 @@ describe("what the person is told before the first use", () => {
     expect(asksFirst(browser)).toBe(false);
     expect(await agreed(browser)).toBe(true);
     expect(ask).toHaveBeenCalledTimes(2);
+    vi.doUnmock("../src/lib/confirm");
+  });
+
+  it("comes also before the browser stands in for a speech service that doesn't answer, and whoever declines isn't asked again", async () => {
+    const ask = vi.fn(async (..._: unknown[]) => false);
+    vi.doMock("../src/lib/confirm", () => ({ askConfirm: ask }));
+    vi.stubGlobal("navigator", { userAgent: "", mediaDevices: { getUserMedia: () => {} } });
+    Object.assign(globalThis.window, { isSecureContext: true, webkitSpeechRecognition: class {} });
+    const { agreed, asksFirst, hearer, makeEar } = { ...(await page()), ...(await import("../src/ai/voice/means")) };
+    const voice: VoiceInfo = { listen: "service", speak: "device", host: "speech.example", seconds: 60, own: true };
+    expect([hearer(voice), asksFirst(voice)]).toEqual(["service", false]);
+    const details = { kind: "down", device: true };
+    // Asked as the ear asks it, with a recording.
+    const away = async () => {
+      const recorder = vi.spyOn(await import("../src/ai/voice/ear"), "recorderEar");
+      recorder.mockImplementation((options) => (void options.transcribe(new Blob(["x"]), new AbortController().signal).catch(() => {}), {} as never));
+      makeEar(voice, () => Promise.reject(Object.assign(new Error("None answers."), { details })));
+      await settle();
+      recorder.mockRestore();
+    };
+    await away();
+    expect([hearer(voice), asksFirst(voice)]).toEqual(["browser", true]);
+    await expect(makeEar(voice, nobody).open()).rejects.toMatchObject({ trouble: "away" });
+    expect(ask.mock.calls).toEqual([[expect.stringMatching(/^Your browser turns .* as Chrome does with Google/), { confirmLabel: "Go on" }]]);
+    // Declined: it is the service or nothing.
+    expect([hearer(voice), await agreed(voice), ask.mock.calls.length]).toEqual(["service", true, 1]);
     vi.doUnmock("../src/lib/confirm");
   });
 });

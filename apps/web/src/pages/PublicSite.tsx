@@ -97,7 +97,7 @@ export function SiteLayout({
     <SidebarLayout
       sidebar={
         <div className="flex min-h-0 flex-1 flex-col" data-site-sidebar>
-          <Link to={home} className="flex items-center gap-2 px-4 pt-4 pb-3 font-semibold" data-site-title>
+          <Link to={home} className="flex items-center gap-2 px-4 pt-4 pb-3 font-semibold md:pe-(--beside-toggle)" data-site-title>
             {logo}
             <span dir={dirFor(site.title)} className="truncate">{site.title}</span>
           </Link>

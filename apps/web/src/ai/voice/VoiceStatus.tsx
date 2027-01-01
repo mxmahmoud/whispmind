@@ -4,13 +4,19 @@ import { api } from "../../lib/api";
 import { canAskMicrophone } from "./ear";
 import { useCanRead } from "./ListenButton";
 import { hearer, type VoiceInfo } from "./means";
+import type { ModelState } from "./rows";
 
 /**
  * What the plugin tells administrators of the voice: also why the speech service can't be used as it is set up, and why the
- * one can't that only reads aloud. `models`: the model set for each use, "" for none, and the voice that reads; null where
- * no service could be asked.
+ * one can't that only reads aloud. `models`: the first model set for each use, "" for none, and the voice that reads; null where
+ * no service could be asked. `rows`: all models of each use, in the order they are asked, and why one failed lately.
  */
-export type VoiceSetup = VoiceInfo & { problem?: string; speakProblem?: string; models?: { listen: string | null; speak: string | null; voice?: string | null } };
+export type VoiceSetup = VoiceInfo & {
+  problem?: string;
+  speakProblem?: string;
+  models?: { listen: string | null; speak: string | null; voice?: string | null };
+  rows?: { listen: ModelState[]; speak: ModelState[] };
+};
 
 const PROBLEMS = ["bad_address", "no_key", "no_model", "password_address"] as const;
 const problemText = (code: string | undefined) => {

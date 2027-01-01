@@ -199,6 +199,9 @@ describe("the answer of a chat that looks things up by itself", () => {
     // The change list of a turn is being written until it has come; lookups may follow it.
     const at = (end: string) => chatAnswer(raw.slice(0, raw.indexOf(end) + end.length), true);
     expect(at(event({ type: "changing" }))).toMatchObject({ changing: true, written: true, phase: null });
+    // Of a long list, how many are written by now: the newest number counts.
+    expect(chatAnswer(loop + event({ type: "changing" }) + event({ type: "changing", count: 2 }) + event({ type: "changing", count: 7 }), true)).toMatchObject({ changing: true, many: 7 });
+    expect(chatAnswer(loop + event({ type: "changing" }) + event({ type: "changing", count: "7" }), true)).not.toHaveProperty("many");
     expect(at(event({ type: "changes", answer: "a1", changes }))).toMatchObject({ answer: "a1", written: true });
     expect(at(event({ type: "changes", answer: "a1", changes })).changing).toBeUndefined();
     expect(at(tools)).toMatchObject({ answer: "a1", phase: "looking" });
@@ -310,6 +313,12 @@ describe("what the chat shows", () => {
     expect(mapMessages(undefined)).toEqual([]);
     // A quick answer: its changes are asked for by its id.
     expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true, asks: false }])).toEqual([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", steps: true }]);
+    // What an answer without changes says waits further up, as it came and as it is kept: by ids alone.
+    const speaksOf = [{ answer: "a1", change: "c1" }];
+    const said = { type: "speaksOf", changes: [...speaksOf, { answer: 5, change: "c2" }, null] };
+    expect(chatAnswer(`${head({ way: "quick", v: 2, sources: [], help: [] })}Milk waits.${event(said)}`, true)).toMatchObject({ text: "Milk waits.", speaksOf });
+    const kept = answerData({ content: "Milk waits.", way: "quick", speaksOf: [...said.changes, { answer: "<a>", change: "c3" }] });
+    expect([kept.speaksOf, mapMessages([kept])[0].speaksOf]).toEqual([speaksOf, speaksOf]);
     // And the note that stands under them.
     expect(mapMessages([{ role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." }, { role: "assistant", content: "Done.", way: "quick", note: 5 }])).toEqual([
       { role: "assistant", content: "Done.", way: "quick", answer: "a1", note: "1 more change was left out." },

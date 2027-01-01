@@ -69,6 +69,8 @@ export const instanceSettingsInput = z.object({
   databaseForms: z.boolean().default(true),
   /** The weather widget: the server asks Open-Meteo for the forecasts of the places pages show. Off: no request is made. */
   weather: z.boolean().default(false),
+  /** Tells administrators when a new version of Whispmind is out: the server asks for it (updates.ts). Off: no request is made. */
+  updateCheck: z.boolean().default(false),
   /**
    * AI runs ("Administration › AI"): the assistant may work on a question in steps on the server (several model calls,
    * see ai-runs.ts). Off: no run starts, those not finished are cancelled, and the routes of runs answer 404. Which

@@ -169,6 +169,12 @@ export function propsOf(node: FakeNode | undefined): Record<string, any> {
   return key ? (node as unknown as Record<string, Record<string, any>>)[key]! : {};
 }
 
+/** The words of an element that are in sight: a text behind a help sign is on the page too, but `hidden`. */
+export function inSight(node: FakeNode): string {
+  if (node.nodeType === 3) return node.nodeValue ?? "";
+  return node.hasAttribute("hidden") ? "" : node.childNodes.map(inSight).join("");
+}
+
 /** Clicks an element: what React has for its click is called. A key press is a click too, with `detail` 0. */
 export function press(node: FakeNode | undefined, detail = 1) {
   if (!node) throw new Error("there is nothing to press");

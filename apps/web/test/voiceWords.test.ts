@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actsOnAnswer, cancelWords, consentWords, LOCALES, tIn } from "@whispmind/shared";
+import { actsOnAnswer, agreeWords, applyWords, cancelWords, CATALOGUES, consentWords, echoes, LOCALES, tIn, type Locale, type MessageKey } from "@whispmind/shared";
 
 /** What is said to the voice chat itself while the assistant works or reads aloud: whole messages of a closed list. */
 
@@ -58,5 +58,110 @@ describe("words that act on the newest answer", () => {
   it("are whole messages only, and no yes and no no", () => {
     for (const words of ["Apply for the job by Friday", "Undo the plan for Monday and write a new one", "Add it to the list", "Füge Milch hinzu", "Yes", "Nein", "Apply?", "Übernimm Milch in die Liste"]) expect([words, actsOnAnswer(words)]).toEqual([words, false]);
     expect(consentWords("Apply")).toBeNull();
+  });
+});
+
+describe("words that apply what the assistant suggested", () => {
+  const APPLIES = {
+    en: ["Apply", "Apply it.", "Apply them all, please", "Yes, apply it", "Okay, apply everything", "You can apply that now", "Accept the changes", "I confirm", "Can you apply it?", "Apply changes", "Accept all changes", "Apply both", "Just apply it, thanks", "Go ahead and apply them"],
+    de: ["Übernehmen", "Ja, übernehmen", "Alles übernehmen!", "Bitte alles übernehmen", "Übernimm alle", "Übernimm es so", "Du kannst das so übernehmen", "Das kannst du gerne übernehmen", "Kannst du das übernehmen?", "Gut, übernimm die Änderungen", "Bestätigen", "Änderungen anwenden", "Alle bestätigen", "Dann übernimm das mal", "Übernehmen, danke", "Kannst du das alles übernehmen?"],
+    fr: ["Appliquer", "Applique-les", "Oui, applique tout", "Vous pouvez tout appliquer", "Peux-tu l'appliquer ?", "D'accord, appliquez les modifications", "Je valide", "Appliquer les modifications", "Accepter la modification", "Vas-y, applique"],
+    es: ["Aplicar", "Sí, aplícalo", "Aplícalos todos", "Aplica los cambios, por favor", "Puedes aplicarlo", "¿Puedes aplicarlo?", "Confirmo", "Aplicar los cambios", "Aplíquelo", "si, aplícalo", "si aplicalo"],
+    it: ["Applica", "Sì, applicale", "Applica tutto", "Va bene, applica le modifiche", "Puoi applicarle", "Puoi applicarlo?", "Confermo", "Applicare le modifiche", "Conferma la modifica", "Applica pure"],
+    tr: ["Uygula", "Evet, uygula", "Hepsini uygula", "Tamam, değişiklikleri uygula", "Bunu uygulayabilirsin", "Uygular mısın?", "Onaylıyorum", "Değişiklikleri kabul et", "İkisini de uygula", "Bunu uygulayabilir misin?"],
+    ar: ["تطبيق", "نعم، طبّقها", "طبّق الكل", "حسنًا، طبق التغييرات من فضلك", "يمكنك اعتماد ذلك", "يمكنك تطبيقها", "هل يمكنك تطبيقها؟", "أؤكد ذلك", "تطبيق التغييرات", "اقبل جميع التغييرات", "طبّقيها"],
+  };
+  const TASKS = {
+    en: ["Apply for the job by Friday", "Apply?", "Don't apply it", "No, apply it to the other list", "Apply the paint on Monday", "Accept the invitation from Anna", "Confirm the booking", "Yes", "Do it", "Apply nothing", "Apply them later"],
+    de: ["Übernimm den Termin in den Kalender", "Übernimm Milch in die Liste", "Nicht übernehmen", "Übernehmen?", "Nein, übernehmen", "Übernimm es, aber ohne den Salat", "Bestätige den Termin am Montag", "Wer kann das übernehmen?", "Ja", "Mach das", "Übernimm nicht alle", "Nichts übernehmen", "Alle Termine bestätigen"],
+    fr: ["Applique la peinture lundi", "N'applique pas", "Ne les applique pas", "Appliquer ?", "Valide le rendez-vous de lundi", "Oui", "Si tu peux l'appliquer", "Si vous pouvez l'appliquer"],
+    es: ["Aplica la pintura el lunes", "No lo apliques", "No aplicar", "¿Aplicar?", "Acepta la invitación", "Sí", "Si puedes aplicarlo", "Vale, si puedes aplicarlo", "si aplica", "Si lo confirmo"],
+    it: ["Applica la vernice lunedì", "Non applicare", "Applica?", "Conferma l'appuntamento", "Sì", "Si puoi applicarlo", "Si applica", "Si accetta"],
+    tr: ["Uygulama", "Uygulama listesine ekle", "Bunu uygulama", "Uygula?", "Boyayı pazartesi uygula", "Evet"],
+    ar: ["طبق الطلاء يوم الاثنين", "لا تطبق", "تطبيق؟", "أكد الموعد", "نعم"],
+  };
+
+  it("are whole messages, in every language: what holds more is a task or a question", () => {
+    for (const language of LOCALES) {
+      for (const words of APPLIES[language]) expect([words, applyWords(words), actsOnAnswer(words), agreeWords(words)]).toEqual([words, true, true, true]);
+      for (const words of TASKS[language]) expect([words, applyWords(words)]).toEqual([words, false]);
+      // The name of the button, and of the one for all of them.
+      expect([language, applyWords(tIn(language, "ai.changes.apply"))]).toEqual([language, true]);
+    }
+    for (const words of ["", " ", "?", "apply ".repeat(30)]) expect([words, applyWords(words)]).toEqual([words, false]);
+  });
+
+  it("may be a plain yes where the app has just asked, and nothing that says more or means something else", () => {
+    const yes = ["Yes", "Yes, please", "Sure, go ahead", "Okay", "Do that", "Ja", "Ja, bitte", "Ja, mach das so", "Klar", "Gerne", "Passt so", "Oui", "D'accord", "Vas-y", "Oui, faites-le", "Sí", "Vale, hazlo", "Claro que sí", "Sì", "Va bene", "Certo, fallo", "Evet", "Tamam, yap", "Olur", "نعم", "أجل", "حسنًا، افعل ذلك", "تمام"];
+    // What people say to that very question, and a yes with a thanks.
+    yes.push("Yes, do it like that", "Yes, thanks", "Yes, that's fine", "Both of them", "Sounds great", "Ja, so machen", "Ja, das passt so", "Ja, danke", "Ja, ist gut so", "Ja, kannst du machen", "Das kannst du so machen", "Klingt gut", "Ja, beide", "Ja, trag das ein");
+    yes.push("Oui, comme ça", "Oui, merci", "Oui, tu peux le faire", "Oui, les deux", "Sí, así", "Sí, gracias", "Puedes hacerlo", "Acepto", "Sì, fai così", "Sì, grazie", "Puoi farlo", "Tutte", "Evet, böyle yap", "Evet, teşekkürler", "Böyle olsun", "Kabul", "نعم، هكذا", "نعم، شكرًا", "أوافق", "نعم، نفّذها");
+    for (const words of yes) expect([words, agreeWords(words), applyWords(words)]).toEqual([words, true, false]);
+    const other = ["Yes?", "No", "Nein, mach das", "Nein", "Yes, but on Friday", "Ja, aber erst morgen", "Search the web", "Such danach", "Google it", "Not now", "Oui, mais demain", "Sí, pero mañana", "Hayır", "أجّل", "لا", "Milk", "Undo", "Cancel"];
+    // Enough, no need, "if you can", and the end of the question itself.
+    other.push("Gut jetzt", "¡Ya vale!", "Vale ya", "Gut, danke", "Passt, danke", "Fine, thanks", "That's fine", "C'est bon", "Va bene così", "Schon gut", "Si puedes", "Si puoi farlo", "Do it like that", "So machen", "Así", "Mach das nicht", "Böyle yapma", "Ja, such im Internet", "Yes, look it up");
+    for (const words of other) expect([words, agreeWords(words)]).toEqual([words, false]);
+  });
+
+  it("stand in no sentence that the voice says, and its question ends in none that would answer it", () => {
+    const WHY: MessageKey[] = ["ai.waits.shared", "ai.waits.others", "ai.waits.trash", "ai.waits.template", "ai.waits.there", "ai.quick.there"];
+    const small = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}'’]+/gu, " ").trim().split(" ");
+    for (const language of LOCALES) {
+      const said = Object.entries(CATALOGUES[language]).filter(([key]) => (key.startsWith("ai.voice.") && !key.startsWith("ai.voice.error.")) || WHY.includes(key as MessageKey));
+      expect(said.length).toBeGreaterThan(60);
+      for (const [key, text] of said)
+        for (const form of typeof text === "string" ? [text] : Object.values(text as Record<string, string>)) {
+          const words = small(form);
+          const held = words.flatMap((_, from) => words.slice(from, from + 6).map((_, i) => words.slice(from, from + i + 1).join(" "))).filter((some) => applyWords(some));
+          expect([language, key, held]).toEqual([language, key, []]);
+        }
+      const question = small(tIn(language, "ai.voice.shallI"));
+      for (const i of question.keys()) expect([question.slice(i).join(" "), agreeWords(question.slice(i).join(" "))]).toEqual([question.slice(i).join(" "), false]);
+    }
+  });
+
+  it("are an echo only where they are the very end of what was said", () => {
+    expect(echoes("Übernehmen", "Soll ich das übernehmen?")).toBe(true);
+    expect(echoes("das übernehmen.", "Soll ich das übernehmen?")).toBe(true);
+    expect(echoes("Übernehmen", "Soll ich das übernehmen oder lassen?")).toBe(false);
+    expect(echoes("nehmen", "Soll ich das übernehmen?")).toBe(false);
+    expect(echoes("Ja, übernehmen", "Soll ich das übernehmen?")).toBe(false);
+    for (const [heard, said] of [["", "Apply"], ["Apply", ""], ["?", "?"]] as const) expect(echoes(heard, said)).toBe(false);
+  });
+
+  describe("heard in a language that was found out", () => {
+    it("count in that language as before", () => {
+      for (const language of LOCALES)
+        for (const words of APPLIES[language]) {
+          expect([words, applyWords(words, language), agreeWords(words, language), actsOnAnswer(words, language)]).toEqual([words, true, true, true]);
+          expect([words, applyWords(words, "other"), agreeWords(words, "other"), actsOnAnswer(words, "other")]).toEqual([words, false, false, false]);
+        }
+      const plain = { en: ["Yes", "Sure, go ahead", "Okay", "No", "Cancel", "Undo"], de: ["Ja, mach das", "Passt", "Okay", "Nein", "Abbrechen", "Mach das rückgängig"], fr: ["Oui, vas-y", "D'accord", "Ok", "Non", "Annule", "Annule ça"], es: ["Sí, hazlo", "Vale", "Ok", "No", "Cancela", "Deshacer"], it: ["Sì, fallo", "Va bene", "Ok", "No", "Interrompi", "Annulla"], tr: ["Evet, yap", "Tamam", "Ok", "Hayır", "Vazgeç", "Geri al"], ar: ["نعم", "طيب", "Ok", "لا", "إلغاء", "تراجع"] };
+      for (const language of LOCALES) {
+        const [yes, fine, okay, no, cancel, undo] = plain[language] as [string, string, string, string, string, string];
+        for (const words of [yes, fine, okay]) expect([language, words, agreeWords(words, language)]).toEqual([language, words, true]);
+        expect([language, consentWords(yes, language), consentWords(no, language), cancelWords(cancel, language), actsOnAnswer(undo, language)]).toEqual([language, "yes", "no", "cancel", true]);
+      }
+      expect(cancelWords("Stop", "tr")).toBe("stop");
+    });
+
+    it("are none where another language only writes them alike", () => {
+      // "A while", "the end", "money", "hard", "tall" and "what": a yes, a stop or a no elsewhere.
+      const alike = [["Süre", "tr", "Sure"], ["Fine", "it", "Fine"], ["Para", "tr", "Para"], ["Dur", "fr", "Dur"], ["Alto", "it", "Alto"], ["Ne", "tr", "Ne"]] as const;
+      const says = (words: string, language?: Locale | "other") => [agreeWords(words, language), consentWords(words, language), cancelWords(words, language)];
+      const nothing = [false, null, null];
+      for (const [words, language, theirs] of alike) {
+        // It counts as long as nobody knows in which language it was said.
+        expect([theirs, says(theirs)]).not.toEqual([theirs, nothing]);
+        expect([words, language, says(words, language)]).toEqual([words, language, nothing]);
+      }
+      // Dutch, Portuguese: the app knows no yes of them.
+      for (const words of ["Ja", "Ja, doe maar", "Sim", "Ok", "Stop", "Nee"]) expect([words, says(words, "other"), actsOnAnswer(words, "other")]).toEqual([words, nothing, false]);
+      // Where nobody could tell, it is taken for the language of before, which doesn't write that letter: Turkish, Portuguese, Hungarian.
+      for (const [words, before] of [["Süre.", "en"], ["Já.", "de"], ["Jó.", "de"], ["Dür", "fr"], ["Pára", "it"]] as const) expect([words, says(words, before)]).toEqual([words, nothing]);
+      expect([says("Sí", "es"), says("Sì", "it"), says("Tabii, olur", "tr"), says("ÜBERNEHMEN", "de"), says("Ok", "ar")].map(([yes]) => yes)).toEqual([true, true, true, true, true]);
+      // Words of two languages are a yes in neither.
+      expect(agreeWords("Ja, do it", "de")).toBe(false);
+    });
   });
 });

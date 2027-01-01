@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { t, type CoverSearchSettings, type CoverSearchSettingsInput } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 
 const key = ["admin", "cover-search"];
@@ -42,7 +43,9 @@ export function CoverSearchAdmin() {
 
   return (
     <section data-cover-search-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("coverAdmin.title")}</h2>
+      <WithHelp about={t("coverAdmin.title")} more={t("coverAdmin.helpMore")} className="mb-1">
+        <h2 className="text-lg font-semibold">{t("coverAdmin.title")}</h2>
+      </WithHelp>
       <p className="mb-4 text-sm text-neutral-500">{t("coverAdmin.help")}</p>
       <div className="space-y-3">
         <label className="flex items-start gap-2 text-sm">

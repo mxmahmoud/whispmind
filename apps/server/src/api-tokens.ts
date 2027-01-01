@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { API_TOKEN_PREFIX, atLeast, type AgentAction, type AgentActivity, type ApiToken, type CreateApiTokenInput } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { agentActivity, apiTokens, pages, users } from "./db/schema.js";
-import { getPageRole } from "./permissions.js";
+import { pageReader } from "./permissions.js";
 import { hashToken, newToken } from "./auth/tokens.js";
 import { routedPath } from "./http.js";
 
@@ -122,11 +122,19 @@ export function findTokenUser(db: Db, token: string, now = new Date()) {
   if (!row.t.lastUsedAt || now.getTime() - row.t.lastUsedAt.getTime() > 60_000) {
     db.update(apiTokens).set({ lastUsedAt: now }).where(eq(apiTokens.id, row.t.id)).run();
   }
-  const scope: TokenScope = { tokenId: row.t.id, name: row.t.name, workspaceIds: row.t.workspaceIds, readOnly: row.t.readOnly };
-  return { user: row.user, scope };
+  return { user: row.user, scope: scopeOf(row.t) };
 }
 
-// What a token can do: work with pages, databases, files, comments, recurring templates, daily notes, templates and search. Not: the account, sharing, public links,
+const scopeOf = (r: typeof apiTokens.$inferSelect): TokenScope => ({ tokenId: r.id, name: r.name, workspaceIds: r.workspaceIds, readOnly: r.readOnly });
+
+/** What a token may reach, for a request that carries an address it was given instead of the token itself (upload-urls.ts). */
+export function tokenScopeById(db: Db, id: string): TokenScope | null {
+  const row = db.select().from(apiTokens).where(eq(apiTokens.id, id)).get();
+  return row ? scopeOf(row) : null;
+}
+
+// What a token can do: work with pages, databases, files, comments, to-dos, recurring templates, daily notes, templates and search, and
+// set reminders for its own person, whom alone they tell. Not: the account, sharing, public links,
 // deleting pages for good on their own routes, administration, other tokens. A sync push does delete pages for good, with any
 // token that may write in the space: the desktop app needs it, and the activity log names them (routes/sync.ts). A file
 // nothing uses any more can be deleted through its page (DELETE /api/pages/:id/attachments/:attachmentId); not with the app's
@@ -142,7 +150,7 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["GET", /^\/api\/workspaces$/],
   ["GET", /^\/api\/workspaces\/[^/]+\/(pages|trash)$/],
   ["GET", /^\/api\/search$/],
-  ["GET", /^\/api\/attachments\/[^/]+$/],
+  ["GET", /^\/api\/attachments\/[^/]+(\/text)?$/],
   ["GET POST", /^\/api\/pages\/[^/]+\/attachments$/],
   ["DELETE", /^\/api\/pages\/[^/]+\/attachments\/[^/]+$/],
   ["POST", /^\/api\/pages\/[^/]+\/upload-urls$/],
@@ -162,6 +170,12 @@ const ALLOWED: [methods: string, path: RegExp][] = [
   ["POST", /^\/api\/comments\/threads\/[^/]+\/(replies|resolve)$/],
   // A comment by its id; "notifications" (the user's own, from every space) stays out of a token's reach.
   ["PATCH DELETE", /^\/api\/comments\/(?!notifications$)[^/]+$/],
+  ["GET", /^\/api\/tasks$/],
+  ["POST", /^\/api\/tasks\/check$/],
+  // The person's own reminders: those there are, a new one, and done. Changing, deleting and putting off stay in the app, and so
+  // do the devices that get them.
+  ["GET POST", /^\/api\/reminders$/],
+  ["POST", /^\/api\/reminders\/[^/]+\/dismiss$/],
   ["GET PUT DELETE", /^\/api\/pages\/[^/]+\/recurrence$/],
   ["PUT DELETE", /^\/api\/automations\/[^/]+$/],
   ["POST", /^\/api\/automations\/[^/]+\/enabled$/],
@@ -213,6 +227,7 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/pages/:id/take-back/restore": "page.restore",
   "POST /api/pages/:id/apply-template": "page.template",
   "POST /api/journal/day": "page.create",
+  "POST /api/inbox": "page.create",
   "POST /api/gallery/use": "page.template",
   "POST /api/pages/:id/history/:versionId/restore": "page.restoreVersion",
   "PUT /api/pages/:id/content": "content.replace",
@@ -234,6 +249,11 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/pages/:pageId/comments": "comment.add",
   "POST /api/comments/threads/:threadId/replies": "comment.add",
   "POST /api/comments/threads/:threadId/resolve": "comment.resolve",
+  "PATCH /api/comments/:id": "comment.update",
+  "DELETE /api/comments/:id": "comment.delete",
+  "POST /api/tasks/check": "task.check",
+  "POST /api/reminders": "reminder.add",
+  "POST /api/reminders/:id/dismiss": "reminder.done",
   "PUT /api/pages/:id/recurrence": "recurrence.set",
   "DELETE /api/pages/:id/recurrence": "recurrence.remove",
   "POST /api/databases": "database.create",
@@ -244,6 +264,9 @@ const ACTIONS: Record<string, AgentAction> = {
   "POST /api/databases/:id/rows/:rowId/move": "row.update",
   "POST /api/databases/:id/templates": "row.create",
   "POST /api/databases/:id/rows/delete": "row.trash",
+  "PUT /api/automations/:id": "database.update",
+  "DELETE /api/automations/:id": "database.update",
+  "POST /api/automations/:id/enabled": "database.update",
 };
 
 /**
@@ -258,7 +281,9 @@ export function agentAction(method: string, route: string | undefined): AgentAct
 /** Latest first, as they were recorded: not by date, which goes back when the server's clock is corrected. */
 const latestActivity = desc(sql`${agentActivity}.rowid`);
 
-/** Keeps the last 1000 changes made with a user's tokens. */
+/** How many changes made with a user's tokens are kept, and shown. */
+const ACTIVITY_KEPT = 1000;
+
 export function recordActivity(db: DbLike, entry: { userId: string; agent: string; action: AgentAction; pageId: string | null }) {
   db.insert(agentActivity).values({ id: randomUUID(), ...entry }).run();
   const old = db
@@ -266,8 +291,8 @@ export function recordActivity(db: DbLike, entry: { userId: string; agent: strin
     .from(agentActivity)
     .where(eq(agentActivity.userId, entry.userId))
     .orderBy(latestActivity)
-    .limit(1000)
-    .offset(1000)
+    .limit(ACTIVITY_KEPT)
+    .offset(ACTIVITY_KEPT)
     .all();
   if (old.length)
     db.delete(agentActivity)
@@ -275,9 +300,10 @@ export function recordActivity(db: DbLike, entry: { userId: string; agent: strin
       .run();
 }
 
-export function listActivity(db: Db, userId: string, limit = 100): AgentActivity[] {
+export function listActivity(db: Db, userId: string, limit = ACTIVITY_KEPT): AgentActivity[] {
   const rows = db.select().from(agentActivity).where(eq(agentActivity.userId, userId)).orderBy(latestActivity).limit(limit).all();
   const ids = [...new Set(rows.flatMap((r) => (r.pageId ? [r.pageId] : [])))];
+  const reader = pageReader(db, userId);
   const found = new Map(
     ids.length
       ? db
@@ -285,7 +311,7 @@ export function listActivity(db: Db, userId: string, limit = 100): AgentActivity
           .from(pages)
           .where(inArray(pages.id, ids))
           .all()
-          .filter((p) => atLeast(getPageRole(db, userId, p.id), "viewer"))
+          .filter((p) => atLeast(reader.role(p.id), "viewer"))
           .map((p) => [p.id, p])
       : [],
   );

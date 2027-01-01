@@ -9,6 +9,7 @@ import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { pickFiles } from "../editor/upload";
 import { downloadTemplate, galleryKey, uploadTemplateFile } from "../components/TemplateGallery";
+import { WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -57,7 +58,9 @@ export function GalleryAdmin() {
 
   return (
     <section data-gallery-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("gallery.adminTitle")}</h2>
+      <WithHelp about={t("gallery.adminTitle")} more={t("gallery.adminIntroMore")} className="mb-1">
+        <h2 className="text-lg font-semibold">{t("gallery.adminTitle")}</h2>
+      </WithHelp>
       <p className="mb-4 text-sm text-neutral-500">{t("gallery.adminIntro")}</p>
       <div className="space-y-5">
         <label className="flex items-start gap-3 text-sm">
@@ -89,7 +92,9 @@ export function GalleryAdmin() {
         </label>
 
         <div className={`text-sm ${s.templateGallery ? "" : "opacity-50"}`}>
-          <span className="mb-1 block font-medium">{t("gallery.serverTemplates")}</span>
+          <WithHelp about={t("gallery.serverTemplates")} more={t("gallery.serverMore")} className="mb-1">
+            <span className="font-medium">{t("gallery.serverTemplates")}</span>
+          </WithHelp>
           <span className="mb-3 block text-neutral-500">{t("gallery.serverHelp")}</span>
           {server.length === 0 ? (
             <p className="mb-3 rounded-lg border border-dashed border-neutral-300 px-3 py-4 text-center text-neutral-500 dark:border-neutral-700">

@@ -80,7 +80,7 @@ export function deviceNotices(db: Db, user: typeof users.$inferSelect, now = Dat
     .all()
     .filter(({ r }) => !wentQuietly(r, quiet) && atLeast(reader.role(r.pageId), "viewer"))
     .slice(0, REMINDERS_MAX);
-  const news = [...listNotifications(db, user.id), ...listPageMentions(db, user.id, locale), ...listRoutineNotices(db, user.id)]
+  const news = [...listNotifications(db, user.id, locale), ...listPageMentions(db, user.id, locale), ...listRoutineNotices(db, user.id)]
     .filter((n) => !n.read && !quiet.has(n.id) && Date.parse(n.createdAt) > now - NEWS_DAYS * DAY)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, NEWS_MAX);

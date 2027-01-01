@@ -4,7 +4,7 @@
  * goes by the same switches as routines do. Which service answers, with which model, key, effort, search service and
  * daily request limits, is set on the AI assistant plugin's own settings.
  */
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
@@ -21,6 +21,7 @@ import { api, ApiError } from "../lib/api";
 import { askConfirm } from "../lib/confirm";
 import { FOCUS_RING } from "../lib/nextFocus";
 import { websitesFromText } from "../buttons/aiStepForm";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { adminPath } from "./sections";
 import { canStopRun, entryOf, originText, runDate, runProblemText, runStatusText } from "../ai/AiActivity";
@@ -40,11 +41,11 @@ const RUNS_IDLE_MS = 30_000;
 export const AI_ADMIN_RUNS = 50;
 
 export const AI_SWITCHES = [
-  { key: "aiRuns", label: "ai.admin.enable", help: "ai.admin.enableHelp" },
+  { key: "aiRuns", label: "ai.admin.enable", help: "ai.admin.enableHelp", more: "ai.admin.enableMore" },
   { key: "aiAutomations", label: "ai.admin.automations", help: "ai.admin.automationsHelp" },
   { key: "aiRunGuests", label: "ai.admin.guests", help: "ai.admin.guestsHelp" },
-  { key: "aiWeb", label: "ai.admin.web", help: "ai.admin.webHelp" },
-] as const satisfies readonly { key: keyof InstanceSettings; label: MessageKey; help: MessageKey }[];
+  { key: "aiWeb", label: "ai.admin.web", help: "ai.admin.webHelp", more: "ai.admin.webMore" },
+] as const satisfies readonly { key: keyof InstanceSettings; label: MessageKey; help: MessageKey; more?: MessageKey }[];
 
 export const AI_WEB_LISTS = [
   { key: "aiWebAllow", label: "ai.admin.allow", help: "ai.admin.allowHelp" },
@@ -52,14 +53,14 @@ export const AI_WEB_LISTS = [
 ] as const satisfies readonly { key: keyof InstanceSettings; label: MessageKey; help: MessageKey }[];
 
 export const AI_LIMIT_FIELDS = [
-  { key: "aiRunsPerDay", label: "ai.admin.runsPerDay", help: "ai.admin.runsPerDayHelp" },
+  { key: "aiRunsPerDay", label: "ai.admin.runsPerDay", help: "ai.admin.runsPerDayHelp", more: "ai.admin.runsPerDayMore" },
   { key: "aiAutomationsPerDay", label: "ai.admin.automationsPerDay", help: "ai.admin.automationsPerDayHelp" },
   { key: "aiRunCalls", label: "ai.admin.calls", help: "ai.admin.callsHelp" },
-  { key: "aiRunMinutes", label: "ai.admin.minutes", help: "ai.admin.minutesHelp" },
+  { key: "aiRunMinutes", label: "ai.admin.minutes", help: "ai.admin.minutesHelp", more: "ai.admin.minutesMore" },
   { key: "aiRunsParallel", label: "ai.admin.parallel", help: "ai.admin.parallelHelp" },
   { key: "aiCallsParallel", label: "ai.admin.callsParallel", help: "ai.admin.callsParallelHelp" },
   { key: "aiRunKeepDays", label: "ai.admin.keepDays", help: "ai.admin.keepDaysHelp" },
-] as const satisfies readonly { key: keyof InstanceSettings; label: MessageKey; help: MessageKey }[];
+] as const satisfies readonly { key: keyof InstanceSettings; label: MessageKey; help: MessageKey; more?: MessageKey }[];
 
 type LimitKey = (typeof AI_LIMIT_FIELDS)[number]["key"];
 type ListKey = (typeof AI_WEB_LISTS)[number]["key"];
@@ -186,6 +187,7 @@ function SearchStatus({ web }: { web: AssistantService["web"] }) {
 }
 
 export function AiAdmin() {
+  const id = useId();
   const qc = useQueryClient();
   const settings = useQuery({ queryKey: settingsKey, queryFn: async () => (await api<{ settings: InstanceSettings }>("/admin/settings")).settings });
   // null: the plugin is off (its routes answer 404).
@@ -250,7 +252,9 @@ export function AiAdmin() {
 
   return (
     <section data-ai-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("ai.admin.title")}</h2>
+      <WithHelp about={t("ai.admin.title")} more={t("ai.admin.introMore")} className="mb-1">
+        <h2 className="text-lg font-semibold">{t("ai.admin.title")}</h2>
+      </WithHelp>
       <p className="mb-1 text-sm text-neutral-500 dark:text-neutral-400">{t("ai.admin.intro")}</p>
       <p className="mb-4 text-sm">
         <AssistantLink />
@@ -263,24 +267,21 @@ export function AiAdmin() {
       )}
 
       <div className="space-y-4 text-sm">
-        {AI_SWITCHES.map(({ key, label, help }) => {
+        {AI_SWITCHES.map((setting) => {
+          const { key, label, help } = setting;
           const dimmed = key !== "aiRuns" && !s.aiRuns;
           return (
             <div key={key}>
-              <label className={`flex items-start gap-2 ${dimmed ? "opacity-60" : ""}`}>
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={s[key]}
-                  disabled={dimmed}
-                  onChange={(e) => toggle(key, e.target.checked)}
-                  data-ai-setting={key}
-                />
-                <span>
-                  <span className="block font-medium">{t(label)}</span>
-                  <span className="block text-neutral-500 dark:text-neutral-400">{t(help)}</span>
-                </span>
-              </label>
+              <CheckSetting
+                className={dimmed ? "opacity-60" : ""}
+                label={t(label)}
+                help={t(help)}
+                more={"more" in setting && t(setting.more)}
+                checked={s[key]}
+                disabled={dimmed}
+                onChange={(e) => toggle(key, e.target.checked)}
+                data-ai-setting={key}
+              />
               {key === "aiWeb" && <SearchStatus web={service.data?.web} />}
               <div className="ms-6">
                 <SaveResult outcome={outcome} part={key} />
@@ -323,11 +324,18 @@ export function AiAdmin() {
         <div className="grid gap-4 sm:grid-cols-2">
           {AI_LIMIT_FIELDS.map((field) => {
             const { min, max } = limitBounds(field.key);
+            const own = `${id}-${field.key}`;
             return (
-              <label key={field.key} className="block">
-                <span className="block font-medium">{t(field.label)}</span>
+              <div key={field.key}>
+                <WithHelp about={t(field.label)} more={"more" in field && t(field.more, help[field.key])}>
+                  <label htmlFor={own} className="font-medium">
+                    {t(field.label)}
+                  </label>
+                </WithHelp>
                 <input
+                  id={own}
                   type="number"
+                  aria-describedby={`${own}-help`}
                   className="my-1 w-28 rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
                   min={min}
                   max={max}
@@ -340,8 +348,10 @@ export function AiAdmin() {
                   }}
                   data-ai-setting={field.key}
                 />
-                <span className="block text-neutral-500 dark:text-neutral-400">{t(field.help, help[field.key])}</span>
-              </label>
+                <p id={`${own}-help`} className="text-neutral-500 dark:text-neutral-400">
+                  {t(field.help, help[field.key])}
+                </p>
+              </div>
             );
           })}
         </div>

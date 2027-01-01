@@ -11,6 +11,8 @@ import {
   createPropertyInput,
   duplicatePropertyInput,
   COMPUTED_TYPES,
+  PEOPLE_TYPES,
+  PERSON_CELL_MAX,
   listText,
   rowInput,
   rowsEditModes,
@@ -85,6 +87,7 @@ import { guestForbidden, guestsAllowed, isGuest } from "../guests.js";
 import { fileGallery, galleryPreviewManifest, selectGalleryPreview } from "../gallery-previews.js";
 import { sendGalleryPreview } from "../attachments.js";
 import { recordAgentVersion } from "../history.js";
+import { limitRemindersIn } from "../reminders.js";
 import { canReadSynced, inlineSyncedBlocks } from "../synced-blocks.js";
 import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
 import { buttonsIn, checkButtons, sameSteps } from "../step-targets.js";
@@ -107,6 +110,7 @@ import {
   syncTwin,
   toRow,
   validateValues,
+  unknownColumn,
   canReadAs,
   databaseVersion,
   validateIdentityConfig,
@@ -134,6 +138,7 @@ import { assertRemovable, removalGuard } from "../property-guard.js";
 import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
+import { personFinder } from "../users.js";
 import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
 import { sendDatabaseExport } from "../database-transfer.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
@@ -233,10 +238,10 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
 }
 
 /** What cells are expected to hold (expectedCells), with columns and options by id. Only of columns that hold a value of their own. */
-function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>): typeof expected {
+function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>, person: (named: string) => string): typeof expected {
   return Object.fromEntries(
     Object.entries(expected).map(([key, was]) => {
-      const [[id, value]] = Object.entries(valuesByIds(properties, Object.fromEntries([[key, was.value]]))) as [[string, unknown]];
+      const [[id, value]] = Object.entries(valuesByIds(properties, Object.fromEntries([[key, was.value]]), person)) as [[string, unknown]];
       const prop = properties.find((p) => p.id === id);
       if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
       if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));
@@ -245,13 +250,17 @@ function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.i
   );
 }
 
-/** Cell values keyed by column names and with option names, as scripts write them, turned into ids. */
-function valuesByIds(properties: DatabaseProperty[], values: Record<string, unknown>): Record<string, unknown> {
+/** Cell values keyed by column names, with the names of options and people, as scripts write them, turned into ids. `person`: personFinder. */
+function valuesByIds(properties: DatabaseProperty[], values: Record<string, unknown>, person: (named: string) => string): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(values).map(([key, value]) => {
       const prop = findProperty(properties, key);
       // Unknown keys pass through: validateValues refuses them (400 unknown_property).
       if (!prop) return [key, value];
+      if (prop.type === "person") {
+        const named = typeof value === "string" && value ? [value] : value;
+        return [prop.id, Array.isArray(named) ? named.slice(0, PERSON_CELL_MAX + 1).map((one) => (typeof one === "string" ? person(one) : one)) : named];
+      }
       const option = (v: unknown) =>
         typeof v === "string" ? (prop.config.options?.find((o) => o.id === v) ?? prop.config.options?.find((o) => o.name.toLowerCase() === v.toLowerCase()))?.id ?? v : v;
       return [prop.id, isSingleOption(prop.type) ? option(value) : prop.type === "multi_select" && Array.isArray(value) ? value.map(option) : value];
@@ -659,16 +668,19 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.viewId && !view) throw notFound();
     const idOf = (key: string) => {
       const prop = findProperty(properties, key);
-      if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownColumnName", { name: key }));
+      if (!prop) throw unknownColumn(properties, key);
       return prop.id;
     };
-    // Options may be named too ("Done" for its id).
+    // Options and people may be named too ("Done" for its id).
+    const person = personFinder(db, user.id);
     const filters =
       input.filters?.map((f) => {
         const propertyId = idOf(f.propertyId);
         if (isRelationIdentityOperator(f.operator)) return { ...f, propertyId };
-        const multi = properties.find((p) => p.id === propertyId)?.type === "multi_select";
-        const named = typeof f.value === "string" ? valuesByIds(properties, { [propertyId]: multi ? [f.value] : f.value })[propertyId] : f.value;
+        const type = properties.find((p) => p.id === propertyId)!.type;
+        if (PEOPLE_TYPES.includes(type)) return { ...f, propertyId, value: typeof f.value === "string" && f.value ? person(f.value) : f.value };
+        const multi = type === "multi_select";
+        const named = typeof f.value === "string" ? valuesByIds(properties, { [propertyId]: multi ? [f.value] : f.value }, person)[propertyId] : f.value;
         const value = multi && Array.isArray(named) ? named[0] : named;
         return { ...f, propertyId, value: value as typeof f.value };
       }) ?? view?.config.filters;
@@ -688,6 +700,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         sorts,
       },
       reader: { id: user.id, canRead },
+      asked: !!input.filters,
     });
     // Before anything is counted, so that the total, the groups and the calculations are those of the rows found. It looks in
     // every column, also those left out with `columns`: they shorten the answer, and whoever may open the database may read all.
@@ -1235,7 +1248,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const limit = itemLimitError({ values: input.values, ...(input.icon !== undefined ? { icon: input.icon } : {}) });
     if (limit) throw new HttpError(400, limit, "Bulk item limit exceeded.");
     assertUnambiguousValues(properties, input.values);
-    const named = valuesByIds(properties, input.values);
+    const named = valuesByIds(properties, input.values, personFinder(db, user.id));
     const keyed = (id: string) => constraint.propertyIds.includes(id);
     // The key's columns (text, number, select, URL, e-mail, phone) are read as they would be stored, before any row is known.
     const key = validateValues(db, properties, null, Object.fromEntries(Object.entries(named).filter(([id]) => keyed(id)))).values;
@@ -1279,7 +1292,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (input.title !== undefined || input.templateId !== undefined || input.after !== undefined) throw new HttpError(400, "invalid_bulk_input", "Use values and optional Markdown.");
       assertUnambiguousValues(properties, input.values);
     }
-    input.values = valuesByIds(properties, input.values);
+    input.values = valuesByIds(properties, input.values, personFinder(db, user.id));
     checkRelationAccess(user.id, properties, input.values);
     if (key) {
       const prior = findReceipt(db, key);
@@ -1313,7 +1326,10 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     // The row's page content, given at once through the API, as Markdown or as the editor's JSON. Read before the row is made:
     // refused, it leaves none. Buttons come with JSON only, and stay in the token's spaces as on any page.
     const content = json !== undefined ? readSentContent(json, user.id) : typeof md === "string" && md.trim() ? parseSentMarkdown(md.slice(0, 2_000_000)) : null;
-    if (content && json !== undefined) checkButtons(db, user.id, buttonsIn(content), { databaseId: database.id });
+    if (content && json !== undefined) {
+      checkButtons(db, user.id, buttonsIn(content), { databaseId: database.id });
+      limitRemindersIn(db, user.id, content.content);
+    }
     let id: string = randomUUID();
     const check = writeCheck(req.headers);
     /** Links the row on the other side too, as its cells say; gives the ids of the other rows written. */
@@ -1474,7 +1490,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (input.title !== undefined || input.templateId !== undefined || input.after !== undefined || (req.body as { markdown?: unknown }).markdown !== undefined) throw new HttpError(400, "invalid_bulk_input", "Use values and revision guard.");
       assertUnambiguousValues(properties, input.values);
     }
-    input.values = valuesByIds(properties, input.values);
+    input.values = valuesByIds(properties, input.values, personFinder(db, user.id));
     checkRelationAccess(user.id, properties, input.values);
     if (key) {
       const prior = findReceipt(db, key);
@@ -1487,7 +1503,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     // Android app changes a status that it showed a while ago (device-lists.ts).
     const { expected: said } = parseBody(z.object({ expected: expectedCells }), req.body);
     if (said) assertUnambiguousValues(properties, said);
-    const expected = said && expectedByIds(properties, said);
+    const expected = said && expectedByIds(properties, said, personFinder(db, user.id));
     {
       // Values declared unique: checked with the row as it will be, before a receipt is reserved. Nothing awaits between
       // this check and the write, so no other writer can get in between.

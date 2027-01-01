@@ -9,6 +9,7 @@ import { mayStillEnter } from "./guests.js";
 import { HttpError, notFound, parseBody, requireUser } from "./http.js";
 import { requirePageRole } from "./permissions.js";
 import { storeAttachment } from "./attachments.js";
+import { currentTokenScope, recordActivity, tokenScopeById, withTokenScope } from "./api-tokens.js";
 
 /**
  * Single-use upload addresses: an editor asks for one for a page, and whoever holds the address (an agent that cannot
@@ -79,7 +80,7 @@ export const uploadRoutes: FastifyPluginAsync = async (app) => {
     const secret = randomBytes(24).toString("base64url");
     const expiresAt = new Date(now.getTime() + expiresInSeconds * 1000);
     db.insert(uploadTickets)
-      .values({ id: randomUUID(), secretHash: hashSecret(secret), userId: user.id, pageId: req.params.id, maxBytes, expiresAt, insertIntoPage })
+      .values({ id: randomUUID(), secretHash: hashSecret(secret), userId: user.id, pageId: req.params.id, maxBytes, expiresAt, insertIntoPage, tokenId: currentTokenScope()?.tokenId })
       .run();
     return { url: `${app.config.appUrl}/api/uploads/${secret}`, method: "POST", field: "file", maxBytes, expiresAt: expiresAt.toISOString() };
   });
@@ -95,9 +96,15 @@ export const uploadRoutes: FastifyPluginAsync = async (app) => {
     if (!ticket) throw notFound();
     const issuer = db.select().from(users).where(eq(users.id, ticket.userId)).get();
     if (!mayStillEnter(db, issuer)) throw notFound();
-    requirePageRole(db, ticket.userId, ticket.pageId, "editor");
-    const file = await req.file();
-    if (!file) throw new HttpError(400, "no_file", t("error.noFile"));
-    return storeAttachment(app, { pageId: ticket.pageId, userId: ticket.userId, file, maxBytes: ticket.maxBytes, insert: ticket.insertIntoPage });
+    // Asked for with a token, it reaches no more than that does, and what comes of it carries the name of the connection.
+    const scope = ticket.tokenId ? tokenScopeById(db, ticket.tokenId) : null;
+    return withTokenScope(scope, async () => {
+      requirePageRole(db, ticket.userId, ticket.pageId, "editor");
+      const file = await req.file();
+      if (!file) throw new HttpError(400, "no_file", t("error.noFile"));
+      const stored = await storeAttachment(app, { pageId: ticket.pageId, userId: ticket.userId, file, maxBytes: ticket.maxBytes, insert: ticket.insertIntoPage });
+      if (scope) recordActivity(db, { userId: ticket.userId, agent: scope.name, action: "file.upload", pageId: ticket.pageId });
+      return stored;
+    });
   });
 };

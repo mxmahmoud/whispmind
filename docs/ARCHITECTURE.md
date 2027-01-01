@@ -403,6 +403,12 @@ conversations, which are still shown with their steps, and for a tab that was op
     it out. `ai-outside.ts` says which pages and databases hold texts from outside (table `outside_pages`); the first
     message holds such a text only where the question is about it, and an earlier answer that rests on one only where the
     question goes on from it (`ai-back-words.ts`).
+  - *What a text adds, and what a reply claims.* `ai-additions.ts` fits a text for a page to the list that the page ends
+    in, and leaves out the lines that stand there. `ai-reply-words.ts` knows how each language of the app says that
+    something is done, for the server to compare that with the changes there are. `ai-help-names.ts` writes the name in
+    the person's language behind each name of a button or a setting in the help. "Apply", said or typed, goes to no
+    model: `applyWords` (`packages/shared/src/voice-words.ts`) knows it, and `pressReasons` in `ai-proposals.ts` says
+    for which changes it is enough.
   - *The web.* A search and its pages go through `ai-web.ts`, like those of a run. A model never hands over an address:
     it names a page by a handle that the server made for this answer, `w…` for a result of one of its searches and
     `u…` for an address that the person typed into the question. The server's switches (`aiRuns`, `aiWeb`), the search

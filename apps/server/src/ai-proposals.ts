@@ -1,14 +1,13 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   AI_QUICK_LIMITS,
   AI_UNDO_DAYS,
   atLeast,
   currentLocale,
-  DAY_REMINDER_HOUR,
   DEFAULT_LOCALE,
   hasOptions,
   isLocale,
@@ -17,9 +16,9 @@ import {
   t,
   tIn,
   valueSchema,
-  zonedInstant,
   type AiCellEffect,
   type AiChangeLeft,
+  type AiPressReason,
   type AiProposalCell,
   type AiProposalPlace,
   type AiProposalPreview,
@@ -35,8 +34,8 @@ import { rowDay } from "./ai-databases.js";
 import { scopeOfSources, type ChangeCheck } from "./ai-recipes.js";
 import { createSanitizer, type AiSanitizer } from "./ai-sanitize.js";
 import { noteOutside, readsOutside } from "./ai-outside.js";
-import { databaseOfRow, heldView, trash, trashAllTheSame, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
-import type { Waits } from "./ai-waits.js";
+import { databaseOfRow, heldView, NO_CONVERSATION, trash, trashAllTheSame, undoChange, undoView, watchChange, writtenCells, type Coming } from "./ai-undo.js";
+import { waitOf, type AskedChange, type Waits } from "./ai-waits.js";
 import { noteRead, spacesNamed, trustedSpaces, untrusted } from "./ai-words.js";
 import { aiRunTarget, audit } from "./audit.js";
 import { prosemirrorToText, readContent } from "./collab.js";
@@ -56,6 +55,7 @@ import { originHeader } from "./origin.js";
 import { countBelow } from "./pages.js";
 import { CAN_CREATE_ROOT_PAGES, getChain, getPageRole, getWorkspaceRole, isTrashed, pageReader, requirePageRole, roleFromChain } from "./permissions.js";
 import { getInstanceSettings } from "./settings.js";
+import { remindsAt } from "./reminders.js";
 
 /**
  * Changes an AI run suggested (rows of ai_run_proposals): what its owner looks at, and what applying one does. The
@@ -115,14 +115,6 @@ function callsOf(change: Change): Record<string, unknown>[] {
     return [args];
   }
   return [change.args];
-}
-
-/** When a reminder goes off: at its time in that zone; for a day alone, at the hour of the app's own reminders. */
-export function remindsAt(date: string, zone: string): Date {
-  const [day = "", time = `${DAY_REMINDER_HOUR}:00`] = date.split("T");
-  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
-  const [hh, mm] = time.split(":").map(Number) as [number, number];
-  return zonedInstant(y, m, d, hh, mm, zone);
 }
 
 /** The tools of the list, making their requests with `call`: those of the MCP server, one of them in its own way, and the two that it doesn't have. */
@@ -603,6 +595,37 @@ export async function applyProposal(
 
 const resultOf = (db: Db, runId: string) => db.select({ result: aiRuns.result }).from(aiRuns).where(eq(aiRuns.id, runId)).get()?.result as Parameters<typeof readsOutside>[1];
 
+/** A change of an earlier answer, by the id that one keeps its changes under and its own. */
+export interface SpokenOf {
+  answer: string;
+  change: string;
+}
+
+/** Notes with earlier answers which of their changes the person was told wait, and when: "apply it", said to that, is a word about these (applyAnswer). */
+export function noteSpokenOf(db: Db, changes: readonly SpokenOf[], at = Date.now()) {
+  for (const id of new Set(changes.map(({ answer }) => answer))) {
+    const result = resultOf(db, id);
+    const those = changes.flatMap(({ answer, change }) => (answer === id ? [change] : []));
+    if (result) db.update(aiRuns).set({ result: { ...result, spokenOf: { at, changes: those } } }).where(eq(aiRuns.id, id)).run();
+  }
+}
+
+/** The answers before one that are looked at for what still waits under them, the newest first. */
+const ANSWERS_ABOVE = 20;
+/** What still waits, and can be made, under the answers before this one in its conversation; `named`: when they were told of it since this one came, or 0. */
+function waitingAbove(app: FastifyInstance, userId: string, runId: string): (SpokenOf & { named: number })[] {
+  const above = app.db.all<{ id: string; since: number | null }>(
+    sql`SELECT r.id, json_extract(r.result, '$.spokenOf.at') >= this.created_at AS since FROM ai_runs r JOIN ai_runs this ON this.id = ${runId} WHERE r.user_id = ${userId} AND r.origin = 'chat' AND r.rowid < this.rowid
+        AND r.origin_id = this.origin_id AND r.origin_id <> ${NO_CONVERSATION} AND EXISTS (SELECT 1 FROM ai_run_proposals p WHERE p.run_id = r.id AND p.status = 'open')
+        ORDER BY r.rowid DESC LIMIT ${ANSWERS_ABOVE}`,
+  );
+  return above.reverse().flatMap(({ id, since }) => {
+    const result = resultOf(app.db, id) as { spokenOf?: { at: number; changes: string[] } } | undefined;
+    const waits = changesOf(app, userId, id, result).filter(({ proposal, problem }) => proposal.status === "open" && !problem);
+    return waits.map(({ proposal }) => ({ answer: id, change: proposal.id, named: since && result?.spokenOf?.changes.includes(proposal.id) ? result.spokenOf.at : 0 }));
+  });
+}
+
 /** Dismisses an open suggestion for its owner. */
 export function dismissProposal(app: FastifyInstance, userId: string, proposal: typeof aiRunProposals.$inferSelect): typeof aiRunProposals.$inferSelect {
   const row = app.db
@@ -621,6 +644,10 @@ export function dismissProposal(app: FastifyInstance, userId: string, proposal: 
  * revision that was on their screen. One that has changed since, or can't be made any more, stays open and doesn't hold up the others:
  * `left` says why. So does one that would replace a value by now, as its revision is another one then. One that somebody has decided
  * meanwhile is passed over. When the server stops, those that aren't made yet stay open as well.
+ *
+ * `byWords`: the person said so in the chat, and pressed nothing. What a word isn't enough for (pressReasons) stays open, and so does all of
+ * an answer that has a newer one in its conversation, but for what the person was told since waits here (`noteSpokenOf`). `above`: what still waits under
+ * the answers before it then. They are told of it with what came of their word, so that one more word is about that.
  */
 export async function applyAnswer(
   app: FastifyInstance,
@@ -628,31 +655,93 @@ export async function applyAnswer(
   run: { id: string; result: unknown },
   asked: readonly { id: string; revision: string }[],
   req: FastifyRequest | null = null,
-): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }> {
+  byWords = false,
+): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[]; above?: SpokenOf[] }> {
   const { db } = app;
   const left: AiChangeLeft[] = [];
   const chosen = chosenOf(db, run.id, asked);
   // What goes to the trash was shown with the number of pages below it: one of those that goes first, at this very press, is no change since.
   const counted = new Map(chosen.flatMap((p) => (p.tool === "trash_row" ? [[p.id, currentChange(app, user.id, proposalRun(run.result), p).revision]] : [])));
+  const { at = 0, changes: named = [] } = (run.result as { spokenOf?: { at: number; changes: string[] } } | null)?.spokenOf ?? {};
+  const [older, since] = [byWords && hasNewer(db, user.id, run.id), byWords && hasNewer(db, user.id, run.id, at)];
+  const above = byWords && !older ? waitingAbove(app, user.id, run.id) : [];
+  // Told with this answer of what waits further up, they mean that by the same word, and "undo that" is about both.
+  const told = Math.max(0, ...above.map(({ named }) => named));
+  if (told) noteSpokenOf(db, chosen.map(({ id }) => ({ answer: run.id, change: id })), told);
   for (const proposal of lowestFirst(db, chosen)) {
     // Those before it took their time: it may have been decided in another tab meanwhile.
-    if (!isStillOpen(db, proposal.id)) continue;
+    if (!isStillOpen(db, proposal.id) || wentAlong(db, user.id, proposal)) continue;
     // As things are now: a change before it may have changed them.
     const now = currentChange(app, user.id, proposalRun(run.result), proposal);
-    const reason = now.problem ?? (asked.find((one) => one.id === proposal.id)!.revision === (counted.get(proposal.id) ?? now.revision) ? null : t("error.aiProposalChanged"));
+    const same = !(named.includes(proposal.id) ? since : older) && asked.find((one) => one.id === proposal.id)!.revision === (counted.get(proposal.id) ?? now.revision);
+    const reason = now.problem ?? (same ? null : t("error.aiProposalChanged"));
     if (reason !== null) {
       left.push({ id: proposal.id, reason });
       continue;
     }
+    let press = byWords ? pressReasons(db, user.id, run.result, proposal, now) : [];
+    // Asked once more as it is written, with all that it writes to.
+    const atOnce: AtOnce = (written) => ({ why: (press = pressReasons(db, user.id, run.result, proposal, now, written)).filter((one) => one !== "replaces"), places: [] });
     try {
-      await applyProposal(app, user, proposal, now, req);
+      const { status } = press.length ? proposal : await applyProposal(app, user, proposal, now, req, byWords ? atOnce : undefined);
+      if (press.length && status === "open") left.push({ id: proposal.id, reason: pressText(press[0]!, now), press });
     } catch (err) {
       // Decided in another tab at this very moment.
       if (!(err instanceof HttpError && err.code === "proposal_decided")) throw err;
     }
   }
-  return { changes: changesOf(app, user.id, run.id, run.result), left };
+  noteSpokenOf(db, above.filter(({ named }) => !named));
+  return { changes: changesOf(app, user.id, run.id, run.result), left, ...(above.length ? { above: above.map(({ answer, change }) => ({ answer, change })) } : {}) };
 }
+
+/** What the rules of ai-waits.ts look at in a change. */
+export function askedOf(tool: ChatTool, change: Change | null, targetId: string | null, db: Db, userId: string): AskedChange {
+  const args = (change?.args ?? {}) as { rows?: { values: Record<string, unknown> }[]; values?: Record<string, unknown>; databaseId?: string; parentId?: string };
+  const isSpace = tool === "use_template" || (tool === "create_page" && !args.parentId);
+  const columns = args.rows ? args.rows.flatMap((row) => Object.keys(row.values)) : Object.keys(args.values ?? {});
+  const chain = targetId && !isSpace ? getChain(db, targetId) : [];
+  return {
+    tool,
+    // The note of a reminder goes to their inbox, which others may read: a new one, made for it, is theirs alone.
+    placeId: tool === "add_reminder" ? findInbox(db, userId) : isSpace ? null : targetId,
+    spaceId: isSpace ? targetId : null,
+    databaseId: tool === "add_database_row" || tool === "update_database_row" ? (args.databaseId ?? null) : null,
+    columns: [...new Set(columns)],
+    rows: args.rows?.length ?? (tool === "update_database_row" || tool === "trash_row" ? 1 : 0),
+    possible: !!change && !isTrashed(chain),
+  };
+}
+
+/**
+ * Why a word isn't enough to apply an open suggestion, as things are now; nothing when it is. A microphone may hear somebody else, or a
+ * radio: so a word applies only what adds, can be taken back, is read by nobody but the person, in whatever space, and rests on nothing that
+ * a stranger or somebody they don't trust may have written. That they are asked each time, or that there are many, is what the word is for.
+ * `written`: as waitOf has it.
+ */
+function pressReasons(db: Db, userId: string, result: unknown, { id, tool, targetId }: Suggestion, now: CurrentChange, written: readonly string[] = []): AiPressReason[] {
+  if (!isChatTool(tool)) return ["problem"];
+  // Only an answer of the chat knows what it was given (`outside`), and since version 6.4.0 also whose words these were (`others`).
+  const { outside, web, others: known } = (result ?? {}) as { outside?: unknown; web?: unknown; others?: unknown };
+  const { why, others } = waitsIn(result);
+  const asked = { ...askedOf(tool, now.change, targetId, db, userId), there: !!why[id]?.includes("there") };
+  const read = { outside: outside !== false || web === true || !Array.isArray(known), others: untrusted(others, trustedSpaces(db, userId)) };
+  const waits = waitOf(db, { userId, applies: true, ...read, trusted: new Set(), changes: [asked] }, asked, written);
+  const reasons = waits.why.filter((one) => one !== "off" && one !== "many" && one !== "broke");
+  return now.overwrites ? [...reasons, "replaces"] : reasons;
+}
+type Suggestion = Pick<typeof aiRunProposals.$inferSelect, "id" | "tool" | "targetId">;
+
+/** The same in a sentence. */
+const pressText = (why: AiPressReason, { overwrites }: CurrentChange): string =>
+  why === "replaces" ? t("ai.changes.overwrites", { count: overwrites }) : why === "problem" ? t("error.aiProposalOutdated") : t(`ai.waits.${why}`);
+
+/** Whether an answer with changes came after this one in its conversation, and after this moment (ms): what the person says then is about that one. */
+const hasNewer = (db: Db, userId: string, runId: string, after = 0): boolean =>
+  !!db.get(
+    sql`SELECT 1 FROM ai_runs r JOIN ai_runs this ON this.id = ${runId} WHERE r.user_id = ${userId} AND r.origin = 'chat' AND r.rowid > this.rowid
+        AND r.created_at > ${after}
+        AND ((r.origin_id = this.origin_id AND r.origin_id <> ${NO_CONVERSATION}) OR json_extract(r.result, '$.after') = this.id)`,
+  );
 
 /**
  * The suggestions in their order, but for what goes to the trash: among these, a page goes before the one it is below. Else it would be
@@ -727,6 +816,8 @@ export interface Waiting {
   places: Record<string, string[]>;
   /** The first pages from outside that the answer was given, where that was kept (OUTSIDE_SHOWN at most). */
   outsideFrom: string[];
+  /** The changes that were closed as a later answer has a newer one in place of them, by their ids (ai-quick.ts). */
+  replacedBy: Readonly<Record<string, unknown>>;
 }
 
 /** The most pages from outside that are named beside a change. */
@@ -734,13 +825,14 @@ const OUTSIDE_SHOWN = 3;
 
 /** Why each change of a quick answer waited when it was made, as the answer's result keeps it. */
 export function waitsIn(result: unknown): Waiting {
-  const { waits, others, places, outsideFrom } = (result ?? {}) as { waits?: unknown; others?: unknown; places?: unknown; outsideFrom?: unknown };
+  const { waits, others, places, outsideFrom, replacedBy } = (result ?? {}) as { waits?: unknown; others?: unknown; places?: unknown; outsideFrom?: unknown; replacedBy?: unknown };
   const ids = (list: unknown) => (Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : []);
   return {
     why: waits && typeof waits === "object" ? (waits as Waiting["why"]) : {},
     others: ids(others),
     places: places && typeof places === "object" ? (places as Waiting["places"]) : {},
     outsideFrom: ids(outsideFrom).slice(0, OUTSIDE_SHOWN),
+    replacedBy: replacedBy && typeof replacedBy === "object" ? (replacedBy as Waiting["replacedBy"]) : {},
   };
 }
 
@@ -755,14 +847,23 @@ function outsideRead(db: Db, userId: string, p: { id: string; status: string }, 
 }
 
 /** What goes to the trash with a page or a row, or went there: only for who can read it. */
-function goesAlong(db: Db, userId: string, p: { tool: string; targetId: string | null }): Pick<AiRunProposalView, "along"> {
+function goesAlong(db: Db, userId: string, p: { tool: string; targetId: string | null; status: string }): Pick<AiRunProposalView, "along"> {
   if (p.tool !== "trash_row" || p.targetId === null) return {};
   const reader = pageReader(db, userId);
   const chain = reader.chain(p.targetId);
   const roles = reader.roles(chain);
   if (!roles[0]) return {};
-  return { along: { pages: countBelow(db, p.targetId), above: chain.flatMap((page, i) => (i && roles[i] ? [page.id] : [])) } };
+  // Of a page above it that they can't read, nothing is said: it is only gone.
+  const first = p.status === "open" ? chain.findIndex((page) => page.deletedAt !== null) : -1;
+  const went = first > 0 && roles[first] ? { went: chain[first]!.title } : {};
+  return { along: { pages: countBelow(db, p.targetId), above: chain.flatMap((page, i) => (i && roles[i] ? [page.id] : [])), ...went } };
 }
+
+/**
+ * Whether what an open suggestion would move to the trash went there with a page above it: it counts as done. Nothing is noted of it, so
+ * that it is open again once that page is back.
+ */
+export const wentAlong = (db: Db, userId: string, p: { tool: string; targetId: string | null; status: string }): boolean => goesAlong(db, userId, p).along?.went !== undefined;
 
 /** Whether the person's changes are applied at once by now, by the same rule as when they are made (ai-quick.ts). */
 function appliesNow(db: Db, userId: string): boolean {
@@ -791,13 +892,15 @@ export function proposalRun(result: unknown): ProposalRun {
 /** What a suggestion does, as its owner looks at it: as things are now or, once it is applied, as it was made. */
 export function previewOf(app: FastifyInstance, userId: string, result: unknown, proposal: typeof aiRunProposals.$inferSelect): AiProposalPreview {
   const run = proposalRun(result);
-  const { change: _change, ...shown } = currentChange(app, userId, run, proposal);
+  const now = currentChange(app, userId, run, proposal);
+  const { change: _change, ...shown } = now;
   const made = { changes: shown.changes.map((change) => asMade(change, writtenCells(proposal), wroteNothing(proposal))), overwrites: 0, problem: null };
   return {
     proposal: proposalView(app, userId, proposal, waitsIn(result)),
     ...shown,
     ...(proposal.status === "applied" ? made : {}),
     web: run.web,
+    ...(proposal.status === "open" && !pressReasons(app.db, userId, result, proposal, now).length ? { byWord: true as const } : {}),
   };
 }
 
@@ -813,7 +916,8 @@ export const changesOf = (app: FastifyInstance, userId: string, runId: string, r
 
 /**
  * Takes back all that can be of one run or quick answer, the last change first, or makes it again in its order. A change that
- * stays doesn't keep the others from it; when all of them stay, it is refused, and says why. `left`: the names of what stayed.
+ * stays doesn't keep the others from it; when all of them stay, it is refused, and says why. `left`: the names of what stayed. `only`: of all
+ * its changes these alone, by their ids.
  */
 export async function undoAnswer(
   app: FastifyInstance,
@@ -821,10 +925,11 @@ export async function undoAnswer(
   runId: string,
   way: "undo" | "redo",
   req: FastifyRequest | null = null,
+  only?: ReadonlySet<string>,
 ): Promise<{ changes: AiProposalPreview[]; left: string[] }> {
   const { db } = app;
   const rows = lowestFirst(db, db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, runId)).orderBy(asc(aiRunProposals.seq)).all());
-  const open = rows.filter((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"));
+  const open = rows.filter((p) => (!only || only.has(p.id)) && undoView(p).undo === (way === "undo" ? "ready" : "undone"));
   const left: string[] = [];
   let refusal: unknown = new HttpError(409, "proposal_undone", t("error.aiUndoOver"));
   let done = 0;
@@ -873,6 +978,8 @@ function asMade(change: AiProposalPreview["changes"][number], written: ReturnTyp
 export function proposalView(app: FastifyInstance, userId: string, p: typeof aiRunProposals.$inferSelect, waiting: Waiting = waitsIn(null)): AiRunProposalView {
   const { db } = app;
   const { leftOut, added } = z.object(BESIDE).safeParse(p.arguments).data ?? {};
+  const along = goesAlong(db, userId, p);
+  const status = along.along?.went === undefined ? p.status : "applied";
   return {
     id: p.id,
     seq: p.seq,
@@ -881,16 +988,17 @@ export function proposalView(app: FastifyInstance, userId: string, p: typeof aiR
     place: p.targetId === null ? null : placeOf(db, userId, p.targetId),
     summary: p.summary,
     leftOut: leftOut ?? null,
-    status: p.status,
+    status,
+    ...(status === "dismissed" && p.id in waiting.replacedBy ? { replaced: true as const } : {}),
     // Only while it can be opened: not once it is in the trash, deleted, or no longer shared with them.
     appliedRef: p.appliedRef && placeOf(db, userId, p.appliedRef) ? p.appliedRef : null,
     added: added ?? 0,
     error: p.error,
     createdAt: p.createdAt.toISOString(),
     decidedAt: p.decidedAt?.toISOString() ?? null,
-    ...waitingNow(db, userId, p, waiting),
+    ...waitingNow(db, userId, { id: p.id, status }, waiting),
     ...outsideRead(db, userId, p, waiting),
-    ...goesAlong(db, userId, p),
+    ...along,
     ...undoView(p),
     stays: heldView(app, userId, p),
   };

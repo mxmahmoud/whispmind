@@ -28,7 +28,7 @@ function Welcome() {
   const { user } = useSession();
   return (
     <>
-      <header className="px-3 py-1.5 md:hidden">
+      <header className="px-3 py-1.5">
         <MenuButton />
       </header>
       <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-16">
@@ -48,7 +48,7 @@ export function GuestHomePage() {
   const roots = shared.data?.filter((p) => p.shared) ?? [];
   return (
     <>
-      <header className="px-3 py-1.5 md:hidden">
+      <header className="px-3 py-1.5">
         <MenuButton />
       </header>
       <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-16" data-guest-home>

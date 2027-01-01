@@ -9,6 +9,9 @@ export const APP_NAME_MAX = 40;
  */
 export const SOURCE_CODE_URL = "https://github.com/mxmahmoud/whispmind";
 
+/** Where a server that is asked to tell of new versions looks for them, unless UPDATE_CHECK_URL names another address. */
+export const RELEASES_URL = "https://api.github.com/repos/mxmahmoud/whispmind/releases/latest";
+
 /** The largest logo accepted, in bytes. */
 export const LOGO_MAX_BYTES = 1024 * 1024;
 

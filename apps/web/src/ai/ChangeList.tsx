@@ -33,8 +33,8 @@ export function keepFocus(holder: HTMLElement | null) {
 
 // --- What is ticked ------------------------------------------------------------------------------------------------------------------
 
-/** Why a change may wait and still be ticked from the start: neither says anything of what it holds. */
-const CALM: readonly AiWaitReason[] = ["off", "many"];
+/** Why a change may wait and still be ticked from the start: none of these says anything of what it holds. */
+const CALM: readonly AiWaitReason[] = ["off", "many", "broke"];
 
 /** Whether a text of it may be somebody else's: its beginning stands in the list, and the person ticks it themselves. */
 const mayBeOthers = ({ proposal: { waits }, web }: AiProposalPreview) => web || waits.includes("outside") || waits.includes("untrusted");
@@ -63,6 +63,9 @@ const setTicks = (qc: QueryClient, answer: string, which: readonly AiProposalPre
 /** What stayed open at a press loses its tick: the person looks at it again before the next one. */
 export const untickLeft = (qc: QueryClient, answer: string, now: readonly AiProposalPreview[], left: readonly AiChangeLeft[]) =>
   setTicks(qc, answer, now.filter((c) => left.some((one) => one.id === c.proposal.id)), false);
+
+/** Whether the person took the tick away from it themselves, or it stayed open at a press. */
+export const isUnticked = (qc: QueryClient, answer: string, c: AiProposalPreview): boolean => qc.getQueryData<Ticks>(ticksOf(answer).queryKey)?.[c.proposal.id]?.on === false;
 
 /** `none`: nothing is known of what the changes rest on, so none is ticked at first. */
 function isTicked(c: AiProposalPreview, all: readonly AiProposalPreview[], ticks: Ticks, none = false): boolean {
@@ -294,11 +297,13 @@ export function ChangeList({ answer, several, focus, unsaid = false }: { answer:
   const able = framed.filter(canBeMade);
   const all = able.length > 0 && chosen.length === able.length;
   // Said once where it holds for all of them, or is only that the person is asked first; else beside its line, but for the trash, which that names.
-  const reasons = new Map(framed.map((c) => [c.proposal.id, unsaid || !isOpen(c) ? [] : reasonsOf(c)]));
+  const reasons = new Map(framed.map((c) => [c.proposal.id, unsaid || !isOpen(c) ? [] : reasonsOf(c, true)]));
   const asking = framed.filter(isOpen).map((c) => reasons.get(c.proposal.id)!);
   const common = [...new Set(asking.flat())].filter((one) => one === t("ai.waits.off") || asking.every((said) => said.includes(one)));
   const aside = (c: AiProposalPreview) => reasons.get(c.proposal.id)!.filter((one) => !common.includes(one) && one !== t("ai.waits.trash"));
   const lost = chosen.reduce((n, c) => n + c.overwrites, 0);
+  /** None was ticked from the start, for a reason that stands there and says nothing of ticks. */
+  const none = !unsaid && framed.filter(isOpen).every(mayBeOthers);
   return (
     <div role="group" aria-label={t("ai.changes.title", { count: framed.length })} className="rounded-md border border-neutral-200 dark:border-neutral-700" data-ai-change-list>
       <div className="space-y-1 px-2 pb-1.5">
@@ -317,7 +322,7 @@ export function ChangeList({ answer, several, focus, unsaid = false }: { answer:
         </label>
         {common.length > 0 && (
           <p id={why} className={`text-xs break-words ${AMBER}`} data-ai-waits>
-            {t("ai.waits.why")} {common.join(" ")}
+            {[t("ai.waits.why"), ...common, ...(none ? [t("ai.changes.noneTicked")] : [])].join(" ")}
           </p>
         )}
         <OutsideRead places={framed.find((c) => isOpen(c) && c.proposal.outsideRead)?.proposal.outsideRead} />

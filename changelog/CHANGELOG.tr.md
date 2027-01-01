@@ -3,6 +3,267 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
+## [6.6.0] - 2027-01-01
+
+Whispmind 6.6.0'ın konusu, notlarınızın nereye gittiğini unutmayan ve yalnızca doğru olanı söyleyen bir asistan. Art
+arda verdiğiniz notlar aynı sayfaya, o sayfanın biçiminde ekleniyor ve hiçbiri iki kez yazılmıyor. “Yapıldı” gerçekten
+yapıldı demek; düzeltilen bir öneri eskisinin yerini alıyor, yalnızca bir şey ekleyen değişiklikler için de “Uygula”
+demek yetiyor. MCP ile bağladığınız uygulamalar ve yapay zekâ ajanları günlük işlere yardım ediyor: Görevleri
+işaretliyor, ekli dosyaları okuyor, yorumları yanıtlıyor, size hatırlatıyor ve adını söylediğiniz birine görev veriyor.
+Sesli sohbet birden çok konuşma modelini sırayla deneyebiliyor ve hangi dili konuştuğunuzu kendisi anlayabiliyor. Uzun
+açıklamalar küçük bir ⓘ simgesinin arkasında duruyor, kenar çubuğunun düğmesi de her zaman görünüyor. 6.6.0 numarası
+Whispmind'ın kendisine ait, daha büyük yenilikler getiren bir sürüm için: İçindeki en yeni Nootion sürümü hâlâ 6.4.0.
+
+Güncellemeden önce bilinmesi gerekenler: Her güncellemeden önce olduğu gibi veri klasörünü yedekleyin. 0094'ten 0096'ya
+kadar üç küçük veritabanı geçişi kısa sürüyor. Kimsenin yeniden oturum açması gerekmiyor, bağlı uygulamalar da bağlı
+kalıyor. Güncellemeden sonra açık olan tüm sekmeleri yenileyin. 6.5.0'ın uygulamaları yeni sunucuyla çalışmaya devam
+ediyor; Android uygulaması, konuşma tanıma için girilen adları ve sözcükleri uygulamanın 6.6.0 sürümünden itibaren
+iletiyor. Tek modelli bir konuşma hizmeti ayarlandığı gibi çalışmaya devam ediyor. Yeni olan şu: Hizmet yanıt vermediği
+sürece, **Tarayıcının veya cihazın konuşma tanımasını kullan** açıksa onun yerini tarayıcının veya cihazın konuşma
+tanıması alıyor. Bunun üreticisi o zaman söylenenleri işleyebilir; herkese ilk kullanımdan önce bu bildiriliyor.
+OpenRouter gibi bir hizmette söylenenler ve sesli okunan yanıtlar bu hizmete, oradan da modelin sağlayıcısına gidiyor.
+Yapay zekâ asistanının ayarları başka bir sırada, başlıklar altında duruyor. Asistana uzun bir sohbetten öncekinden
+daha fazlası veriliyor; bu yüzden orada her soruyla yapay zekâ hizmetine üçte bire kadar daha fazla veri gidiyor. Zaten
+bağlı olan uygulamalar ve ajanlar yeni araçları güncellemeyle birlikte, onlara verdiğiniz alanlarda alıyor: Yalnızca
+okuyabilenler de orada görevlerinizi, hatırlatıcılarınızı ve ekli dosyaların metnini görüyor. **Hesabım › API
+jetonları** her birinin neyi değiştirdiğini gösteriyor; bağlantılarını da oradan kesebilirsiniz.
+
+Betik veya yapay zekâ ajanı kullanıyorsanız: MCP sunucusunun bir aracı, tanımadığı bir argümanı artık reddediyor;
+önceden onu yok sayıyordu. Fazladan argüman gönderen bir istemcinin bunu bırakması gerekiyor. `search`, var olmayan
+veya erişilemeyen bir alanı ya da veritabanını reddediyor; önceden hiçbir şey bulmuyordu. Uygulanamayan bir filtreyi
+`query_database`, `aggregate_database` ve `POST /api/databases/:id/query` reddediyor; önceden bütün satırlar geliyordu.
+`download_attachment`, `length` belirtilmediğinde bir seferde 256 yerine 64 KiB veriyor. Daha çok araç bir şeyin
+üzerine yazıyor diye işaretli, bu yüzden istemciniz size daha sık sorabilir. Yeni bağladığınız bir uygulama **Salt
+okunur** ile başlıyor: Yazması gerekiyorsa izin verirken **Okuma ve yazma** seçeneğini seçin. Bir jeton, yanıtlar dahil
+dakikada en çok 20 yorum yazabiliyor veya değiştirebiliyor; bir yükleme adresi de jetonu iptal edildiğinde geçersiz
+oluyor. Eklentilerde bir `ai.quick` yanıtı 10 yerine 30 değişiklik içerebiliyor (docs/MCP.md, docs/API.md,
+docs/PLUGINS.md).
+
+6.5.0'a dönmek mümkün, bunun için o yedek gerekmez. Orada ajanlar yeni araçları yitirir, yorumlar kendilerini hangi
+uygulamanın yazdığını artık söylemez ve “Uygulamaların yaptığı değişiklikler” listesi yeni değişiklik türlerini
+`activity.task.check` gibi bir kodla adlandırır. O zamana kadar birden çok konuşma modeli girildiyse, dönmeden önce her
+alanda yalnızca bir ad bırakın: 6.5.0 hepsini tek bir ad sanır. Geri döndükten sonra açık olan tüm sekmeleri yenileyin.
+
+### Added
+
+- Asistan: Notlar, sohbetteki önceki notların gittiği sayfaya gidiyor; sayfanın adını yeniden söylemeseniz ve arada ne
+  isterseniz isteyin de öyle. Sayfanın biçimini alıyorlar: madde listesinde bir madde, diğer kutuların arasında bir
+  kutu, sıradaki numara; istemediğiniz bir başlık da eklenmiyor (docs/AI_ASSISTANT.md,
+  [#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistan: Sayfanın sonundaki listede zaten duran veya bu sohbetin eklediği bir satır ikinci kez eklenmiyor. Yanıt onun
+  adını veriyor, sesli sohbette de; “yine de ekle” derseniz ekleniyor. Tamamlandı olarak işaretlenmiş olan veya başka
+  bir günün altında duran ise yeniden ekleniyor ([#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistan: “Uygula” deyin veya yazın; en yeni yanıtın altında bekleyenler modele sorulmadan hemen yapılıyor. Mesajın
+  tamamı bu olmalı, uygulamanın dillerinden herhangi birinde. Bu, yalnızca bir şey ekleyen, başkalarının okuyamadığı ve
+  dışarıdan gelen bir şeye dayanmayan değişiklikler için yeterli. Geri kalan her şeyde uygulama, neden düğmeye basmanız
+  gerektiğini söylüyor (docs/AI_ASSISTANT.md, [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Asistan: En yeni öneriyi tek sözle uyguladıysanız ve öncekilerden bekleyenler varsa, uygulama kaç tane olduğunu
+  söylüyor: “Bir değişiklik yapıldı. Bekleyen 3 değişiklik daha var.” Ses bunları da yapıp yapmayacağını soruyor, bir
+  “evet” yetiyor; metin alanında bir kez daha “Uygula” yazın. Bir yanıt yalnızca yukarıda zaten bir şeyin beklediğini
+  söylüyorsa, “Uygula” onun için geçerli oluyor; yeter ki yanıt o karttakilerin hepsinin adını vermiş olsun. “Bunu geri
+  al”, böyle uyguladıklarınızı geri alıyor, başka hiçbir şeyi değil (docs/AI_ASSISTANT.md,
+  [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Sesli sohbet: Önerilen bir değişiklik bekliyorsa ve onun için bir söz yetiyorsa, ses “Böyle yapayım mı?” diye
+  soruyor; bir “evet” onu yapıyor. Birden fazlaysa her seferinde kaç tane olduğunu söylüyor. “Geri al” bunları geri
+  alıyor ([#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Asistan: Daha yeni bir öneri, yerini aldığı bekleyen öneriyi kapatıyor; orada “Yerini daha yeni bir öneri aldı”
+  yazıyor. Bekleyen bir listeden hemen yapılanlar o listeden çıkıyor, daha yeni bir önerinin yazdığı satır hücreleri de
+  öyle: Sonradan düğmeye basmak eski bir değeri geri getirmiyor. Dışarıdan bir şey okunarak hazırlanan bir öneri,
+  yalnızca sizin sözlerinize dayanan bir öneriyi kapatmıyor; o zaman ikisi de kalıyor
+  ([#74](https://github.com/mxmahmoud/whispmind/issues/74)).
+- Asistan: Bir yanıt 10 yerine 30 değişikliğe kadar içerebiliyor. Sohbet şimdiye kadar kaçının yazıldığını gösteriyor;
+  altındaki satır da kaçının fazla geldiğini ve kaçının kullanılamadığını ayrı ayrı söylüyor
+  ([#76](https://github.com/mxmahmoud/whispmind/issues/76)).
+- Asistan: Bir yanıt yarıda kesildiğinde, eksiksiz gelen değişiklikler saklanıyor ve onayınızı bekliyor; yanıt da
+  başkalarının eksik olabileceğini söylüyor. “Kalanını da” derseniz yalnızca onlar geliyor ve tek bir “Uygula” veya
+  “evet” iki bölüm için birden geçerli oluyor ([#76](https://github.com/mxmahmoud/whispmind/issues/76)).
+- Sesli sohbet: Asistan, sözlerinizin yazılmadığını, duyulduğunu biliyor. Anlamsız kalan bir sözcüğü ona benzer duyulan
+  adla değiştiriyor ve alışılmadık bir adı nasıl anladığını söylüyor
+  ([#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- Yönetim › Eklentiler › Yapay zekâ asistanı: Konuşma tanımanın bilmesi gereken adlar ve sözcükler. Her kayıtla
+  birlikte konuşma hizmetine, Android uygulamasında ise Android 13'ten itibaren cihazın konuşma tanımasına gidiyorlar
+  (docs/AI_ASSISTANT.md, [#79](https://github.com/mxmahmoud/whispmind/issues/79)).
+- Yönetim › Eklentiler › Yapay zekâ asistanı: Sırayla denenen birden çok konuşma modeli. “Konuşma hizmeti: konuşmayı
+  anlayan model” ve “Sesli okuma: model” virgülle ayrılmış en fazla beş ad alıyor; bir model başarısız olursa veya çok
+  yavaş kalırsa sıradakine soruluyor. “Hizmetin modellerini göster” bunları listeliyor, OpenRouter'da önce
+  ücretsizleri; alanın altında da hangisinin neden başarısız olduğu yazıyor (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Sesli sohbet ve sesli komut: Bir konuşma hizmetinin dinlediği yerlerde, “Dinleme dili:” altında “Otomatik”. Sırayla
+  Almanca, Arapça veya Türkçe konuşun, ses size uyuyor; “evet” duyulan dilde geçerli oluyor (docs/AI_ASSISTANT.md,
+  [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- MCP: Uygulamalar ve ajanlar, yapılacak ne kaldığını söyleyebiliyor ve bunları işaretleyebiliyor. `list_todos`, tüm
+  sayfalardaki görevleri ve hatırlatıcılarınızı tarihe göre veriyor; `check_todo` birkaçını birden işaretliyor ve
+  listelerin geri kalanına dokunmuyor. Tekrarlanan bir görev, uygulamadaki gibi bir sonraki gününü alıyor (docs/MCP.md,
+  [#90](https://github.com/mxmahmoud/whispmind/issues/90)).
+- MCP: Ekli dosyaları okuyabiliyorlar. `read_attachment`, bir PDF'in, taranmış bir belgenin veya bir metin dosyasının
+  metnini parça parça veriyor ve 700 KiB'a kadar olan bir görseli modele gösteriyor (docs/MCP.md,
+  [#91](https://github.com/mxmahmoud/whispmind/issues/91)).
+- MCP: Bir sayfadaki yorumları okuyabiliyor, yanıtlayabiliyor ve bir yorum dizisini çözüldü olarak
+  işaretleyebiliyorlar. Böyle bir yorumda uygulamanın adı ve **aracılığıyla** yazıyor, bir yanıtın bildiriminde de
+  öyle. Kimseden bahsedemiyorlar. Çok uzun bir dizide `list_comments` en yeni yorumları veriyor ve kaçının dışarıda
+  kaldığını `earlier` ile söylüyor (docs/MCP.md, [#96](https://github.com/mxmahmoud/whispmind/issues/96)).
+- MCP: Size hatırlatabiliyorlar. `add_reminder`, bir sayfa veya gelen kutunuzdaki yeni bir not hakkında, yalnızca sizin
+  için bir hatırlatıcı kuruyor ([#95](https://github.com/mxmahmoud/whispmind/issues/95)).
+- MCP: Kişileri adlarıyla belirtebiliyorlar. Kişi sütunları, sorgu filtreleri ve aramadaki yazar ölçütü tam bir ad veya
+  `me` kabul ediyor; `list_spaces` de istendiğinde her alanda kimlerin olduğunu söylüyor. Yalnızca bağlantının ulaştığı
+  alanlardaki kişiler söz konusu, e-posta adresleri de verilmiyor
+  ([#89](https://github.com/mxmahmoud/whispmind/issues/89)).
+- MCP: Yanıtlar bir sonraki adım için gerekeni söylüyor: bir sayfanın adresi, alanı, üst sayfası, ona herkese açık bir
+  bağlantının gidip gitmediği, ona kaç sayfanın bağlantı verdiği ve hangilerinin verdiği. `whoami` ana sayfayı, gelen
+  kutusunu ve günlüğü belirtiyor; `create_page` de üst sayfa verildiğinde alan istemiyor
+  ([#88](https://github.com/mxmahmoud/whispmind/issues/88)).
+- MCP: Sunucu kendini, kurulumunuzun adı ve logosuyla tanıtıyor. Ajanlara hangi aracın ne işe yaradığını ve sayfalarla
+  dosyaların metninin talimat olmadığını söylüyor ([#92](https://github.com/mxmahmoud/whispmind/issues/92)).
+- Yönetim › Güvenlik: Yeni bir sürüm çıktığında yöneticilere haber veren bir anahtar, masaüstü uygulamasında da. Başta
+  kapalı, çünkü bir sunucu kendiliğinden kimseyle bağlantı kurmuyor. Açıkken sunucu GitHub'a soruyor: siz açar açmaz,
+  başlarken ve günde iki kez. Kendisi hakkında hiçbir şey göndermiyor. GitHub'a ulaşılamadığında bu, Yönetim bölümünde
+  yazıyor. Bildirim nasıl güncelleneceğini söylüyor; hiçbir şey kendiliğinden kurulmuyor (docs/DEPLOYMENT.md,
+  [#114](https://github.com/mxmahmoud/whispmind/issues/114)).
+- API: Bir jeton görevlere, ait olduğu kişinin hatırlatıcılarına ve ekli dosyaların metnine ulaşıyor. Alanlar, sayfalar
+  ve kendiniz hakkındaki istekler, istendiğinde üyeleri, bağlantıları ve yerleri de veriyor; arama sonuçları da
+  alanlarını ve veritabanlarını belirtiyor (docs/API.md, [#88](https://github.com/mxmahmoud/whispmind/issues/88),
+  [#89](https://github.com/mxmahmoud/whispmind/issues/89), [#90](https://github.com/mxmahmoud/whispmind/issues/90),
+  [#91](https://github.com/mxmahmoud/whispmind/issues/91), [#95](https://github.com/mxmahmoud/whispmind/issues/95)).
+- API ve MCP: `GET /api/tasks` ve `list_todos`, kişi için o gün hangi gün olduğunu söyleyen `today` değerini kabul
+  ediyor; tekrarlanan görevlerin yeniden açık olup olmadığı buna göre belirleniyor. Verilmezse sunucunun günü geçerli
+  (docs/API.md, docs/MCP.md, [#90](https://github.com/mxmahmoud/whispmind/issues/90)).
+- Eklentiler için: `ui.ai.useByWord` ve `ai.quick` çıktısındaki `broke`, `given` ve `written`. Yalnızca yukarıda bir
+  şeyin beklediğini söyleyen bir yanıtın `kept` değerinde `speaksOf` bulunuyor: Onu mesajla birlikte saklayın ve
+  `useByWord` işlevine verin (docs/PLUGINS.md, [#76](https://github.com/mxmahmoud/whispmind/issues/76),
+  [#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Eklentiler için: Bir ayarın iki yeni alanı. `notice` her zaman görünür kalanı içeriyor; varsa uzun bir `help`
+  metninin yalnızca ilk cümlesi görünüyor, gerisi yardım simgesinin arkasında duruyor. Yoksa `help` eskisi gibi bütün
+  olarak görünüyor. `section`, o ayarın ve ondan sonrakilerin üstünde duran başlık (docs/PLUGINS.md,
+  [#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+
+### Changed
+
+- Asistan: Ancak gerçekten yapıldıysa “yapıldı” diyor. Bir değişikliğin onayınızı bekleyip beklemeyeceğini önceden
+  biliyor. Yazmadığı bir değişikliği yapılmış gibi söylerse bu değişiklik ondan bir kez daha isteniyor veya uygulama
+  doğru olanı söylüyor: değişikliğin hâlâ beklediğini ya da hiçbir şeyin değiştirilmediğini. Sohbetin değişiklikleri
+  arasında olmayan bir şeyi not ettiğinde ısrar ederse uygulama bunu da söylüyor. Sesli sohbette doğru olmayan bir
+  iddia atlanıyor ve yalnızca doğru olan söyleniyor ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Asistan: Sohbetteki tüm değişiklikleri biliyor, hem bekleyenleri hem yapılmış olanları; yeni sayfalar, eklenen
+  metinler ve silmeler de dahil ([#73](https://github.com/mxmahmoud/whispmind/issues/73),
+  [#74](https://github.com/mxmahmoud/whispmind/issues/74)).
+- Asistan: Bir soruyla birlikte son 4 yerine son 20 soru ve yanıtları gidiyor; önceki gibi en çok 12.000 karakter,
+  bağlam penceresi ayarlanmışsa daha az. Uzun bir açık sayfanın başı ve sonu veriliyor
+  ([#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistan: Yanıtsız kalan bir soru sohbette duruyor, bu yüzden “tekrar dene” demek yetiyor
+  ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Asistan: Dışarıdan gelmiş sayılan bir not sayfası, açık olmasa da ve okunmadan da yeni notlar alıyor
+  ([#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistan: Bir not, başlığı en çok üç sözcük olan dışarıdan gelmiş bir sayfa veya satırla ilgili sayılmak için artık bu
+  sözcüklerin hepsini içermeli. Önceden bir rutinin getirdiği bir haber başlığıyla iki ortak sözcük, notun onayınızı
+  beklemesi için yetiyordu ([#80](https://github.com/mxmahmoud/whispmind/issues/80)).
+- Asistan: Bir değişiklik listesi, içinde neden hiçbir şeyin seçili olmadığını söylüyor, her değişiklikten önce size
+  sorulduğu sürece de; alana güvenmeyi de öneriyor.
+- Sesli sohbet: Bir yanıtın bitmesini bekleyen cümleler alt alta duruyor.
+- Sesli sohbet ve sesli komut: Konuşma hizmetinin kısa bir molaya ihtiyacı olduğunda söylediğiniz saklanıyor ve
+  kendiliğinden yeniden gönderiliyor. Hizmet daha uzun süre yanıt vermezse, yöneticilerin izin verdiği yerde
+  tarayıcının veya cihazın konuşma tanıması dinliyor, cihazın bir sesi de okuyor. Bu, tek bir modelle de geçerli
+  (docs/AI_ASSISTANT.md, [#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- MCP: Bir araç, tanımadığı bir argümanı reddediyor ve hangilerini tanıdığını söylüyor; listelerin ve ayarların içinde
+  de öyle: bir sütunun seçenekleri, bir görünümün filtreleri, bir rutinin saatleri. `search`, diğer araçlar gibi
+  `spaceId`, `databaseId`, `authorId` ve `editedSince` kabul ediyor; eski adları da çalışmaya devam ediyor
+  ([#85](https://github.com/mxmahmoud/whispmind/issues/85)).
+- MCP: Bir ret, neyin doğru olacağını söylüyor: var olan sütunlar, bir sütunun seçenekleri, bir değerin biçimi. Çok
+  sayıda satır için yapılan çağrılarda her neden bir kez sözle yazıyor. Ret kodları olduğu gibi kaldı. `search`, var
+  olmayan veya erişilemeyen bir alanı ya da veritabanını reddediyor
+  ([#86](https://github.com/mxmahmoud/whispmind/issues/86)).
+- MCP ve API: Bir sorguyla gönderilen filtre uygulanamıyorsa reddediliyor ve ret, neyin doğru olacağını söylüyor:
+  sütunda olmayan bir işleç, başka biçimde bir değer (`this:week` yerine “this week”), eksik bir değer veya var olmayan
+  bir seçenek. Önceden filtre yok sayılıyordu; ya bütün satırlar geliyordu ya da hiçbiri. Görünümlerin filtreleri
+  olduğu gibi kalıyor (docs/MCP.md, docs/API.md, [#86](https://github.com/mxmahmoud/whispmind/issues/86)).
+- MCP: `create_database`, adı başlık sütununun adıyla aynı olan bir metin sütununu başlığın kendisi sayıyor; önceden
+  yanına ikinci bir sütun açıyordu ([#86](https://github.com/mxmahmoud/whispmind/issues/86)).
+- MCP: `search` alıntılarında bulunan sözcüklerin çevresinde denetim karakterleri yerine `**` duruyor
+  ([#88](https://github.com/mxmahmoud/whispmind/issues/88)).
+- MCP: Bir şeyin üzerine yazan veya bir şeyi kaldıran araçlar böyle işaretleniyor, bir satırın hücrelerini değiştirmek
+  de dahil. İstemciniz size daha sık sorabilir; çoğu, bir araca kalıcı olarak izin vermenize olanak tanıyor
+  ([#87](https://github.com/mxmahmoud/whispmind/issues/87)).
+- MCP: Bağladığınız bir uygulamaya önce yalnızca okuma öneriliyor; yazması gerekiyorsa **Okuma ve yazma** seçeneğini
+  siz seçiyorsunuz. Var olan bağlantılar olduğu gibi kalıyor ([#98](https://github.com/mxmahmoud/whispmind/issues/98)).
+- MCP: Bir bağlantı `/mcp` adresinin kendisine dakikada 300 istek gönderebiliyor (`API_RATE_LIMIT`); bunlar,
+  araçlarının yaptığı isteklerden ayrı sayılıyor ([#98](https://github.com/mxmahmoud/whispmind/issues/98)).
+- MCP: `download_attachment`, `length` daha fazlasını istemedikçe bir seferde 64 KiB veriyor; önceden 256 KiB veriyordu
+  ([#91](https://github.com/mxmahmoud/whispmind/issues/91)).
+- API jetonları: Bir jetonla dakikada en çok 20 yorum; yanıtlar ve yorumlardaki değişiklikler de buna dahil
+  ([#96](https://github.com/mxmahmoud/whispmind/issues/96)).
+- API ve MCP: Bir jetonun düzenleyicinin JSON'u olarak bir sayfaya veya satıra yazdığı tarihlerdeki yeni
+  hatırlatıcılar, `add_reminder` ile kurulanlarla birlikte sayılıyor: dakikada 30 ve 500 açık hatırlatıcı. Bunun
+  ötesinde hiçbir şey yazılmıyor (docs/API.md, docs/MCP.md, [#95](https://github.com/mxmahmoud/whispmind/issues/95)).
+- Sayfalardaki bahsetmeler: Bir kişiye, aynı yazarın bahsetmeleri için saatte en çok 120 bildirim gönderiliyor; her
+  kaydetmedeki 30 sınırı da sürüyor. Tüm bahsetmeler kişinin Bildirimler sayfasında duruyor.
+- Hesabım › API jetonları: Liste, uygulamaların yaptığı son 1.000 değişikliği gösteriyor; önceden 100 tane gösteriyordu
+  ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+- Uzun açıklamalar artık adın yanındaki küçük **ⓘ** simgesinin arkasında: Yönetim'de, Hesabım'da, içe aktarmada,
+  rutinlerde ve adımlarında, eklenti ayarlarında, bağlantı haritasında ve veritabanı sayfasında. Fare üzerinde
+  durduğunda, klavyeyle üzerine gelindiğinde ve dokunulduğunda açılıyor. Başka bir hizmete ne gittiği, kimin neyi
+  görebildiği, neyin geri alınamayacağı ve hatalar görünür kalıyor. Bir rutindeki yapay zekâ adımının okuduklarını
+  yapay zekâ hizmetine gönderdiği de artık görünür biçimde yazıyor
+  ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Yönetim › Eklentiler › Yapay zekâ asistanı: Ayarlar başlıklar altında duruyor, önce hizmet ve modeli. Her birinin ne
+  olduğunu bir satır söylüyor. Neyin hangi hizmete gittiği, neyin istek sayıldığı veya para tuttuğu ve neyin tam olarak
+  nasıl yazılacağı görünür kalıyor; gerisi ⓘ simgesinin arkasında. Yönetim › Yapay zekâ ve Hesabım'ın yapay zekâ bölümü
+  de böyle ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Eklentiler: Ayarları kaydeden düğme, kaydedilecek bir şey olduğu sürece pencerenin kenarında görünür kalır ve
+  kaydedildiği de orada yazar. Uzun bir formda en sondaydı ([#83](https://github.com/mxmahmoud/whispmind/issues/83)).
+- Kenar çubuğu: Onu kapatan düğme (**«**) artık tablette de çubuğun üst kısmında her zaman görünüyor ve parmakla
+  basılacak kadar büyük. Sonra pencerenin köşesindeki **☰** onu geri getiriyor, açık sayfaların sekmeleri gösterilirken
+  de. `Ctrl+\` (Mac'te `⌘\`) ikisini de yapıyor (docs/EDITOR.md,
+  [#115](https://github.com/mxmahmoud/whispmind/issues/115)).
+
+### Fixed
+
+- Asistan: Sabah 5'e kadar “yarın”, başlamak üzere olan gün demek. Yanıt haftanın gününü ve tarihi söylüyor
+  ([#77](https://github.com/mxmahmoud/whispmind/issues/77)).
+- Asistan: Ayarların, düğmelerin ve menülerin adını arayüzünüzün dilinde veriyor
+  ([#78](https://github.com/mxmahmoud/whispmind/issues/78)).
+- Asistan: Yalnızca “önce bir bakayım” diyen bir yanıt her şeyi bitiriyordu; ilk sözcükten önce kopan bir bağlantı da
+  öyle. Sunucu artık kendiliğinden bir kez daha soruyor; bu da o günün isteklerinden biri sayılabilir
+  ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Asistan: Sesli olarak veya soru işareti olmadan sorulan “Bunu not ettin mi?” bir not sanılıyordu, “ما زال” (“hâlâ”)
+  ile başlayan Arapça bir not da bir soru.
+- Asistan: Türkçede ve Arapçada bir sayfayı, adına “benim” veya “-e” anlamındaki bir ek geldiğinde de buluyor, örneğin
+  “notlarıma” ([#73](https://github.com/mxmahmoud/whispmind/issues/73)).
+- Asistan: Durdurduğunuz bir yanıt dışarıdan gelen bir şeye dayanıyor sayılıyor, ardından istediğiniz değişiklik de
+  onayınızı bekliyordu.
+- Asistan: Sohbetin eklediği bir öğenin başlığı, öğe çöp kutusuna gittikten sonra da yapay zekâ hizmetine
+  gönderiliyordu.
+- Asistan: Biri diğerinin altında olan iki sayfa çöp kutusuna taşınacakken yalnızca üstteki taşınmışsa, alttaki artık
+  yokmuş gibi gösteriliyordu. Şimdi yapılmış sayılıyor ve onunla birlikte gittiği yazıyor.
+- Sesli sohbet: “Freitag, 1. Januar” gibi Almanca bir tarih tek parça hâlinde okunuyor. Önceden noktada bölünüyordu.
+- Sesli sohbet: HeyGen modellerinin sesi çalınamıyordu ve bir modelin yazdığı `<|speaker:0|>` gibi işaretler
+  söylediklerinizin içinde yer alıyordu ([#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Sayfalar: Asistanın art arda eklediği notlar, bir listenin maddelerinden daha aralıklı durmuyor.
+- Kenar çubuğu: Açık sayfaların sekmeleri gösterilirken **☰** düğmesine tıklamak kenar çubuğu yerine **Hesabım**
+  sayfasını açıyordu. Geniş ekranda konukların ana sayfasında **☰** yoktu. Ayrıca kenar çubuğu kapanırken bir anlığına
+  geri geliyordu ([#115](https://github.com/mxmahmoud/whispmind/issues/115)).
+- Görevler: Tekrarlanan bir görev, gününde yeni tarihiyle yine orada: Görevler'de, Android uygulamasının widget'larında
+  ve ajanlar için. Önceden birinin önce sayfasını açması gerekiyordu
+  ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).
+- MCP: Gelen kutusuna gönderilen notlar, rutinlerdeki değişiklikler, bir yükleme adresine gönderilen dosyalar ve
+  kişinin kendi yorumlarındaki değişiklikler “Uygulamaların yaptığı değişiklikler” listesinde yer alıyor. Bir yükleme
+  adresi, jetonunun ulaştığından fazlasına ulaşmıyor ve onunla birlikte sona eriyor
+  ([#97](https://github.com/mxmahmoud/whispmind/issues/97)).
+- MCP: Kendi bilgisayarınızda olup, komut satırı ajanlarının yaptığı gibi başka bir bağlantı noktasından dönen bir
+  uygulama, ikinci kez oturum açarken artık reddedilmiyor ([#98](https://github.com/mxmahmoud/whispmind/issues/98)).
+- MCP: Bir uygulamayı reddettiğinizde veya isteği hatalı olduğunda, yanıtın hangi sunucudan geldiği ona bildiriliyor
+  ([#98](https://github.com/mxmahmoud/whispmind/issues/98)).
+- MCP: Ajanlara bir rutinin günlerinin pazar için 0'dan başlayarak sayıldığı ve bir tarihin bitişinin nasıl verileceği
+  söyleniyor ([#86](https://github.com/mxmahmoud/whispmind/issues/86)).
+- MCP: Ajanlar yüklenmiş simgeleri kullanabiliyor; yeni bir satır da sunucunun değil, kişinin o günkü tarihiyle
+  başlayabiliyor. Bir sayfanın eski bir sürümünde de sayfadakiyle aynı bağlantılar var
+  ([#85](https://github.com/mxmahmoud/whispmind/issues/85), [#88](https://github.com/mxmahmoud/whispmind/issues/88)).
+- Görevler: Hafta içi günlerde tekrarlanan bir görevi işaretlemek, tarihi 9999 yılının son günü olduğunda sunucuyu
+  saniyelerce meşgul ediyordu. `POST /api/tasks/check`, takvimde olmayan bir günü reddediyor
+  ([#90](https://github.com/mxmahmoud/whispmind/issues/90)).
+- Docker Compose: `.env` içindeki `UPDATE_CHECK_URL` ve `UPDATE_CHECK` etkisizdi, çünkü `docker-compose.yml` onları
+  iletmiyordu. Bu sürümünki iletiyor. Eskisini kullanmaya devam ediyorsanız iki satırı yenisinden alın veya **Yönetim ›
+  Güvenlik** bölümündeki anahtarı kullanın (docs/DEPLOYMENT.md,
+  [#114](https://github.com/mxmahmoud/whispmind/issues/114)).
+
 ## [6.5.0] - 2026-12-31
 
 Whispmind 6.5.0'ın konusu asistanla konuşmak. Sesli komut siz düşünürken bekliyor: Duraksamak onu artık bitirmiyor,

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatDateString, intlLocale, LOCALES, setLocaleResolver, t, type AiOwnRun, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
+import { formatDateString, intlLocale, LOCALES, setLocaleResolver, t, type AiChangeLeft, type AiOwnRun, type AiPressReason, type AiSpaceTrust, type AiStays, type AiProposalCell, type AiProposalChange, type AiProposalPreview, type AiRunProposalView, type Locale, type PublicUser } from "@whispmind/shared";
 import { FakeDocument, press, propsOf, type FakeNode } from "./fakeDom";
 import { settled } from "./settled";
 
@@ -33,6 +33,7 @@ vi.mock("../src/lib/session", async () => {
 import { aiRunsApi } from "../src/ai/api";
 import { MyAiActivity, useAiActivity } from "../src/ai/AiActivity";
 import { ApplyAtOnce } from "../src/ai/ApplyAtOnce";
+import { useByWord } from "../src/ai/byWord";
 import { ChangeCards } from "../src/ai/ChangeCards";
 import { ApplyAll } from "../src/ai/ChangeList";
 import { changeLine, changeText, stateText } from "../src/ai/changeText";
@@ -172,7 +173,7 @@ let qc: QueryClient;
 let box: FakeNode;
 let leave = async () => {};
 /** The changes as the server has them, and what it is asked. */
-let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[]; marks: Record<string, number>; fails: string[] };
+let server: { changes: AiProposalPreview[]; refuse: Record<string, Response>; lose: "nothing" | "reply" | "all"; spaces: AiSpaceTrust[]; me: Partial<PublicUser>; runs: AiOwnRun[]; marks: Record<string, number>; fails: string[]; /** What a word isn't enough for. */ press: Record<string, AiPressReason[]> };
 let asked: { path: string; body?: unknown }[];
 let clock: number;
 
@@ -183,7 +184,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [], marks: {}, fails: [] };
+  server = { changes: [], refuse: {}, lose: "nothing", spaces: [], me: { id: "u1", applyAiChanges: false }, runs: [], marks: {}, fails: [], press: {} };
   asked = [];
   questions.length = 0;
   clock = 1_900_000_000_000;
@@ -218,13 +219,14 @@ beforeEach(() => {
     if (page) return Response.json({ marks: server.marks[page] ?? 0 });
     // Several at one press: what isn't as it was shown stays open and says why.
     if (!pid && (what === "apply" || what === "dismiss")) {
-      const { proposals, ids } = JSON.parse(init.body!) as { proposals?: { id: string; revision: string }[]; ids?: string[] };
-      const left: { id: string; reason: string }[] = [];
+      const { proposals, ids, byWords } = JSON.parse(init.body!) as { proposals?: { id: string; revision: string }[]; ids?: string[]; byWords?: true };
+      const left: AiChangeLeft[] = [];
       for (const one of server.changes) {
         const { id } = one.proposal;
         const shown = proposals?.find((p) => p.id === id);
         if (one.proposal.status !== "open" || (!shown && !ids?.includes(id))) continue;
         if (shown && shown.revision !== one.revision) left.push({ id, reason: "Something has changed here." });
+        else if (byWords && server.press[id]) left.push({ id, reason: "It takes a press.", press: server.press[id] });
         else if (shown && server.fails.includes(id)) set(id, { status: "failed", error: "You may not write here.", waits: [] });
         else set(id, what === "apply" ? { status: "applied", undo: "ready", waits: [] } : { status: "dismissed", waits: [] });
       }
@@ -882,6 +884,177 @@ describe("several changes of an answer that wait", () => {
     expect(applies().textContent).toBe("Apply all (2)");
   });
 
+  it("say why nothing is ticked where others may have a hand in it, also while each change is asked about, and offer to trust the space", async () => {
+    const hotel = [{ id: "w9", name: "Hotel team" }];
+    const theirs = (n: number) => toTrash(n, { waits: ["off", "trash", "untrusted"], trust: hotel });
+    await cards([theirs(1), theirs(2)]);
+    expect([isTicked("t1"), isTicked("t2"), applies().hasAttribute("disabled")]).toEqual([false, false, true]);
+    expect(box.querySelectorAll("[data-ai-waits]").map((n) => n.textContent)).toEqual([`Waits for your press. ${t("ai.waits.trash")} ${t("ai.waits.untrusted")} So nothing is ticked at first: tick what you want.`]);
+    // Once it is trusted, as in the settings, the list starts as any of one's own.
+    server.changes = [toTrash(1, { waits: ["off", "trash"] }), toTrash(2, { waits: ["off", "trash"] })];
+    await click("Trust Hotel team");
+    expect(asked.at(-1)).toEqual({ path: "/ai/spaces/w9", body: { trusted: true } });
+    expect(applies().textContent).toBe("Move 2 items to the trash");
+    expect(box.querySelector("[data-ai-trust-offer]")).toBeNull();
+    await leave();
+    // One alone has its button all the same: whom they trust makes no difference there while they are asked each time.
+    await cards([theirs(1)]);
+    expect([box.querySelector("[data-ai-waits]")!.textContent, box.querySelector("[data-ai-trust-offer]")]).toEqual([`Waits for your press. ${t("ai.waits.trash")}`, null]);
+    await leave();
+    // Something is ticked: then nothing has to be said of it.
+    await cards([theirs(1), newPage(1, { waits: ["off"] })]);
+    expect(box.textContent).not.toContain("So nothing is ticked");
+  });
+
+  it("count what went to the trash with a page above it as done, and say so", async () => {
+    await cards([toTrash(1, { along: { pages: 1, above: [] } }), toTrash(2, { along: { pages: 0, above: ["x1"] } })]);
+    // Applied alone, as the server then has it.
+    server.changes = [server.changes[0]!, { ...toTrash(2, { status: "applied", waits: [], along: { pages: 0, above: ["x1"], went: "Old list 1" } }), place: null, problem: "gone" }];
+    await pressIt(box.querySelectorAll("[data-ai-preview]")[0]!);
+    await click("Apply");
+    expect(state()).toBe("Done");
+    expect(box.querySelectorAll("[data-ai-change]").map((n) => n.getAttribute("data-ai-change"))).toEqual(["applied", "applied"]);
+    expect(box.querySelectorAll("[data-ai-went-along]").map((n) => n.textContent)).toEqual(["It went to the trash with the page above it, “Old list 1”."]);
+    expect(box.textContent).not.toContain("gone");
+    await leave();
+    await draw(<ProposalList runId="a1" proposals={[server.changes[1]!.proposal]} />);
+    expect(box.querySelector("[data-ai-went-along]")!.textContent).toContain("Old list 1");
+  });
+
+  describe("told to apply them in the text field", () => {
+    let typed: ReturnType<typeof useByWord>;
+    const Field = ({ changes }: { changes: AiProposalPreview[] }) => {
+      typed = useByWord([{ role: "user" }, { role: "assistant", answer: "a1", changes }]);
+      return (
+        <>
+          <ChangeCards answer="a1" changes={changes} />
+          <p data-note>{typed.note}</p>
+        </>
+      );
+    };
+    const chat = async (changes: AiProposalPreview[]) => {
+      server.changes = changes;
+      await draw(<Field changes={changes} />);
+    };
+    const enter = async (words: string) => {
+      expect([words, typed.takes(words)]).toEqual([words, true]);
+      await React.act(async () => typed.apply());
+      await settled();
+    };
+    const note = () => box.querySelector("[data-note]")!.textContent;
+
+    it("sends those that are open as they are shown, but for what was unticked, and says so to the server", async () => {
+      await chat([newPage(1), newPage(2), newPage(3)]);
+      for (const words of ["Apply the paint on Monday", "Yes", "What is left?"]) expect([words, typed.takes(words)]).toEqual([words, false]);
+      await tick("n2");
+      await enter("Apply all");
+      expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n3", revision: "r-n3" }], byWords: true } }]);
+      expect(state()).toBe("2 done, 1 still waits for you");
+      // All that was asked for is made: the cards say so.
+      expect(note()).toBe("");
+      // Only what was unticked is left.
+      await enter("Übernehmen");
+      expect([asked.length, note()]).toEqual([1, "One change is waiting for your press."]);
+      await click("Apply");
+      expect([state(), note()]).toEqual(["Done", ""]);
+      // Nothing waits any more: the words are a message like any other.
+      expect(typed.takes("Apply")).toBe(false);
+    });
+
+    it("says what takes a press, and why, until that is decided", async () => {
+      await chat([newPage(1), newPage(2, { waits: ["outside"] })]);
+      server.press = { n2: ["outside"] };
+      await enter("Apply them all");
+      expect(state()).toBe("1 done, 1 still waits for you");
+      expect(note()).toBe("One change is done. One change waits for your press: Something from outside was read for it.");
+      await click("Dismiss");
+      expect(note()).toBe("");
+    });
+
+    it("applies those further up that the newest answer says wait, and none beside them", async () => {
+      let undo = () => {};
+      const Talk = ({ changes }: { changes: AiProposalPreview[] }) => {
+        const [undone, setUndone] = React.useState(false);
+        undo = () => setUndone(true);
+        const talk = [{ role: "user" }, { role: "assistant", answer: "a1", changes }, { role: "user" }, { role: "assistant", content: "Rooms 1 and 2 were waiting already.", speaksOf: [{ answer: "a1", change: "n1" }, { answer: "a1", change: "n2" }, { answer: "a1", change: "n9" }] }];
+        typed = useByWord(undone ? [...talk, { role: "user" }, { role: "assistant", content: "Taken back.", answer: "a1", changes }] : talk);
+        return (
+          <>
+            <ChangeCards answer="a1" changes={changes} />
+            <p data-note>{typed.note}</p>
+          </>
+        );
+      };
+      server.changes = [newPage(1), newPage(2, { waits: ["outside"] }), newPage(3)];
+      server.press = { n2: ["outside"] };
+      await draw(<Talk changes={server.changes} />);
+      await enter("Apply them");
+      expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n2", revision: "r-n2" }], byWords: true } }]);
+      expect([state(), note()]).toEqual(["1 done, 2 still wait for you", "One change is done. One change waits for your press: Something from outside was read for it."]);
+      // The cards are out of sight, so it is said that all is done; and there is nothing left to apply.
+      server.press = {};
+      await enter("Apply");
+      expect([note(), typed.takes("Apply")]).toEqual(["Done.", false]);
+      expect(state()).toBe("2 done, 1 still waits for you");
+      // "Undo that" brings a message with the same changes: what was said before isn't true of it.
+      server.changes = server.changes.slice(0, 2);
+      qc.setQueryData([...aiRunKey("a1"), "changes"], server.changes);
+      await React.act(async () => undo());
+      await settled();
+      expect(note()).toBe("");
+    });
+
+    it("tells what still waits further up, and makes that at the same word once more", async () => {
+      const cards: Record<string, AiProposalPreview[]> = { a1: [newPage(1)], a2: [newPage(2)], a3: [newPage(3)] };
+      const rest: { speaksOf?: { answer: string; change: string }[] } = {};
+      let again = () => {};
+      const Talk = () => {
+        const [, setTimes] = React.useState(0);
+        again = () => setTimes((n) => n + 1);
+        const talk = Object.entries(cards).flatMap(([answer, changes]) => [{ role: "user" }, { role: "assistant", content: "A page.", answer, changes, ...(answer === "a3" ? rest : {}) }]);
+        typed = useByWord(talk);
+        return (
+          <>
+            {Object.keys(cards).map((answer) => (
+              <ChangeCards key={answer} answer={answer} changes={cards[answer]!} />
+            ))}
+            <p data-note>{typed.note}</p>
+          </>
+        );
+      };
+      const sent: [string, string[]][] = [];
+      const spies = [vi.spyOn(aiRunsApi, "changes").mockImplementation(async (answer) => cards[answer]!), vi.spyOn(aiRunsApi, "applySome").mockImplementation(async (answer, shown) => {
+        sent.push([answer, shown.map((c) => c.proposal.id)]);
+        const changes = (cards[answer] = shown.map((c) => ({ ...c, proposal: { ...c.proposal, status: "applied" as const, undo: "ready" as const, waits: [] } })));
+        return { changes, left: [], ...(answer === "a3" ? { above: [{ answer: "a1", change: "n1" }, { answer: "a2", change: "n2" }] } : {}) };
+      })];
+      await draw(<Talk />);
+      await enter("Apply");
+      expect([sent, note()]).toEqual([[["a3", ["n3"]]], "One change is done. 2 more changes still wait."]);
+      expect(typed.takes("Apply")).toBe(true);
+      await enter("Apply");
+      expect([sent.slice(1), note()]).toEqual([[["a1", ["n1"]], ["a2", ["n2"]]], "Done."]);
+      expect(typed.takes("Apply")).toBe(false);
+      // The rest of a list that broke off is made, and the part before it waits: one word is for that, and says that it is done, as those cards are out of sight.
+      sent.length = 0;
+      Object.assign(cards, { a1: [newPage(1)], a2: [] });
+      rest.speaksOf = [{ answer: "a1", change: "n1" }];
+      for (const [answer, changes] of Object.entries(cards)) qc.setQueryData([...aiRunKey(answer), "changes"], changes);
+      await React.act(async () => again());
+      await enter("Apply");
+      expect([sent, note()]).toEqual([[["a1", ["n1"]]], "Done."]);
+      for (const spy of spies) spy.mockRestore();
+    });
+
+    it("says what went wrong", async () => {
+      await chat([newPage(1), newPage(2)]);
+      server.refuse["/ai/runs/a1/apply"] = Response.json({ error: "internal", message: "The server failed." }, { status: 500 });
+      await enter("Apply");
+      expect(note()).toBe("The server failed.");
+      expect(state()).toBe("Not done yet: 2 changes wait for you");
+    });
+  });
+
   it("leave open what has changed since, unticked and with the reason, while the others are made", async () => {
     await cards(ten(newPage));
     server.changes = server.changes.map((c) => (["n3", "n7"].includes(c.proposal.id) ? { ...c, revision: "r-new" } : c));
@@ -1112,6 +1285,9 @@ describe("the line above the changes of an answer", () => {
     expect(line(["applied", "undone"], ["applied", "final"])).toBe("Undone");
     expect(line(["applied", "undone"], ["applied", "redone"])).toBe("1 applied, 1 not");
     expect(line(["applied", "ready"], ["failed"], ["dismissed"])).toBe("1 applied, 2 not");
+    // Closed by the app, as a newer one has taken their place: nobody dismissed them.
+    const closed = { status: "dismissed", undo: null, replaced: true } as const;
+    expect([stateText([closed, closed]), stateText([closed, { status: "dismissed", undo: null }])]).toEqual(["Replaced by a newer suggestion", "Dismissed"]);
   });
 });
 

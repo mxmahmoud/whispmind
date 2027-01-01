@@ -3,11 +3,11 @@ import { AudioLines, Check, Loader2, Mic, X } from "lucide-react";
 import { t } from "@whispmind/shared";
 import { keepAwake } from "./awake";
 import type { Ear } from "./ear";
-import { onVoiceLanguage, voiceLanguage } from "./language";
+import { onVoiceLanguage } from "./language";
 import { LanguageChoice } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
 import { stopReading } from "./ListenButton";
-import { agreed, asksFirst, hearer, makeEar, type VoiceInfo, type VoiceRequest } from "./means";
+import { agreed, asksFirst, findsLanguage, hearer, hearsHow, makeEar, standsIn, type VoiceInfo, type VoiceRequest } from "./means";
 import { sleepSound, wakeSound } from "./sound";
 
 /** Who speaks a command thinks about the next words: only after this long without one does it end by itself (ms). */
@@ -120,14 +120,14 @@ export function dictation(read: () => string, write: (value: string) => void, fi
  */
 export function DictateButton({ voice, request, describe, value, onChange, onProblem, onState, onEnding, onLevel, onSaid, disabled, className }: DictateButtonProps) {
   const [state, setState] = useState<CommandState>("off");
-  const now = useRef({ value, onChange, request, onState, onEnding, onLevel, onSaid });
-  now.current = { value, onChange, request, onState, onEnding, onLevel, onSaid };
+  const now = useRef({ voice, value, onChange, request, onState, onEnding, onLevel, onSaid });
+  now.current = { voice, value, onChange, request, onState, onEnding, onLevel, onSaid };
   const button = useRef<HTMLButtonElement>(null);
   /**
    * What to do to end the one under way: `finish` waits for the last words, `stop` doesn't, and `discard` takes all of it out of the
    * field, which is then as `first` says.
    */
-  const under = useRef<{ finish: () => void; stop: () => void; discard: () => void; first: () => string; hears: () => boolean; language: string } | null>(null);
+  const under = useRef<{ finish: () => void; stop: () => void; discard: () => void; first: () => string; hears: () => boolean; how: string } | null>(null);
   /** The press that began it: when, and when it was let go of (null: the finger is still down). Null once its click has come. */
   const press = useRef<{ at: number; up: number | null } | null>(null);
   useEffect(() => () => under.current?.stop(), []);
@@ -138,8 +138,18 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
     wakeSound();
     if (!(await agreed(voice)) || under.current) return;
     // The ear is one of the language spoken now.
-    const language = voiceLanguage();
-    const ear: Ear = makeEar(voice, (path, init) => now.current.request(path, init), { holds: true });
+    const how = hearsHow(voice);
+    const by = hearer(voice);
+    /** The line that says that a part is kept until the service takes it. */
+    let waits: string | null = null;
+    const ear: Ear = makeEar(voice, (path, init) => now.current.request(path, init), {
+      holds: true,
+      onWait: (seconds) => {
+        if (over || (seconds === null && !waits)) return;
+        waits = seconds === null ? null : t("ai.voice.sendsAgain", { seconds });
+        onProblem(waits);
+      },
+    });
     let phase: CommandState = "starting";
     const move = (to: CommandState) => {
       setState((phase = to));
@@ -191,8 +201,8 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
       stop();
       onProblem(null);
     };
-    under.current = { finish: stop, stop, discard, first: words.first, hears: () => phase === "on", language };
-    onProblem(null);
+    under.current = { finish: stop, stop, discard, first: words.first, hears: () => phase === "on", how };
+    onProblem(standsIn(voice));
     move("starting");
     try {
       await ear.open();
@@ -208,8 +218,8 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
         missing: (e) => {
           if (over) return;
           onProblem(t("ai.voice.missing", { reason: describe(e) }));
-          // No connection: nothing more of what is said now would be understood.
-          if (navigator.onLine === false) turn.finish();
+          // No connection, or something else is to hear them: nothing more of what is said now would be understood.
+          if (navigator.onLine === false || hearer(voice) !== by) turn.finish();
         },
         over: () => {
           quiet();
@@ -240,7 +250,8 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
       now.current.onSaid?.();
     } catch (e) {
       if (over) return;
-      onProblem(describe(e));
+      const instead = by === "service" ? standsIn(voice, true) : null;
+      onProblem(instead ? `${instead} ${t("ai.voice.sayOnceMore")}` : describe(e));
       // What was understood until then stands in the field.
       if (now.current.value !== words.first()) now.current.onSaid?.();
     } finally {
@@ -251,9 +262,9 @@ export function DictateButton({ voice, request, describe, value, onChange, onPro
   again.current = start;
   useEffect(
     () =>
-      onVoiceLanguage(() => {
+      onVoiceLanguage((chosen) => {
         // Another language was chosen while a command is spoken: it begins anew with an ear for that one, at the press that chose it.
-        if (!under.current || under.current.language === voiceLanguage()) return;
+        if (!chosen || !under.current || under.current.how === hearsHow(now.current.voice)) return;
         const first = under.current.first();
         under.current.stop();
         void again.current(first);
@@ -386,7 +397,7 @@ export function CommandLine({ voice, state, ending = null, said, meter }: Comman
         )}
       </p>
       {/* Not in the line that is read out as it changes. */}
-      {words && <LanguageChoice className="mb-1.5" />}
+      {words && <LanguageChoice auto={findsLanguage(voice)} className="mb-1.5" />}
     </>
   );
 }

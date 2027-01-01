@@ -11,6 +11,7 @@ import { consentWords, plainConsent } from "@whispmind/shared";
 import { AboutMeLink } from "./AboutMe";
 import { ApplyAtOnce } from "./ApplyAtOnce";
 import { consentMemory, needsConsent, runAvailability } from "./availability";
+import { useByWord } from "./byWord";
 import { ChangeCards } from "./ChangeCards";
 import { looksComplex } from "./complexity";
 import { EffortPicker } from "./EffortPicker";
@@ -30,6 +31,11 @@ export const aiUi = {
   ProposalList,
   /** What an answer of the chat changed or would change, with Undo, or Apply and Dismiss. */
   ChangeCards,
+  /**
+   * For the text field of a chat with ChangeCards: whether what is typed is an "apply it" to the changes of the newest answer (`takes`), what
+   * applies those a word is enough for (`apply`), and why others stayed open (`note`). No model is asked. The voice chat does so by itself.
+   */
+  useByWord,
   /** The person's setting "Apply the assistant's changes at once". */
   ApplyAtOnce,
   /** The way to what the person wrote about themselves, in their account. */

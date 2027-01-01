@@ -16,7 +16,9 @@ on your own network (Ollama, or a server compatible with OpenAI's API such as LM
 
 ## Turning it on
 
-In **Administration › Plugins › AI assistant**:
+In **Administration › Plugins › AI assistant**. The form has them under headings, with the service and its model at the top
+and the effort and length of answers at the end; the ⓘ after a name says more about that setting. The button that saves stays
+at the edge of the window while there is something to save.
 
 | Setting | |
 |---|---|
@@ -43,17 +45,18 @@ In **Administration › Plugins › AI assistant**:
 | Address of the web search | SearXNG only: its address (`https://search.example.org`), with its path if it has one, or the address of its search page. Parameters are kept (`https://search.example.org/search?engines=wikipedia`). An address with a user name and password in it is refused. |
 | The web search may be on the local network | Off by default. On: the address above may be this server or its local network. It holds for this address only: pages on the local network are never read, even when a search finds them. |
 | API key for the web search | Brave Search: the key of your account there. DeepSeek Search: empty if the assistant's model is at `api.deepseek.com`, whose key is then used; else the key of your account there. SearXNG: empty, unless its address asks for a key (sent as `Authorization: Bearer …`). Kept encrypted and never shown again. Changing the service or the address of the web search deletes it, unless a new one is typed in the same save. |
-| Speech service: address | Empty by default. The address of a service with OpenAI's audio API, for the [voice chat](#talking-with-the-assistant): `https://api.openai.com/v1`, or a server of your own (`http://192.168.1.20:8000/v1`), which may be on your local network. An address with a user name and password in it is refused. |
+| Speech service: address | Empty by default. The address of a service with OpenAI's audio API, for the [voice chat](#talking-with-the-assistant): `https://api.openai.com/v1`, `https://openrouter.ai/api/v1` ([an example](#an-example-openrouter)), or a server of your own (`http://192.168.1.20:8000/v1`), which may be on your local network. An address with a user name and password in it is refused. |
 | Speech service: API key | Empty if the service is at the same address as the model, whose key is then used, or asks for none; else its key, sent as `Authorization: Bearer …`. Kept encrypted and never shown again. Changing the address of the speech service deletes it, unless a new one is typed in the same save. |
-| Speech service: model that understands speech | Empty for `whisper-1`. Otherwise the name your service gives it, such as `gpt-4o-mini-transcribe`. |
+| Speech service: model that understands speech | Empty for `whisper-1`. Otherwise the name your service gives it, such as `gpt-4o-mini-transcribe`. Several names, separated by commas, are [asked in turn](#several-models-in-turn), five at most. |
 | Speech service for reading aloud: address | Empty by default: the speech service above reads aloud too. The address of another service of the same kind, when that one is to read aloud. It works without a service above as well: the browser's or the device's recognition then listens, if it is allowed below. An address with a user name and password in it is refused. |
 | Speech service for reading aloud: API key | The key for the address just above. Empty if the speech service or the model is at the same address, whose key is then used, or if the service asks for none. Without an address of its own for reading aloud, this key is sent nowhere. Kept encrypted and never shown again. Changing the address for reading aloud deletes it, unless a new one is typed in the same save. |
-| Reading aloud: model | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service for reading aloud does, or the first speech service when that one has no address. |
-| Reading aloud: voice | The name of a voice of that model, `alloy` when empty. |
-| Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service understands speech. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
+| Reading aloud: model | Empty by default: a voice of the person's device reads the answers. With a model (`tts-1`…), the speech service for reading aloud does, or the first speech service when that one has no address. Several names, separated by commas, are [asked in turn](#several-models-in-turn), five at most. The model finds the language in the text by itself. |
+| Reading aloud: voice | The name of a voice of that model, `alloy` when empty. With several models one for each, in the same order and separated by commas; `-` or nothing at a place: that model is told no voice. A single voice counts for all of them, and is left out where a model doesn't know it. |
+| Use the browser's or the device's speech recognition | Off by default. For the voice chat and the voice command where no speech service understands speech, or none of its models answers just now. The browser's maker may process what is said on its own servers, as Chrome does with Google. In the Android app it is the device's recognition, which needs no HTTPS and costs nothing; on a page without HTTPS it also stands in for a speech service. |
+| Names and words the speech recognition should know | Empty by default. Separated by commas, 600 characters at most: names of people, places or products that are otherwise written wrongly ("OpenRouter, Mia Berger"). They go with each recording to the speech service (as `prompt`), and to the device's recognition in the Android app, on Android 13 or later; a browser's recognition takes none. A service that refuses them is asked without them, until the settings change. Only what stands here is handed on, never titles or texts of pages. Where the device's recognition may be used, everybody who may use the assistant can read them, as their app hands them over. |
 | Keep conversations | On by default: conversations with the assistant can be kept on the server and picked up again (see [Conversations](#conversations)). Off: no new conversation is kept and none of those kept can be asked in; their authors can still read and delete them. |
 | Delete conversations after (days) | 0 (the default): conversations are kept until their author deletes them. Otherwise a conversation nothing was written in for so many days is deleted (checked every hour). |
-| Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: finds passages that say the same thing in other words. |
+| Search by meaning | Off by default (by words only). Ollama, OpenAI (or a compatible server), Mistral AI or Voyage AI: the assistant then also finds passages that say the same thing in other words, as long as **Questions on everything one can read** is on. The text of every page is sent to that service; it counts toward no limit. |
 | Model, address and API key for the search by meaning | Empty for the defaults: `nomic-embed-text` (Ollama), `text-embedding-3-small` (OpenAI), `mistral-embed` (Mistral), `voyage-4` (Voyage); the address of the model above when it is the same service, and its key when it is also the same address. Its own key is deleted when the service or the address of the search by meaning changes, and also when those of the model change, since with the same service and no address of its own it goes to the model's address; unless a new one is typed in the same save. |
 
 The number settings refuse values out of range when they are saved: the longest time for an answer is between 10 and
@@ -394,10 +397,28 @@ is over has no such line: its card says it.
   undo, and it asks for no press. A row is named with its date, so that two rows of the same name can be told apart.
 - **What waits for you**, with **Apply** and **Dismiss**, and why it waits. **Preview**, or **Details** once it is done, shows
   all of a new page, of a longer text or of several rows. If something changed since the card was shown, it isn't applied:
-  the card shows it as it is now, and you press again. [Several that wait](#several-changes-at-one-press) stand in one list.
-- **What was left out**: when the assistant asked for more changes than could be used (a row that isn't in what it was
-  given, a value that a column doesn't take, or more than ten changes at a time), a line under the cards says how many
-  are missing. Look at the cards, and ask again for what isn't there.
+  the card shows it as it is now, and you press again. [Several that wait](#several-changes-at-one-press) stand in one list,
+  and for some of them it is enough [to say "Apply"](#apply-by-a-word).
+- **What was left out**: a line under the cards says how many changes of the assistant's couldn't be used (a row that
+  isn't in what it was given, a value that a column doesn't take), and how many were too many.
+
+<a id="many-changes-in-one-answer"></a>
+
+**Up to 30 changes in one answer.** "Make a page for each of the twenty rooms" is one request. While a longer list is
+being written, the chat shows how far it is: "Preparing the changes, 12 so far…". More than five changes, or 20 rows,
+wait for you in one list. When you ask for more than 30, the first 30 are there and the line below says how many are
+missing: say "and the rest", and only those come. When the reply breaks off on the way, as it got too long or the
+connection was lost, what came whole isn't lost: these changes wait for you, whatever your settings say, and the answer
+tells you: "The reply broke off: 13 changes are here, and more may be missing. Ask for the rest." When the rest has come,
+one "Apply", or one "yes" to the voice, is for both parts.
+
+**"Done" is only said when it is.** The assistant knows, before it writes, whether a change will be made at once or wait
+for you, and is told to word it so. The app doesn't rely on that. The line above the cards says how things are, whatever
+the assistant wrote, and in the voice chat the app adds "It isn't done yet: it waits for you." to words that claim more.
+When the assistant says that something is done without having written a change, it is asked for the change once more,
+and if none comes, the app says that nothing was changed. "Did you note the milk?" is answered by what the app knows of
+this conversation: when the note still waits further up, it says so, and when the assistant insists on something that is among
+none of its changes, that is said, too. The voice reads these sentences aloud.
 
 <a id="several-changes-at-one-press"></a>
 
@@ -408,19 +429,42 @@ all of that change, where you can also apply or dismiss it alone.
 
 - **Ticked from the start** is what only adds something. You tick yourself what replaces a value (the line shows the old one
   and the new one), what goes to the trash, what is there already, and what others would be told of or could see. Where
-  something from outside was read, or a text of others in a space you don't trust, nothing is ticked and the first lines of
-  each text stand in the list; **Select all** ticks everything at once. A tick you take away stays away, also when something
-  changes there before you press.
+  something from outside was read, or others can read or write in a space you don't trust, nothing is ticked, the list says
+  why, and the first lines of each text stand in it; **Select all** ticks everything at once, and **Trust** below the list
+  trusts that space, as the settings do. A tick you take away stays away, also when something changes there before you press.
 - **When you ask only to delete something**, all of it is ticked, unless one of these other reasons holds. The button is red
   and says how many go: "Move 10 items to the trash". Every title stands in the list, which can't be folded. That is the
   question before deleting.
 - **A page takes all below it along** to the trash. Its line says so, "(with 3 pages below)", and so does the button, which counts
   each page once, also when one that is ticked is below another. Rows and databases count as pages, and what is in the trash
-  already doesn't.
+  already doesn't. When you move only the upper page there, the line of the one below it says that it went along, and counts
+  as done. Undo brings both back, and the lower one waits for you again.
 - **What has changed meanwhile** stays open, without its tick and with the reason, and so does what can't be made any more.
   The others are made all the same.
 - **Afterwards** one line is left, "9 applied, 1 not", with **Undo all**. **Show all** lists them, each with its own **Undo**.
   What couldn't be made, or stayed when it was taken back, is always in sight.
+
+<a id="apply-by-a-word"></a>
+
+**"Apply", said or typed.** Write "Apply", "Yes, apply it" or "Apply all" in the chat, or say it in the [voice
+chat](#talking-with-the-assistant), as the whole message and in any language of the app ("Übernehmen", "Appliquer", "Aplicar",
+"Applica", "Uygula", "تطبيق" and other ways to say it). The app itself then applies what waits under the newest answer, at once and
+without asking the model. "Apply the paint on Monday" is a task.
+
+- **A word is enough** for what only adds something, when nobody but you can read it there, and when it waits only because you are
+  asked before each change or because there are many. What you have unticked in the list stays as it is.
+- **Everything else takes your press**: what goes to the trash, replaces a value, uses a template, is there already, would tell
+  others or can be read by them, also in a space you trust, and what rests on something from outside, on the web or on the
+  words of people you don't trust. A microphone may hear somebody else in the room, or a radio. The app says how many are done,
+  and why the others wait: "One change waits for your press: Something from outside was read for it."
+- **Only what you have seen counts**: the changes of the newest answer, as they stand there when you send the word, or stood when
+  you began to speak. What has changed since stays open.
+- **What waits further up**: when the newest answer has no changes and only says that something waits already under an earlier
+  one, the word is about what it names, and nothing else that waits there. Where a card holds more than that, such as three rows of
+  which only one was named, it takes your press. "Undo that" then takes back what the word applied, and nothing you pressed for
+  before.
+- **What you have left open before** isn't passed over in silence: "One change is done. 3 more changes still wait." The voice asks
+  whether to do these as well, and a "yes" is enough. In the text field, write "Apply" once more. You are told of the same ones once.
 
 **What is there already isn't added a second time by itself.** Ask for milk and bread while milk is on the list and not
 ticked off, and the bread is added; for the milk, a card says **Already in Shopping: Milk**, with **Add again** if you
@@ -436,15 +480,52 @@ for you. Say "And cheese, too" before you have pressed anything, and the next ca
 assistant wrote all three again: you can apply both, and nothing is there twice. The line under the new card names what
 was left out of it. When nothing else is left, there is no new card, and the answer says that it was waiting for your
 press already. The app looks at the open cards of the same conversation, and compares as above: the database, the title
-and the day. A row that says more than the one that waits, a time or an amount, comes on a card of its own, as you may
-have put something right: dismiss the older one then. So does one you want once more ("another bread"), and one whose
-card you have dismissed. A change of cells is left out when the last card that waits for that row holds the same. So is
-a new page, a text for a page or a deletion that is written once more just as it waits, as a model easily does when you
-say "go ahead": no word applies a change, and a press on the first list does.
+and the day. One you want once more ("another bread") comes on a card of its own, and so does one whose card you have
+dismissed. A change of cells is left out when the last card that waits for that row holds the same. So is a deletion that
+waits, a new page with the same title at the same place that says no more, and of a text for a page each line that waits,
+as a model easily writes it all again when you say "go ahead": the first list is still there, for a press or an
+["apply"](#apply-by-a-word).
+
+**A newer suggestion takes the place of an older one.** "Two breads, I meant" makes a new card, and the one for the single
+bread is closed by itself: you needn't dismiss it. This holds within one conversation, for a card that is still open, and
+only when the new change is really there, waiting for you or made at once. The app closes a card when the new one covers all
+of it: the same cells of a row, a page with the same title at the same place (not one that only says less), a text with
+every line of the older one, or rows with the same titles and days. Two times on one day are two appointments, unless you
+begin with a "no" ("No, at three"). So a page that is made at once is no longer on the list that waited for it. Of a list of
+rows or a text of which only a part is made at once, the card keeps the rest, so that a press adds nothing twice. Of the cells of
+a row it keeps those that the newer change doesn't write: "on Saturday" takes the Friday out of the card that also has the
+place, and a press there brings no Friday back. Where the
+title or the day is what you put right ("a day later"), the assistant says which card it means; the app closes that only when
+the new one is for the same place and holds as much, so that nothing of a list or of a page's text is lost when you correct
+one line of it. What was applied is never touched, and what you want otherwise can be asked for again. A change that waits because
+something from outside was read for it closes no card that rests on your own words alone: both stay.
 
 When nothing at all comes of a message, as everything waits already, is set already or was so already, the few words that
 the assistant wrote before it are taken back. Only what the app says stays in the chat, and the voice says nothing else:
 "I tick off the apples" would sound as if it were done. Where a part was made, the assistant's words stay.
+
+**Notes go where the earlier ones went.** Say "write into my notes that the light flickers", and what you note after that goes to
+the same page, also when you don't name it: the assistant is told which pages the notes of this conversation went to, the last
+three of them, whatever was put into a table or made in between. A page that was made in the conversation ("make a page for
+the tour") takes notes in the same way. It makes a page, a row or a heading of its own only when you ask for one.
+
+- **A note takes the form of the page.** Where the page ends in a list, each note becomes an item of it: a bullet, a box to tick
+  or the next number, also when the assistant wrote another kind of list and you didn't ask for that one. A heading that you
+  didn't ask for goes; one that says what the notes are about ("Room 4", a day) stays as an item above them. A longer text,
+  a table, code, a text with several headings or what you ask for as a paragraph is added as it was written, and so is
+  everything on a page that doesn't end in a list.
+- **No line twice.** A line that stands there already is left out, and the line under the change names it ("Order towels is on the page
+  already"); by voice the answer says so. That counts for the list that the page ends in, whoever wrote it, and for what this
+  conversation added since the last heading. Only the same words count, whatever their case and accents. What you have
+  ticked is done, and is added again. So is a line that stands under another heading or another day, on the page or in the same
+  note. Say "add it anyway", and it is added a second time.
+- **A page that counts as from outside** takes further notes, too: the assistant is told only that there is such a page, and
+  neither its title nor its text. It is the app that compares the lines. So the note doesn't wait for that.
+
+**"Tomorrow" shortly after midnight.** Until 5 in the morning, by the clock of your device, "tomorrow" and "tomorrow
+morning" mean the day that is about to begin, and "the day after tomorrow" the one after it. The answer names the
+weekday and the date. When it doesn't, and a change was written for such a day, the app adds it: "I took that as
+Thursday, January 14." If you get up at half past four and mean the next day, you notice it by that.
 
 **Reminders.** "Remind me on Friday at 8 to call the plumber" sets a reminder for you, and for nobody else. The app adds
 a note with these words to your inbox and reminds you of it at that time, on the devices that get your notifications; it
@@ -467,9 +548,10 @@ another reminder.
 assistant set them, you did, or they stand on a date in a page, with the time on your clock. "What is on tomorrow?"
 counts them as well. A guest is told of their own on the pages that are shared with them.
 
-At first every change but a reminder waits for your press. With **Apply the assistant's changes at once**, what you ask
-for in the chat is done without it, but only where nobody but you can read it, or in a space you trust. Turn it on under
-the first change that waits, with the settings button at the top of the chat, or in **My account › AI**; only you can.
+At first every change but a reminder waits for your press, or for a [word](#apply-by-a-word) where that is enough. With
+**Apply the assistant's changes at once**, what you ask for in the chat is done without either, but only where nobody but
+you can read it, or in a space you trust. Turn it on under the first change that waits, with the settings button at the
+top of the chat, or in **My account › AI**; only you can.
 **Yes, make them at once** under a change makes that one too, and in a list those that are ticked and wait for nothing else.
 The tick in the settings makes nothing by itself: when suggestions on the screen waited only for it, "3 suggestions still
 wait" stands below it, with a button that applies those that are ticked in the lists.
@@ -583,7 +665,7 @@ The line above the field says **Speak now** and shows how loud you are; the brow
 After 20 seconds without a word it says **Ends in 10 s** and counts down, until you speak again or the command ends. The
 words appear in the field while you speak. With a speech service they come part by part: once you pause for three seconds,
 or at the next breath when a part is half a minute long. No silence is sent. A part that can't be turned into text is
-tried once more; then "…" stands in its place, and a line says why. A command lasts 15 minutes at most, and the screen
+tried once more, or after the time that the service names, up to a minute; then "…" stands in its place, and a line says why. A command lasts 15 minutes at most, and the screen
 stays on meanwhile, where the browser can keep it on. When the tab is hidden or the connection is lost, it ends, and what
 was understood of it stands in the field. Escape ends it at once: words that weren't in the field yet are forgotten. A
 question holds 8,000 characters, about ten minutes of speech: a longer one stays in the field, for you to shorten it or to
@@ -611,7 +693,7 @@ changed before stays, and the voice tells you so.
 
 What you say during the work was said before you knew the answer. So a "yes" is never taken for the answer to a question
 that comes up later, and "undo", "add it anyway" or "apply it" don't touch a change that you haven't heard of: the voice
-asks you to say it again.
+asks you to say it again. Two sentences or more that wait stand below each other in the window.
 
 **The microphone button** beside the large one turns the microphone off, for a noise, a conversation in the room or a
 chance word. It is let go of at once, so that the sign of the browser or of the phone goes out, and the window says
@@ -643,10 +725,17 @@ isn't known, so in an old conversation spoken questions are answered at **Fast**
 What you ask for is changed as it would be if you had typed it: the voice says "Done." as soon as the change is made, and
 how to take it back, "Say “undo” to take it back.", once the answer is over. It also reads the line under the cards that
 says when some changes were left out, and names what is there already: say "add it anyway" if you want it twice. "Undo
-that" and its like, in all languages of the app ("geri al", "تراجع"), undo what the last answer changed. A change that
-waits still waits for **Apply**: no word presses that button, and the voice tells you so, with the reason once in a voice
-chat. Where an answer has no words of its own, the voice names up to three of its changes and says how many more there
-are.
+that" and its like, in all languages of the app ("geri al", "تراجع"), undo what the last answer changed. Where an answer has no
+words of its own, the voice names up to three of its changes and says how many more there are.
+
+**When a change waits for you**, and [a word is enough](#apply-by-a-word) for it, the voice ends with a question: "There is a
+suggested change. Shall I do it like that?" Say "yes", or "apply it", and it is made: "Done. Say “undo” to take it back." A plain
+"yes" counts only right after that question, once the voice has asked it to its end; "apply it" counts without it. "No" or "cancel"
+leaves the change as it is, on the screen. For a change that takes your press, the voice says that it waits for that, and an "apply it" is
+answered with the reason. Where an answer also asks whether it may look something up on the web, "yes" belongs to that question,
+and after an "apply it" the voice asks it once more.
+The voice doesn't take its own last words for yours: "apply it", heard within a second or so after a sentence that ended with
+just that, is passed over.
 
 **While it works**, the voice says what it does, in sentences of its own that are read among those of the answer and
 never cut one off, each once for an answer: "I'm looking it up on the web." before the first search or web page; "I'm
@@ -659,6 +748,11 @@ browser or of the phone, which hears in short sessions, it listens for one sessi
 device, counts from the next sentence, and holds for every voice there: that of the browser, that of a speech service
 (whose sound is played faster or slower in the same pitch; the service isn't told), and answers read aloud at a press. The
 Android app's own voice follows with version 6.5.0 of the app.
+
+**Misheard words.** The assistant is told that your question was spoken, and that a word in it, a name above all, may
+stand for one that only sounds alike. Where a word makes no sense, it takes the likeliest one among the names in your
+pages and in the conversation. When it had to guess, or writes down an unusual name, it says how it understood it, so
+that you can put it right.
 
 **The web, aloud.** When an answer stops to ask whether it may look something up on the web, the voice asks what the
 card asks: "Shall I search the web for «swimming pool opening hours»? Say yes or no. Yes counts for this conversation."
@@ -681,14 +775,27 @@ with each recording to the speech service. The same line stands above the field 
 text waits to be looked over. For Arabic, a browser is asked for the region of your device ("ar-LB"), else for that of
 Egypt; the phone does the same, and a speech service is only told that it is Arabic.
 
+**Automatic**, the first entry of that list, leaves the language to the speech service, so that you can speak German, Arabic or
+Turkish by turns. It is there only where a speech service listens: a browser and a phone hear in one language only. It is a
+choice like the others, and nobody gets it unasked.
+
+- The voice's own sentences, and a voice of the device, go on in the language you have just spoken. An answer goes to its end in
+  the one it was asked in, also after a "yes" in another one.
+- "Yes", "no", "apply it" and "cancel" count in the language that was heard, and "okay", "stop" and "undo" in each. A word of another
+  language that only looks like one of them does nothing: "süre" is Turkish for a while, and no "sure". When you speak a language that
+  the app doesn't, all of it is a question, but for an "undo".
+- Which language it was, the service says, else the text shows it. A word or two may leave that open: then it is the language of
+  before.
+
 #### Answers read aloud
 
 The button with the loudspeaker beside **Copy** reads an answer aloud, also an old one. While it reads, it is the button
 that stops it. One answer is read at a time. Escape, closing the chat, hiding the tab and signing out stop it as well.
 It needs no microphone and no HTTPS, so it is also there where nothing can be spoken; without a voice for the language
 it would read in, it isn't shown. That is the language chosen under "Listening in", or the one you use the app in while
-none is chosen there, whatever language the device has. In the voice chat, answers are read in the language that is
-listened in.
+none is chosen there, whatever language the device has; with **Automatic**, the one heard last. In the voice chat, answers are
+read in the language that is listened in. That is about a voice of the device: a speech service finds the language in the
+text by itself.
 
 Answers are read as plain sentences: without formatting signs or the numbers of sources, a table as "a table with 5
 rows", code as "some code", an address as "a link". Without a model that reads aloud, a voice of your device does it, in
@@ -711,15 +818,16 @@ today](DESKTOP.md#what-it-does-today).
 
 | | With a speech service | With the browser's recognition | With the device's, in the Android app |
 |---|---|---|---|
-| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language that is listened in. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. Whispmind only gets the text. |
+| What you say | The recording goes from the browser to your Whispmind server, and from there to the speech service, with the language that is listened in, unless that is **Automatic**, and the names and words that administrators typed for it. Whispmind keeps it in memory only, until the service has answered: it is never written to a file, the database or a log. | Goes to the browser, whose maker may process it on its own servers, as Chrome does with Google. Whispmind only gets the text. You are told so once, before the first use on a device. | Stays on the device where its own recognition has your language. Else it goes to the device's recognition service, often Google's, whose maker may process it on its own servers; you are told so once, before the first use. The names and words that administrators typed go along. Whispmind only gets the text. |
 | The answer read aloud | Its sentences go to the speech service if a model that reads aloud is set, and the sound comes back the same way. Else nothing leaves the device. | Nothing leaves the device, unless a service for reading aloud is set up. | Nothing leaves the device, unless a service for reading aloud is set up. |
 
 An administrator may have one service understand what you say and another one read aloud. The first then gets your
 recording and never the answers, the second the sentences to read and never your recording. The voice chat and the note
 behind the **i** button name both.
 
-The order is: the speech service, then the device's recognition in the Android app, then the browser's. The question
-itself, as text, then goes to the model as a typed one does.
+The order is: the speech service, then the device's recognition in the Android app, then the browser's. Where a speech service
+is set up, the other two only stand in for it (see [When no model answers](#when-no-model-answers)). The question itself, as text,
+then goes to the model as a typed one does.
 
 **Limits.** The rights are those of the chat, guests included. Each recording counts as one request of the day, besides
 the question it becomes, and so does each 4,000 characters read by the speech service. A long voice command is several
@@ -734,19 +842,102 @@ when nothing can read answers aloud on the device you are using, and which servi
 For administrators, in the plugin's settings. The service and the model that understands speech, and those that read
 aloud, can be changed apart from each other. A change holds from the moment it is saved.
 
-- **Show the service's models**, below the two fields for a model, asks the service for its list (`GET {address}/models`)
-  and offers the names to choose from. The list holds all its models, also those for other uses. Nothing is asked before
-  the press. Any other name can still be typed. A service without such a list isn't wrong for that; but if the try fails
-  too, check the address, which often ends in `/v1`.
-- **Try the speech service** has a sentence read aloud, gives that very sound to the service that understands speech, and
-  shows what was understood of it. Beside each step stand the model, the voice, the service and the time in seconds, from
-  the browser's question to the whole answer. Where no service reads aloud, say a sentence yourself; the browser gives the
-  microphone for that only over HTTPS or on the very computer. Where none understands speech, the sentence is only read.
-  A try ends a voice chat or a voice command under way, and closing the plugin's settings ends the try.
+- **Show the service's models**, below the two fields for a model, asks the service for its list (`GET
+  {address}/models`) and offers the names to add, one after the other. Below it stand those in the field, in the order
+  they are asked, each with a cross to take it out and, where the service names the voices of a model, a choice among
+  them; it goes into the field for the voice, at the place of that model. The list holds all models of the service, also
+  those for other uses; for OpenRouter only those for this use, with those that cost nothing first. Nothing is asked
+  before the press. Any other name can still be typed. A service without such a list isn't wrong for that; but if the
+  try fails too, check the address, which often ends in `/v1`.
+- **Try the speech service** has a sentence read aloud, gives that very sound to the service that understands speech,
+  and shows what was understood of it. Beside each step stand the model that answered, its voice, the service and the
+  time in seconds, from the browser's question to the whole answer. When it wasn't the first one, that is said. Where no
+  service reads aloud, say a sentence yourself; the browser gives the microphone for that only over HTTPS or on the very
+  computer. Where none understands speech, the sentence is only read. With **Automatic** chosen under it, the language that was
+  found stands below the text, or that it isn't sure. That choice is your own, for speaking on this device, and no setting for
+  everybody. A try ends a voice chat or a voice command under
+  way, and closing the plugin's settings ends the try.
 - To compare two services, try one, save the settings of the other and try again: the last five tries stay below the
   button until you leave the page. They are kept nowhere else.
 - Both use the settings as they are saved, so a key only goes to the address it was typed for. A try counts in the
   [limits](#talking-with-the-assistant) like any use of the voice, and when a step fails, the reason stands in its place.
+- Below a field stands which of its models failed within the last day, when, why, and when it is asked again. The same is in
+  the server's log, when it is news. Neither holds a word of what was said or read.
+
+#### Several models in turn
+
+A free model may be busy, or gone tomorrow. So the two settings for a model take up to five names, separated by commas. The
+first is the usual one. The next one is asked when a model refuses, is gone or overloaded, answers with something that isn't
+text or sound, breaks off, or doesn't begin in time, or sends its sound more slowly than it is spoken. An empty text is an
+answer: nothing was said. A second try is no second request of the person.
+
+| | Time to answer |
+|---|---|
+| Understanding, before the last model | 5 seconds, and 0.2 for each second of the recording |
+| Beginning to read, before the last model | 4 seconds, and 8 thousandths for each character |
+| The last model | 20 seconds more |
+| A model that is the only one | 60 seconds |
+
+- **A model that failed is left out** for as long as the service says, else for 30 seconds, then twice as long each time, up to
+  ten minutes; for ten minutes at once when the service doesn't have the model or its voice, or the account no credit. So the
+  next sentence doesn't wait for it. When all are left out, the one whose time is over soonest is asked all the same, unless
+  a limit is the reason.
+- **A limit that all free models share** (OpenRouter's, for names that end in `:free`) leaves out every one of them, for
+  understanding and for reading, until the time the service gives. One that costs something goes on.
+- **A key that is refused** ends the row at once, and so does a service that can't be reached. So does a recording that two
+  models refuse as such: then it is the recording, and no other one is sent it.
+- **An answer keeps its voice** as long as it can: once another model has read a piece of it, that one is asked first for the
+  rest.
+- **An answer is read in few pieces**, as each one is a request: a short one at first, so that the reading begins soon, then
+  longer ones of up to 1,000 characters, as long as there is something to play. An answer of 100 characters takes one or two, of 400
+  two or three and of 1,000 two to four: more where it is still being written while it is read.
+
+Sound is asked for as MP3. A model that makes only bare samples (PCM) is asked for those, and the browser gets them as a WAV
+file, which is larger: about 5 MB for a minute at 44,100 samples a second. A service that refuses to be told a format, or
+breaks on it, is told none. What a model takes is remembered until the settings change.
+
+#### When no model answers
+
+This holds with a single model, too. That the device has taken over is said once, in a line of the window.
+
+- **Reading:** a voice of the device goes on with the sentence that is missing, and reads the answer to its end. The next answers are
+  read by the device at once, until the time is over that the service names (else five minutes). A piece of text that the
+  service refuses as such is read by the device alone, and the service goes on after it.
+- **Understanding, for up to a minute:** what you said is kept in the browser and sent again as soon as the service takes it. The
+  window says in how many seconds. A press on the large button begins anew instead.
+- **Understanding, for longer:** the browser's or the device's recognition listens, where administrators allow it (**Use the
+  browser's or the device's speech recognition**) and it is there. The window says so, and in which language, as these hear in one
+  only. They take no recording, so you are asked to say the last thing once more. Before the browser's maker may hear you for the
+  first time, you are asked; if you decline, you aren't asked again until the page is loaded anew. The service listens again once
+  its time is over.
+- **Where nothing stands in**, the voice chat is paused and says why. What you said last is still there: **Send again** or
+  **Discard**. The same goes for a connection that breaks.
+
+#### An example: OpenRouter
+
+As of the end of 2026, [OpenRouter](https://openrouter.ai) has models that cost nothing for both uses. An account and a key are
+needed all the same.
+
+| Setting | Value |
+|---|---|
+| Speech service: address | `https://openrouter.ai/api/v1` |
+| Speech service: API key | the key of the account |
+| Speech service: model that understands speech | `fish-audio/transcribe-2-pro:free` |
+| Reading aloud: model | `heygen/heygen-voice-1-turbo:free, fish-audio/s2.1-pro-free:free, fish-audio/s3-pro:free` |
+| Reading aloud: voice | `nadine, <ID of a voice>, <ID of a voice>` |
+
+- HeyGen's voices are `nadine`, `tabitha`, `bram`, `gareth`, `noelle`, `meredith`, `sabrina`, `lucian`, `weston` and `vincent`.
+  Fish Audio's models take the ID of a voice from [fish.audio](https://fish.audio), 32 digits and letters. Without one (`-`),
+  they read each piece in another voice.
+- The free models share one limit, whatever they are used for, the chat's model included: 20 requests a minute, and a number a
+  day that depends on the account. An answer read aloud takes [one to four](#several-models-in-turn), each recording one. When the
+  limit is reached, [the device takes over](#when-no-model-answers). A model that costs a little at the end of the row goes on instead, such as
+  `openai/whisper-large-v3-turbo` for understanding.
+- What is said goes to OpenRouter, and from there to the provider of the model; so does the text of the answers that are read
+  aloud. Look up there what each of them does with it, before others use it.
+- All three voices find the language in the text by themselves. The model that understands speech does so with **Automatic** under
+  [Listening in](#talking-with-the-assistant).
+- A free model may be gone tomorrow, or cost something. Below the field stands when one fails.
 
 ### Limits of one answer, and of a person
 
@@ -760,12 +951,18 @@ One answer is bounded, so that neither a question nor a text that the assistant 
 | What all the lookups of an answer may bring | 40,000 characters; with Ollama or a model on your own network 16,000, what goes with the question included; less when the [context window](#how-much-context-a-model-of-your-own-has) that is set holds less |
 | What one lookup may bring | 14,000 characters for a search of your pages, 20,000 for a page or row, 10,000 for a database or for days, 8,000 for the help, 6,000 for each web page that a search reads, 8,000 for a web page read by itself. Of a page, row or web page read by itself, about 400 of these are the lines around its text |
 | Web searches | 4 |
+| Changes kept of one answer | [30](#many-changes-in-one-answer); with more than 5, or more than 20 rows, all of them wait for you |
 | Web pages read | 8, those that a search reads by itself included; a page counts once its site was asked for it |
 | The whole answer | the longest time for an answer of the settings: 300 seconds unless changed, more at a higher effort |
 
-When the AI service sends an empty reply, as services do now and then, the server asks once more by itself, once in an
-answer. That request comes on top of the number above, and counts as one of the day. If nothing comes then either, the chat
-says that the model gave no answer.
+When the AI service sends an empty reply, or the connection to it breaks before a word came, as happens now and then,
+the server asks once more by itself, once in an answer. That request comes on top of the number above, and counts as one
+of the day. If nothing comes then either, the chat says why. "Try again" is enough then: the assistant is told which
+question had no answer.
+
+A reply that only says that it looks something up ("Let me check your notes first") and asks for nothing would leave you
+waiting. The assistant is asked to go on, once in an answer, and this counts as one of the requests above. The words are
+shown as a passing note.
 
 When a bound is reached, the assistant is told to answer with what it has, and nothing more is looked up. What it asks
 for twice in one answer is looked up once, unless there was no time or room for it the first time, or it broke off.
@@ -931,18 +1128,24 @@ bad weather, and can it search the web?"), the section that fits each part best 
 features goes with every question. The model is told not to claim what neither the list nor the help says, and to say
 that the help doesn't tell rather than that Whispmind can't do something.
 
+The help is written in English, but the assistant names buttons, menus and settings as you see them: the app writes the
+name in the language of your interface behind each English one before the model reads the help. So a question in German
+about "apply at once" is answered with **Änderungen des Assistenten sofort übernehmen**, if you use the app in German.
+
 ## Conversations
 
 Conversations can be kept on the server, as records of the assistant plugin in the database (one record for each
 conversation and one for each message). Only the person who had a conversation can see it; administrators get no screen
 for them. A conversation is about a page or about everything.
 
-- A question and its answer are kept as soon as the answer ends, also when it is stopped or the service fails (the error
-  is kept as the answer and is not sent to the model again; of an answer that changed something and then broke off, the
-  model is told so).
-- The model gets the last 8 messages of the conversation with each new question, each cut to 1,500 characters (4 of
-  700 for Ollama or a model on your own network). A question is given all of these. When you ask for something to be done,
-  an answer that rests on the web or on another text from outside is given again only where your message may be about it,
+- A question and its answer are kept as soon as the answer ends, also when it is stopped or the service fails. The error
+  is kept as the answer, and isn't sent to the model again: it is told that no answer came to this question, or that the
+  answer broke off after what it had written or changed. A question that you ask again in the same words is given once.
+- The model gets the last 20 questions of the conversation and their answers with each new question, 12,000 characters at
+  most: the last four of each cut to 1,500 characters, those before them to 400 (the last two of 700 each for Ollama or a
+  model on your own network; ten questions where conversations aren't kept; less where a small
+  [context window](#how-much-context-a-model-of-your-own-has) is set). A question is given all of these. When you ask for
+  something to be done, an answer that rests on the web or on another text from outside is given again only where your message may be about it,
   such as "write that down", and what is changed after it waits for your press. In place of one that is left out, the
   model is told so.
 - An answer that waits for your yes or no to the web is kept as that: its card is there when the conversation is opened
@@ -970,9 +1173,10 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
   to be indexed. A question that you send can also lead to web searches and to web pages being read: only after your
   yes, which **Always** gives for the questions to come (see [Looking things up on the
   web](#looking-things-up-on-the-web)).
-- A question of the chat goes to the AI service with the last 8 messages of the conversation (1,500 characters each),
-  the date, the time and your time zone, the open page (its first 14,000 characters in a conversation about that page,
-  7,000 in one about everything; of a database, the counts over all its rows and the rows nearest in time), up to 60
+- A question of the chat goes to the AI service with the last 40 messages of the conversation (12,000 characters at most),
+  what became of the changes in it, by their titles and first lines (4,500 characters at most),
+  the date, the time and your time zone, the open page (14,000 characters in a conversation about that page, 7,000 in one
+  about everything: of a longer one its beginning and its end; of a database, the counts over all its rows and the rows nearest in time), up to 60
   rows (those due or happening from 14 days back to 60 days ahead, still to be done, or whose title fits your words;
   after a short message that goes on from the turn before, also those that fit your question before it and those that
   the last answer changed or made), and the names, columns and options of up to 8 databases and of the pages and spaces
@@ -1022,7 +1226,7 @@ When **Keep conversations** is off, nothing of a new conversation is kept on the
 - From the selection menu, only the selected passage is sent (30,000 characters at most), with the instruction of
   the entry chosen: not the rest of the page, its title or who wrote it. In a conversation about a page, the browser
   sends the page's title and text to the server with each question (its first 30,000 characters, the chat says when it
-  is cut). Of these the AI service is given the first 14,000, and more only when the assistant reads the page in full.
+  is cut). Of these the AI service is given 14,000, and more only when the assistant reads the page in full.
 - The menu and the panel say where the text goes: "The selected text is sent to Anthropic (claude-opus-5-5)", or "to the
   model at nas.local:11434" for a local one. In the chat, the note that says so is behind the **i** button beside the
   field once you have asked a question. It also says that what the assistant looks up is sent too, and names the search
@@ -1223,25 +1427,44 @@ Administrators also get `web` from `GET /info`: null without a web search servic
 English; null when all is well) and `reason`, the same as `{ code, detail }`: a code the app translates, such as
 `no_address`, `key`, `quota`, `unreachable` or `timeout`, and sometimes a `detail`, such as `HTTP 503`.
 
-For the voice, `GET /info` gives `voice`: `listen` (`service`, `browser`, or null when there is neither), `speak` (`service`
-or `device`), `host` (of the speech service that understands, else null), `speakHost` (of the one that reads aloud, only when
-that is another one), `seconds` (the longest turn) and, beside a service, `own: true` when the browser's or the device's
-recognition may be used as well (`browser` stands for both). Administrators also get `problem` when the speech service can't
-be used as it is set up (`bad_address`, `password_address`, `no_key`), `speakProblem` when the one with an address of its own
-for reading aloud can't (the same, or `no_model`), and `models`: `listen` and `speak`, the model set for each use (`""`: none),
-and `voice`, the one that reads; null where there is no service to ask. Two routes ask the speech services, with the limits
-above; without the service for it each answers 404 `not_enabled`:
+For the voice, `GET /info` gives `voice`: `listen` (`service`, `browser`, or null when there is neither), `speak`
+(`service` or `device`), `host` (of the speech service that understands, else null), `speakHost` (of the one that reads
+aloud, only when that is another one), `seconds` (the longest turn), `words` (the names and words that administrators
+typed, for the device's recognition, where that may be used) and, beside a service, `auto: true` (told no language, it
+finds out by itself which one is spoken) and `own: true` when the browser's or the device's recognition may be used as
+well (`browser` stands for both). Administrators also get `problem` when the speech service can't be used as it is set
+up (`bad_address`, `password_address`, `no_key`), `speakProblem` when the one with an address of its own for reading
+aloud can't (the same, or `no_model`), and `models`: `listen` and `speak`, the first model set for each use (`""`:
+none), and `voice`, the one that reads; null where there is no service to ask. `rows` has all of them, as `{ listen,
+speak }`, each `[{ model, voice?, failed? }]` in the order they are asked. `failed` is `{ at, why, status?, until?,
+over? }` when one failed within the last day: `why` is `key`, `quota`, `free_minute` or `free_day` (the limit all free
+models share), `limit`, `gone` (the service doesn't have the model), `voice` (nor its voice), `slow`, `down`, `away`
+(the service can't be reached), `odd` (an answer that isn't text or sound) or `refused`; `until` is when it is asked
+again, `over: true` that it has answered since (both times in milliseconds). Two routes ask the speech services, with
+the limits above; without the service for it each answers 404 `not_enabled`:
 
 - `POST /voice/text`, the recording itself as the body (`content-type: audio/webm`, `audio/ogg`, `audio/mp4` or
-  `audio/wav`) → `{ text }`, `""` when nothing was understood. The kind and the length are read from the recording.
-  `?lang=` says which language was spoken, as one of `en`, `fr`, `de`, `es`, `it`, `tr`, `ar` written exactly so;
-  anything else, and none, is the language of the account. Errors: 415 `bad_recording`, 413 `too_large`, 400 `too_long`.
-  It asks the service's `POST {address}/audio/transcriptions`.
-- `POST /voice/speech { text }` (1,000 characters at most) → the sound as it comes, as `application/octet-stream`. It asks
-  `POST {address}/audio/speech` of the service that reads aloud.
+  `audio/wav`) → `{ text, model, language? }`: `""` when nothing was understood, and the model that answered. Marks a
+  model writes into the text (`<|speaker:0|>`) are taken out. The kind and the length are read from the recording.
+  `?lang=` says which language was spoken, as one of `en`, `fr`, `de`, `es`, `it`, `tr`, `ar` written exactly so, or
+  `auto`: the model is told none, and `language` says which one it was, one of these or `other`; it is missing when that
+  isn't sure. It is what the service names (asked for as `verbose_json`), else what the text shows. Any other value of
+  `lang`, and none, is the language of the account. Errors: 415 `bad_recording`, 413 `too_large`, 400 `too_long`. It
+  asks the service's `POST {address}/audio/transcriptions`, with the names and words of the settings as `prompt`. When a
+  model answers that with 400 or 422, it is asked once more without what it names, else first without `verbose_json`, then
+  without the names and words; what it took the recording without is left out for it until the plugin restarts.
+- `POST /voice/speech { text, model? }` (1,000 characters at most) → the sound, as `application/octet-stream`, always of
+  a kind that browsers decode, with the model that read in the header `x-voice-model` (through `encodeURIComponent`).
+  Given back as `model` with the next piece of the same answer, that model is asked first. It asks `POST
+  {address}/audio/speech` of the service that reads aloud.
 
-`GET /voice/models?for=listen|speak`, for administrators only, → `{ models }`: the names in the service's `GET
-{address}/models`, in order. Empty when the service has no such list. It counts in no limit.
+When no model answers, the error (502) has `details.device: true`: the service can't do it now, and the browser goes on
+with what the device has. `details.retryAfter` (seconds) says when one of them may be asked again. Without `device`, it
+was this one recording or text that they refused.
+
+`GET /voice/models?for=listen|speak`, for administrators only, → `{ models, list, fits? }`: the names in the service's
+`GET {address}/models`, those that cost nothing first, and `list`, the same as `[{ name, free?, voices? }]`. `fits:
+true`: only models for this use (OpenRouter). Empty when the service has no such list. It counts in no limit.
 
 Conversations kept on the server have their own routes under `/api/plugins/assistant` (session only; plugin routes
 are not reachable with API tokens):
@@ -1324,7 +1547,8 @@ are not reachable with API tokens):
     asked for, and of which only what the search said was given, is among the `sources` and `results`, not among the
     `pages`. `code` says why a lookup gave nothing: `web_off`, `no_service`, `failed`, `nothing`, `limit`, `refused` or
     `unknown`.
-  - `changing { unsure? }`: the reply being read is writing changes; `changes` ends that. `unsure`: something like them
+  - `changing { unsure?, count? }`: the reply being read is writing changes; `changes` ends that. It comes again with
+    each further change of a list, from the second on: `count` is how many are written. `unsure`: something like them
     waits, is set or is so already, so the text before them may be taken back: the voice chat waits with it until then.
     `unsaid { text }`: it is taken back, as nothing came of these changes. `text` is what stands of the answer without it,
     and what is written afterwards goes on from there. `changes { answer, changes, note? }`:
@@ -1334,6 +1558,8 @@ are not reachable with API tokens):
     a `note`, when a later reply wrote changes that weren't made: the last one counts.
   - `undone` and `redone` (`answer`, `changes`, `left`), `stays` (the same, when nothing was undone because others had
     added to it), and `asks` (the answer is a question back).
+  - `speaksOf { changes: [{ answer, change }] }`: the answer has no changes and says that these of earlier answers wait. A
+    typed or spoken "apply" is about them; the message kept has them as `speaksOf`.
   - `consent { consent: { kind: "web", host, queries, pages, of } }`: the answer stops here and waits for the person.
     Only `timing` follows; before it, a `final` with an empty text takes back what was written. `queries` are the
     searches it wants to make, which would go to the search service at `host`; `pages` the hosts of the typed addresses
@@ -1788,23 +2014,82 @@ result, the lines around the texts included:
   writes something now ("I'll add it to your notes") and the message asks nothing: "the heating is cold", spoken as a
   note, would be lost without a word. When it writes none then either, the answer ends with the server's "Nothing was
   changed."
-- **What it couldn't use is counted.** An answer keeps at most 10 changes, the first ones that can be used. When the
-  model wrote more (a ref that isn't listed, values that fit no column, an eleventh change, changes in a later reply),
-  their number goes with the changes as a note, is kept with the answer and with its result (`leftOut`), and is said
-  again when the question is sent again under the same `askId`. The same change written twice counts once, also in a
-  later reply. Nothing of a change that was left out is repeated: the note is the server's sentence with a number. An
-  answer that is made again from its changes, as the server was stopped before it was kept, gets its note from that
-  number (`ai.noteOf` for a plugin).
-- **What waits already is left out.** The model is told of the new rows and changes of cells that wait under earlier answers
-  of the conversation, the newest 8, unless that would make this answer's changes wait for whose words they are. What it
-  writes again all the same is compared by the server when the changes are kept, with every open change of the
-  conversation that a press can still make (30 at most): one that was applied in part, refused or dismissed doesn't count.
-  A new page, a text for a page and a deletion are compared by all that they hold, and the model isn't told of them.
-  It is left out only where the new one would wait for a press, too: with changes made at once by now, "add them" adds
-  them. The titles are kept with the answer (`waiting` in its result) and named in its note. An answer of which nothing is
-  left keeps no changes, and ends with that sentence. The last 5 changes that were made, and weren't undone, are told as
-  well when the message isn't a question, so that they aren't written again. In a conversation that isn't kept, each answer notes the one before it
+- **What it couldn't use is counted.** An answer keeps at most 30 changes (`kept` of `AI_QUICK_LIMITS`), the first ones
+  that can be used. What the model wrote besides goes with them as a note of two numbers: what couldn't be used (a ref
+  that isn't listed, values that fit no column, changes in a later reply) and what was more than an answer keeps. Both
+  are kept with the answer and with its result (`leftOut` and `tooMany`), and said again when the question is sent again
+  under the same `askId`. The next message tells the model the same, for it to write only what is missing when it is
+  asked for the rest. The same change written twice counts once, also in a later reply. Nothing of a change that was
+  left out is repeated: the note is the server's sentence with a number. An answer that is made again from its changes,
+  as the server was stopped before it was kept, gets its note from that number (`ai.noteOf` for a plugin).
+- **A list that breaks off is kept as far as it came.** When a reply ends within its changes (at the length limit of the
+  service, by its time, or as the connection breaks), those whose objects are closed are read (`cutList` in
+  `ai-json.ts`) and kept (`broke` of a turn). All of them wait, whatever the settings say: `broke` is among their
+  `waits`, and in the result. The answer ends with the server's sentence, and is none that failed. Without a whole
+  change it ends with the error, as any reply does. A reply that the model declined, or that somebody stopped, keeps
+  nothing.
+- **What a reply claims is checked** (`ai-reply-words.ts`), by closed lists of ways to say it in the app's languages.
+  With the question, and again after a lookup that changes it, the model is told whether a change written now is made at
+  once or waits. Words that say that something is done are compared with what the server knows. With changes of this
+  answer that all wait, the server adds to a spoken answer that it isn't done yet. Without a change in the reply, they
+  may be true of an earlier answer: of a note, when a change that was made in this conversation holds all of its words
+  and numbers (one word more may be what is new); of a question, unless what it asks about is known to wait, or nothing was
+  made at all. Otherwise a note is asked for once more, as above, and the answer ends with what is true: how many
+  changes of earlier answers wait, or that nothing was changed. A yes to "did you note the cellar?" where no change has that
+  word is asked about once more, too: the model then says in which words it stands there, or that it doesn't. What is compared
+  is told to no model.
+- **Words that only announce a lookup** are no answer: the model is told once that nothing was looked up, and called
+  again. The second time the answer ends with the server's sentence that nothing came of it. For a spoken question the
+  model is told to write nothing before its lookups.
+- **The first hours of a day.** Between 0:00 and 4:59 in the person's time zone the model is told which day "tomorrow"
+  is, and the list of days ahead calls none so. A question that is answered later, on another day or once the night is
+  over, is told of with that.
+- **Names in the help** (`ai-help-names.ts`): behind each text in quotation marks, and each part of a path ("My account
+  › AI"), that is exactly an English text of the app stands the same text in the person's language. The few names that
+  the plugin itself shows are put there by the plugin.
+- **It knows what became of its changes.** The model is told of the changes under earlier answers of the conversation,
+  of all kinds, each by its titles or its first lines: those that wait (60 at most, 2,500 characters), each with a name
+  (C1), and the last 30 that were made and weren't undone (2,000 characters; 800 and 500 for a model on your own
+  network). These texts stand between the tags of the answer. Where one would make this answer's changes wait for whose
+  words it is, only the number is said, in the server's words. What is in the trash by now is told by its number too, if
+  this conversation moved it there. What routines suggest is no part of it.
+- **What waits already is left out.** What the model writes again all the same is compared by the server when the changes are
+  kept, with every open change of the conversation that a press can still make (60 at most): one that was applied in part, refused or
+  dismissed doesn't count. It is left out only where the new one would wait for a press, too: with changes made at once by now,
+  "add them" adds them. The titles are kept with the answer (`waiting` in its result) and named in its note. An answer of which nothing is
+  left keeps no changes, and ends with that sentence. In a conversation that isn't kept, each answer notes the one before it
   that had changes (`after`), and so they are found from the `lastAnswer` that the browser sends.
+- **A newer change closes the open one that it covers** (`covered` in `ai-quick.ts`), once it is made or waits itself. The older one gets the
+  status `dismissed`, and the result of its answer holds by which answer it was replaced (`replacedBy`: the id of the change and
+  that of the answer). Covered is what the new changes of one answer hold all of: the cells of a row by their columns, a new page
+  by its place and title (one that holds only a part of the older one's text covers nothing), a text by its lines (one without
+  a line, such as a heading, by itself), new rows by title and day, and by their time where both have one and the message
+  doesn't begin with a no. A row with `"again": true` covers none. For what the person wants
+  otherwise the model writes `"instead": "C1"` beside `tool`: that counts for a change of the same tool at the same place
+  that holds at least as many rows, cells or lines. A name that it wasn't given counts for nothing. An answer that was given something
+  from outside closes only what rests on such a text as well, and takes nothing out of the others: a stranger's words close no
+  suggestion of the person's own. Rows and lines of an open
+  change that are made without a press by a newer one are taken out of it (`takeOut`), and so are the cells that a newer one
+  writes, made or waiting: its revision is another one then.
+- **An answer without changes that says that something waits** names those changes (`speaksOf`), and the results of their
+  answers hold which these are and when that was (`spokenOf`). It names none where one of them holds more rows, lines or cells than were written
+  again: the person was told of these alone. By `byWords` these can be applied from then on although there is a newer answer
+  with changes, until the next one comes; "undo that" is about them once they were applied since, and about no other change of their answers.
+  The same goes for what came whole of a reply that broke off, which the answer after it names beside its own changes, and for
+  what still waits further up when a word applies the newest answer: the route gives it as `above`, and the app tells of it.
+- **The last places of the conversation can always be written to**, as long as the person may edit them: the last three pages
+  that its texts went to; the page it had made last, unless several were made at once; and the last three of the databases of its
+  rows and the pages its new pages are below. One line names them by their refs, the pages of the notes before the others, and
+  says which kind of list the first of these ends in. A page is offered as "(a page they noted in before)", without its title
+  and text, when it counts as from outside, or when others write in it and its title alone would make the change wait.
+- **Where a context window is set**, the longer a conversation goes on, the less it may take from the rest: its messages get a
+  sixteenth of a call (the last question and its answer always, cut if need be), the changes that wait a thirty-second, and
+  those that are made a forty-eighth. Where the titles of what is made would leave no room to look anything up, only their
+  number is said.
+- **A text for a page is fitted to it** (`ai-additions.ts`) before it is kept: to the list that the page ends in, without a heading that wasn't asked for
+  and without the lines that stand there or wait. These lines are kept with the answer (`stands` in its result) and named in its note, or in
+  the text of a spoken answer (`told`). `"again": true` beside `markdown` adds them all the same, and right after such an answer the
+  model is told which lines they were. With an open page that is longer than there is room for, the model gets its beginning and its end.
 - **A reminder that is set already is left out**: one that is open and still to come, with the same text (whatever the case
   and the accents) for the same minute, or a second one in the same answer. So is one that waits on an open card of the
   conversation. Their texts are kept with the answer (`set` in its result) and named in its note.
@@ -1861,6 +2146,7 @@ neither an API token nor a plugin can turn it on). It holds for what they ask fo
 cells of a row, a new page, and text at the end of a page. A change waits for a press all the same when
 
 - the answer changes more than 20 rows, or makes more than 5 changes;
+- the reply broke off while it wrote them (`broke`), so that more of them may be missing;
 - something goes to the trash, or a template is used;
 - a public link or a guest reaches the place;
 - somebody else would be told, or a routine would start that does more than tell the person or fill in cells of the same row.
@@ -1880,6 +2166,13 @@ person can read them, also once it is applied: for them alone, as a name is a te
 that nobody else can read what the change writes: the card then speaks only of what was read. All of it is looked at again
 right before each change is made, as writing an answer can take minutes, and once more in the transaction that writes it: if it
 has to wait after all, nothing is written and the change is open again. Runs of routines never make changes this way.
+
+A change that waits can be applied by a press, or [by a word](#apply-by-a-word) in the chat. The app knows the word, from a closed
+list of whole messages (`applyWords` in `voice-words.ts`), and never asks a model whether something was one. The server
+decides whether it is enough (`pressReasons` in `ai-proposals.ts`), by the same rules as above, asked again as things are and once
+more as it is written, with three differences: that the person is asked each time, or that there are many, doesn't count; a
+space where others read counts also when it is trusted; and a value that would be replaced takes a press. The route refuses
+what the server or a plugin asks for in somebody's name.
 
 **Who can read what a change writes** (`ai-waits.ts`) is a second bar beside whose words were read, and doesn't rest on them: a
 text that is written to have a private note copied has a writer who means to read the copy. It goes by the function that says
@@ -1928,11 +2221,12 @@ could, not by guessing at authors:
 - **Texts from outside (`outside`) are given in the first call only when the message is about them**, whether it asks or orders,
   and whether changes are made at once or not. It is when it
   - names their database (of a request, only the rows that fit it as well), or links to the page;
-  - holds the whole title of the row or page, or nearly all of its words: one word that both have isn't enough;
+  - holds the whole title of the row or page, or nearly all of its words: one word that both have isn't enough, and for a
+    note, all words of a title of up to three count;
   - asks about a day, about reminders, or for what is ahead ("what is coming up?"), and by "when", about the rows that fit it;
   - is about the open page: the question was asked about that page, is asked while it is open, or says "here" or "this page".
 
-  A request whose changes are made at once is given less, as each such text makes them wait:
+  A request whose changes are made at once, or by a word as it was spoken, is given less, as each such text makes them wait:
   - no row or page for a title of a single word, nor any row of a calendar or a form;
   - where it names a database of the person's own, no other one for a word of its name, and no row or page elsewhere for its title;
   - not the open page for the word "here", for its title, or because the last answer wrote to it: it can be written to unread (below), but
@@ -2064,9 +2358,9 @@ earlier version worked out in steps, which never wrote anything itself.
 | `trash_row` | A row or a page moved to the trash (never a database). It isn't a tool of the MCP server. |
 
 - The list is closed: no suggestion can share, delete for good or administer anything, whatever is stored.
-- An answer keeps at most 10 changes, the first ones that can be used. What was left out is said: under the answer for
-  whole changes, and with a change for rows past the 20th or without a value that fits, and for the columns whose
-  values don't fit.
+- An answer worked out in steps keeps at most 10 changes, and one of the chat 30, the first ones that can be used. What
+  was left out is said: under the answer for whole changes, and with a change for rows past the 20th or without a value
+  that fits, and for the columns whose values don't fit.
 - Templates, and the pages, rows and databases in them, are not suggested as places for changes. A question about a page
   in a template may still lead to changes of what is in that template.
 - Each suggestion names the page, row (with its database), database or space it goes to. A row also has its date
@@ -2124,10 +2418,10 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `GET /api/ai/runs/:id` | the owner | A run with its steps, its answer and the changes it suggests, also while `aiRuns` is off (`runsOn` is then false, and the suggestions can only be read). Each suggestion has `place` (the page, row, database or space it goes to, by name, a row with its `date` when it has one; null when that is gone or out of the owner's reach), `leftOut` (`rows` and `columns` that aren't in it, or null) and `added` (rows added before one was refused). Reading a finished run marks it seen. |
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
-| `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `problem` (why it can't be applied as things are, or null) and `revision`. |
+| `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `byWord` (`true` when a word in the chat is enough to apply it), `problem` (why it can't be applied as things are, or null) and `revision`. |
 | `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
-| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. |
+| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. With `byWords: true`, the person said or typed it and pressed nothing: only what [a word is enough for](#apply-by-a-word) is applied, of the newest answer of the conversation that has changes or of what an answer after it says waits, and `press` of the others in `left` says why they take a press: a reason as in `waits`, or `replaces`. `above` then holds what still waits under the answers before it, as `[{ answer, change }]`: it counts as named from then on. |
 | `POST /api/ai/runs/:id/dismiss` | the owner, in the app | Dismisses several: `{ ids }`. Answers `{ changes }`. |
 | `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (taken back for good: nothing is left to make again, or its time is over) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
 | `POST /api/ai/runs/:id/proposals/:pid/trash` | the owner, in the app | Moves pages or rows to the trash that an undo left, all the same. Body: `{ pages: [{ id, revision }] }`, as `stays` gave them. |

@@ -384,6 +384,10 @@ body {
 .whispmind-content > * + * {
   @apply mt-2;
 }
+/* Notes that the assistant adds one after the other are a list each, and one to the eye: no wider apart than the items of one. */
+.whispmind-content > :is(ul:not([data-type="taskList"]) + ul:not([data-type="taskList"]), ul[data-type="taskList"] + ul[data-type="taskList"], ol + ol) {
+  margin-top: 0;
+}
 .whispmind-content h1 {
   @apply mt-8 text-3xl font-bold;
 }

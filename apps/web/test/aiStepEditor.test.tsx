@@ -115,7 +115,7 @@ describe("the editor of an AI step", () => {
     expect(fields).toContain(shown("automation.aiAddField"));
     const rows = render({ ...newAiStep(true), output: { kind: "rows", databaseId: "db1", max: 4, values: {} } });
     expect(rows).toContain('data-own-values="db1"');
-    expect(rows).toContain(shown("automation.aiRowsHint"));
+    expect(rows.replace(/<[^>]*>/g, "")).toContain(shown("automation.aiRowsHint"));
   });
 
   it("is in the steps of an automation, and stays first", () => {

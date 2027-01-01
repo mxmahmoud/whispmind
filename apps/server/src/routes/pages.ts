@@ -29,7 +29,7 @@ import { z } from "zod";
 import { hashToken, newToken } from "../auth/tokens.js";
 import { guestsAllowed, guestsOff, invitationUsable, isGuest } from "../guests.js";
 import { INVITATION_TTL_MS } from "./admin.js";
-import { isExpired, protectionInfo, protectionUpdate } from "../public-access.js";
+import { protectionInfo, protectionUpdate } from "../public-access.js";
 import { siteInfo } from "../sites.js";
 import { getInstanceSettings } from "../settings.js";
 import { attachments, effectivePagePermissions, groups, invitations, pageGroupPermissions, pagePermissions, pages, publicLinks, users } from "../db/schema.js";
@@ -40,6 +40,7 @@ import {
   getChain,
   getWorkspaceRole,
   inCircle,
+  isPublic,
   isTrashed,
   linkReaches,
   memberWorkspaceIds,
@@ -55,8 +56,9 @@ import { assertBlankPage, copyTree, copyTreeCounted } from "../templates.js";
 import { oneCallAtATime } from "../image-import.js";
 import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
 import { deleteForGood, restoreFromTrash, unlinkDeleted } from "../trash.js";
-import { syncReminders } from "../reminders.js";
+import { limitRemindersIn, syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
+import { openThreads } from "./comments.js";
 import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from "../history.js";
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
 import { currentTokenScope } from "../api-tokens.js";
@@ -107,7 +109,10 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     }
     // Content given at once (API): Markdown or editor JSON. Read before the page is made: refused, it leaves none.
     const body = contentInput(req.body, user.id, true);
-    if (body) checkButtons(db, user.id, buttonsIn(body), { databaseId: null });
+    if (body) {
+      checkButtons(db, user.id, buttonsIn(body), { databaseId: null });
+      limitRemindersIn(db, user.id, body.content);
+    }
     const page = db.transaction((tx) => {
       const made = tx
         .insert(pages)
@@ -194,12 +199,16 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const next = doc.content ?? [];
     const sent = (content as { content?: unknown } | undefined)?.content;
     let done: Rewrite = { splices: [], length: 0, hidden: [] };
+    let counted = false;
     await rewritePage(page.id, user.id, (current) => {
       if (expectedRevision && expectedRevision !== contentRevision(current)) throw conflict("Page content changed; read it again.");
       const blocks = current.content ?? [];
       if (keeps) done = rewriteBlocks({ db, userId: user.id, appUrl: app.config.appUrl }, blocks, doc, confirmLoss);
       else if (markdown === undefined) done = rewriteFromJson(blocks, Array.isArray(sent) ? (sent as ProseMirrorNode[]) : [], next);
       else done = { splices: [{ from: 0, to: blocks.length, nodes: next }], length: next.length, hidden: [] };
+      // Once, though it is asked twice of a page that somebody has open.
+      if (!counted) limitRemindersIn(db, user.id, done.splices.flatMap(({ nodes }) => nodes), done.splices.flatMap(({ from, to }) => blocks.slice(from, to)));
+      counted = true;
       if (done.splices.length) recordSnapshot(db, page.id, { content: current, force: true });
       return done.splices;
     });
@@ -218,6 +227,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
     checkPageButtons(user.id, page, doc);
+    limitRemindersIn(db, user.id, doc.content);
     const { beforeBlankLine } = parseBody(contentBody, req.body ?? {});
     const check = writeCheck(req.headers);
     const added = withOwnButtonIds(doc.content ?? [], readContent(app.collab, db, page.id));
@@ -403,7 +413,8 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     return { result: done.kind === "replace" ? "replaced" : "inserted" };
   });
 
-  app.get<{ Params: { id: string }; Querystring: { visit?: string } }>("/:id", async (req) => {
+  // With `backlinks=true`, also the pages that link to it, as GET /:id/backlinks gives them.
+  app.get<{ Params: { id: string }; Querystring: { visit?: string; backlinks?: string; comments?: string } }>("/:id", async (req) => {
     const user = requireUser(req);
     const { page, chain, role } = requirePageRole(db, user.id, req.params.id, "viewer", { shownTo: req });
     const isMember = getWorkspaceRole(db, user.id, page.workspaceId) !== null;
@@ -432,7 +443,14 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     // it may do, or is read again after a change by somebody else.
     if (!req.tokenScope && req.query.visit !== "false" && !req.headers[READ_AGAIN_HEADER]) recordVisit(db, user.id, page.id);
     const journal = db.select({ id: users.journalPageId }).from(users).where(eq(users.id, user.id)).get()?.id === page.id;
-    return { page: toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal) };
+    return {
+      page: {
+        ...toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal),
+        ...(isPublic(db, chain) ? { public: true } : {}),
+        ...(req.query.backlinks === "true" ? { backlinks: listBacklinks(db, user.id, page.id) } : {}),
+        ...(req.query.comments === "true" ? { openComments: openThreads(db, page.id) } : {}),
+      },
+    };
   });
 
   app.patch<{ Params: { id: string } }>("/:id", async (req) => {
@@ -550,10 +568,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       if (input.parentId && !hasLinkLine(app.collab, db, input.parentId, page.id)) await linkChildPage(app.collab, db, input.parentId, page);
     }
     // Under a page with a public link it is public itself, which whoever moves it may not know.
-    const above = getChain(db, page.id);
-    const links = db.select().from(publicLinks).where(inArray(publicLinks.pageId, above.map((c) => c.id))).all();
-    const isPublic = links.some((link) => !isExpired(link) && linkReaches(db, link, page.id, above));
-    return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0, ...(isPublic ? { public: true } : {}) };
+    return { page: toSummary(getPageMeta(db, page.id)!), moved: crossing ? ids.length : 0, ...(isPublic(db, getChain(db, page.id)) ? { public: true } : {}) };
   });
 
   /** Moves a page (and its subpages) to the trash; the caller has checked that this person may. */

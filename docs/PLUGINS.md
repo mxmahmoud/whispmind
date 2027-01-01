@@ -91,6 +91,15 @@ my_plugin/
   brings a new one: a key is never sent to an address it wasn't typed for. The settings form says so before saving.
   Each key named must be another setting of the plugin, not a password. Name every setting that can decide where the
   secret goes, also those that only do in some cases (an address used when another one is empty, for instance).
+- `help` (up to 500 characters): what the setting does. It is shown whole, unless the setting has a `notice`.
+- `notice` (up to 300 characters, optional): what an administrator must not overlook: what goes to another service, what it
+  costs, who can see it, what can't be undone. It always stays in sight. Of a `help` longer than 140 characters, the settings
+  form then shows only the first sentence, and the rest behind the help sign (ⓘ) after the label, with its web addresses as
+  links. So let the first sentence say what the setting is. Nothing to point out: `"notice": ""`. It came with version 6.6.0:
+  an older server ignores it and shows `help` alone.
+- `section` (up to 60 characters, optional): a heading the settings form shows above this setting, for it and those after it,
+  up to the next one with a `section`. For a plugin with many settings: what is needed first stands first, and what most
+  people never change last. It came with version 6.6.0: an older server ignores it.
 - `guests`: `true` lets guests (people invited from outside on a page) call the plugin's routes. Without it, Whispmind
   refuses them (`403`, `guest_forbidden`) every route that isn't `{ public: true }`. With it, the plugin's own checks
   still decide (`pages.role`, `user.role === "guest"`, a setting…). Either way, guests load the list of plugins, their
@@ -101,8 +110,8 @@ my_plugin/
 
 ### Translations
 
-Every text of the manifest (`name`, `description`, block `title`, `description` and `keywords`, setting `label`,
-`help` and option `label`) can be a plain string or one string per language:
+Every text of the manifest (`name`, `description`, block `title`, `description` and `keywords`, setting `section`, `label`,
+`help`, `notice` and option `label`) can be a plain string or one string per language:
 
 ```json
 { "name": { "en": "My plugin", "fr": "Mon plugin" } }
@@ -195,7 +204,7 @@ What `activate` receives:
 | `net.request(url, options)` | an http(s) request to an address **a user typed** (a link to preview, a webhook): it refuses the server's own network and throws, unless `allowPrivate: true`. Options: `method` (`GET` by default, `POST`, `PUT`, `DELETE`, or a WebDAV method such as `PROPFIND`), `headers`, `body`, `timeoutMs`, `maxRedirects` (0 by default, each hop is checked), `maxBytes` (how much of the answer is read, 0 by default), `stream` (hands the answer over as it arrives, in `stream`, instead of reading it; `timeoutMs` then counts until the headers, and `idleMs` of silence ends it, 60 s by default), `signal` (an `AbortSignal`: aborted, it ends the request at any time, with an error). Resolves with `{ status, ok, url, headers, body, stream }` (`body` is a Buffer). Use it instead of `fetch` for such addresses. |
 | `net.isPrivateAddress(ip)` | whether an IP address is local (loopback, private ranges, link-local, IPv4 inside IPv6…) |
 | `binary(data, contentType)` | return it from a route to send a file instead of JSON. PNG, JPEG, GIF, WebP and AVIF images are shown in the browser; anything else is downloaded. |
-| `stream(data, contentType)` | return it from a route to send text as it is written (a model's answer): `data` is a stream or an async generator of strings, `contentType` is `text/plain; charset=utf-8` by default. Each chunk reaches the browser at once; when the browser goes away, the stream is destroyed (a generator's `finally` runs), also when it had left before the route returned it. Read it in the browser with `whispmind.fetch`. |
+| `stream(data, contentType, headers)` | return it from a route to send text as it is written (a model's answer): `data` is a stream or an async generator of strings, `contentType` is `text/plain; charset=utf-8` by default. Each chunk reaches the browser at once; when the browser goes away, the stream is destroyed (a generator's `finally` runs), also when it had left before the route returned it. `headers` are sent with it, those whose names begin with `x-`. Read it in the browser with `whispmind.fetch`. |
 | `markdown(text)` | page blocks, as the editor keeps them, from Markdown (headings, lists, to-dos, quotes, code, tables, links): to put text written elsewhere in a page. |
 
 A plugin must never send a user data they couldn't see themselves.
@@ -214,8 +223,12 @@ const turn = await whispmind.ai.quick(user.id, { question, history, askId, v: 2,
 let end = turn.said; // "undo that" needs no model
 while (!end) {
   const reader = turn.reader(); // one for each reply
-  for await (const piece of callTheModel(turn.system, turn.messages)) send(reader.push(piece));
+  const whole = await callTheModel(turn.system, turn.messages, (piece) => send(reader.push(piece)));
   send(reader.end().text);
+  if (!whole) { // it broke off: were changes written to their end?
+    if (await turn.broke(sendEvent)) end = await turn.finish();
+    break;
+  }
   const { step, kept } = await turn.next(sendEvent, signal);
   keep(kept); // before anything else: a change may be made already
   if (step === "again") continue;
@@ -261,11 +274,18 @@ while (!end) {
   until `next` has come back. `signal` stops the lookups when the person leaves; the answer is
   then over. `note` is the text of this reply when none of it was sent to the person yet: if the reply looks something
   up, that text is a passing note (`tools.note`) and not a part of the answer.
+- **`broke(emit)`** is for a reply that ended before its end, as it was too long, say: it keeps the changes that were
+  written to their end, all of them to wait for a press, hands `emit` the `changes` event and resolves with `true`.
+  `finish` then ends the answer, with a sentence of the server's on that. With `false` there was nothing to keep, and
+  the answer failed. While a reply is read, `reader.written()` says how many of its changes are written. Both came with
+  version 6.6.0.
 - **`kept`** is what the conversation must keep of the answer, whatever happens next: the id of its changes
-  (`answer`), its `sources`, what it looked up (`activity`), `web: true` once anything of the web was read, and what it
-  read that isn't the person's own (`outside`, `others`). Copy it after every `next`: an answer that fails or is left
-  later may have changed something by then. Give `web`, `outside` and `others` back with the answer in the `history` of
-  later questions: what is changed after an answer that read the web waits to be confirmed.
+  (`answer`), or those of earlier answers that it only says wait (`speaksOf`, for `ui.ai.useByWord`), its `sources`,
+  what it looked up (`activity`), `web: true` once anything of the web was read, and what it read that isn't the
+  person's own (`outside`, `others`). Copy it after every `next`: an answer that fails or is left later may have
+  changed something by then. `given` of what `ai.quick` resolves with holds the last two before the first reply, for
+  an answer that is stopped in it. Give `web`, `outside` and `others` back with the answer in the `history` of later
+  questions: what is changed after an answer that read the web waits to be confirmed.
 - **`finish()`** resolves with `text` (a sentence of the server's that ends the answer, mostly empty), the `events` that
   were not handed to `emit` (`sources`, `undone`, `asks`, `timing`, and `final` with the whole text when the core took
   something out of it: a link to an address that is neither a source nor the person's own, an image, a number that
@@ -573,6 +593,10 @@ dark themes included):
     or said. It never stands for "always", which takes a press.
   - `plainConsent(message)`: whether a message is a yes or a no and nothing more. Where `consentWords` says `"yes"` and
     this is false, as in those versions, hand the person's words on with their yes (`said` of `whispmind.ai.quick`).
+  - `useByWord(messages)`, a hook for the text field of such a chat (`messages`: `{ role, pending, answer, changes, speaksOf }`, the newest
+    last): `takes(words)` says whether what is typed applies what the newest answer suggests ("apply all"), `apply()` does it
+    where a word is enough, and `note` says what stayed open and why, until that is decided. No model is asked. The voice chat
+    does the same with what is said, by itself.
   - `EffortPicker`, and `voice`: the voice chat, the voice command and reading aloud.
   - `RunCard`, `{ runId, onRetry, actions, onWorking }`: the steps of an AI run (work done in steps on the server,
     started with `whispmind.ai.runs.start` on the plugin's server side), then its answer, sources, notices and suggested
@@ -596,7 +620,7 @@ asked while an alert is on screen opens once the alert is closed.
 
 Pieces are added over time: a plugin that is also meant for older versions of Whispmind asks first whether one is there
 (`whispmind.ui.focusOnOpen?.()`). `ui.focusOnOpen` and `ui.keepEditorUnfocused` came with version 6.3.4,
-`ui.ai.consentWords`, `ui.ai.plainConsent` and the `asking` of `ChangeCards` with 6.3.6.
+`ui.ai.consentWords`, `ui.ai.plainConsent` and the `asking` of `ChangeCards` with 6.3.6, `ui.ai.useByWord` with 6.6.0.
 
 The **Nextcloud** plugin uses the first three: [`apps/server/plugins/nextcloud`](../apps/server/plugins/nextcloud). The
 **CalDAV calendar** plugin asks with `ui.confirm` before disconnecting: [`apps/server/plugins/caldav`](../apps/server/plugins/caldav).

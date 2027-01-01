@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq, sql } from "drizzle-orm";
-import { CUSTOM_REMINDERS_MAX, tIn, type AiCellEffect, type AiProposalPreview, type AiRunProposalView, type AuditEvent, type DatabaseProperty, type PageVersion } from "@whispmind/shared";
+import { CUSTOM_REMINDERS_MAX, tIn, type AiCellEffect, type AiChangeLeft, type AiProposalPreview, type AiRunProposalView, type AuditEvent, type DatabaseProperty, type PageVersion } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { applyChange, currentChange, failInterrupted, proposalCheck, proposalTools } from "../src/ai-proposals.js";
 import type { AiCompleteRequest, AiProvider } from "../src/ai-types.js";
@@ -48,8 +48,8 @@ type Suggested = { id: string; runId: string; url: string };
 function suggestAll(changes: [tool: string, args: Record<string, unknown>][], result: (ids: string[]) => object = () => ({}), userId = borisId): { runId: string; ids: string[] } {
   const runId = randomUUID();
   const ids = changes.map(() => randomUUID());
-  app.db.insert(aiRuns).values({ id: runId, userId, origin: "chat", originId: `chat-${runId}`, recipe: "quick", input: {}, status: "done", result: { sources: [], notices: [], web: false, outside: false, ...result(ids) } }).run();
-  app.db.insert(aiRunProposals).values(changes.map(([tool, args], seq) => ({ id: ids[seq]!, runId, seq, tool, targetId: (args.rowId ?? args.pageId ?? args.databaseId ?? args.spaceId) as string, arguments: args, summary: "" }))).run();
+  app.db.insert(aiRuns).values({ id: runId, userId, origin: "chat", originId: `chat-${runId}`, recipe: "quick", input: {}, status: "done", result: { sources: [], notices: [], web: false, outside: false, others: [], ...result(ids) } }).run();
+  app.db.insert(aiRunProposals).values(changes.map(([tool, args], seq) => ({ id: ids[seq]!, runId, seq, tool, targetId: (args.rowId ?? args.pageId ?? args.databaseId ?? args.parentId ?? args.spaceId) as string, arguments: args, summary: "" }))).run();
   return { runId, ids };
 }
 /** A finished run of this person with one suggestion, as the engine stores them; gives its address. */
@@ -751,6 +751,33 @@ describe("several suggestions at one press", () => {
     expect((await changesOf(runId, alice))[0]!.proposal).not.toHaveProperty("along");
   });
 
+  it("count as done what went to the trash with a page above it, until that page is back", async () => {
+    const hotel = await boris.createPage(team, "Hotel");
+    const rooms = await boris.createPage(team, "Rooms", hotel);
+    const { runId, ids } = suggestAll([["trash_row", { pageId: hotel }], ["trash_row", { pageId: rooms }]]);
+    const [first, second] = await changesOf(runId);
+    expect(second!.proposal.along).toEqual({ pages: 0, above: [hotel] });
+    expect((await boris.post(`/api/ai/runs/${runId}/proposals/${ids[0]}/apply`, { revision: first!.revision })).json().proposal.status).toBe("applied");
+    const went = async () => (await changesOf(runId))[1]!.proposal;
+    expect(await went()).toMatchObject({ status: "applied", waits: [], undo: null, along: { pages: 0, above: [hotel], went: "Hotel" } });
+    // From a screen that still showed it as open, alone or with others: it is there, and nothing went wrong.
+    const alone = await boris.post(`/api/ai/runs/${runId}/proposals/${ids[1]}/apply`, { revision: second!.revision });
+    expect([alone.statusCode, alone.json().proposal.status]).toEqual([200, "applied"]);
+    expect((await press(runId, [{ id: ids[1]!, revision: second!.revision }])).json().left).toEqual([]);
+    // Taken back, that page brings it along, and it waits again.
+    expect((await boris.post(`/api/ai/runs/${runId}/proposals/${ids[0]}/undo`)).statusCode).toBe(200);
+    expect(await went()).toMatchObject({ status: "open", along: { pages: 0, above: [hotel] } });
+    expect((await went()).along).not.toHaveProperty("went");
+
+    // Of a page above it that they can't read, they learn nothing: it is gone.
+    await share(rooms, "editor");
+    const hers = suggestAll([["trash_row", { pageId: rooms }]], undefined, aliceId);
+    await boris.delete(`/api/pages/${hotel}`);
+    const [seen] = await changesOf(hers.runId, alice);
+    expect([seen!.proposal.status, seen!.problem]).toEqual(["open", fr("error.aiProposalGone")]);
+    expect(seen!.proposal.along).toEqual({ pages: 0, above: [] });
+  });
+
   it("are dismissed together, but for those that are decided", async () => {
     const { runId, ids } = suggestAll([1, 2, 3, 4].map((n) => ["create_page", { spaceId: team, title: `Room ${n}` }]));
     await boris.post(`/api/ai/runs/${runId}/proposals/${ids[0]}/apply`);
@@ -835,11 +862,134 @@ describe("several suggestions at one press", () => {
     const [theirs] = (await changesOf(other.runId)).map((c) => ({ id: c.proposal.id, revision: c.revision }));
     expect(code(await press(runId, [...proposals, theirs!]))).toEqual([404, "not_found"]);
     expect(code(await boris.post(`/api/ai/runs/${runId}/dismiss`, { ids: [...ids, theirs!.id] }))).toEqual([404, "not_found"]);
-    for (const body of [{}, { proposals: [] }, { proposals: [{ id: ids[0] }] }, { proposals, byWords: true }]) expect(code(await boris.post(`/api/ai/runs/${runId}/apply`, body))).toEqual([400, "invalid_input"]);
+    for (const body of [{}, { proposals: [] }, { proposals: [{ id: ids[0] }] }, { proposals, byWords: false }, { proposals, all: true }]) expect(code(await boris.post(`/api/ai/runs/${runId}/apply`, body))).toEqual([400, "invalid_input"]);
     await settings({ aiRuns: false });
     for (const [url, payload] of routes) expect(code(await boris.post(url, payload))).toEqual([404, "ai_runs_off"]);
     expect((await changesOf(runId)).map((c) => c.proposal.status)).toEqual(["open", "open"]);
     expect(titlesNow()).toEqual([]);
+  });
+});
+
+describe("suggestions that a word applies", () => {
+  const changesOf = async (runId: string) => (await boris.get(`/api/ai/runs/${runId}/changes`)).json().changes as AiProposalPreview[];
+  /** Said or typed in the chat, about what is on the screen. */
+  const say = async (runId: string) =>
+    boris.post(`/api/ai/runs/${runId}/apply`, { proposals: (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision })), byWords: true });
+  /** What came of it: of each its status, and why it takes a press. The preview has said the same before. */
+  const said = async (runId: string) => {
+    const before = await changesOf(runId);
+    const res = await say(runId);
+    expect(res.statusCode, res.body).toBe(200);
+    const { changes, left } = res.json() as { changes: AiProposalPreview[]; left: AiChangeLeft[] };
+    for (const [i, c] of changes.entries()) if (!c.problem || before[i]!.byWord) expect([c.proposal.tool, !!before[i]!.byWord]).toEqual([c.proposal.tool, c.proposal.status === "applied"]);
+    for (const one of left) expect(one.reason).toBeTruthy();
+    return changes.map((c) => (c.proposal.status === "open" ? (left.find((one) => one.id === c.proposal.id)?.press ?? "open") : c.proposal.status));
+  };
+  const page = (title: string, more: object = {}): [string, Record<string, unknown>] => ["create_page", { spaceId: space, title, ...more }];
+
+  it("are plain additions that nobody else reads, and that only the setting or their number holds back", async () => {
+    const notes = await boris.createPage(space, "Notes");
+    const tasks = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Tasks" })).json().database as { id: string; properties: DatabaseProperty[] };
+    const title = tasks.properties.find((p) => p.type === "title")!.id;
+    const note = (await boris.post(`/api/databases/${tasks.id}/properties`, { name: "Note", type: "text" })).json().property.id as string;
+    const row = await newRow(tasks.id, { [title]: "Dig" });
+    const changes: Parameters<typeof suggestAll>[0] = [
+      ...[1, 2, 3, 4, 5, 6].map((n) => page(`Room ${n}`)),
+      ["append_to_page", { pageId: notes, markdown: "- Salt is low" }],
+      ["add_database_row", { databaseId: tasks.id, rows: [{ values: { [title]: "Water" } }] }],
+      // An empty cell loses nothing.
+      ["update_database_row", { databaseId: tasks.id, rowId: row, values: { [note]: "Soon" } }],
+    ];
+    const { runId } = suggestAll(changes, (ids) => ({ others: [], waits: Object.fromEntries(ids.map((id) => [id, ["off", "many"]])) }));
+    expect(await said(runId)).toEqual(changes.map(() => "applied"));
+    expect((await contentOf(notes)).markdown).toContain("Salt is low");
+    // Undone like any other.
+    expect(((await boris.post(`/api/ai/runs/${runId}/undo`)).json().changes as AiProposalPreview[]).map((c) => c.proposal.undo)).toEqual(changes.map(() => "undone"));
+  });
+
+  it("are none that take something away, that others read or wrote for, or that rest on something from outside", async () => {
+    const tasks = (await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Tasks" })).json().database as { id: string; properties: DatabaseProperty[] };
+    const title = tasks.properties.find((p) => p.type === "title")!.id;
+    const row = await newRow(tasks.id, { [title]: "Dig" });
+    const old = await boris.createPage(space, "Old list");
+    const linked = await boris.createPage(space, "Open to all");
+    expect((await boris.put(`/api/pages/${linked}/public-link`, {})).statusCode).toBe(200);
+    // By themselves, one after the other: the last ones stay, and the first one is made all the same.
+    const mixed = suggestAll([page("Room 1"), ["trash_row", { pageId: old }], ["use_template", { templateId: "builtin:hub", spaceId: space }], ["update_database_row", { databaseId: tasks.id, rowId: row, values: { [title]: "Rake" } }], page("Twice"), page("Seen by all", { parentId: linked })], (ids) => ({
+      waits: { [ids[4]!]: ["there"] },
+    }));
+    expect(await said(mixed.runId)).toEqual(["applied", ["trash"], ["template"], ["replaces"], ["there"], ["shared"]]);
+    expect((await rowsOf(tasks.id))[0]!.title).toBe("Dig");
+
+    // In a space that somebody else is in, trusted or not.
+    await boris.put(`/api/workspaces/${team}/members`, { userId: aliceId, role: "viewer" });
+    const shown = (result: object = {}) => suggestAll([["create_page", { spaceId: team, title: "Beds" }]], () => result);
+    expect(await said(shown().runId)).toEqual([["untrusted"]]);
+    expect((await boris.put(`/api/ai/spaces/${team}`, { trusted: true })).statusCode).toBe(200);
+    expect(await said(shown().runId)).toEqual([["untrusted"]]);
+    // What was read for it: of others in a space that is trusted by now, and in one that isn't; from outside, and on the web.
+    const rests = async (result: object) => said(suggestAll([page("Beds")], () => result).runId);
+    expect(await rests({ others: [team] })).toEqual(["applied"]);
+    await boris.put(`/api/ai/spaces/${team}`, { trusted: false });
+    expect(await rests({ others: [team] })).toEqual([["untrusted"]]);
+    expect(await rests({ outside: true })).toEqual([["outside"]]);
+    expect(await rests({ web: true })).toEqual([["outside"]]);
+    // Work in steps doesn't say what it was given.
+    expect(await rests({ outside: undefined })).toEqual([["outside"]]);
+    // Nor does an answer from before version 6.4.0 say whose words it was given.
+    expect(await rests({ others: undefined })).toEqual([["outside"]]);
+  });
+
+  it("are those of the newest answer of the conversation, as they were shown", async () => {
+    const chat = (n: number, originId: string, result: object = {}) => {
+      const made = suggestAll([page(`Room ${n}`)], () => result);
+      app.db.update(aiRuns).set({ originId }).where(eq(aiRuns.id, made.runId)).run();
+      return made.runId;
+    };
+    const [older, newer, elsewhere] = [chat(1, "c1"), chat(2, "c1"), chat(3, "c2")];
+    expect((await say(older)).json()).toMatchObject({ changes: [{ proposal: { status: "open" } }], left: [{ reason: fr("error.aiProposalChanged") }] });
+    // What waits further up is told with what became of the newest, and one more word is about that.
+    expect((await say(newer)).json()).toMatchObject({ changes: [{ proposal: { status: "applied" } }], above: [{ answer: older }] });
+    expect(await said(older)).toEqual(["applied"]);
+    expect(await said(elsewhere)).toEqual(["applied"]);
+    // Where conversations aren't kept, an answer names the one before it.
+    const first = chat(4, "-");
+    chat(5, "-");
+    expect(await said(first)).toEqual(["applied"]);
+    const second = chat(6, "-");
+    chat(7, "-", { after: second });
+    expect((await say(second)).json().left).toHaveLength(1);
+
+    const { runId, ids } = suggestAll([page("Room 8")]);
+    const res = await boris.post(`/api/ai/runs/${runId}/apply`, { proposals: [{ id: ids[0], revision: "another" }], byWords: true });
+    expect(res.json().left).toEqual([{ id: ids[0], reason: fr("error.aiProposalChanged") }]);
+  });
+
+  it("stay open when somebody else comes to read them at the very moment they are written", async () => {
+    const garden = await boris.createPage(space, "Garden");
+    const { runId } = suggestAll([page("Beds", { parentId: garden })]);
+    const inject = app.inject.bind(app) as (options: { headers?: Record<string, unknown> }) => Promise<unknown>;
+    let first = true;
+    app.inject = (async (options: { headers?: Record<string, unknown> }) => {
+      if (first && options.headers?.[INTERNAL_HEADER]) {
+        first = false;
+        await share(garden, "viewer");
+      }
+      return inject(options);
+    }) as unknown as typeof app.inject;
+    expect(await say(runId).then((res) => res.json())).toMatchObject({ changes: [{ proposal: { status: "open" } }], left: [{ press: ["untrusted"] }] });
+    expect(app.db.select().from(pages).where(eq(pages.title, "Beds")).all()).toEqual([]);
+  });
+
+  it("are applied by the person alone: neither the server's own requests nor a token say a word for them", async () => {
+    const { runId } = suggestAll([page("Room 1")]);
+    const payload = { proposals: (await changesOf(runId)).map((c) => ({ id: c.proposal.id, revision: c.revision })), byWords: true };
+    const url = `/api/ai/runs/${runId}/apply`;
+    expect(code(await app.inject({ method: "POST", url, payload, headers: { [ACT_AS_HEADER]: borisId, [INTERNAL_HEADER]: INTERNAL_SECRET } }))).toEqual([403, "forbidden"]);
+    const bearer = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [space], readOnly: false, expiresInDays: null })).json().token as string;
+    expect(code(await app.inject({ method: "POST", url, payload, headers: { authorization: `Bearer ${bearer}` } }))).toEqual([403, "token_not_allowed"]);
+    expect(code(await alice.post(url, payload))).toEqual([404, "not_found"]);
+    expect((await changesOf(runId))[0]!.proposal.status).toBe("open");
   });
 });
 

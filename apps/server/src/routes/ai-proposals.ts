@@ -17,6 +17,7 @@ import {
   undoAnswer,
   undoProposal,
   waitsIn,
+  wentAlong,
 } from "../ai-proposals.js";
 import { resumeUndo } from "../ai-undo.js";
 import { aiRunProposals, aiRuns } from "../db/schema.js";
@@ -27,8 +28,8 @@ import { requireAiRuns, startOf } from "./ai.js";
 /**
  * The changes an AI run suggested, or a quick answer made or suggested, over HTTP: their owner looks at one (what it would
  * write beside what is there now), applies it or dismisses it, takes an applied one back or makes it again. Each is decided
- * once, alone or with others at one press. Only a person signed in to the app does any of it: neither the engine, nor a plugin
- * acting for them, nor an API token can.
+ * once, alone or with others at one press, or by a word in the chat where a word is enough. Only a person signed in to the app does any of
+ * it: neither the engine, nor a plugin acting for them, nor an API token can, and no model reads the word.
  *
  * What was applied can be taken back while AI runs are turned off, too: it takes no model.
  */
@@ -39,8 +40,14 @@ type ProposalParams = { Params: { id: string; pid: string } };
 /** `revision`: that of the preview they looked at (AiProposalPreview). */
 const applyInput = z.strictObject({ revision: z.string().max(100).optional() });
 
-/** Several of one run or answer, each with the revision that was on their screen: without one, nothing says what they looked at. */
-const someInput = z.strictObject({ proposals: z.array(z.strictObject({ id: z.string().min(1).max(64), revision: z.string().min(1).max(100) })).min(1).max(200) });
+/**
+ * Several of one run or answer, each with the revision that was on their screen: without one, nothing says what they looked at. `byWords`:
+ * the person said or typed that they are to be applied, and pressed nothing.
+ */
+const someInput = z.strictObject({
+  proposals: z.array(z.strictObject({ id: z.string().min(1).max(64), revision: z.string().min(1).max(100) })).min(1).max(200),
+  byWords: z.literal(true).optional(),
+});
 const idsInput = z.strictObject({ ids: z.array(z.string().min(1).max(64)).min(1).max(200) });
 
 /** The pages and rows, each with the revision of what was shown of it (AiStays). */
@@ -100,6 +107,8 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
     if (isInternal(req.headers)) throw forbidden();
     const { revision } = parseBody(applyInput, req.body ?? {});
     if (proposal.status !== "open") throw decided();
+    // There already, with a page above it.
+    if (wentAlong(db, user.id, proposal)) return { proposal: proposalView(app, user.id, proposal, waitsIn(result)) };
     const now = currentChange(app, user.id, proposalRun(result), proposal);
     if (revision !== undefined && revision !== now.revision) throw new HttpError(409, "proposal_changed", t("error.aiProposalChanged"));
     // What replaces or empties a cell isn't applied unseen: the line of a suggestion is a model's, and may not say so.
@@ -117,7 +126,8 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
   app.post<RunParams>("/runs/:id/apply", async (req): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }> => {
     const user = decider(req, withRuns);
     const run = ownRun(user.id, req.params.id);
-    return applyAnswer(app, user, run, parseBody(someInput, req.body).proposals, req);
+    const { proposals, byWords } = parseBody(someInput, req.body);
+    return applyAnswer(app, user, run, proposals, req, byWords);
   });
 
   app.post<RunParams>("/runs/:id/dismiss", async (req): Promise<{ changes: AiProposalPreview[] }> => {

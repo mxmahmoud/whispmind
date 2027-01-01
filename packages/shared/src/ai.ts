@@ -51,12 +51,21 @@ export const AI_QUICK = "quick";
  * - others: it would tell somebody else, start a routine that does more than write in the row, or reach a synced calendar;
  * - untrusted: somebody else can read what it writes, or a text was read for the answer that stands where somebody else may write, in a
  *   space its author doesn't trust (AiRunProposalView.trust);
+ * - broke: the reply broke off while the changes of the answer were being written, so that more of them may be missing;
  * - outside: a text from outside (a calendar, a form's answers, a guest, an imported file, the web) was read for the answer. Trusting a
  *   space doesn't change that, so "untrusted" isn't said beside it;
  * - problem: it can't be applied as things are.
  */
-export const AI_WAIT_REASONS = ["off", "there", "many", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
+export const AI_WAIT_REASONS = ["off", "there", "many", "broke", "trash", "template", "shared", "others", "untrusted", "outside", "problem"] as const;
 export type AiWaitReason = (typeof AI_WAIT_REASONS)[number];
+
+/**
+ * Why a word of the person's isn't enough to apply a change of a quick answer, and it takes a press: as for AiWaitReason, but for that they
+ * are asked each time, that there are many or that the reply broke off, which a word settles; "untrusted" also where somebody else can read what it writes in a space
+ * they trust.
+ * - replaces: a value that is there now would be lost.
+ */
+export type AiPressReason = Exclude<AiWaitReason, "off" | "many" | "broke"> | "replaces";
 
 /** A space that would have to be trusted for a change not to wait. */
 export interface AiTrustSpace {
@@ -111,6 +120,8 @@ export const AI_QUICK_LIMITS = {
   /** Rows, and changes, of one answer that are applied at once. */
   rows: 20,
   changes: 5,
+  /** The changes that one answer keeps: with more than those above, all of them wait for a press. */
+  kept: 30,
   /** Days before and after today whose rows it is given, and how many rows. */
   daysBack: 14,
   daysAhead: 60,
@@ -658,6 +669,8 @@ export interface AiGoesAlong {
   pages: number;
   /** The ids of the pages above it that the person can read: together with one of these it is counted once. */
   above: string[];
+  /** It went there with this page above it, by its title, before anybody decided on it. Absent when the person can't read that one. */
+  went?: string;
 }
 
 /** A change a run suggests, as its owner sees it in the run (what exactly it would write comes with its preview). */
@@ -675,6 +688,8 @@ export interface AiRunProposalView {
   /** Null when all the model wrote is in it. */
   leftOut: AiLeftOut | null;
   status: AiProposalStatus;
+  /** Dismissed by the app, as a later answer of the conversation has a newer change in place of it. */
+  replaced?: true;
   /** What applying it made or changed, while its owner can open it: the id of a page, a row or, for several rows, their database (all at /page/:id). */
   appliedRef: string | null;
   /** Rows added before one was refused (they are the first of the suggestion's rows); 0 for anything else. */
@@ -709,6 +724,8 @@ export interface AiRunProposalView {
 export interface AiChangeLeft {
   id: string;
   reason: string;
+  /** With `byWords`: a press would do, and a word isn't enough. */
+  press?: AiPressReason[];
 }
 
 /** GET /api/ai/changes: a change that was applied, in the list of its owner. */
@@ -764,6 +781,8 @@ export interface AiProposalPreview {
   overwrites: number;
   /** The run read web pages: to label the change as based on content of the web. */
   web: boolean;
+  /** Of an open change of a quick answer: a word of the person's in the chat is enough to apply it, as things are. */
+  byWord?: true;
   /** Why it can't be applied as things are (rights, a lock, columns that changed), to show as is; null when it can. */
   problem: string | null;
   /**

@@ -109,8 +109,11 @@ class PhoneRecognition implements Recognition {
   onlevel: Recognition["onlevel"] = null;
   private id = 0;
 
-  /** `agreed`: as phoneRecognizer has it. */
-  constructor(private agreed: PhoneSpeech["listen"] | undefined) {}
+  /** `agreed`, `words`: as phoneRecognizer has them. */
+  constructor(
+    private agreed: PhoneSpeech["listen"] | undefined,
+    private words: readonly string[],
+  ) {}
 
   private result(text: string, isFinal: boolean) {
     if (text) this.onresult?.({ results: [Object.assign([{ transcript: text }], { isFinal })] });
@@ -118,7 +121,7 @@ class PhoneRecognition implements Recognition {
 
   start() {
     const by = this.agreed === "device" ? "device" : known.get(this.lang)?.listen;
-    this.id = ask({ do: "listen", lang: this.lang, by }, (answer) => {
+    this.id = ask({ do: "listen", lang: this.lang, by, ...(this.words.length ? { words: this.words } : {}) }, (answer) => {
       if (answer.is === "level") return this.onlevel?.(answer.level ?? 0);
       if (answer.is === "heard") return this.result(answer.text ?? "", false);
       asked.delete(answer.id);
@@ -143,11 +146,17 @@ class PhoneRecognition implements Recognition {
 
 /**
  * The phone as what hears, in the language `lang`; `agreed`: what the person knows to hear them, so that no other takes its
- * place unsaid. When the phone can't do it by itself, `tell` tells them of the service, and says whether they go on with it.
+ * place unsaid. When the phone can't do it by itself, `tell` tells them of the service, and says whether they go on with it. `words`: names
+ * and words for it to go by; an older app, and Android before version 13, takes no notice of them.
  */
-export function phoneRecognizer(lang: string = voiceLanguage(), agreed = phoneSpeech(lang)?.listen, tell: () => Promise<boolean> = async () => false): Recognizer {
+export function phoneRecognizer(
+  lang: string = voiceLanguage(),
+  agreed = phoneSpeech(lang)?.listen,
+  tell: () => Promise<boolean> = async () => false,
+  words: readonly string[] = [],
+): Recognizer {
   return {
-    make: () => new PhoneRecognition(agreed),
+    make: () => new PhoneRecognition(agreed, words),
     open: () =>
       new Promise((resolve, reject) => {
         let telling = false;

@@ -30,7 +30,7 @@ vi.mock("../src/components/SignIns", () => ({ signInsKey: ["sign-ins"], SignInsP
 
 import { t } from "@whispmind/shared";
 import { AccountPage } from "../src/pages/AccountPage";
-import { propsOf } from "./fakeDom";
+import { inSight, propsOf } from "./fakeDom";
 import { drawApp, find, pass, setup, teardown } from "./liveStandIn";
 
 /** The person as the server has them, and the changes that were sent. */
@@ -61,7 +61,7 @@ const set = async (checked: boolean) => {
 
 it("shows how new pages start, and keeps what the person chooses", async () => {
   await drawApp(<AccountPage />, "/account");
-  expect(control()!.parentNode!.textContent).toBe(t("account.fullWidthPages") + t("account.fullWidthPagesHelp"));
+  expect(inSight(control()!.parentNode!)).toBe(t("account.fullWidthPages") + t("account.fullWidthPagesHelp"));
   expect(propsOf(control()!).checked).toBe(false);
   await set(true);
   expect(propsOf(control()!).checked).toBe(true);

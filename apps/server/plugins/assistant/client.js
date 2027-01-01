@@ -138,6 +138,7 @@ export const TEXTS = {
     gone: "No longer available to you",
     loading: "Loading…",
     changing: "Preparing the change…",
+    changingMany: "Preparing the changes, {n} so far…",
     settings: "Settings",
     connectionLost: "The connection broke. Checking whether it was done…",
     nothingDone: "The connection broke before the answer was there. Nothing was changed.",
@@ -354,6 +355,7 @@ export const TEXTS = {
     gone: "Vous n'y avez plus accès",
     loading: "Chargement…",
     changing: "Préparation de la modification…",
+    changingMany: "Préparation des modifications, {n} jusqu'ici…",
     settings: "Réglages",
     connectionLost: "La connexion a été coupée. Vérification de ce qui a été fait…",
     nothingDone: "La connexion a été coupée avant l'arrivée de la réponse. Rien n'a été modifié.",
@@ -570,6 +572,7 @@ export const TEXTS = {
     gone: "Für dich nicht mehr verfügbar",
     loading: "Wird geladen…",
     changing: "Bereitet die Änderung vor…",
+    changingMany: "Bereitet die Änderungen vor, bisher {n}…",
     settings: "Einstellungen",
     connectionLost: "Die Verbindung wurde unterbrochen. Es wird geprüft, ob es geklappt hat…",
     nothingDone: "Die Verbindung wurde unterbrochen, bevor die Antwort da war. Es wurde nichts geändert.",
@@ -786,6 +789,7 @@ export const TEXTS = {
     gone: "Ya no está disponible para ti",
     loading: "Cargando…",
     changing: "Preparando el cambio…",
+    changingMany: "Preparando los cambios, {n} hasta ahora…",
     settings: "Ajustes",
     connectionLost: "Se ha cortado la conexión. Comprobando si se hizo…",
     nothingDone: "Se cortó la conexión antes de que llegara la respuesta. No se ha cambiado nada.",
@@ -1002,6 +1006,7 @@ export const TEXTS = {
     gone: "Non più disponibile per te",
     loading: "Caricamento…",
     changing: "Preparazione della modifica…",
+    changingMany: "Preparazione delle modifiche, {n} finora…",
     settings: "Impostazioni",
     connectionLost: "La connessione si è interrotta. Verifico se è stato fatto…",
     nothingDone: "La connessione si è interrotta prima che arrivasse la risposta. Non è stato modificato nulla.",
@@ -1218,6 +1223,7 @@ export const TEXTS = {
     gone: "Artık erişiminiz yok",
     loading: "Yükleniyor…",
     changing: "Değişiklik hazırlanıyor…",
+    changingMany: "Değişiklikler hazırlanıyor, şimdiye kadar {n}…",
     settings: "Ayarlar",
     connectionLost: "Bağlantı koptu. İşlemin yapılıp yapılmadığı kontrol ediliyor…",
     nothingDone: "Bağlantı, yanıt gelmeden koptu. Hiçbir şey değiştirilmedi.",
@@ -1434,6 +1440,7 @@ export const TEXTS = {
     gone: "لم يعد متاحًا لك",
     loading: "جارٍ التحميل…",
     changing: "جارٍ تحضير التغيير…",
+    changingMany: "جارٍ تحضير التغييرات، {n} حتى الآن…",
     settings: "الإعدادات",
     connectionLost: "انقطع الاتصال. جارٍ التحقق مما إذا كان قد نُفّذ…",
     nothingDone: "انقطع الاتصال قبل وصول الإجابة. لم يتغيّر شيء.",
@@ -1632,6 +1639,8 @@ const consentOf = (consent) => {
   const texts = (list, most) => (Array.isArray(list) ? list.filter((x) => typeof x === "string" && x.trim()).slice(0, 8).map((x) => x.trim().slice(0, most)) : []);
   return { kind: "web", host: typeof consent.host === "string" && consent.host ? consent.host.slice(0, 200) : null, queries: texts(consent.queries, 200), pages: texts(consent.pages, 200), of: consent.of };
 };
+/** The changes of earlier answers that one without any says wait: each by the id of its answer and its own. "Apply it" is about them then. */
+const speaksOfIn = (list) => (Array.isArray(list) ? list.filter((one) => typeof one?.answer === "string" && typeof one.change === "string").map(({ answer, change }) => ({ answer, change })) : []);
 /** A lookup whose result has not come. */
 const isRunning = (row) => row.state === "running";
 
@@ -1645,8 +1654,8 @@ const isRunning = (row) => row.state === "running";
  * Besides what `quickAnswer` tells: `activity`, the rows of what was looked into (see `rowOf`); `consent`, the question
  * the answer stopped with; `ms`, how long the lookups took; and `phase`, what is going on where the text ends:
  * "thinking" before anything came, "looking" while a lookup runs, "writing" once all are over and no text has come
- * since, null while text comes or nothing more will. `written` says that the changes, the sources or the end have come:
- * never a lookup, after which the text goes on. `whole` says that the end has come.
+ * since, null while text comes or nothing more will. `many`: how many changes of a longer list are written by now. `written` says
+ * that the changes, the sources or the end have come: never a lookup, after which the text goes on. `whole` says that the end has come.
  */
 const loopAnswer = (sent) => {
   const body = sent.split(THINK_MARK).join("");
@@ -1705,6 +1714,7 @@ const loopAnswer = (sent) => {
       now.written = true;
     } else if (event.type === "changing") {
       now.changing = true;
+      if (Number.isInteger(event.count) && event.count > 1) now.many = event.count;
       if (event.unsure === true) now.unsure = true;
       now.written = true;
     } else if (event.type === "unsaid" && typeof event.text === "string") {
@@ -1712,6 +1722,8 @@ const loopAnswer = (sent) => {
       now.text = event.text;
       since = false;
       delete now.changing;
+    } else if (event.type === "speaksOf") {
+      now.speaksOf = speaksOfIn(event.changes);
     } else if (event.type === "asks") {
       // One that asks back is whole: what was being written beside the question is dropped.
       now.asks = true;
@@ -1953,6 +1965,7 @@ export const mapMessages = (list, texts = null) =>
       ...(typeof m.note === "string" && m.note ? { note: m.note } : {}),
       ...(m.steps ? { steps: true } : {}),
       ...(m.asks ? { asks: true } : {}),
+      ...(speaksOfIn(m.speaksOf).length ? { speaksOf: speaksOfIn(m.speaksOf) } : {}),
       // One that looked things up by itself: what it looked into, how long that took, whether anything of it came from
       // the web, and the question it stopped with, while that waits for the person. Once another question has followed,
       // the server keeps only that it had asked: the message then says that nothing was looked up.
@@ -2112,7 +2125,7 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
     if (chat && typeof chat === "object" && "web" in chat) S.web = chat.web ? { host: typeof chat.web === "object" ? (chat.web.host ?? null) : searchHost() } : null;
   };
   /** What a message that stopped with a question does not take along when its answer goes on: that comes anew. What it changed before stays. */
-  const ANEW = ["consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "there", "unsent", "unasked", "byWords", "spoken"];
+  const ANEW = ["speaksOf", "consent", "error", "stopped", "late", "loose", "written", "ms", "sources", "help", "broke", "lost", "there", "unsent", "unasked", "byWords", "spoken"];
   const goingOn = (paused, fields) => ({ ...Object.fromEntries(Object.entries(paused).filter(([name]) => !ANEW.includes(name))), ...fields, activity: [] });
   /** A message whose question to the person is no longer asked. */
   const unasked = ({ consent: _, ...m }) => ({ ...m, unasked: true });
@@ -2609,11 +2622,11 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       /** What came besides the text. */
       const beside = (now) => {
         const fields = {};
-        for (const name of ["way", "v", "written", "changing", "unsure", "answer", "changes", "note", "steps", "asks", "consent", "ms"]) if (now[name]) fields[name] = now[name];
+        for (const name of ["way", "v", "written", "changing", "unsure", "answer", "changes", "note", "steps", "asks", "speaksOf", "consent", "ms"]) if (now[name]) fields[name] = now[name];
         if (now.sources?.length) fields.sources = now.sources;
         if (now.help?.length) fields.help = now.help;
         // What an answer that looks things up is doing changes back and forth; any other is thought about until something of it comes.
-        if (now.v === 2) Object.assign(fields, { phase: now.phase, activity: now.activity, changing: !!now.changing });
+        if (now.v === 2) Object.assign(fields, { phase: now.phase, activity: now.activity, changing: !!now.changing, many: now.many ?? 0 });
         else fields.phase = now.text || now.written || now.error ? null : "thinking";
         return fields;
       };
@@ -3972,7 +3985,7 @@ export async function activate(whispmind) {
       !!m.content && waiting,
       m.lost && h("div", { className: "ai-state", role: "status", "data-assistant-lost": "" }, m.there ? T.stillWriting : T.connectionLost),
       m.stopping && h("div", { className: "ai-state", role: "status", "data-assistant-stopping": "" }, m.away ? T.stoppingLater : T.stopping),
-      m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, T.changing),
+      m.pending && m.changing && !quiet && (m.v === 2 || (!m.changes && !m.steps && !m.asks)) && h("div", { className: "ai-state" }, m.many ? fill(T.changingMany, { n: m.many }) : T.changing),
       // While the assistant asks something itself, the cards ask nothing beside it: one question at a time.
       m.answer && !moved && ai?.ChangeCards && h(ai.ChangeCards, { answer: m.answer, changes: m.changes, ...(asks ? { asking: true } : {}) }),
       // The server's own words, as text: that some of the changes were left out, or what an undo came to.
@@ -4182,6 +4195,7 @@ export async function activate(whispmind) {
     // answers read aloud, which need a voice but no microphone. `ai` never changes: the hook is called always or never.
     const voice = ai?.voice?.canVoice(info?.voice) ? ai.voice : null;
     const canListen = ai?.voice?.useCanRead ? ai.voice.useCanRead(info?.voice) : false;
+    const byWord = ai?.useByWord ? ai.useByWord(S.messages) : null;
     const [talking, setTalking] = React.useState(false);
     const [voiceProblem, setVoiceProblem] = React.useState(null);
     // What the voice command is doing, and whether what was said waits in the field to be looked over.
@@ -4256,6 +4270,8 @@ export async function activate(whispmind) {
     const blocked = !canAnswer || full;
     /** What words say to the assistant's question, while one waits: "yes" or "no", else null. */
     const answerIn = (words) => (canAnswer && S.messages[S.messages.length - 1]?.consent ? (ai?.consentWords?.(words.trim()) ?? null) : null);
+    /** Whether typed words say that what the newest answer suggests is to be applied, "apply all": the app does that itself, and asks no model. */
+    const applyIn = (words) => !S.running && !S.loading && !S.busy && !!byWord?.takes(words);
     // The one way to ask, where the server knows it and the app has the cards for what an answer changes: the assistant
     // looks things up by itself, and changes what it is asked to. Otherwise a direct answer, which does neither.
     const quickOn = !!info?.configured && !!info.quick && !!ai?.ChangeCards;
@@ -4288,9 +4304,17 @@ export async function activate(whispmind) {
      * web, a yes or a no is the answer to that, in whatever language it is said: it is sent as a press on the card would
      * be, and no question is added to the conversation. What is said with it goes along, unless the app knows that it was
      * nothing more than the yes or the no. A yes by words counts for the conversation, never for good. `early`: it was said before
-     * the assistant had asked, and is no answer to that, whatever its words are.
+     * the assistant had asked, and is no answer to that, whatever its words are. What applies the suggested changes is no question
+     * either; the voice chat sees to that itself.
      */
     const submit = async (question, spoken = false, early = false) => {
+      if (!spoken && applyIn(question)) {
+        setDraft("");
+        setToCheck(false);
+        stick.current = true;
+        await byWord.apply();
+        return true;
+      }
       const said = early ? null : answerIn(question);
       if (!said) return ask(question, spoken);
       const words = question.trim();
@@ -4419,7 +4443,7 @@ export async function activate(whispmind) {
     const withSettings = withAtOnce || withWeb || !!ai?.AboutMeLink;
     // A long voice command may get there. Nothing of it is left out unsaid.
     const long = draft.trim().length > MAX_QUESTION;
-    const toSend = !!draft.trim() && !long && (!blocked || !!answerIn(draft));
+    const toSend = !!draft.trim() && !long && (!blocked || !!answerIn(draft) || applyIn(draft));
     /** What is in the field, unless it is too long, or more words are on their way to it. */
     const sendDraft = () => void (command === "off" && !long && submit(draft));
 
@@ -4574,11 +4598,13 @@ export async function activate(whispmind) {
               h("button", { type: "button", className: "ai-btn", "data-assistant-again": "", onClick: () => void ask(S.notice.question, false, undefined, S.notice.answerOf) }, T.askAgain),
             (S.notice.kind === "storage" || S.notice.kind === "tooMany") && h("button", { type: "button", className: "ai-btn", onClick: () => onView("history") }, T.history),
           ),
+        // Why something stayed open that was to be applied by a word.
+        byWord?.note && !talking && h("div", { className: "ai-notice ai-hint", role: "alert", style: { margin: "0 0 8px" }, "data-assistant-by-word": "" }, h("span", null, byWord.note)),
         voiceProblem && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-voice-problem": "" }, h("span", null, voiceProblem)),
         long && !talking && h("div", { className: "ai-notice", role: "alert", "data-assistant-long": "" }, h("span", null, fill(T.questionLong, { max: MAX_QUESTION.toLocaleString(whispmind.locale) }))),
         // Everything said is sent the way a typed question is, and everything answered is a message above. A yes or a no
-        // to the assistant's own question, whether it may look something up on the web, is taken from what is said. Nothing
-        // else that is said presses a button: a suggested change waits for the hand of the person.
+        // to the assistant's own question, whether it may look something up on the web, is taken from what is said. "Apply it" is dealt
+        // with by the voice chat, and never comes here where something waits.
         voice &&
           talking &&
           h(voice.VoiceChat, {

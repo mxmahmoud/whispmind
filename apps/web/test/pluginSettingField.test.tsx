@@ -32,6 +32,6 @@ describe("a number among a plugin's settings", () => {
     const out = draw(undefined);
     expect(out).toContain('min="10"');
     expect(out).toContain('max="3600"');
-    expect(out).toMatch(/<span class="[^"]*overflow-wrap:anywhere[^"]*">See https/);
+    expect(out).toMatch(/<span [^>]*class="[^"]*overflow-wrap:anywhere[^"]*">See https/);
   });
 });

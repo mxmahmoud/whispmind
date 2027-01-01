@@ -115,13 +115,22 @@
       "type": "password",
       "tiedTo": ["adoUrl"],
       "help": {
-        "en": "Optional, with the \"Work Items (Read)\" scope: shows each ticket's title and state. Anyone who records results can then see the title and state of the work items they type. Changing the organization deletes it.",
-        "fr": "Facultatif, avec la portée « Work Items (Read) » : affiche le titre et l'état de chaque ticket. Toute personne qui note des résultats voit alors le titre et l'état des tickets qu'elle saisit. Changer d'organisation l'efface.",
-        "de": "Optional, mit der Berechtigung „Work Items (Read)“: zeigt Titel und Status jedes Tickets. Wer Ergebnisse einträgt, sieht dann Titel und Status der eingegebenen Tickets. Wird die Organisation geändert, wird das Token gelöscht.",
-        "es": "Opcional, con el permiso «Work Items (Read)»: muestra el título y el estado de cada ticket. Quien anota resultados ve entonces el título y el estado de los tickets que escribe. Al cambiar de organización, el token se borra.",
-        "it": "Facoltativo, con il permesso «Work Items (Read)»: mostra il titolo e lo stato di ogni ticket. Chi registra risultati vede così il titolo e lo stato dei ticket che inserisce. Se cambi organizzazione, il token viene eliminato.",
-        "tr": "İsteğe bağlı, “Work Items (Read)” izniyle: her kaydın başlığını ve durumunu gösterir. Sonuç yazan herkes, girdiği kayıtların başlığını ve durumunu görebilir. Kuruluş değiştirilirse jeton silinir.",
-        "ar": "اختياري، بالصلاحية «Work Items (Read)»: يعرض عنوان كل تذكرة وحالتها. يرى عندئذ كل من يسجّل النتائج عنوان عناصر العمل التي يكتبها وحالتها. يُحذف الرمز عند تغيير المؤسسة."
+        "en": "Optional, with the \"Work Items (Read)\" scope: shows each ticket's title and state.",
+        "fr": "Facultatif, avec la portée « Work Items (Read) » : affiche le titre et l'état de chaque ticket.",
+        "de": "Optional, mit der Berechtigung „Work Items (Read)“: zeigt Titel und Status jedes Tickets.",
+        "es": "Opcional, con el permiso «Work Items (Read)»: muestra el título y el estado de cada ticket.",
+        "it": "Facoltativo, con il permesso «Work Items (Read)»: mostra il titolo e lo stato di ogni ticket.",
+        "tr": "İsteğe bağlı, “Work Items (Read)” izniyle: her kaydın başlığını ve durumunu gösterir.",
+        "ar": "اختياري، بالصلاحية «Work Items (Read)»: يعرض عنوان كل تذكرة وحالتها."
+      },
+      "notice": {
+        "en": "Anyone who records results can then see the title and state of the work items they type. Changing the organization deletes it.",
+        "fr": "Toute personne qui note des résultats voit alors le titre et l'état des tickets qu'elle saisit. Changer d'organisation l'efface.",
+        "de": "Wer Ergebnisse einträgt, sieht dann Titel und Status der eingegebenen Tickets. Wird die Organisation geändert, wird das Token gelöscht.",
+        "es": "Quien anota resultados ve entonces el título y el estado de los tickets que escribe. Al cambiar de organización, el token se borra.",
+        "it": "Chi registra risultati vede così il titolo e lo stato dei ticket che inserisce. Se cambi organizzazione, il token viene eliminato.",
+        "tr": "Sonuç yazan herkes, girdiği kayıtların başlığını ve durumunu görebilir. Kuruluş değiştirilirse jeton silinir.",
+        "ar": "يرى عندئذ كل من يسجّل النتائج عنوان عناصر العمل التي يكتبها وحالتها. يُحذف الرمز عند تغيير المؤسسة."
       }
     }
   ]

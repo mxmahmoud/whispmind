@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Mic, MicOff, Send, VolumeX, X, type LucideIcon } from "lucide-react";
 import { consentWords, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
 import { forInputMethod } from "../../lib/focus";
 import { aiRunsApi } from "../api";
+import { applyByWord, useOnScreen, type OnScreen } from "../byWord";
 import { addedAgain, addsAgain, changesNothing, changeText } from "../changeText";
 import { changesKey } from "../UndoChange";
 import { keepAwake } from "./awake";
@@ -12,7 +13,7 @@ import { createFollower, type Followed } from "./follow";
 import { languagesToAsk, onVoiceLanguage, spoken, useVoiceLanguage, voiceLanguage } from "./language";
 import { LanguageChoice, LanguageQuestion } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
-import { makeEar, makeMouth, whereTo, type VoiceInfo, type VoiceRequest } from "./means";
+import { findsLanguage, hearer, hearsHow, makeEar, makeMouth, onlyThis, standsIn, whereTo, type SameVoice, type VoiceInfo, type VoiceRequest } from "./means";
 import { sleepSound } from "./sound";
 import { SpeedChoice } from "./SpeedChoice";
 
@@ -35,6 +36,8 @@ export interface VoiceMessage extends Followed {
   unsure?: boolean;
   /** The id its changes are kept under. */
   answer?: string;
+  /** The changes of earlier answers that it says wait, or that it is the rest of. */
+  speaksOf?: readonly { answer: string; change: string }[];
   /** The connection broke, and what became of the question is being asked; `broke` stays. */
   lost?: boolean;
   broke?: boolean;
@@ -122,15 +125,17 @@ export interface VoiceChatProps {
   effort?: string;
 }
 
-/** A message as the answer the voice reads; null while there is none. */
-function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): VoiceAnswer | null {
+/** A message as the answer the voice reads; null while there is none. `before`: changes of an answer before it that wait too, and that it is the rest of. */
+function useAnswer(m: VoiceMessage | undefined, before: readonly AiProposalPreview[], language: Locale | undefined): VoiceAnswer | null {
   // Asked for after a broken connection, an answer comes without its changes: they are read as its cards read them.
   const without = m?.answer && !m.pending && !m.changes ? m.answer : null;
   const read = useQuery({ queryKey: changesKey(without ?? ""), queryFn: () => aiRunsApi.changes(without!), enabled: !!without });
   if (!m) return null;
   const whole = without && read.data ? { ...m, changes: read.data } : m;
   // Those that would add something a second time, and those that can't be made, are told of by themselves (ofChanges).
-  const waiting = whole.changes?.filter((c) => c.proposal.status === "open" && !addsAgain(c.proposal) && !cantBeMade(c)) ?? [];
+  const waits = (c: AiProposalPreview) => c.proposal.status === "open" && !addsAgain(c.proposal) && !cantBeMade(c);
+  const waiting = whole.changes?.filter(waits) ?? [];
+  const all = [...waiting, ...before.filter(waits)];
   const running = (m.activity ?? []).filter((row) => row.state === "running");
   const text = sayable(m);
   return {
@@ -145,7 +150,8 @@ function useAnswer(m: VoiceMessage | undefined, language: Locale | undefined): V
     failed: !!m.error,
     lost: m.lost,
     broke: m.broke,
-    changes: waiting.length,
+    changes: all.length,
+    byWord: all.some((c) => c.byWord),
     waits: text.trim() ? [] : waiting.slice(0, NAMED).map((c) => `${changeText(c, language)}.`),
     made: ofChanges(whole, language),
     undo: whole.changes?.some(canBeUndone) ? spoken("ai.voice.undo", undefined, language) : undefined,
@@ -162,7 +168,19 @@ const askedIn = (messages: VoiceMessage[]): string | null => {
 /** Whether the newest answer waits to be allowed to look something up. */
 const waitsIn = (messages: VoiceMessage[]) => askedIn(messages) !== null;
 
-const AT_FIRST: VoiceShown = { state: "starting", heard: "", problem: null, note: null, aside: false, since: null, waiting: [], muted: false, held: "" };
+const AT_FIRST: Omit<VoiceShown, "language"> & { language?: Locale } = {
+  state: "starting",
+  heard: "",
+  problem: null,
+  note: null,
+  aside: false,
+  since: null,
+  waiting: [],
+  muted: false,
+  held: "",
+  offers: false,
+  unsent: false,
+};
 const nothing = () => () => {};
 
 const WORDS: Record<VoiceState, () => string> = {
@@ -179,7 +197,7 @@ const WORDS: Record<VoiceState, () => string> = {
  * What the large button does now, in words. `waits`: an answer waits for a yes or a no, which the voice asks for or listens
  * to: while it asks, a press goes straight to the answer. None ends what is worked on: that is "Cancel".
  */
-function pressOf({ state, aside, muted }: VoiceShown, waits: boolean): { label: string; Icon: LucideIcon } {
+function pressOf({ state, aside, muted }: Pick<VoiceShown, "state" | "aside" | "muted">, waits: boolean): { label: string; Icon: LucideIcon } {
   if (state === "listening") return { label: t("ai.voice.sendNow"), Icon: Send };
   if (state === "speaking" && (muted || (!waits && !aside))) return { label: t("ai.voice.stopReading"), Icon: VolumeX };
   // Not a microphone: that is the button's beside it, which turns it off.
@@ -187,8 +205,8 @@ function pressOf({ state, aside, muted }: VoiceShown, waits: boolean): { label: 
 }
 
 /** What can be done or said now, below what was heard. */
-function hintOf({ state, muted, since }: VoiceShown, waits: boolean): string {
-  if (state === "listening") return t(since !== null ? "ai.voice.meanwhile" : waits ? "ai.voice.yesOrNo" : "ai.voice.hint");
+function hintOf({ state, muted, since, offers }: Pick<VoiceShown, "state" | "muted" | "since" | "offers">, waits: boolean): string {
+  if (state === "listening") return t(since !== null ? "ai.voice.meanwhile" : waits || offers ? "ai.voice.yesOrNo" : "ai.voice.hint");
   if (muted) return t("ai.voice.mutedHint");
   // Not while what was said is being understood: a press beside the buttons doesn't take that back.
   return state === "speaking" || (state === "thinking" && since !== null) ? t("ai.voice.tap") : "";
@@ -220,12 +238,24 @@ function Working({ since, onCancel }: { since: number; onCancel: () => void }) {
  * Words that were said and are not sent yet, with what can be done with them. `beside`: that stands at the end of the line, also where it
  * is narrow. Below the words it would come to the very place that was pressed to say them, and a second press there is meant to say more.
  */
-function Words({ label, text, beside = false, children, ...data }: { label: string; text: string; beside?: boolean; children: ReactNode }) {
+function Words({ label, texts, beside = false, children, ...data }: { label: string; texts: readonly string[]; beside?: boolean; children: ReactNode }) {
   return (
     <div {...data} className={`flex w-full items-center justify-center gap-x-2 gap-y-1 ${beside ? "" : "flex-wrap"}`}>
-      <p className="max-h-20 min-w-0 overflow-y-auto break-words text-neutral-600 dark:text-neutral-300">
-        <span className="font-medium">{label}</span> <span dir="auto">{text}</span>
-      </p>
+      <div className="max-h-20 min-w-0 overflow-y-auto break-words text-neutral-600 dark:text-neutral-300">
+        <span className="font-medium">{label}</span>
+        {texts.length > 0 && " "}
+        {texts.length > 1 ? (
+          <ul className="list-disc ps-5">
+            {texts.map((text, i) => (
+              <li key={i} dir="auto">
+                {text}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span dir="auto">{texts[0]}</span>
+        )}
+      </div>
       <span className="flex shrink-0 gap-2">{children}</span>
     </div>
   );
@@ -241,6 +271,11 @@ const ROUND = "flex h-11 min-w-11 items-center justify-center gap-2 rounded-full
 export function VoiceChat(props: VoiceChatProps) {
   const now = useRef(props);
   now.current = props;
+  const qc = useRef(useQueryClient());
+  /** The changes of the newest answer, as the cards show them, and as they did when the person began to speak: only of those can they have spoken. */
+  const onScreenNow = useRef<OnScreen | null>(null);
+  onScreenNow.current = useOnScreen(props.messages);
+  const meant = useRef<OnScreen | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   /** Finds the answer to what was said last, by its id, also when it goes on after it had stopped to ask something. */
@@ -255,13 +290,14 @@ export function VoiceChat(props: VoiceChatProps) {
   const knew = useRef<string | null>(null);
   /** What was said is a no to the answer that waits, which then goes on without the web. */
   const without = useRef(false);
-  /** The chat, and the language it speaks: another one chosen meanwhile holds from when it listens next. */
-  const [{ chat, language }, setOpen] = useState<{ chat: VoiceChatEngine | null; language?: Locale }>({ chat: null });
+  /** Another language chosen meanwhile, or something else that hears, is another chat from when it listens next. */
+  const [{ chat, by }, setOpen] = useState<{ chat: VoiceChatEngine | null; by?: ReturnType<typeof hearer> }>({ chat: null });
+  const finds = findsLanguage(props.voice, by);
   // Drawn again when one is chosen: before that, nobody is listened to where two are asked about.
   useVoiceLanguage();
   const choose = !!languagesToAsk();
   const shown = useSyncExternalStore(chat?.subscribe ?? nothing, chat?.shown ?? (() => AT_FIRST), () => AT_FIRST);
-  const { state, heard, problem, note, since, waiting, muted, held } = shown;
+  const { state, heard, problem, note, since, waiting, muted, held, unsent } = shown;
   /** The microphone was turned off once: only then is there something to say of its being on. */
   const [wasMuted, setWasMuted] = useState(false);
   if (muted && !wasMuted) setWasMuted(true);
@@ -285,29 +321,50 @@ export function VoiceChat(props: VoiceChatProps) {
     const begin = (kept?: VoiceKept) => {
       let here = true;
       let more = false;
-      const language = voiceLanguage();
-      const mine = createVoiceChat({
-        ear: makeEar(now.current.voice, request),
-        mouth: (on) => makeMouth(now.current.voice, request, on, language),
-        language,
+      const { voice } = now.current;
+      const how = hearsHow(voice);
+      // What was said last and lost is said once more to what hears in the place of the service: that takes no recording.
+      const instead = standsIn(voice, !!kept?.lost);
+      /** What reads what is said of one question. */
+      let same: SameVoice = {};
+      const mine: VoiceChatEngine = createVoiceChat({
+        ear: makeEar(voice, request, { onLanguage: (language) => mine.heardIn(language), onWait: (seconds) => mine.waitsFor(seconds) }),
+        mouth: (on, language) => makeMouth(now.current.voice, request, on, language, same),
+        language: voiceLanguage(),
+        note: instead && kept?.lost ? `${instead} ${t("ai.voice.sayOnceMore")}` : (instead ?? kept?.lost),
         kept,
         ready: () => !languagesToAsk(),
         free: () => now.current.free?.() ?? true,
         another: () => {
-          if (voiceLanguage() === language) return false;
+          if (hearsHow(now.current.voice) === how) return false;
           change();
           return true;
         },
-        onSpeech: () => void (knew.current = askedIn(now.current.messages)),
+        onSpeech: () => {
+          knew.current = askedIn(now.current.messages);
+          meant.current = onScreenNow.current;
+        },
+        apply: (agreed) => {
+          const { current: shown } = meant;
+          if (!shown || shown.answer !== onScreenNow.current?.answer || !(now.current.free?.() ?? true)) return null;
+          if (agreed && shown.answer !== follow.current!.of(now.current.messages)?.message.answer) return null;
+          const { language } = mine.shown();
+          const doing = applyByWord(qc.current, shown, { language, agreed, aloud: true });
+          // How to take it back comes last, or not before they are asked for one more yes.
+          return doing && doing.then(({ said, undo, more = [] }) => [...said, ...(undo && more.length < 2 ? [spoken("ai.voice.undo", undefined, language)] : []), ...more]);
+        },
         ask: (question, before) => {
           const { messages } = now.current;
           const early = before || (waitsIn(messages) && askedIn(messages) !== knew.current);
           without.current = !early && waitsIn(messages) && consentWords(question) === "no";
           follow.current!.asked(messages);
           had.current = false;
+          same = {};
           setAsked((n) => n + 1);
           return now.current.onAsk(question, early);
         },
+        onlyThis,
+        saysAgain: !!(instead && kept?.lost),
         stopAnswer: () => now.current.onStop(),
         describe: (e) => now.current.describe(e),
         onLevel: (level) => button.current?.style.setProperty("--voice-level", level.toFixed(2)),
@@ -327,7 +384,7 @@ export function VoiceChat(props: VoiceChatProps) {
       });
       const stopWatching = watchLeaving(mine.end, { busy: () => mine.shown().state === "starting", within: () => root.current?.closest("aside") ?? root.current });
       mine.subscribe(() => awake(mine.shown().state));
-      setOpen({ chat: mine, language });
+      setOpen({ chat: mine, by: hearer(voice) });
       void mine.start();
       const end = (again = false) => {
         here = false;
@@ -335,11 +392,11 @@ export function VoiceChat(props: VoiceChatProps) {
         stopWatching();
         mine.end();
       };
-      return { language, chat: mine, end };
+      return { how, chat: mine, end };
     };
     let unchosen = !!languagesToAsk();
     let open = begin();
-    /** Another language was chosen: what hears and what reads are made anew for it, and the phone is asked again. */
+    /** Another language was chosen, or something else hears from now on: what hears and what reads are made anew for it, and the phone is asked again. */
     function change() {
       const kept = open.chat.kept();
       open.end(true);
@@ -347,12 +404,14 @@ export function VoiceChat(props: VoiceChatProps) {
     }
     const first = unchosen ? root.current?.querySelector("[data-voice-language-asks]")?.querySelector("button") : null;
     (first ?? button.current)?.focus({ preventScroll: true });
-    const unwatch = onVoiceLanguage(() => {
+    const unwatch = onVoiceLanguage((chosen) => {
+      // One that was only heard is for the chat itself.
+      if (!chosen) return;
       const answered = unchosen && !languagesToAsk();
       if (answered) unchosen = false;
       // The buttons that asked are taken away.
       if (answered) button.current?.focus({ preventScroll: true });
-      if (voiceLanguage() === open.language) return void (answered && open.chat.start());
+      if (hearsHow(now.current.voice) === open.how) return void (answered && open.chat.start());
       // An answer that is awaited or read goes on to its end: the conversation takes no other question before.
       if (!open.chat.answering()) change();
     });
@@ -365,7 +424,9 @@ export function VoiceChat(props: VoiceChatProps) {
 
   // Looked for each time it is drawn: what is found stays found, so that looking twice changes nothing.
   const found = follow.current.of(props.messages);
-  const answer = useAnswer(found?.message, language);
+  const { answer: own } = found?.message ?? {};
+  const before = own && onScreenNow.current?.answer === own ? onScreenNow.current.of.flatMap(({ answer, changes }) => (answer === own ? [] : changes)) : [];
+  const answer = useAnswer(found?.message, before, shown.language);
   // While the microphone is asked for, or the language, there is nothing to press.
   const off = state === "starting" || (choose && state === "paused");
   const said = JSON.stringify([answer, found?.part]);
@@ -392,7 +453,7 @@ export function VoiceChat(props: VoiceChatProps) {
   // The answer on screen that waits to be allowed to look something up: what is said now is taken for the yes or the no.
   const waits = waitsIn(props.messages);
   const { label, Icon } = pressOf(shown, waits);
-  const sent = whereTo(props.voice);
+  const sent = whereTo(props.voice, by);
   // Turned off, nothing but the microphone's own button opens it: while nothing is read aloud, the large one has nothing to do.
   const still = off || (muted && state !== "speaking");
   const tapped = (e: MouseEvent) => {
@@ -427,12 +488,12 @@ export function VoiceChat(props: VoiceChatProps) {
       onKeyDown={typed}
       className={`@container flex flex-col items-center gap-2 py-1 text-sm outline-none ${state === "thinking" || state === "speaking" ? "cursor-pointer" : ""}`}
     >
-      <LanguageQuestion />
+      <LanguageQuestion auto={finds} />
       <p data-voice-heard dir="auto" className="max-h-24 min-h-5 w-full overflow-y-auto text-center break-words text-neutral-600 dark:text-neutral-300">
         {choose && state === "paused" ? t("ai.voice.chooseLanguage") : heard}
       </p>
       {held && (
-        <Words data-voice-held label={t("ai.voice.held")} text={held}>
+        <Words data-voice-held label={t("ai.voice.held")} texts={[held]}>
           <button type="button" onClick={pressed(() => chat?.release(true))} className={SMALL}>
             {t("ai.voice.send")}
           </button>
@@ -441,8 +502,18 @@ export function VoiceChat(props: VoiceChatProps) {
           </button>
         </Words>
       )}
+      {unsent && hearer(props.voice) === "service" && (
+        <Words data-voice-unsent label={t("ai.voice.unsent")} texts={[]}>
+          <button type="button" onClick={pressed(() => chat?.resend(true))} className={SMALL}>
+            {t("ai.voice.sendAgain")}
+          </button>
+          <button type="button" onClick={pressed(() => chat?.resend(false))} className={SMALL}>
+            {t("ai.voice.forget")}
+          </button>
+        </Words>
+      )}
       {waiting.length > 0 && (
-        <Words data-voice-waiting beside label={t("ai.voice.next")} text={waiting.join(" ")}>
+        <Words data-voice-waiting beside label={t("ai.voice.next")} texts={waiting}>
           <button type="button" onClick={pressed(() => chat?.forget())} className={SMALL}>
             {t("ai.voice.forget")}
           </button>
@@ -515,7 +586,7 @@ export function VoiceChat(props: VoiceChatProps) {
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        <LanguageChoice />
+        <LanguageChoice auto={finds} />
         <SpeedChoice />
       </div>
       {(sent || props.effort) && (

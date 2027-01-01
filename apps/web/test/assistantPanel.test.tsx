@@ -1987,6 +1987,41 @@ describe("the assistant's chat panel", () => {
     }
   });
 
+  it("asks nothing when what is typed applies what waits, and says why something stayed open", async () => {
+    try {
+      const p = await drawnPanel();
+      let note: string | null = null;
+      const applied: string[] = [];
+      const seen: unknown[] = [];
+      (p.ai as Record<string, unknown>).useByWord = (messages: unknown[]) => {
+        seen.push(messages.at(-1));
+        return { takes: (words: string) => words.trim() === "Apply all", apply: async () => void (applied.push("all"), (note = "One change waits for your press.")), note };
+      };
+      p.answers("Milk goes on the list.");
+      await p.type("Add milk");
+      await p.send();
+      expect(seen.at(-1)).toMatchObject({ role: "assistant", content: "Milk goes on the list." });
+      await p.type("Apply all ");
+      expect(propsOf(p.sendButton()!).disabled).toBe(false);
+      await p.send();
+      expect([applied, p.sent.length, p.drawn.dictate.value]).toEqual([["all"], 1, ""]);
+      expect(p.texts("[data-assistant-by-word]")).toEqual(["One change waits for your press."]);
+      // Said by voice, the same words come here only where nothing waits.
+      await act(async () => p.drawn.start.onStart());
+      await act(async () => void (await p.drawn.chat.onAsk("Apply all")));
+      expect([applied.length, p.sent.at(-1)!.body.question]).toEqual([1, "Apply all"]);
+      await p.leave();
+      // An older app has no such piece: the words are a question.
+      const older = await drawnPanel();
+      await older.type("Apply all");
+      await older.send();
+      expect(older.sent[0]!.body.question).toBe("Apply all");
+      await older.leave();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("hands on what was said with a yes or a no, unless it was nothing more than that", async () => {
     storage();
     try {

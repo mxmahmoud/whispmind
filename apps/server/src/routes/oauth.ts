@@ -3,14 +3,14 @@ import { z } from "zod";
 import { appName, oauthAuthorizeInput, OAUTH_SCOPES, t } from "@whispmind/shared";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getWorkspaceRole } from "../permissions.js";
-import { createCode, exchangeCode, getClient, OauthError, refreshToken, registerClient, revokeToken } from "../oauth.js";
+import { createCode, exchangeCode, getClient, OauthError, refreshToken, registerClient, registeredRedirect, revokeToken } from "../oauth.js";
 
 // Apps reach these from anywhere (a browser-based client included), without cookies.
 const cors = (reply: FastifyReply) =>
   reply
     .header("access-control-allow-origin", "*")
     .header("access-control-allow-methods", "GET, POST, OPTIONS")
-    .header("access-control-allow-headers", "authorization, content-type, mcp-protocol-version, mcp-session-id")
+    .header("access-control-allow-headers", "authorization, content-type, mcp-protocol-version, mcp-session-id, mcp-method, mcp-name")
     .header("access-control-expose-headers", "www-authenticate, mcp-session-id");
 
 /** OAuth 2.1 discovery (RFC 9728 and RFC 8414), at the root of the server, for apps connecting to /mcp. */
@@ -32,9 +32,13 @@ export const oauthDiscoveryRoutes: FastifyPluginAsync = async (app) => {
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
+    // Every answer to the app says who it is from, also a refusal (sendBack in OauthAuthorizePage.tsx): once this is announced, an app
+    // turns down one that doesn't (RFC 9207).
+    authorization_response_iss_parameter_supported: true,
     token_endpoint_auth_methods_supported: ["none"],
     revocation_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: OAUTH_SCOPES,
+    // An app always gets a refresh token. That is a matter of the sign-in: /mcp itself asks for no such scope.
+    scopes_supported: [...OAUTH_SCOPES, "offline_access"],
   });
   for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) {
     app.get(path, async (_req, reply) => cors(reply).send(resource()));
@@ -128,8 +132,8 @@ export const oauthRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string }; Querystring: { redirect_uri?: string } }>("/clients/:id", async (req) => {
     requireUser(req);
     const client = getClient(db, req.params.id);
-    if (!client || !client.redirectUris.includes(req.query.redirect_uri ?? "")) throw notFound();
-    return { name: client.name, redirectHost: new URL(req.query.redirect_uri!).host };
+    if (!client || !registeredRedirect(client.redirectUris, req.query.redirect_uri ?? "")) throw notFound();
+    return { name: client.name, redirectHost: new URL(req.query.redirect_uri!).host, issuer: app.config.appUrl };
   });
 
   // The user allowed the app: where to send them back, with a code.
@@ -137,7 +141,7 @@ export const oauthRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const input = parseBody(oauthAuthorizeInput, req.body);
     const client = getClient(db, input.clientId);
-    if (!client || !client.redirectUris.includes(input.redirectUri)) throw notFound();
+    if (!client || !registeredRedirect(client.redirectUris, input.redirectUri)) throw notFound();
     if (input.workspaceIds.some((id) => !getWorkspaceRole(db, user.id, id))) throw new HttpError(400, "bad_workspace", t("error.tokenWorkspace"));
     const url = new URL(input.redirectUri);
     url.searchParams.set("code", createCode(db, user.id, input));

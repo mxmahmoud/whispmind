@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { taskDateGroup, type TaskEntry, type TasksResponse } from "@whispmind/shared";
 import { pages, pageTasks } from "../src/db/schema.js";
 import { readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
-import { findTasks } from "../src/tasks.js";
+import { createTaskIndexer, findTasks } from "../src/tasks.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 let app: FastifyInstance;
@@ -42,6 +42,20 @@ const tasksOf = async (c: Client, query = ""): Promise<TasksResponse> => {
 const check = (c: Client, task: TaskEntry, checked = true) =>
   c.post("/api/tasks/check", { pageId: task.pageId, key: task.key, text: task.text, date: task.date, checked, today: "2026-11-15" });
 
+it("a repeating to-do is open again on its day also when an older version wrote it down", async () => {
+  const page = await boris.createPage(ws, "Garden");
+  await writeContent(app.collab, app.db, page, doc(list(todo(true, [text("Water")], { repeat: "1d", repeatAt: "2026-11-15" }))), null);
+  expect((await tasksOf(boris, "?today=2026-11-15")).tasks).toHaveLength(1);
+  // As 6.5.0 writes the row, which knows no such day, when somebody goes back to it for a while.
+  app.db.update(pageTasks).set({ repeatAt: null }).run();
+  expect((await tasksOf(boris, "?today=2026-11-15")).tasks).toHaveLength(0);
+  // The next start of this version.
+  const indexer = createTaskIndexer(app.db);
+  indexer.wake();
+  await vi.waitFor(async () => expect((await tasksOf(boris, "?today=2026-11-15")).tasks.map((task) => task.text)).toEqual(["Water"]));
+  indexer.stop();
+});
+
 describe("finding to-dos", () => {
   it("reads each to-do's own line, date, mentions and repeat, nested ones after their parent", () => {
     const found = findTasks(
@@ -59,9 +73,9 @@ describe("finding to-dos", () => {
       ),
     );
     expect(found).toEqual([
-      { position: 0, blockId: "b1", text: "Appeler @Alice", checked: false, date: "2026-11-20T09:00", mentions: ["u1"], repeat: "1w" },
-      { position: 1, blockId: null, text: "Sous-tâche", checked: true, date: null, mentions: [], repeat: null },
-      { position: 2, blockId: null, text: "Écrire le devis", checked: false, date: null, mentions: [], repeat: null },
+      { position: 0, blockId: "b1", text: "Appeler @Alice", checked: false, date: "2026-11-20T09:00", mentions: ["u1"], repeat: "1w", repeatAt: null },
+      { position: 1, blockId: null, text: "Sous-tâche", checked: true, date: null, mentions: [], repeat: null, repeatAt: null },
+      { position: 2, blockId: null, text: "Écrire le devis", checked: false, date: null, mentions: [], repeat: null, repeatAt: null },
     ]);
   });
 
@@ -207,6 +221,55 @@ describe("tasks", () => {
     await check(boris, task!);
     const item = readContent(app.collab, app.db, page).content![0]!.content![0]!;
     expect(item.attrs).toMatchObject({ checked: true, repeat: "1w", repeatAt: "2026-11-22" });
+  });
+
+  it("shows a repeating to-do as open again from its day on, without a word in its page", async () => {
+    const page = await boris.createPage(ws, "Routine");
+    const at = "2026-11-15T08:00:00.000Z";
+    const water = { type: "dateMention", attrs: { id: "d1", date: "2026-11-15T09:00", reminder: 0, remindUser: borisId, remindAt: at } };
+    await writeContent(
+      app.collab,
+      app.db,
+      page,
+      doc(
+        list(
+          todo(true, [text("Arroser "), water], { repeat: "1w", repeatAt: "2026-11-22" }, list(todo(true, [text("Balcon")]))),
+          todo(true, [text("Respirer")], { repeat: "1d", repeatAt: "2026-11-16" }),
+          todo(true, [text("Fini")]),
+          todo(true, [text("Bizarre")], { repeat: "1d", repeatAt: "bientôt" }),
+        ),
+      ),
+      null,
+    );
+    const before = JSON.stringify(readContent(app.collab, app.db, page));
+    const open = async (day: string) => (await tasksOf(boris, `?today=${day}`)).tasks.map((t) => [t.text, t.date, t.checked, t.checkedAt]);
+    expect(await open("2026-11-15")).toEqual([]);
+    expect(await open("2026-11-21")).toEqual([["Respirer", null, false, null]]);
+    // With its new date, and the time it had.
+    const both = [["Arroser", "2026-11-22T09:00", false, null], ["Respirer", null, false, null]];
+    expect(await open("2026-11-22")).toEqual(both);
+    // As the app sends it; and what is no day counts for nothing.
+    const sent = await boris.request("GET", "/api/tasks", undefined, { "x-whispmind-today": "2026-11-22" });
+    expect(sent.json().tasks.map((t: TaskEntry) => t.text)).toEqual(["Arroser", "Respirer"]);
+    expect((await boris.get("/api/tasks?today=2026-02-31")).statusCode).toBe(200);
+    const [task] = (await tasksOf(boris, "?today=2026-11-23&planned=1")).tasks;
+    expect(JSON.stringify(readContent(app.collab, app.db, page))).toBe(before);
+
+    // Ticked off from there, it has the date of this time in its page, and waits for the next one.
+    const tick = (body: object) => boris.post("/api/tasks/check", { pageId: page, key: task!.key, text: task!.text, today: "2026-11-23", ...body });
+    expect((await tick({ date: "2026-11-15T09:00", checked: true })).statusCode).toBe(409);
+    expect((await tick({ date: task!.date, checked: false })).json()).toEqual({ ok: true });
+    expect(JSON.stringify(readContent(app.collab, app.db, page))).toBe(before);
+    expect((await tick({ date: task!.date, checked: true })).json()).toEqual({ ok: true, repeatAt: "2026-11-30" });
+    const item = readContent(app.collab, app.db, page).content![0]!.content![0]!;
+    expect(item.attrs).toMatchObject({ checked: true, repeat: "1w", repeatAt: "2026-11-30" });
+    // What is done is not reminded of: the time of the reminder is for the editor to move, on the next day.
+    expect(item.content![0]!.content![1]!.attrs).toMatchObject({ date: "2026-11-22T09:00", remindAt: at });
+    const after = await tasksOf(boris, "?today=2026-11-23");
+    expect(after.tasks.map((t) => t.text)).toEqual(["Respirer"]);
+    expect(after.done).toMatchObject([{ text: "Arroser", date: "2026-11-22T09:00", checked: true }]);
+    expect(await open("2026-11-30")).toEqual([["Arroser", "2026-11-30T09:00", false, null], ["Respirer", null, false, null]]);
+    expect((await tasksOf(boris, "?today=2026-11-30")).done).toEqual([]);
   });
 
   it("filters by space, mentions and dates", async () => {

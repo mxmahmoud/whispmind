@@ -32,6 +32,7 @@ export * from "./comments.js";
 export * from "./automations.js";
 export * from "./routines.js";
 export * from "./place-names.js";
+export type { SpokenIn } from "./phrases.js";
 export * from "./web-consent.js";
 export * from "./undo-words.js";
 export * from "./voice-words.js";

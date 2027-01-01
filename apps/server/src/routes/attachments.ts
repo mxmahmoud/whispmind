@@ -8,6 +8,7 @@ import { guestForbidden, isGuest } from "../guests.js";
 import { changeOrigin } from "../origin.js";
 import { attachments, pages } from "../db/schema.js";
 import { CONTENT_FIELD, editContent, readContent } from "../collab.js";
+import { MAX_TEXT } from "../extract.js";
 import { importCaller } from "../image-import.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { assertUnlocked, isLocked } from "../locks.js";
@@ -107,6 +108,20 @@ export const attachmentRoutes: FastifyPluginAsync = async (app) => {
     if (!a) throw notFound();
     requirePageRole(db, user.id, a.pageId, "viewer");
     return { attachment: { id: a.id, filename: plainFileName(a.filename), mimeType: a.mimeType, size: a.size, url: `/api/attachments/${a.id}` } };
+  });
+
+  // The text that was read from a file for the search: null while it waits (pending), or when there is none to read.
+  app.get<{ Params: { id: string } }>("/attachments/:id/text", async (req) => {
+    const user = requireUser(req);
+    const a = db.select().from(attachments).where(eq(attachments.id, req.params.id)).get();
+    if (!a) throw notFound();
+    requirePageRole(db, user.id, a.pageId, "viewer");
+    return {
+      attachment: { id: a.id, filename: plainFileName(a.filename), mimeType: a.mimeType, size: a.size, pageId: a.pageId },
+      status: a.textStatus,
+      text: a.text,
+      cut: (a.text?.length ?? 0) >= MAX_TEXT,
+    };
   });
 
   /**

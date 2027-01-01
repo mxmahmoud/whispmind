@@ -131,6 +131,10 @@ export const ASKED_WEB = "(The assistant asked whether it may look this up on th
 
 /** What the model is given after the words of an answer that wrote changes and then failed or was stopped: they are there. */
 export const BROKE_OFF = "(The changes for this were written. Then the answer broke off.)";
+/** What the model is given in place of an answer that failed before a word of it came, after the words of one that failed later, and in place of one that only wrote changes. */
+export const NO_ANSWER = "(No answer came to this.)";
+export const CUT_OFF = "(Then the answer broke off.)";
+export const NO_WORDS = "(It wrote changes, and no words.)";
 
 /**
  * A set that outlasts the plugin's restart when its settings are saved: an answer that was being written by then goes on
@@ -152,27 +156,36 @@ function lastingOne(whispmind, name, make) {
  */
 export const someMade = (changes) => changes.some(({ proposal }) => proposal.undo === "ready" || proposal.undo === "redone");
 
+/** Whether an answer failed, or the server was stopped in the middle of it. */
+const hasFailed = (answer) => !!answer.error || !!answer.cut;
+
 /**
- * What a model is given of an answer: its text; nothing of one that failed or is empty, unless it had changed something by
- * then (BROKE_OFF), or stopped to ask, whether it still waits for the person (`consent`) or another question came first
- * (`asked`).
+ * What a model is given of an answer: its text, with a word on what became of it where it failed (BROKE_OFF once it had changed something, else
+ * CUT_OFF or NO_ANSWER), and that it stopped to ask, whether it still waits for the person (`consent`) or another question came first (`asked`).
+ * Nothing of one that is empty for another reason, as the person stopped it.
  */
 function saidBy(answer) {
   const text = typeof answer.content === "string" ? answer.content.trim() : "";
-  if (typeof answer.answer === "string" && (answer.error || (answer.stopped && !text))) return [text, BROKE_OFF].filter(Boolean).join("\n\n");
-  if (answer.error || typeof answer.content !== "string") return "";
-  return answer.content.trim() ? answer.content : answer.consent || answer.asked === "web" ? ASKED_WEB : "";
+  const changed = typeof answer.answer === "string";
+  if (changed && (hasFailed(answer) || (answer.stopped && !text))) return [text, BROKE_OFF].filter(Boolean).join("\n\n");
+  if (hasFailed(answer)) return text ? `${text}\n\n${CUT_OFF}` : NO_ANSWER;
+  if (typeof answer.content !== "string") return "";
+  return text ? answer.content : answer.consent || answer.asked === "web" ? ASKED_WEB : changed ? NO_WORDS : "";
 }
 
-/** The questions of a conversation that were answered, each with the message of its answer and what that says (see `turns`). */
-function answered(messages) {
+/**
+ * The questions of a conversation that were answered, each with the message of its answer and what that says (see `turns`). One that no answer
+ * came to is among them, for "try again" to mean something, but not once it was asked anew in the same words: later on, or now (`asked`).
+ */
+function answered(messages, asked = "") {
   const out = [];
+  const isAsked = (content, from) => [...messages.slice(from), { role: "user", content: asked }].some((m) => m?.role === "user" && String(m.content ?? "").trim() === String(content ?? "").trim());
   for (let i = 0; i < messages.length; i++) {
     const question = messages[i];
     const answer = messages[i + 1];
     if (question?.role !== "user" || answer?.role !== "assistant") continue;
     const said = saidBy(answer);
-    if (!said) continue;
+    if (!said || (said === NO_ANSWER && isAsked(question.content, i + 1))) continue;
     out.push({ question, answer, said });
     i++;
   }
@@ -180,12 +193,12 @@ function answered(messages) {
 }
 
 /**
- * The turns of a conversation the model is given again, from its messages in order: each question with its answer, left
- * out when the answer failed or is empty and changed nothing (a question asked again after an error is then sent once). An answer that
- * stopped to ask the person something says that it did (ASKED_WEB).
+ * The turns of a conversation the model is given again, from its messages in order: each question with its answer, left out where that is empty,
+ * or failed before the question was asked once more (`asked`: what is asked now). An answer that stopped to ask the person something says that
+ * it did (ASKED_WEB), and one that failed says so.
  */
-export function turns(messages) {
-  return answered(messages).flatMap(({ question, said }) => [
+export function turns(messages, asked) {
+  return answered(messages, asked).flatMap(({ question, said }) => [
     { role: "user", content: String(question.content ?? "") },
     { role: "assistant", content: said },
   ]);
@@ -198,8 +211,10 @@ export function turns(messages) {
  * its changes are kept under (`answer`), and one of an earlier version whether it said that it couldn't look things up without work in
  * steps (`steps`). `outsideFrom`: the pages that something from outside came of, which the core tells the person, and no model.
  */
-export function turnsRead(messages, pageId = null) {
+export function turnsRead(messages, pageId = null, asked = "") {
   const read = (m, turn) => {
+    // The app's own words, and none of anybody else.
+    if (turn.content === NO_ANSWER) return { ...turn, outside: false };
     if (m.way === "quick" || typeof m.outside === "boolean") {
       const said = m.way === "quick" ? { ...(m.web === true ? { web: true } : {}), ...(m.steps ? { steps: true } : {}), ...(typeof m.answer === "string" ? { answer: m.answer } : {}) } : {};
       const from = Array.isArray(m.outsideFrom) ? { outsideFrom: m.outsideFrom } : {};
@@ -208,14 +223,14 @@ export function turnsRead(messages, pageId = null) {
     if (typeof m.runId === "string") return { ...turn, runId: m.runId };
     return { ...turn, sources: [...(Array.isArray(m.sources) ? m.sources.map((s) => ({ id: s?.id })) : []), ...(pageId ? [{ id: pageId }] : [])] };
   };
-  return answered(messages).flatMap(({ question, answer, said }) => [{ role: "user", content: String(question.content ?? "") }, read(answer, { role: "assistant", content: said })]);
+  return answered(messages, asked).flatMap(({ question, answer, said }) => [{ role: "user", content: String(question.content ?? "") }, read(answer, { role: "assistant", content: said })]);
 }
 
 /**
  * The id under which the changes of the newest of these answers are kept; null when that one has none, whatever those before it have.
  * One that failed or is empty and changed nothing doesn't count: the person has only the one before it to go on from.
  */
-export const newestAnswer = (messages) => messages.findLast((m) => m.role === "assistant" && (typeof m.answer === "string" || saidBy(m)))?.answer ?? null;
+export const newestAnswer = (messages) => messages.findLast((m) => m.role === "assistant" && (typeof m.answer === "string" || (!hasFailed(m) && saidBy(m))))?.answer ?? null;
 
 /**
  * What a message keeps of what its answer looked up: ACTIVITY_MAX lookups at most. Of each, how it went (`ok`; none for one
@@ -284,6 +299,10 @@ export function consentKept(consent) {
   return { kind: "web", host: typeof consent.host === "string" && consent.host ? consent.host.slice(0, 200) : null, queries: some(consent.queries), pages: some(consent.pages), of: consent.of };
 }
 
+/** The changes of earlier answers that an answer says wait, each by the id its answer keeps its changes under and its own. */
+const speaksOfKept = (list) =>
+  (Array.isArray(list) ? list : []).filter((one) => typeof one?.answer === "string" && ID.test(one.answer) && typeof one.change === "string" && ID.test(one.change)).slice(0, 100).map(({ answer, change }) => ({ answer, change }));
+
 /**
  * An answer as a message keeps it, from { content, error?, stopped?, sources?, help?, outside?, others? } and, of a quick one
  * (`way`), what came of it. `at`: when it was written. One that stopped to ask the person something (`consent`) keeps no
@@ -318,6 +337,8 @@ export function answerData(answer, at = Date.now()) {
           ...(typeof answer.note === "string" && answer.note ? { note: answer.note.slice(0, 2000) } : {}),
           ...(answer.steps ? { steps: true } : {}),
           ...(answer.asks ? { asks: true } : {}),
+          // It has no changes, and says that these of earlier answers wait: "apply it" is about them.
+          ...(speaksOfKept(answer.speaksOf).length ? { speaksOf: speaksOfKept(answer.speaksOf) } : {}),
           // What it looked up, how long that took (ms), and whether anything of it came from the web.
           ...(activity.length ? { activity } : {}),
           ...(Number.isFinite(answer.ms) && answer.ms >= 0 ? { ms: Math.round(answer.ms) } : {}),
@@ -581,7 +602,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
           busy.delete(key);
         }
       };
-      return { history: turns(earlier), asked: turnsRead(earlier, pageOf(chat)), newest: newestAnswer(earlier), chat: view(userId, head ?? chat), questionId, end };
+      return { history: turns(earlier, question), asked: turnsRead(earlier, pageOf(chat), question), newest: newestAnswer(earlier), chat: view(userId, head ?? chat), questionId, end };
     } catch (e) {
       busy.delete(key);
       throw e;
@@ -703,7 +724,7 @@ export function createChats(whispmind, { keep = true, days = 0, everything = tru
       const messageId = askId ?? randomUUID();
       const list = messages(userId, chat.id);
       const earlier = withRunAnswers(userId, list);
-      runId = await start(turns(earlier), messageId, turnsRead(earlier, pageOf(chat)));
+      runId = await start(turns(earlier, question), messageId, turnsRead(earlier, pageOf(chat), question));
       const questionId = randomUUID();
       try {
         // Deleted while the run was started: the run goes with it.

@@ -9,8 +9,8 @@ import { voiceLanguage } from "./language";
 import { createPause, PAUSE_MS } from "./pause";
 import { wakeSound } from "./sound";
 
-/** Why nothing is heard any more, for the words that tell what to do about it. `idle`: nobody has spoken (IDLE_MS). */
-export type EarTrouble = "insecure" | "denied" | "desktopLinux" | "none" | "busy" | "browser" | "idle" | "phone" | "phoneChanged" | "phoneDenied" | "phoneOffline";
+/** Why nothing is heard any more, for the words that tell what to do about it. `idle`: nobody has spoken (IDLE_MS); `away`: the speech service doesn't answer. */
+export type EarTrouble = "insecure" | "denied" | "desktopLinux" | "none" | "busy" | "browser" | "idle" | "phone" | "phoneChanged" | "phoneDenied" | "phoneOffline" | "away";
 
 /** A turn nobody speaks in ends after this long: somebody may have walked away from an open microphone (ms). */
 export const IDLE_MS = 120_000;
@@ -44,6 +44,8 @@ export interface Turn {
   finish: () => void;
   /** Forgets it: nothing more is sent anywhere. */
   drop: () => void;
+  /** Once `text` was rejected, where there is a recording: sends that again, as a turn that has finished. */
+  again?: () => Turn;
 }
 
 export interface Ear {
@@ -117,6 +119,13 @@ export interface RecorderEarOptions extends TurnEnd {
   transcribe: (recording: Blob, signal: AbortSignal) => Promise<string>;
   /** The longest turn (seconds). */
   seconds: number;
+}
+
+/** A recording that is there already, as a turn that has finished. */
+function sentAgain(recording: Blob, transcribe: RecorderEarOptions["transcribe"]): Turn {
+  const asked = new AbortController();
+  const text = new Promise<string>((resolve, reject) => transcribe(recording, asked.signal).then(resolve, (e) => asked.signal.aborted || reject(e)));
+  return { text, finish: () => {}, drop: () => asked.abort(), again: () => sentAgain(recording, transcribe) };
 }
 
 export function recorderEar({ context, transcribe, seconds, holds = false }: RecorderEarOptions): Ear {
@@ -232,6 +241,7 @@ export function recorderEar({ context, transcribe, seconds, holds = false }: Rec
           return conclude();
         }
         if (!spoke || !recording.size) return settle.resolve("");
+        mine.again = () => sentAgain(recording, transcribe);
         transcribe(recording, asked.signal).then(settle.resolve, (e: unknown) => state !== "gone" && settle.reject(e));
       };
       if (recorder.state !== "inactive") recorder.stop();
@@ -286,7 +296,8 @@ export function recorderEar({ context, transcribe, seconds, holds = false }: Rec
       finish();
     };
     unheard = drop;
-    return (turn = { text, finish: pressed, drop });
+    const mine: Turn = { text, finish: pressed, drop };
+    return (turn = mine);
   }
 
   const rest = () => {

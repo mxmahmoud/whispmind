@@ -192,7 +192,9 @@ impl Local {
             .env("APP_SECRET", &secret)
             .env("DATA_DIR", &data)
             .env("WEB_DIR", server.join("web"))
-            .env("UPDATE_CHECK", "false")
+            // Whether it looks for new versions is chosen in Administration, not by what this computer has set for another server.
+            .env_remove("UPDATE_CHECK")
+            .env_remove("UPDATE_CHECK_URL")
             .env("WHISPMIND_VERSION", env!("WHISPMIND_DESKTOP_VERSION"))
             .env("TRUST_PROXY", "false")
             .env("WHISPMIND_DESKTOP_TOKEN", &token)

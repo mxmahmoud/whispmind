@@ -61,6 +61,16 @@ export function LeftOut({ left }: { left: AiLeftOut | null }) {
   );
 }
 
+/** What a suggestion would have moved to the trash went there with a page above it. */
+export function WentAlong({ proposal: { along } }: Pick<AiProposalPreview, "proposal">) {
+  if (along?.went === undefined) return null;
+  return (
+    <p className={`text-xs break-words ${FAINT}`} data-ai-went-along>
+      {t("ai.changes.wentAlong", { title: along.went || t("common.untitled") })}
+    </p>
+  );
+}
+
 /** A link to a page of the app, which opens in it. */
 export function PageLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -125,14 +135,15 @@ export const isGone = ({ proposal, place }: AiProposalPreview): boolean => propo
 
 /**
  * Why an open change of the chat waits, in words. It always says something, but where a problem has its own words: that the person wants
- * to be asked first, where nothing else holds it back, and that nothing does any more, once what it waited for is settled.
+ * to be asked first, where nothing else holds it back, and that nothing does any more, once what it waited for is settled. `listed`: it
+ * stands in a list, where it isn't ticked because of whom they don't trust, also while they are asked each time.
  */
-export function reasonsOf(change: AiProposalPreview): string[] {
+export function reasonsOf(change: AiProposalPreview, listed = false): string[] {
   const { waits, onlyRead } = change.proposal;
   const asked = waits.includes("off");
   const said = waits.flatMap((why) => {
     // Whom they trust makes no difference while they are asked each time.
-    if (why === "off" || why === "problem" || (why === "untrusted" && asked)) return [];
+    if (why === "off" || why === "problem" || (why === "untrusted" && asked && !listed)) return [];
     return [t(why === "untrusted" && onlyRead ? "ai.waits.untrustedRead" : `ai.waits.${why}`, { rows: AI_QUICK_LIMITS.rows, changes: AI_QUICK_LIMITS.changes })];
   });
   if (said.length) return said;

@@ -138,7 +138,7 @@ type AllowPrivate = (url: URL) => boolean;
 const NONE: AllowPrivate = () => false;
 
 /** Invisible characters and control codes (but tabs and line breaks): text a reader never sees and a model would. */
-const INVISIBLE =
+export const INVISIBLE =
   /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\u{E0000}-\u{E007F}]|\p{Variation_Selector}/gu;
 const tidy = (text: string) => text.replace(INVISIBLE, "");
 

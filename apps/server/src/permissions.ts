@@ -328,14 +328,17 @@ export function readersOf(db: Db, pageId: string): PageReaders {
   if (!chain.length) return { accounts: new Set(), link: false };
   const ids = chain.map((page) => page.id);
   const shared = db.selectDistinct({ id: effectivePagePermissions.userId }).from(effectivePagePermissions).where(inArray(effectivePagePermissions.pageId, ids)).all();
-  // What a visitor could open now (routes/public.ts): nothing with a link that has ended.
+  return { accounts: new Set([...readersOfSpace(db, chain[0]!.workspaceId), ...shared.map(({ id }) => id)]), link: isPublic(db, chain) };
+}
+
+/** Whether a public link leads to the page that this chain starts with. What a visitor could open now (routes/public.ts): nothing with a link that has ended. */
+export function isPublic(db: Db, chain: ChainEntry[]): boolean {
   const links = db
     .select({ pageId: publicLinks.pageId, includeSubpages: publicLinks.includeSubpages, expiresAt: publicLinks.expiresAt })
     .from(publicLinks)
-    .where(inArray(publicLinks.pageId, ids))
+    .where(inArray(publicLinks.pageId, chain.map((page) => page.id)))
     .all();
-  const link = links.some((one) => !isExpired(one) && linkReaches(db, one, pageId, chain));
-  return { accounts: new Set([...readersOfSpace(db, chain[0]!.workspaceId), ...shared.map(({ id }) => id)]), link };
+  return links.some((one) => !isExpired(one) && linkReaches(db, one, chain[0]!.id, chain));
 }
 
 /** The roles in a space, and the shares of a page, with which its pages may be edited. */
