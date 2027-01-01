@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, lt, notExists, or } from "drizzle-orm";
 import { API_TOKEN_PREFIX, type OauthAuthorizeInput } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
+import { groupsKept } from "./api-tokens.js";
 import { apiTokens, oauthClients, oauthCodes, users } from "./db/schema.js";
 import { hashToken, newToken } from "./auth/tokens.js";
 
@@ -89,6 +90,7 @@ export function createCode(db: Db, userId: string, input: OauthAuthorizeInput): 
       codeChallenge: input.codeChallenge,
       workspaceIds: [...new Set(input.workspaceIds)],
       readOnly: input.readOnly,
+      toolGroups: groupsKept(input.toolGroups, input.readOnly),
       expiresAt: new Date(Date.now() + CODE_MS),
     })
     .run();
@@ -143,7 +145,7 @@ export function exchangeCode(db: Db, input: { code: string; clientId: string; re
   if (!client) throw new OauthError("invalid_client", "Unknown client.", 401);
   const t = issue(row.readOnly);
   db.insert(apiTokens)
-    .values({ id: randomUUID(), userId: row.userId, name: client.name, workspaceIds: row.workspaceIds, readOnly: row.readOnly, clientId: client.id, ...t.set })
+    .values({ id: randomUUID(), userId: row.userId, name: client.name, workspaceIds: row.workspaceIds, readOnly: row.readOnly, toolGroups: row.toolGroups, clientId: client.id, ...t.set })
     .run();
   return t.response();
 }

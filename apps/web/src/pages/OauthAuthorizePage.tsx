@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { appName, t } from "@whispmind/shared";
+import { appName, t, type ToolGroup } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { AuthCard, Button, ErrorText } from "../components/ui";
+import { FIRST_TOOLS, ToolGroupChoice } from "../components/ToolGroups";
 
 /** Sends the user back to the app with an OAuth error, and says which server it is from, as the metadata promise. */
 function sendBack(redirectUri: string, error: string, state: string | null, issuer: string) {
@@ -18,7 +19,7 @@ function sendBack(redirectUri: string, error: string, state: string | null, issu
 
 /**
  * Where an app connecting with OAuth (such as a Claude connector) sends the user: they choose the spaces it may reach
- * and whether it may write, then go back to the app with a code.
+ * and whether it may write, and with which tools, then go back to the app with a code.
  */
 export function OauthAuthorizePage() {
   const [params] = useSearchParams();
@@ -37,6 +38,7 @@ export function OauthAuthorizePage() {
   const workspaces = useWorkspaces();
   const [spaces, setSpaces] = useState<string[] | null>(null);
   const [readOnly, setReadOnly] = useState(!(params.get("scope") ?? "").split(" ").includes("write"));
+  const [tools, setTools] = useState<ToolGroup[]>(FIRST_TOOLS);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -66,12 +68,13 @@ export function OauthAuthorizePage() {
   async function allow(e: FormEvent) {
     e.preventDefault();
     if (!spaces?.length) return setError(new Error(t("tokens.pickSpace")));
+    if (!readOnly && !tools.length) return setError(new Error(t("tokens.pickTools")));
     setBusy(true);
     setError(null);
     try {
       const res = await api<{ redirectUrl: string }>("/oauth/authorize", {
         method: "POST",
-        body: { clientId, redirectUri, codeChallenge: challenge, ...(state ? { state } : {}), workspaceIds: spaces, readOnly },
+        body: { clientId, redirectUri, codeChallenge: challenge, ...(state ? { state } : {}), workspaceIds: spaces, readOnly, ...(readOnly ? {} : { toolGroups: tools }) },
       });
       window.location.assign(res.redirectUrl);
     } catch (err) {
@@ -117,6 +120,7 @@ export function OauthAuthorizePage() {
             </label>
           ))}
         </fieldset>
+        {!readOnly && <ToolGroupChoice value={tools} onChange={setTools} />}
         <p className="text-xs text-neutral-500">{t("oauth.redirect", { host: client.data.redirectHost })}</p>
         <ErrorText error={error} />
         <div className="flex gap-2">

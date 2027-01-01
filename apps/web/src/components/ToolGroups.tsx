@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { listText, t, TOOL_GROUPS, type ApiToken, type ToolGroup } from "@whispmind/shared";
+import { api } from "../lib/api";
+import { ErrorText } from "./ui";
+
+/** What a new connection that may write begins with: what is asked of an agent every day. */
+export const FIRST_TOOLS: ToolGroup[] = ["pages"];
+
+/** The groups of tools that an agent is offered, to tick. */
+export function ToolGroupChoice({ value, onChange }: { value: readonly ToolGroup[]; onChange: (groups: ToolGroup[]) => void }) {
+  return (
+    <fieldset data-tool-groups>
+      <legend className="mb-1 text-sm font-medium">{t("tokens.tools")}</legend>
+      {TOOL_GROUPS.map((group) => (
+        <label key={group} className="flex items-start gap-2 py-0.5 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+            checked={value.includes(group)}
+            onChange={(e) => onChange(TOOL_GROUPS.filter((one) => (one === group ? e.target.checked : value.includes(one))))}
+            data-tool-group={group}
+          />
+          <span>
+            {t(`tokens.tools.${group}`)} <span className="block text-xs text-neutral-500">{t(`tokens.tools.${group}Help`)}</span>
+          </span>
+        </label>
+      ))}
+      <p className="mt-1 text-xs text-neutral-500">{t("tokens.toolsHelp")}</p>
+    </fieldset>
+  );
+}
+
+/** The groups of a connection there is, in a line, and the way to change them. */
+export function TokenTools({ token }: { token: ApiToken }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const groups = token.toolGroups ?? TOOL_GROUPS;
+
+  async function choose(toolGroups: ToolGroup[]) {
+    if (!toolGroups.length) return setError(new Error(t("tokens.pickTools")));
+    setError(null);
+    try {
+      await api(`/tokens/${token.id}`, { method: "PATCH", body: { toolGroups } });
+    } catch (err) {
+      setError(err);
+    }
+    await qc.invalidateQueries({ queryKey: ["api-tokens"] });
+  }
+
+  return (
+    <div className="text-xs text-neutral-500" data-token-tools>
+      {token.toolGroups ? t("common.labelled", { label: t("tokens.tools"), value: listText(groups.map((group) => t(`tokens.tools.${group}`))) }) : t("tokens.tools.all")}{" "}
+      <button type="button" className="text-blue-600 hover:underline dark:text-blue-400" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? t("common.close") : t("tokens.tools.change")}
+      </button>
+      {open && (
+        <div className="mt-2 space-y-2 rounded-md border border-neutral-200 p-3 text-neutral-900 dark:border-neutral-800 dark:text-neutral-100">
+          <ToolGroupChoice value={groups} onChange={(next) => void choose(next)} />
+          <p className="text-xs text-neutral-500">{t("tokens.tools.changed")}</p>
+          <ErrorText error={error} />
+        </div>
+      )}
+    </div>
+  );
+}

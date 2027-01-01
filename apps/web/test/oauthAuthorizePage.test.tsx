@@ -22,10 +22,13 @@ let sentTo: string[];
 /** What the server says of the app, and with which status. */
 let asked: { status: number; answer: object };
 let askedAt: string;
+/** What was sent when the app was allowed. */
+let sent: object | undefined;
 
 beforeEach(() => {
   setup();
   sentTo = [];
+  sent = undefined;
   asked = { status: 200, answer: { name: "Agent", redirectHost: "localhost:51234", issuer: ISSUER } };
   Object.assign(window.location, { assign: (url: string) => void sentTo.push(url) });
   const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
@@ -33,6 +36,10 @@ beforeEach(() => {
     if (url.startsWith("/api/oauth/clients")) {
       askedAt = url;
       return new Response(JSON.stringify(asked.answer), { status: asked.status, headers: { "content-type": "application/json" } });
+    }
+    if (url.startsWith("/api/oauth/authorize")) {
+      sent = JSON.parse((init as { body: string }).body);
+      return new Response(JSON.stringify({ redirectUrl: REDIRECT }), { headers: { "content-type": "application/json" } });
     }
     const answers: [start: string, answer: object][] = [
       ["/api/workspaces", { workspaces: [{ id: "s", name: "Hotel", kind: "shared", role: "owner" }] }],
@@ -73,6 +80,34 @@ it.each([
   await open({ scope });
   const [reads, writes] = within("INPUT").filter((input) => propsOf(input).name === "access");
   expect([propsOf(reads).checked, propsOf(writes).checked]).toEqual([readOnly, !readOnly]);
+});
+
+it("offers the tools of every day at first to an app that may write, and sends what is chosen", async () => {
+  const groups = () => within("INPUT").filter((input) => propsOf(input)["data-tool-group"]);
+  const ticked = () => groups().filter((input) => propsOf(input).checked).map((input) => propsOf(input)["data-tool-group"]);
+  const choose = (input: unknown, checked = true) => act(async () => (propsOf(input as never).onChange as (e: object) => void)({ target: { checked } }));
+  const access = (at: number) => within("INPUT").filter((input) => propsOf(input).name === "access")[at];
+  const allow = () => act(async () => (propsOf(find("[data-oauth-form]") as never).onSubmit as (e: object) => Promise<void>)({ preventDefault: () => {} }));
+  await open({ scope: "read" });
+  // One that only reads has all that read.
+  expect(groups()).toEqual([]);
+  await allow();
+  expect(sent).toMatchObject({ readOnly: true, workspaceIds: ["s"] });
+  expect(sent).not.toHaveProperty("toolGroups");
+  await choose(access(1));
+  expect(groups()).toHaveLength(5);
+  expect(ticked()).toEqual(["pages"]);
+  expect(find("[data-tool-groups]")!.textContent).toContain(t("tokens.toolsHelp"));
+  await choose(groups()[2]);
+  await allow();
+  expect(sent).toMatchObject({ readOnly: false, toolGroups: ["pages", "dashboards"] });
+  // Not without any.
+  sent = undefined;
+  await choose(groups()[0], false);
+  await choose(groups()[2], false);
+  await allow();
+  expect(sent).toBeUndefined();
+  expect(find("[data-oauth-form]")!.textContent).toContain(t("tokens.pickTools"));
 });
 
 it("names the host of an app that identifies itself by an address, and warns when the access goes to the person's own computer", async () => {

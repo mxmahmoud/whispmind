@@ -6,6 +6,7 @@ you, all of it as you and within the spaces you choose.
 
 - [Connecting Claude (claude.ai, desktop and mobile apps)](#connecting-claude)
 - [Connecting Claude Code or another agent](#connecting-claude-code-or-another-agent)
+- [Choosing the tools](#choosing-the-tools)
 - [What an agent can do](#what-an-agent-can-do)
 - [Keeping an eye on agents](#keeping-an-eye-on-agents)
 - [For developers](#for-developers)
@@ -24,7 +25,7 @@ Claude's custom connectors work on claude.ai and in the desktop and mobile apps.
 2. In Claude, open **Settings › Connectors**, choose **Add custom connector**, give it a name and paste the server's
    address. No client id or secret is needed.
 3. Claude opens a Whispmind page (sign in if asked). Choose the spaces Claude may reach. **Read only** is chosen at first:
-   choose **Read and write** if Claude should write, too. Then **Allow**.
+   choose **Read and write** if Claude should write, too, and [which tools](#choosing-the-tools) it gets. Then **Allow**.
 
 The connection then shows in **My account › API tokens** as a *connected app*. Revoke it there to disconnect Claude at
 once. Signing in again from Claude asks you again.
@@ -55,7 +56,7 @@ Agents that let you set a header (Claude Code, scripts, most MCP clients) can us
 work on your local network too, without HTTPS:
 
 1. In **My account › API tokens**, create a token for the spaces the agent should reach, read only or read and
-   write.
+   write, the latter with [the tools](#choosing-the-tools) it needs.
 2. Add the server with the token. For Claude Code:
 
    ```sh
@@ -64,12 +65,34 @@ work on your local network too, without HTTPS:
 
 Agents that only know OAuth connect as Claude does above.
 
+## Choosing the tools
+
+An agent that is offered few tools starts quicker, costs less and picks the right one more often. So a new connection that may
+write begins with **Pages and rows**, and you tick what else it needs, on the page where you allow the app or with the token:
+
+| Group | What for |
+| --- | --- |
+| **Pages and rows** | Pages and their history, single rows, to-dos and reminders, comments, daily notes, templates, files, the trash |
+| **Building databases** | New databases, their columns, choices, constraints, views and row templates |
+| **Dashboards** | Widgets, charts, maps, linked views, columns on a page |
+| **Routines** | Automations of a database |
+| **Bulk and exchange** | Up to 100 rows at once, whole databases in and out, covers and images from the web, files as bytes |
+
+Searching, reading pages and querying databases come with every group. You can change the choice at any time under **My account ›
+API tokens**, with **Change tools**; the app gets the others once it loads its list of tools anew, usually in a new chat. Asked for
+something whose tools are off, the agent is told which group it is and where you turn it on.
+
+Connections from before the update have all tools, and a connection that only reads has all that read.
+
+**This is no lock.** A token can do over the [REST API](API.md) all that its spaces and its access allow, whatever its tools are. What
+protects you are the spaces you choose, and **Read only**.
+
 ## What an agent can do
 
 | Tool | What it does |
 | --- | --- |
 | `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. Each result has its address, its space, for a row its database, and who changed it last. `offset` goes on beyond the 50 of one answer. |
-| `whoami` | The user it acts as (id, name, role), the spaces it reaches, whether it may only read, and the ids of the person's home page, start page, inbox and journal (`places`). The e-mail address is not told. |
+| `whoami` | The user it acts as (id, name, role), the spaces it reaches, whether it may only read, which groups of tools are off (`toolsOff`), and the ids of the person's home page, start page, inbox and journal (`places`). The e-mail address is not told. |
 | `list_spaces`, `list_pages` | The spaces it can reach, with `includeMembers` also who is in them, by id and name; and the tree of pages and databases of one, with `fullWidth`, `compact` and `locked` where a page has them, or a part of it (`parentId`, `depth`, `limit`). |
 | `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree, its address, whether it is public, how many pages link to it (`include: ["backlinks"]` lists them), how many comment threads are open, its `icon` and `font` (when it has one), its settings where they are on (`fullWidth`, `compact`, `locked`, `template`) and the blocks its Markdown says nothing of (`hiddenBlocks`); for a database row, its cell values too. A long page comes in parts, by offset or by heading: see [Long pages and large spaces](#long-pages-and-large-spaces). |
 | `list_databases`, `get_database` | Databases and a database's columns, select options, views, description and page settings. Use list_databases for fresh bulk contract discovery. |
@@ -390,6 +413,10 @@ when they need one find the nine of every day marked with `_meta["anthropic/alwa
 `query_database`, `get_database`, `list_todos`, `create_page`, `append_to_page`, `add_database_row`,
 `update_database_row`; about 16,000 characters): Claude Code loads these at once. To keep them out, set `"alwaysLoad":
 false` for the server in its configuration.
+
+Which tools a connection gets goes by its token (`toolGroups`; `apps/server/src/mcp-groups.ts` names the tools of each group, and a
+test wants every tool there), not by the address. **Pages and rows** alone has about 56,000 characters. A call of a tool whose group
+is off is a tool error (`isError: true`) for every version of the protocol, and says how to get it.
 
 The server gives its name (that of the instance), its address, an icon that anyone may load, and
 instructions of less than 4,000 characters, whose first paragraph stands alone. The `Origin` header isn't checked: only the

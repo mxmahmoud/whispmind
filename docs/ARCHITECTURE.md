@@ -44,7 +44,8 @@ built web app, the API under `/api`, the collaborative editing websocket and the
    404, like "doesn't exist", so that ids can't be probed.
 
 Routes are thin on purpose: the same modules are called by the REST API, the MCP server (`mcp.ts`), buttons, routines
-and plugins.
+and plugins. Beside `mcp.ts`, `mcp-formats.ts` says what its larger settings look like, `mcp-parts.ts` gives long answers
+in parts, and `mcp-groups.ts` names the tools of each group.
 
 ## Who can see what
 

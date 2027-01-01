@@ -582,6 +582,7 @@ describe("additive bulk receipt migration", () => {
       "public_forms ADD approved text",
       "sessions ADD device text",
       "sessions ADD last_opened_at integer",
+      "api_tokens ADD tool_groups text",
     ];
     for (const column of seedColumns) previous.$client.exec(`ALTER TABLE ${column}`);
     // The same for the tables of AI runs: the app looks at start for a suggested change that a stop cut off.

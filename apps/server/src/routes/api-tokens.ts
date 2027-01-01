@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
-import { createApiTokenInput, t } from "@whispmind/shared";
+import { createApiTokenInput, t, updateApiTokenInput } from "@whispmind/shared";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getWorkspaceRole } from "../permissions.js";
-import { createApiToken, deleteApiToken, listActivity, listApiTokens } from "../api-tokens.js";
+import { createApiToken, deleteApiToken, listActivity, listApiTokens, setToolGroups } from "../api-tokens.js";
 import { audit } from "../audit.js";
 
 /** The user's personal API tokens, managed from "My account" (never with a token). */
@@ -21,6 +21,14 @@ export const apiTokenRoutes: FastifyPluginAsync = async (app) => {
     const created = createApiToken(db, user.id, input);
     audit(db, req, { action: "account.token_created", target: { type: "token", id: created.apiToken.id, label: input.name }, details: { readOnly: input.readOnly, spaces: input.workspaceIds.length } });
     return created;
+  });
+
+  // What an agent is offered with it. Not in the audit log, as it changes nothing of what the token may do.
+  app.patch<{ Params: { id: string } }>("/:id", async (req) => {
+    const user = requireUser(req);
+    const apiToken = setToolGroups(db, user.id, req.params.id, parseBody(updateApiTokenInput, req.body).toolGroups);
+    if (!apiToken) throw notFound();
+    return { apiToken };
   });
 
   app.delete<{ Params: { id: string } }>("/:id", async (req) => {

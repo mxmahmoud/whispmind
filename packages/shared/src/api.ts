@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+/**
+ * The tools of the MCP server by what they are for (mcp-groups.ts on the server), chosen for each connection that may write: an agent works
+ * better with few. That is no limit of what the token may do.
+ */
+export const TOOL_GROUPS = ["pages", "databases", "dashboards", "routines", "bulk"] as const;
+export type ToolGroup = (typeof TOOL_GROUPS)[number];
+const toolGroups = z.array(z.enum(TOOL_GROUPS)).min(1).max(TOOL_GROUPS.length).nullable();
+
 /** A personal API token, as listed in "My account" (the token itself is only shown once). */
 export interface ApiToken {
   id: string;
@@ -9,6 +17,8 @@ export interface ApiToken {
   /** The spaces it can reach. */
   workspaceIds: string[];
   readOnly: boolean;
+  /** The groups of tools an agent is offered with it; null for all of them, those of later versions too. A token that only reads has all that read. */
+  toolGroups: ToolGroup[] | null;
   /** Given to an app connected with OAuth (such as a Claude connector), which renews it by itself. */
   app: boolean;
   expiresAt: string | null;
@@ -23,10 +33,15 @@ export const createApiTokenInput = z.object({
   name: z.string().trim().min(1).max(100),
   workspaceIds: z.array(z.string().min(1)).min(1).max(100),
   readOnly: z.boolean(),
+  /** Left out: all. */
+  toolGroups: toolGroups.optional(),
   /** Days before it stops working, or null for never. */
   expiresInDays: z.number().int().min(1).max(3650).nullable(),
 });
 export type CreateApiTokenInput = z.infer<typeof createApiTokenInput>;
+
+/** What can be changed of a token that is there: what an agent is offered, not what it may do. */
+export const updateApiTokenInput = z.object({ toolGroups }).strict();
 
 /** Something an app or agent changed with one of the user's tokens. */
 export interface AgentActivity {
@@ -83,5 +98,6 @@ export const oauthAuthorizeInput = z.object({
   state: z.string().max(2000).optional(),
   workspaceIds: z.array(z.string().min(1)).min(1).max(100),
   readOnly: z.boolean(),
+  toolGroups: toolGroups.optional(),
 });
 export type OauthAuthorizeInput = z.infer<typeof oauthAuthorizeInput>;

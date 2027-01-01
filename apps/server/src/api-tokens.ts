@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { API_TOKEN_PREFIX, atLeast, type AgentAction, type AgentActivity, type ApiToken, type CreateApiTokenInput } from "@whispmind/shared";
+import { API_TOKEN_PREFIX, atLeast, TOOL_GROUPS, type AgentAction, type AgentActivity, type ApiToken, type CreateApiTokenInput, type ToolGroup } from "@whispmind/shared";
 import type { Db, DbLike } from "./db/index.js";
 import { agentActivity, apiTokens, pages, users } from "./db/schema.js";
 import { pageReader } from "./permissions.js";
@@ -15,6 +15,8 @@ export interface TokenScope {
   name: string;
   workspaceIds: string[];
   readOnly: boolean;
+  /** The groups of tools an agent is offered over MCP; none for all. Nothing else goes by them. */
+  toolGroups?: ToolGroup[] | null;
 }
 
 // The scope of the token the current request was made with; nothing for the app's own requests.
@@ -69,6 +71,7 @@ const toApiToken = (r: typeof apiTokens.$inferSelect): ApiToken => ({
   prefix: r.prefix,
   workspaceIds: r.workspaceIds,
   readOnly: r.readOnly,
+  toolGroups: r.toolGroups,
   app: r.clientId !== null,
   expiresAt: r.expiresAt?.toISOString() ?? null,
   lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
@@ -77,6 +80,18 @@ const toApiToken = (r: typeof apiTokens.$inferSelect): ApiToken => ({
 
 export function listApiTokens(db: Db, userId: string): ApiToken[] {
   return db.select().from(apiTokens).where(eq(apiTokens.userId, userId)).orderBy(desc(apiTokens.createdAt)).all().map(toApiToken);
+}
+
+/** The groups of tools as they are kept: none for all of them, and for a token that only reads, which has few tools. */
+export const groupsKept = (groups: readonly ToolGroup[] | null | undefined, readOnly: boolean): ToolGroup[] | null =>
+  !groups || readOnly || TOOL_GROUPS.every((group) => groups.includes(group)) ? null : TOOL_GROUPS.filter((group) => groups.includes(group));
+
+/** Changes what an agent is offered with a token; null when the user has no such token. */
+export function setToolGroups(db: Db, userId: string, id: string, groups: readonly ToolGroup[] | null): ApiToken | null {
+  const own = and(eq(apiTokens.id, id), eq(apiTokens.userId, userId));
+  const token = db.select().from(apiTokens).where(own).get();
+  const row = token && db.update(apiTokens).set({ toolGroups: groupsKept(groups, token.readOnly) }).where(own).returning().get();
+  return row ? toApiToken(row) : null;
 }
 
 /** Makes a token; the value returned is the only time it is seen. */
@@ -92,6 +107,7 @@ export function createApiToken(db: Db, userId: string, input: CreateApiTokenInpu
       prefix: token.slice(0, API_TOKEN_PREFIX.length + 6),
       workspaceIds: [...new Set(input.workspaceIds)],
       readOnly: input.readOnly,
+      toolGroups: groupsKept(input.toolGroups, input.readOnly),
       expiresAt: input.expiresInDays ? new Date(Date.now() + input.expiresInDays * 86_400_000) : null,
     })
     .returning()
@@ -125,7 +141,7 @@ export function findTokenUser(db: Db, token: string, now = new Date()) {
   return { user: row.user, scope: scopeOf(row.t) };
 }
 
-const scopeOf = (r: typeof apiTokens.$inferSelect): TokenScope => ({ tokenId: r.id, name: r.name, workspaceIds: r.workspaceIds, readOnly: r.readOnly });
+const scopeOf = (r: typeof apiTokens.$inferSelect): TokenScope => ({ tokenId: r.id, name: r.name, workspaceIds: r.workspaceIds, readOnly: r.readOnly, toolGroups: r.toolGroups });
 
 /** What a token may reach, for a request that carries an address it was given instead of the token itself (upload-urls.ts). */
 export function tokenScopeById(db: Db, id: string): TokenScope | null {

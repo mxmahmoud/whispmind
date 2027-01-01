@@ -2,13 +2,14 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { formatMoment, intlLocale, listText, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
+import { formatMoment, intlLocale, listText, t, type AgentActivity, type ApiToken, type ToolGroup } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { Button, ErrorText, Field, Select } from "./ui";
 import { copyText } from "../lib/browser";
 import { askConfirm } from "../lib/confirm";
+import { FIRST_TOOLS, TokenTools, ToolGroupChoice } from "./ToolGroups";
 
 const DOCS_URL = "https://github.com/mxmahmoud/whispmind/blob/main/docs/API.md";
 const MCP_DOCS_URL = "https://github.com/mxmahmoud/whispmind/blob/main/docs/MCP.md";
@@ -63,6 +64,7 @@ export function ApiTokens() {
                     {tk.lastUsedAt ? t("tokens.lastUsed", { date: day(tk.lastUsedAt) }) : t("tokens.neverUsed")}
                     {tk.expiresAt && !tk.app && ` · ${expired ? t("tokens.expired") : t("tokens.expiresOn", { date: day(tk.expiresAt) })}`}
                   </div>
+                  {!tk.readOnly && <TokenTools token={tk} />}
                 </div>
                 <Button variant="danger" onClick={() => revoke(tk)} title={t("tokens.revoke")} aria-label={t("tokens.revoke")}>
                   <Trash2 size={14} />
@@ -96,17 +98,19 @@ function CreateToken({ onCancel, onCreated }: { onCancel: () => void; onCreated:
   const [name, setName] = useState("");
   const [spaces, setSpaces] = useState<string[]>([]);
   const [readOnly, setReadOnly] = useState(true);
+  const [tools, setTools] = useState<ToolGroup[]>(FIRST_TOOLS);
   const [expires, setExpires] = useState<string>("90");
   const [error, setError] = useState<unknown>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!spaces.length) return setError(new Error(t("tokens.pickSpace")));
+    if (!readOnly && !tools.length) return setError(new Error(t("tokens.pickTools")));
     setError(null);
     try {
       const res = await api<{ token: string }>("/tokens", {
         method: "POST",
-        body: { name, workspaceIds: spaces, readOnly, expiresInDays: expires === "never" ? null : Number(expires) },
+        body: { name, workspaceIds: spaces, readOnly, ...(readOnly ? {} : { toolGroups: tools }), expiresInDays: expires === "never" ? null : Number(expires) },
       });
       onCreated(res.token);
     } catch (err) {
@@ -147,6 +151,7 @@ function CreateToken({ onCancel, onCreated }: { onCancel: () => void; onCreated:
           </label>
         ))}
       </fieldset>
+      {!readOnly && <ToolGroupChoice value={tools} onChange={setTools} />}
       <label className="block text-sm">
         <span className="mb-1 block font-medium">{t("tokens.expires")}</span>
         <Select value={expires} onChange={(e) => setExpires(e.target.value)}>

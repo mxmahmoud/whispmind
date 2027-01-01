@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, SignInDevice } from "@whispmind/shared";
+import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, SignInDevice, ToolGroup } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
@@ -859,6 +859,8 @@ export const apiTokens = sqliteTable(
     prefix: text("prefix").notNull(),
     workspaceIds: text("workspace_ids", { mode: "json" }).$type<string[]>().notNull(),
     readOnly: integer("read_only", { mode: "boolean" }).notNull().default(true),
+    // The groups of tools an agent is offered (mcp-groups.ts). Empty for all of them, those of later versions too.
+    toolGroups: text("tool_groups", { mode: "json" }).$type<ToolGroup[]>(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
     lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
     // Tokens given to an app connected with OAuth: the app, and the token that renews the access when it expires.
@@ -895,6 +897,7 @@ export const oauthCodes = sqliteTable("oauth_codes", {
   codeChallenge: text("code_challenge").notNull(),
   workspaceIds: text("workspace_ids", { mode: "json" }).$type<string[]>().notNull(),
   readOnly: integer("read_only", { mode: "boolean" }).notNull(),
+  toolGroups: text("tool_groups", { mode: "json" }).$type<ToolGroup[]>(),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
 });
 
