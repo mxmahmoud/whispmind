@@ -58,7 +58,7 @@ export interface Ear {
   open: () => Promise<void>;
   /**
    * `once`: a session in which nobody speaks ends the turn, with no words, and no other is begun. `goesOn`: they speak already, as `watch` has
-   * told; what they said until then is in it. Nothing understood ends it at once, as that was a noise.
+   * told; what they said until then is in it. Nothing understood ends it at once, as that was a noise, also while it goes on.
    */
   listen: (events: EarEvents, how?: { once?: boolean; goesOn?: boolean }) => Turn;
   /**
@@ -105,6 +105,10 @@ const FRESH_MS = 8_000;
 const SOONER_MS = 700;
 /** What is heard while the microphone is only watched is kept for this long, and then forgotten (ms): so the first word is in the recording. */
 const BEHIND_MS = 600;
+/** And so much later that is sent then: the end of a word is soft, and a recorder has the last moment only a little later (ms). */
+const SOFT_END_MS = 200;
+/** Who speaks over the voice without a pause for this long has said something that is understood. Music hasn't, nor has a machine (ms). */
+const SOMETHING_MS = 5000;
 /** A soft voice that was not told from the room is sent all the same when the person ends the turn; silence is not. */
 const SOFT = 0.006;
 
@@ -207,8 +211,10 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
     /** What was said until `at`, on its way to be understood already; and whether that was tried in this turn. */
     let guess: { at: number; text: Promise<string>; stop: () => void } | null = null;
     let guessed = false;
+    /** With `goesOn`: it was asked whether this is somebody who speaks. */
+    let doubted = false;
     /** Told when the recorder has handed over what it has. */
-    let handed: (() => void) | null = null;
+    const handed: (() => void)[] = [];
     /** With `holds`: when somebody was last heard, and the parts sent, as text; undefined: not known yet; null: it can't be had. */
     let heardAt = 0;
     const parts: (string | null | undefined)[] = [];
@@ -253,8 +259,7 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
       recorder = new MediaRecorder(heard, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: BITS });
       recorder.ondataavailable = (e) => {
         mine.push(e.data);
-        handed?.();
-        handed = null;
+        for (const told of handed.splice(0)) told();
       };
       since = Date.now();
       loudest = 0;
@@ -270,22 +275,49 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
       spoke = false;
       pause.again();
     };
+    /** What was recorded so far, while it goes on. */
+    const soFar = () => {
+      const [mine, type] = [chunks, typeOf()];
+      return new Promise<void>((resolve) => {
+        handed.push(resolve);
+        recorder.requestData();
+      }).then(() => new Blob(mine, { type }));
+    };
+    /** Something was heard since, however short. */
+    const heardSince = (at: number) => {
+      const now = Date.now();
+      return now - pause.quietFor(now) > at;
+    };
     /** They may be done: what they said is understood while it is waited for whether they go on. */
     const understandSooner = () => {
       guessed = true;
       const understand = sooner?.();
       if (!understand) return;
       const stop = new AbortController();
-      const [at, mine, type] = [Date.now(), chunks, typeOf()];
-      const text = new Promise<void>((resolve) => {
-        handed = resolve;
-        recorder.requestData();
-      }).then(() => understand(new Blob(mine, { type }), stop.signal));
+      const at = Date.now();
+      const text = soFar().then((recording) => understand(recording, stop.signal));
       guess = { at, text, stop: () => stop.abort() };
       text.then(
-        (said) => void (goesOn && !said && guess?.at === at && finish()),
+        (said) => void (goesOn && !said && guess?.at === at && !heardSince(at) && finish()),
         () => {},
       );
+    };
+    /** It goes on and on: is that somebody? */
+    const doubt = () => {
+      doubted = true;
+      const understand = sooner?.();
+      if (!understand) return;
+      soFar()
+        .then((recording) => understand(recording, asked.signal))
+        .then(
+          (said) => {
+            if (said || state !== "hearing") return;
+            guess?.stop();
+            guess = { at: Infinity, text: Promise.resolve(""), stop: () => {} };
+            finish();
+          },
+          () => {},
+        );
     };
     const quiet = () => {
       window.clearInterval(timer);
@@ -307,6 +339,11 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
       state = "ending";
       unheard = null;
       window.clearInterval(timer);
+      // Too short for a word, it may be one all the same ("no"): all of it is sent then.
+      if (guess && heardSince(guess.at)) {
+        guess.stop();
+        guess = null;
+      }
       events.over?.();
       const type = typeOf();
       recorder.onstop = () => {
@@ -336,7 +373,7 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
         else recorder.onstop!(new Event("stop"));
       };
       // What was said in the last moment is still to come.
-      const late = heard === stream ? 0 : BEHIND_MS - pause.quietFor(Date.now());
+      const late = heard === stream || guess ? 0 : BEHIND_MS - pause.quietFor(Date.now());
       if (late > 0) window.setTimeout(stop, late);
       else stop();
     };
@@ -361,7 +398,8 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
         // They went on.
         guess.stop();
         guess = null;
-      } else if (!holds && !guessed && pause.quietFor(now) >= SOONER_MS) understandSooner();
+      } else if (!holds && !guessed && pause.quietFor(now) >= SOONER_MS + (heard === stream ? 0 : SOFT_END_MS)) understandSooner();
+      else if (goesOn && !doubted && now - began >= SOMETHING_MS && is === "speaking") doubt();
       // The microphone was taken away: pulled out, or refused in the middle.
       if (stream!.getAudioTracks().some((track) => track.readyState === "ended")) {
         if (spoke || parts.length) return finish();
@@ -390,12 +428,6 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
     const pressed = () => {
       // Not after a part that was told from the room: what comes behind that is silence.
       spoke ||= !parts.length && loudest > SOFT;
-      // Something was heard since, however short: it is theirs.
-      const now = Date.now();
-      if (guess && now - pause.quietFor(now) > guess.at) {
-        guess.stop();
-        guess = null;
-      }
       finish();
     };
     unheard = drop;

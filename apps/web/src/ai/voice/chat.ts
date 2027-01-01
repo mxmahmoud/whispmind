@@ -472,12 +472,14 @@ export function createVoiceChat(options: VoiceChatOptions) {
     try {
       await (opening ??= ear.open().finally(() => (opening = null)));
     } catch {
-      // It is told when they are to be listened to.
+      // It is told when they are to be listened to, and not asked for again in this answer.
+      noises = MOST_NOISES;
       return false;
     }
     if (is("over")) return false;
-    if (shown.muted) letGo();
-    return (given = !shown.muted);
+    // As in `hear`: nobody would know that it is open.
+    if (shown.muted || is("paused")) letGo();
+    return (given = !shown.muted && !is("paused"));
   }
 
   /** Has the microphone watched while it reads, where the person wants to interrupt by speaking: turned off, it stays so. */
@@ -581,10 +583,15 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** What was said while it read: for the assistant, or nothing. */
   function overhears(text: string) {
     const { saying } = over!;
-    const said = heardOver(text, saying.around, spokenIn);
-    if (!said) return readOn(true);
-    // They didn't let it ask to the end. That is enough for a no, and for nothing else: a yes said later is none to it.
-    const refuses = last === words("ai.voice.shallI") && saying.now === last && consentWords(said, spokenIn) === "no";
+    const shallI = last === words("ai.voice.shallI") && saying.now === last;
+    const heard = heardOver(text, saying.around, spokenIn);
+    // The question about the web has a "no" in it as well ("Say yes or no"): theirs is one all the same.
+    const no = consentWords(heard || text, spokenIn) === "no" && (shallI || asking);
+    const said = heard || (no ? text : "");
+    // They didn't let it ask to the end. That is enough for a no, and for nothing else, also not for "search it": it may have heard itself.
+    if (!said || (asking && consentWords(said, spokenIn) === "yes")) return readOn(true);
+    // And a yes said later is none to that question.
+    const refuses = shallI && no;
     silence();
     offered = refuses && !early;
     if (early) meanwhile(said);
@@ -681,7 +688,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     // They went on meanwhile: what came of it stands in the conversation.
     if (mine !== round || is("over") || is("paused") || (turn && (spoke || finished))) return;
     // What the assistant asks about the web is still open, and a yes is one to that: they hear it once more.
-    say(asking && latest?.consent ? [...said, webQuestion(latest.consent)] : said);
+    say(asking && latest?.consent ? [...said, ...webQuestion(latest.consent)] : said);
     voice().end();
   }
 
@@ -963,7 +970,13 @@ export function createVoiceChat(options: VoiceChatOptions) {
     tell(a);
   }
 
-  const webQuestion = (about: NonNullable<VoiceAnswer["consent"]>) => (about.words ? words("ai.voice.askWebFor", { words: about.words }) : words("ai.voice.askWeb"));
+  /** Sentence by sentence where somebody may speak over it: after a "yes" that came too soon, not all of it is said again. */
+  const webQuestion = (about: NonNullable<VoiceAnswer["consent"]>): string[] => {
+    const all = about.words ? words("ai.voice.askWebFor", { words: about.words }) : words("ai.voice.askWeb");
+    // Both end with the same sentences; what would be searched for may hold any mark.
+    const more = options.talksOver?.() ? words("ai.voice.askWeb").split(/(?<=[.?؟]) (?=\S)/).slice(1) : [];
+    return more.length && all.endsWith(more.join(" ")) ? [all.slice(0, -more.join(" ").length).trim(), ...more] : [all];
+  };
   const failedAtOnce = (a: VoiceAnswer) => a.failed && !a.text && !a.broke;
   /** Whether there is anything to say of an answer that is there, or to do after it. */
   function news(a: VoiceAnswer): boolean {
@@ -993,7 +1006,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
       asking = true;
       repeat = null;
       // What it changed before it stopped is said first, if it wasn't yet: the question is about something else.
-      say([...ofMade(a), webQuestion(a.consent)]);
+      say([...ofMade(a), ...webQuestion(a.consent)]);
       return voice().end();
     }
     // The person has stopped the reading, or has said what comes next: they hear what came of it, and not all of it.
@@ -1146,13 +1159,15 @@ export function createVoiceChat(options: VoiceChatOptions) {
    */
   async function tryOver() {
     if (!ear.watch || !options.ready() || shown.muted || work || untold || !(is("listening") || is("paused")) || (turn && (spoke || finished))) return;
+    broken = null;
+    // Let go of meanwhile, it is asked for as ever: a phone may cover the page for that, and it may be refused.
+    if (!given) await hear();
+    if (!given || !is("listening") || (turn && (spoke || finished))) return;
     deaf();
     hush();
-    broken = null;
     const mine = ++round;
     const ended = () => mine !== round || !is("speaking");
     show({ state: "speaking", problem: null, note: null, offers: false });
-    if (!(await had()) || ended()) return void (!ended() && next());
     /** Says it, and whether `notice` told of somebody before its end; null: it can't be heard here. */
     const says = (key: MessageKey, notice: Notice) =>
       new Promise<boolean | null>((resolve) => {

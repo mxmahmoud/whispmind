@@ -2,7 +2,7 @@ import * as React from "react";
 import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocaleResolver, tIn } from "@whispmind/shared";
+import { LOCALES, setLocaleResolver, tIn } from "@whispmind/shared";
 
 // The shared UI components read the page's branding tag when they load.
 vi.hoisted(() => {
@@ -136,21 +136,17 @@ describe("what was said is understood sooner", () => {
     await pass(2000);
     expect([await turn.text, signals.length, transcribe.mock.calls.length]).toEqual(["All of it", 1, 1]);
     expect(await transcribe.mock.calls[0]![0].text()).toBe("so far the rest ");
-    // A knock is no word: what was understood before it holds.
-    const second = ear.listen({});
-    await speak(1000);
-    await pass(800);
-    await speak(50);
-    await pass(2000);
-    expect([await second.text, signals.at(-1)!.aborted, transcribe.mock.calls.length]).toEqual(["What is", false, 1]);
-    // But who presses the button has said something: nothing of it is left out.
-    const third = ear.listen({});
-    await speak(1000);
-    await pass(800);
-    await speak(50);
-    third.finish();
-    await settle();
-    expect([await third.text, transcribe.mock.calls.length]).toEqual(["All of it", 2]);
+    // Something too short for a word may be one all the same, such as a "no": nothing of it is left out, by the pause or by a press.
+    for (const pressed of [false, true]) {
+      const turn = ear.listen({});
+      await speak(1000);
+      await pass(800);
+      await speak(100);
+      if (pressed) turn.finish();
+      else await pass(2000);
+      await settle();
+      expect([await turn.text, signals.at(-1)!.aborted, transcribe.mock.calls.length]).toEqual(["All of it", true, pressed ? 3 : 2]);
+    }
     ear.close();
   });
 
@@ -307,7 +303,7 @@ describe("somebody in the room", () => {
     const turn = ear.listen({}, { goesOn: true });
     const text = vi.fn();
     void turn.text.then(text);
-    await pass(760);
+    await pass(960);
     expect(text.mock.calls).toEqual([[""]]);
     // A turn of its own waits for its pause.
     const other = ear.listen({});
@@ -315,6 +311,51 @@ describe("somebody in the room", () => {
     await speak(500);
     await pass(900);
     expect(text).toHaveBeenCalledTimes(1);
+    ear.close();
+  });
+});
+
+describe("what is heard over the voice", () => {
+  const over = async (sooner: (n: number) => Promise<string>) => {
+    const sent: number[] = [];
+    const transcribe = vi.fn(async (_: Blob) => "All of it");
+    const began = Date.now();
+    const ear = recorderEar({ context, seconds: 60, transcribe, sooner: () => () => sooner(sent.push(Date.now() - began)) });
+    await ear.open();
+    ear.watch!(() => {});
+    const turn = ear.listen({}, { goesOn: true });
+    const text = vi.fn();
+    void turn.text.then(text);
+    return { ear, turn, text, sent, transcribe };
+  };
+
+  it("is sent once its last word is in the recording, which hears it a moment later", async () => {
+    const { ear, sent } = await over(async () => "Stop");
+    await speak(500);
+    // What the recorder has by now ends 0.6 seconds ago.
+    await pass(850);
+    expect(sent).toEqual([]);
+    await pass(100);
+    expect([sent.length, sent[0]! - 500 - 600 >= 200]).toEqual([1, true]);
+    ear.close();
+  });
+
+  it("holds the voice for some seconds where it is music or a machine, and not for a minute", async () => {
+    const { ear, sent, text, transcribe } = await over(async () => "");
+    level = 0.2;
+    await pass(4900);
+    expect(sent).toEqual([]);
+    await pass(200);
+    expect([sent.length, text.mock.calls, transcribe.mock.calls.length]).toEqual([1, [[""]], 0]);
+    ear.close();
+  });
+
+  it("goes on being heard where somebody speaks for so long without a pause", async () => {
+    const { ear, sent, text, transcribe } = await over(async (n) => (n === 1 ? "I would like" : "I would like the other one"));
+    await speak(7000);
+    expect([sent.length, text.mock.calls.length]).toEqual([1, 0]);
+    await pass(2000);
+    expect([sent.length, text.mock.calls, transcribe.mock.calls.length]).toEqual([2, [["I would like the other one"]], 0]);
     ear.close();
   });
 });
@@ -597,6 +638,94 @@ describe("the voice chat, interrupted by speaking", () => {
     s.chat.end();
   });
 
+  it("asks for the web to the end: a \"yes\" before that is none, whatever it names, and a \"no\" is one", async () => {
+    const consent = { words: "pool" };
+    const [asks, yesOrNo, holds] = ["Shall I search the web for «pool»?", "Say yes or no.", "Yes counts for this conversation."];
+    for (const saying of [asks, yesOrNo, holds])
+      for (const heard of ["Yes.", "Yes, look it up.", "Search the web."]) {
+        const s = await reading({ saying }, { done: true, consent });
+        await s.loud(250);
+        await s.understood(heard);
+        expect([saying, heard, s.log.slice(3)]).toEqual([saying, heard, ["go on", "watch"]]);
+        // It is one after the question.
+        s.mouth().onDone();
+        await pass(2000);
+        await s.say("Yes, look it up.");
+        expect(s.log.at(-1)).toBe("ask Yes, look it up.");
+        s.chat.end();
+      }
+    for (const heard of ["No.", "No, thanks.", "Shell I search the web. No!"]) {
+      const s = await reading({ saying: heard.startsWith("S") ? asks : yesOrNo }, { done: true, consent });
+      await s.loud(250);
+      await s.understood(heard);
+      expect([heard, s.log.slice(3)]).toEqual([heard, ["silent", `ask ${heard.replace("Shell I search the web. ", "")}`]]);
+      s.chat.end();
+    }
+  });
+
+  it("asks for the web sentence by sentence, in every language, and in one where nobody can speak over it", async () => {
+    for (const language of LOCALES)
+      for (const words of ["Dr. No? {words} $& 2.5", null]) {
+        setTalksOver(true);
+        const s = scene({ language });
+        await s.chat.start();
+        await s.say("What is left?");
+        s.clear();
+        s.answer({ done: true, consent: { words } });
+        const whole = tIn(language, words ? "ai.voice.askWebFor" : "ai.voice.askWeb", words ? { words } : {});
+        const read = s.log.slice(0, -1).map((one) => one.replace("read ", ""));
+        expect([language, read.length, read.join(" ")]).toEqual([language, 3, whole]);
+        s.chat.end();
+      }
+    setTalksOver(false);
+    const s = scene();
+    await s.chat.start();
+    await s.say("What is left?");
+    s.clear();
+    s.answer({ done: true, consent: { words: "pool" } });
+    expect(s.log).toEqual([says("ai.voice.askWebFor", { words: "pool" }), "end of text"]);
+    s.chat.end();
+  });
+
+  it("lets go of a microphone that was given only once the voice chat had come to rest", async () => {
+    setTalksOver(true);
+    let give = () => {};
+    const s = scene({ ask: async () => ({ why: "This conversation is full." }) });
+    await s.chat.start();
+    await s.say("What is left?");
+    s.chat.mute();
+    s.mouth().onStart();
+    await settle();
+    s.ear.open.mockImplementation(() => new Promise<void>((resolve) => (give = resolve)));
+    s.chat.mute();
+    await settle();
+    s.mouth().onDone();
+    expect(s.state()).toBe("paused");
+    s.clear();
+    give();
+    await settle();
+    expect([s.log, s.state(), s.watched()]).toEqual([["rest"], "paused", false]);
+    s.chat.end();
+  });
+
+  it("asks for the microphone once in an answer, and not at each of its sentences when it is refused", async () => {
+    setTalksOver(true);
+    const s = scene();
+    await s.chat.start();
+    await s.say("What is left?");
+    s.chat.mute();
+    s.answer({ text: "Two tasks are left. The", done: false });
+    s.ear.open.mockClear();
+    s.ear.open.mockImplementation(async () => Promise.reject(new EarError("denied")));
+    s.chat.mute();
+    for (let i = 0; i < 4; i++) {
+      s.mouth().onStart();
+      await settle();
+    }
+    expect([s.ear.open.mock.calls.length, s.state()]).toEqual([1, "speaking"]);
+    s.chat.end();
+  });
+
   it("takes a \"yes\" that was said over the reading and is sent again later for none to what was asked since", async () => {
     const apply = vi.fn(async () => ["Done."]);
     const s = await reading({ apply }, { text: "I can add that.", done: true, changes: 1, byWord: true });
@@ -705,6 +834,27 @@ describe("the voice chat, interrupted by speaking", () => {
       const unheard = await tried(0.002, 0.01);
       expect([unheard.state(), unheard.chat.shown().note]).toEqual(["listening", "I didn't hear you while I was speaking. Try again a little louder, or tap to interrupt."]);
       unheard.chat.end();
+    });
+
+    it("asks for a microphone that was let go of as ever, once, and says why it can't be had", async () => {
+      const s = scene();
+      await s.chat.start();
+      await s.understood(new EarError("idle"), true);
+      expect(s.state()).toBe("paused");
+      s.ear.open.mockClear();
+      let refuse = (_: unknown) => {};
+      s.ear.open.mockImplementation(() => new Promise<void>((_, reject) => (refuse = reject)));
+      const done = s.chat.tryOver();
+      // So that a phone that covers the page for its question doesn't end the voice chat.
+      expect(s.state()).toBe("starting");
+      refuse(new EarError("denied"));
+      await done;
+      expect([s.ear.open.mock.calls.length, s.state(), s.chat.shown().problem]).toEqual([1, "paused", new EarError("denied").message]);
+      s.ear.open.mockImplementation(async () => {});
+      void s.chat.tryOver();
+      await settle();
+      expect([s.state(), s.log.at(-1)]).toEqual(["speaking", "end of text"]);
+      s.chat.end();
     });
 
     it("ends at a press and when the microphone is turned off, and doesn't begin while there is something else to do", async () => {

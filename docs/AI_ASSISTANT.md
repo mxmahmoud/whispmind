@@ -693,9 +693,15 @@ a choice for each device, and off at first, as some devices hear their own voice
 - **Try it** beside it says a sentence during which you stay silent, and one that you interrupt with "stop". Then it says whether
   this device can tell your voice from its own. It also finds out how loud somebody has to be here. Headphones help where a device
   hears itself. A try sends no recording anywhere.
-- After a noise, a cough, a "mhm" or an "okay", the voice reads on from the beginning of the sentence, about a second and a half
-  later, and nothing of the answer is lost. After three of them it reads the rest of that answer without listening; a press still
-  interrupts it. A "yes" isn't taken for the answer to a question that the voice hasn't asked to its end: it asks it again.
+- After a noise, a cough, a "mhm", an "okay" or a "thank you", the voice reads on from the beginning of the sentence, about two
+  seconds later, and nothing of the answer is lost. Music or a machine that goes on holds it for about six seconds: after five,
+  the speech service is asked whether anybody speaks, which is one request more. After three of them it reads the rest of that
+  answer without listening; a press still interrupts it.
+- It can't tell who speaks: a radio, or somebody else in the room, interrupts it as well.
+- A "yes" isn't taken for the answer to a question that the voice hasn't asked to its end, also not "yes, look it up": it reads on
+  from the sentence it was in. A "no" counts at once.
+- Where a device hears the voice after all, its own words are no question, also when they were cut off or understood wrongly: they
+  are compared with what is being read. If you say the very words that are being read, it reads on as well, unless it is a question.
 - While it reads, your device only looks at how loud it is. Nothing is recorded or sent before it has noticed somebody. From then on,
   what is said goes to the speech service as in any turn, the last half second before it included; so does a noise that is long
   and loud enough.
@@ -721,15 +727,16 @@ forgotten, and the window says so.) What you had said to its end is sent as usua
 the focus. Each voice chat begins with the microphone on.
 
 With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you
-pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause is long
-enough. Go on talking before that, and it is dropped: the whole turn is sent again once you are done. That is one request more, so
-the browser does it once in a turn, and not at all after 16 requests within a minute, or 8 when one of them was of no use. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails, the voice chat is
-paused, and the large button goes on; while an answer is worked on, that time doesn't count. When the connection breaks,
-the voice says so in a sentence, and later what came of your question. When an answer fails, that is said too, and you are
-listened to again. A question that was refused, as the conversation is full, say, is in the field when the voice chat
-ends, to be sent again, and so is what you said and never sent. The screen stays on during a voice chat, where the browser
-can keep it on, unless it is paused: a phone that turns its screen off hides the page, which ends the voice chat. The
-answer that was being worked on stands in the conversation afterwards, and isn't read aloud.
+pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause
+is long enough. Go on talking before that, and it is dropped: the whole turn is sent again once you are done. That is
+one request more, so the browser does it once in a turn, and not at all after 16 requests within a minute, or 8 when one
+of them was of no use. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails,
+the voice chat is paused, and the large button goes on; while an answer is worked on, that time doesn't count. When the
+connection breaks, the voice says so in a sentence, and later what came of your question. When an answer fails, that is
+said too, and you are listened to again. A question that was refused, as the conversation is full, say, is in the field
+when the voice chat ends, to be sent again, and so is what you said and never sent. The screen stays on during a voice
+chat, where the browser can keep it on, unless it is paused: a phone that turns its screen off hides the page, which
+ends the voice chat. The answer that was being worked on stands in the conversation afterwards, and isn't read aloud.
 
 Escape, **End voice chat** (the cross), closing the chat, opening the history, hiding the tab and signing out all stop
 the microphone and the voice at once. So does going to another page while you ask about **This page**, as the chat closes
@@ -908,11 +915,11 @@ answer: nothing was said. A second try is no second request of the person.
   models refuse as such: then it is the recording, and no other one is sent it.
 - **An answer keeps its voice** as long as it can: once another model has read a piece of it, that one is asked first for the
   rest.
-- **A sound is played while it still comes**, a third of a second of it after its first byte, where it is MP3 or bare samples. Any
-  other kind is waited for to its end, and so is one that comes more slowly than it is spoken, and what follows that within five
-  minutes. When a sound breaks off, what is missing
-  is asked for once more, from the sentence on that was being read: of the next model, where there is one. After a second time, the
-  device reads on.
+- **A sound is played while it still comes**, a third of a second of it after its first byte, where it is MP3 or bare samples.
+  Any other kind is waited for to its end, and so is one that comes more slowly than it is spoken, and what follows that
+  within five minutes. When a sound breaks off, or nothing of it comes for eight seconds in the middle of a word, what is
+  missing is asked for once more, from the sentence on that was being read: of the next model, where there is one. After a
+  second time, the device reads on.
 - **An answer is read in few pieces**, as each one is a request: a short one at first, so that the reading begins soon, then
   longer ones of up to 1,000 characters, as long as there is something to play. An answer of 100 characters takes one or two, of 400
   two or three and of 1,000 two to four: more where it is still being written while it is read.
