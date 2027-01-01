@@ -703,8 +703,8 @@ export function sendDatabaseRows(db: Db, reply: FastifyReply, userId: string, pa
   }
   reply.header("content-disposition", attachmentHeader(`${safeName(page.title)}.${extension(format)}`));
   return format === "json"
-    ? reply.header("content-type", "application/json; charset=utf-8").send(JSON.stringify(databaseJson(data, effective?.id), null, 2))
-    : reply.header("content-type", "text/csv; charset=utf-8").send(databaseCsv(data, effective?.id, format === "csv_semicolon" ? ";" : ","));
+    ? reply.header("content-type", "application/json; charset=utf-8").send(JSON.stringify(databaseJson(data, viewId ?? undefined), null, 2))
+    : reply.header("content-type", "text/csv; charset=utf-8").send(databaseCsv(data, viewId ?? undefined, format === "csv_semicolon" ? ";" : ","));
 }
 
 /** Sends the export zip of a database, as `userId` can read it. */

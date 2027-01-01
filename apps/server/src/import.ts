@@ -18,11 +18,9 @@ const isYesOrNo = (text: string) => yesOrNo(text) !== null || text === "✓" || 
 /** How many of the values that a column couldn't take are named. */
 const DROPPED_NAMED = 5;
 
-/** A number without the signs between its thousands, where it has both: "1.234,56" and "1,234.56" are 1234.56. */
-const withoutGroups = (text: string): string => {
-  const [point, comma] = [text.lastIndexOf("."), text.lastIndexOf(",")];
-  return point < 0 || comma < 0 ? text : text.replaceAll(point < comma ? "." : ",", "");
-};
+/** A number without the signs between its thousands, where nothing else can be meant: "1.234,56" and "1,234.56" are 1234.56. */
+const withoutGroups = (text: string): string =>
+  text.replace(/^(\D*)(\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:,\d{3})+\.\d+)(?=\D*$)/, (_, before: string, number: string) => before + number.replaceAll(number.includes(",") && number.indexOf(",") < number.indexOf(".") ? "," : ".", ""));
 
 /** Stands for a row that is only counted. */
 const COUNTED: string[] = [];

@@ -102,6 +102,10 @@ describe("a CSV file", () => {
     expect(done).toMatchObject({ createdColumns: ["Saldo"], createdOptions: { Kind: ["Roof"] }, leftOutColumns: [] });
     expect((await rowsOf(tool, databaseId))[1]!.values).toMatchObject({ Kind: "Roof", Saldo: 20 });
     expect(await refused(tool("import_database", { databaseId, csv: STATEMENT, columns: { Betrag: "Sum" } }))).toContain('"Amount"');
+    // Signs between thousands are left out only where they can't be anything else.
+    const numbers = await tool("import_database", { databaseId, csv: 'Nom,Amount\nA,"1,234.50"\nB,"1.234.567,8 €"\nC,"12.5, 13"\nD,1.234' });
+    expect(numbers.droppedValues).toEqual({ Amount: { count: 1, examples: ["12.5, 13"] } });
+    expect((await rowsOf(tool, databaseId)).slice(-4).map(({ values }) => values.Amount)).toEqual([1234.5, 1234567.8, undefined, 1.234]);
   });
 
   it("comes as an attached file too, in the signs of an older spreadsheet, and only when it is one", async () => {
