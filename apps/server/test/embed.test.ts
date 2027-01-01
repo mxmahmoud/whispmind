@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain JavaScript plugin
 import { findProvider } from "../plugins/embed/client.js";
+// @ts-expect-error plain JavaScript plugin
+import { extractMeta } from "../plugins/embed/server.js";
 
 interface Provider {
   name: string;
@@ -74,6 +76,27 @@ describe("embed providers", () => {
       "http://www.google.fr/maps/embed?pb=1#top",
     ]) {
       expect(find(url), url).toEqual({ name: "Google Maps", src: "https://www.google.com/maps/embed?pb=1", height: 400 });
+    }
+  });
+});
+
+describe("the preview of a link", () => {
+  const meta = (html: string) => extractMeta(html, new URL("https://example.org/rooms")) as { title: string; description: string; image: string | null; site: string };
+
+  it("is what the page says of itself", () => {
+    expect(
+      meta(`<head><title lang="en">Rooms</title><meta property="og:title" content="Rooms &amp; suites &#8211; sea view"><meta content='Quiet &#x26;lt;b&gt; &#9999999; &unknown;' name="description"/><meta property="og:image" content="/a.png">`),
+    ).toMatchObject({ title: "Rooms & suites \u2013 sea view", description: "Quiet &lt;b> &#9999999; &unknown;", image: "https://example.org/a.png", site: "example.org" });
+    expect(meta("<title>Rooms</title>").title).toBe("Rooms");
+    expect(meta("no page at all").title).toBe("example.org");
+  });
+
+  it("doesn't hold up the server on a page that is made to be read slowly", () => {
+    const pages = [`<meta ${"a".repeat(300_000)}>`, "<meta ".repeat(85_000), `${"<title".repeat(85_000)}>`, `<meta content=${" ".repeat(300_000)}>`];
+    for (const page of pages) {
+      const at = performance.now();
+      expect(meta(page).site).toBe("example.org");
+      expect(performance.now() - at, page.slice(0, 20)).toBeLessThan(3_000);
     }
   });
 });

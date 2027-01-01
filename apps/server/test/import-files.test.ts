@@ -369,6 +369,25 @@ describe("import from files", () => {
     expect(JSON.stringify(contentOf(byTitle("Slow").id))).toContain("and b");
   });
 
+  it("doesn't hold up the server on a name with a great many spaces, nor on an element in Word whose name has no end", async () => {
+    const at = performance.now();
+    expect(cleanName(`Pool${" ".repeat(300_000)}x`, false)).toBe("Pool x");
+    expect(cleanName("Pool  0123456789abcdef0123456789abcdef.md", true)).toBe("Pool");
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "whispmind-docx-"));
+    const disk = path.join(folder, "a.docx");
+    fs.writeFileSync(
+      disk,
+      await zip({
+        "_rels/.rels":
+          '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+        "word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><${"a".repeat(300_000)}`,
+      }),
+    );
+    await docxToHtml(disk, { maxImageBytes: 1_000, image: () => null, onCut: () => {}, onLargeImage: () => {} }).catch(() => undefined);
+    fs.rmSync(folder, { recursive: true });
+    expect(performance.now() - at).toBeLessThan(5_000);
+  });
+
   it("is refused to people who can't add pages to the space", async () => {
     const shared = (await boris.post("/api/workspaces", { name: "Équipe" })).json().workspace.id;
     const lea = await inviteUser(app, boris, { name: "Léa", email: "lea@example.com", password: "motdepasse-lea" });

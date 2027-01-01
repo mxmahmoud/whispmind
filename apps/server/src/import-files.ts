@@ -114,7 +114,7 @@ export function cleanName(name: string, isFile: boolean): string {
   const base = isFile ? name.replace(/\.[^./]{1,10}$/, "") : name;
   return base
     .replace(/_all$/, "")
-    .replace(/\s+[0-9a-f]{32}$/i, "")
+    .replace(/(?<!\s)\s+[0-9a-f]{32}$/i, "")
     .replace(/\s+/g, " ")
     .trim();
 }

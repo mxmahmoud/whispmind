@@ -1103,22 +1103,48 @@ const xmlEscape = (s) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;
 /** The text of an element's content: CDATA kept as it is, entities decoded, tags dropped. */
 export function xmlText(raw) {
   if (raw == null) return "";
+  const xml = String(raw);
   let out = "";
-  for (const part of String(raw).split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)) {
-    if (part.startsWith("<![CDATA[")) out += part.slice(9, -3);
-    else
-      out += part
-        .replace(/<[^>]*>/g, "")
-        .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-        .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&quot;/g, '"')
-        .replace(/&apos;/g, "'")
-        .replace(/&amp;/g, "&");
+  // Behind the last end there is no CDATA: looked for there, each beginning would be followed to the end of the text.
+  const last = xml.lastIndexOf("]]>");
+  const [before, behind] = last < 0 ? ["", xml] : [xml.slice(0, last + 3), xml.slice(last + 3)];
+  for (const part of [...before.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/), behind]) {
+    if (part.startsWith("<![CDATA[") && part.endsWith("]]>")) out += part.slice(9, -3);
+    else out += part.replace(/<[^<>]*>/g, "").replace(/&(?:#x([0-9a-f]+)|#(\d+)|(lt|gt|quot|apos|amp));/gi, entity);
   }
   return out.trim();
 }
+
+const NAMED = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
+/** What an entity stands for, each read once; one that stands for no character stays as written. */
+function entity(all, hex, decimal, name) {
+  if (name) return NAMED[name.toLowerCase()];
+  const code = hex ? parseInt(hex, 16) : Number(decimal);
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+}
+
+/**
+ * The elements of this name in an XML text (without one: all), as [name, content], whatever their namespace prefix; not those within
+ * one that is given. Each search goes on behind the one before and ends at an element without an end: an answer that is made
+ * to take long doesn't.
+ */
+function* elements(xml, name = "[\\w-]+") {
+  const starts = new RegExp(`<(?:[\\w-]+:)?(${name})(?=[\\s/>])[^<>]*>`, "g");
+  for (let m = starts.exec(xml); m; m = starts.exec(xml)) {
+    if (m[0].endsWith("/>")) {
+      yield [m[1], ""];
+      continue;
+    }
+    const ends = new RegExp(`</(?:[\\w-]+:)?${m[1]}\\s*>`, "g");
+    const from = (ends.lastIndex = starts.lastIndex);
+    const end = ends.exec(xml);
+    if (!end) return;
+    yield [m[1], xml.slice(from, end.index)];
+    starts.lastIndex = ends.lastIndex;
+  }
+}
+/** What the first element of this name holds; undefined without one. */
+const element = (xml, name) => elements(xml, name).next().value?.[1];
 
 /**
  * A WebDAV multistatus answer: each response's address (absolute, from `base`) and the raw XML of each property found
@@ -1126,20 +1152,13 @@ export function xmlText(raw) {
  */
 export function parseMultistatus(xml, base) {
   const out = [];
-  for (const [, block] of xml.matchAll(/<(?:[\w-]+:)?response\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?response>/g)) {
-    const href = block.match(/<(?:[\w-]+:)?href\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?href>/)?.[1];
+  for (const [, block] of elements(xml, "response")) {
+    const href = element(block, "href");
     if (!href) continue;
     const props = {};
-    for (const [, stat] of block.matchAll(/<(?:[\w-]+:)?propstat\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?propstat>/g)) {
-      const status = stat.match(/<(?:[\w-]+:)?status\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?status>/)?.[1] ?? "";
-      if (!/\s2\d\d\s/.test(` ${status} `)) continue;
-      const inner = stat.match(/<(?:[\w-]+:)?prop\b[^>]*>([\s\S]*)<\/(?:[\w-]+:)?prop>/)?.[1] ?? "";
-      for (const [, name] of inner.matchAll(/<(?:[\w-]+:)?([\w-]+)\b[^>]*?\/?>/g)) {
-        if (props[name] !== undefined) continue;
-        // The first element of that name: the property itself, for the properties asked here.
-        const m = inner.match(new RegExp(`<(?:[\\w-]+:)?${name}\\b[^>]*?(?:/>|>([\\s\\S]*?)</(?:[\\w-]+:)?${name}>)`));
-        if (m) props[name] = m[1] ?? "";
-      }
+    for (const [, stat] of elements(block, "propstat")) {
+      if (!/\s2\d\d\s/.test(` ${element(stat, "status") ?? ""} `)) continue;
+      for (const [name, value] of elements(element(stat, "prop") ?? "")) if (props[name] === undefined) props[name] = value;
     }
     let url;
     try {
@@ -1154,7 +1173,7 @@ export function parseMultistatus(xml, base) {
 
 /** The address in a property such as <current-user-principal><href>…</href></…>, made absolute. */
 function hrefIn(raw, base) {
-  const href = raw?.match(/<(?:[\w-]+:)?href\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?href>/)?.[1];
+  const href = raw && element(raw, "href");
   if (!href) return null;
   try {
     return new URL(xmlText(href), base).href;
@@ -1553,7 +1572,8 @@ const WINDOWS_ZONES = {
  */
 export function tzidOf(raw) {
   if (!raw) return null;
-  let s = String(raw).trim();
+  // A name is short, and in a description of a time zone it stands at the top. Any program may have written the rest.
+  let s = String(raw).slice(0, 2_000).trim();
   const inside = /TZID[^:\r\n]*:([^\r\n]+)/.exec(s);
   if (inside) s = inside[1].trim();
   s = s.replace(/^"|"$/g, "");

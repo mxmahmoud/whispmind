@@ -185,6 +185,10 @@ describe("qa plugin", () => {
         expect(res).toMatchObject({ ticket: 1203, ticketUrl: `${ado}/MSFS%202024/_workitems/edit/1203` });
       }
       expect((await boris.patch(`${Q}/sets/${set.id}/results/${id}`, { ticket: "abc" })).statusCode).toBe(400);
+      const at = performance.now();
+      expect((await boris.patch(`${Q}/sets/${set.id}/results/${id}`, { ticket: `${" ".repeat(300_000)}x` })).statusCode).toBe(400);
+      expect(performance.now() - at).toBeLessThan(3_000);
+      expect((await boris.patch(`${Q}/sets/${set.id}/results/${id}`, { ticket: " # 1203 " })).json().result).toMatchObject({ ticket: 1203 });
       // A number column of the results database, like any other.
       const props = (await boris.get(`/api/databases/${set.databases.results}`)).json().database.properties as { name: string; type: string }[];
       expect(props.find((p) => p.name === "Ticket")?.type).toBe("number");
