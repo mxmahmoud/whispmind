@@ -28,7 +28,6 @@ import {
   type DatabaseSummary,
   type PropertyConfig,
   type PropertyType,
-  allViewFilters,
   mergeViewConfig,
   isRelationIdentityOperator,
   filterGroupLeaves,
@@ -41,8 +40,6 @@ import {
   LIST_ROLLUP_FUNCTIONS,
   type RollupFunction,
   hasRelationIdentityFilters,
-  assertRelationIdentityFilters,
-  RelationIdentityFilterError,
   viewFilterSchema,
   uniqueConstraintsInputSchema,
   viewSortSchema,
@@ -151,7 +148,6 @@ import { audit } from "../audit.js";
 import { completeReceipt, digest, findReceipt, markConflict, markCore, priorResult, reserveReceipt, rowRevision, type ReceiptKey } from "../bulk-row-receipts.js";
 
 export { attachmentHeader } from "../http.js";
-import { attachmentHeader } from "../http.js";
 
 function requireDatabase(db: Db, userId: string, id: string, min: PageRole, opts: { structure?: boolean; shownTo?: FastifyRequest } = {}) {
   const access = requirePageRole(db, userId, id, min, { shownTo: opts.shownTo });
