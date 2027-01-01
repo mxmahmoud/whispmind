@@ -265,7 +265,9 @@ turn them on:
 Plugins that work with outside services (maps, calendars, the AI assistant, link previews) contact them only when
 someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks and covers copied from a
 link reach the addresses people give them (never the local network, unless allowed for webhooks). Webhooks of buttons
-and routines are on by default; turn them off in Administration › Security to have the server call none.
+and routines are on by default; turn them off in Administration › Security to have the server call none. When somebody
+connects an app or agent that identifies itself by an address (see [MCP.md](MCP.md#connecting-claude)), the server loads
+the small file at that address, never in the local network; this can be turned off there, too.
 [Routines](ROUTINES.md) contact outside services on their own, at the times people set: the AI service and the web once
 you allow AI in routines, the forecast once you turn the weather on, and the addresses of their webhooks (see [What
 routines may do](#what-routines-may-do)).
@@ -320,10 +322,11 @@ Have the proxy *replace* `X-Forwarded-For` (as above) rather than add to what th
 | Image imports from addresses | Administration › Security | Agents or scripts attach many images that already have a public address to database rows, or set them as the rows' covers. Anyone who can edit a database can then make the server download public addresses; list the hosts images may come from to limit them. |
 
 And what is on by default and may be turned off: **Let buttons and routines call webhooks** in Administration › Security
-(off, a webhook step fails with an error and the server calls no address), **Delete attached files nothing uses any
-more** in Administration › Security (off, files that no page, version, template or trash shows stay on the disk or in
-the bucket until someone deletes them; see [EDITOR.md](EDITOR.md#deleting-a-file)), and **Link existing accounts by
-their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
+(off, a webhook step fails with an error and the server calls no address), **Let apps and agents identify themselves by
+an address** in Administration › Security (off, apps register with the server instead), **Delete attached files nothing
+uses any more** in Administration › Security (off, files that no page, version, template or trash shows stay on the disk
+or in the bucket until someone deletes them; see [EDITOR.md](EDITOR.md#deleting-a-file)), and **Link existing accounts
+by their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
 
 **Who can do what.** Keep these in mind when you invite people:
 

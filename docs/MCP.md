@@ -29,15 +29,25 @@ Claude's custom connectors work on claude.ai and in the desktop and mobile apps.
 The connection then shows in **My account › API tokens** as a *connected app*. Revoke it there to disconnect Claude at
 once. Signing in again from Claude asks you again.
 
-Behind the scenes this is OAuth 2.1 with PKCE and dynamic client registration: Claude registers itself, gets a code
-once you allow it, and exchanges it for an access token that lasts an hour and that it renews by itself.
+Behind the scenes this is OAuth 2.1 with PKCE. Claude tells Whispmind who it is, gets a code once you allow it, and
+exchanges it for an access token that lasts an hour and that it renews by itself.
+
+An app says who it is in one of two ways:
+
+- **By an address of its own**, such as `https://claude.ai/oauth/…`. While you are asked, your server loads the small file
+  there, which names the app and says where it may be sent back to. The page shows the host of that address beside the name,
+  which is the app's own choice. If the access goes to a program on your own computer, the page warns you: any program
+  there can claim to be the app.
+- **By registering with your server**, as all apps did before. They still do where the server can't load such files, because it
+  has no internet or because an administrator turned off **Let apps and agents identify themselves by an address** in
+  Administration › Security.
 
 A connected app that makes no request and renews nothing for 90 days is disconnected: at its next try the server
 refuses it, the connection leaves **My account › API tokens**, and the app has to be allowed again as in step 3.
-Whispmind keeps what it knows of the app for at least a day after that, so an app that asks again right away gets the
-same page. Later that may be gone: Whispmind then shows "This connection request is not valid. Start again from the
-app.", and the connector has to be removed in the app and added again. Personal tokens are not concerned: they end on
-the date chosen for them, or never.
+An app with an address of its own can ask again at any time. Of an app that registered, Whispmind keeps what it knows for at
+least a day after that, so that it gets the same page when it asks again right away. Later that may be gone: Whispmind then
+shows "This connection request is not valid. Start again from the app.", and the connector has to be removed in the app and
+added again. Personal tokens are not concerned: they end on the date chosen for them, or never.
 
 ## Connecting Claude Code or another agent
 
@@ -344,21 +354,47 @@ Linked blocks and widgets append by default or use a guarded root index or uniqu
 ## For developers
 
 The server speaks MCP's Streamable HTTP transport, without sessions: `POST /mcp` with a JSON-RPC message and an
-`Authorization: Bearer` header. It gives its name (that of the instance), its address, an icon that anyone may load, and
+`Authorization: Bearer` header. It serves two generations of clients at that address, each request by itself and with
+one JSON answer:
+
+- **Version 2026-07-28**, without a handshake. Every request names the version in its `_meta` and in the header
+  `MCP-Protocol-Version`, and repeats its method in `Mcp-Method` and the name of the tool in `Mcp-Name`. `server/discover`
+  says what the server is. The list of tools and that answer may be kept for five minutes (`ttlMs`), by this connection only
+  (`cacheScope: "private"`): what an administrator turns on shows after that. A method there isn't answers `404`; a version the
+  server doesn't know, or a header that says something else than the body, answers `400`. No change is announced, so
+  `subscriptions/listen` ends at once.
+- **Versions 2024-10-07 to 2025-11-25**, which open with `initialize`. A client may also leave the handshake out, and send its
+  requests alone. One that asks for a newer version in `initialize` is answered with 2025-11-25.
+
+Both get the same tools with the same rights and limits. Two things differ: older clients get the arguments of a tool
+described in draft 7 of JSON Schema, newer ones in that of 2020-12; and a tool the connection doesn't have is a tool error
+(`isError: true`) for older clients and a JSON-RPC error (`-32602`) for newer ones, as their version wants it.
+
+The server gives its name (that of the instance), its address, an icon that anyone may load, and
 instructions of less than 4,000 characters, whose first paragraph stands alone. The `Origin` header isn't checked: only the
 token in the header counts, no cookie and no network address, so that a web page somebody opens can do nothing here.
 
 Without a valid token it answers `401` with a `WWW-Authenticate` header that names the scope `read` and points to
 `/.well-known/oauth-protected-resource/mcp`, from which clients discover the OAuth server
-(`/.well-known/oauth-authorization-server`): registration at `/api/oauth/register`, consent page at
-`/oauth/authorize`, tokens at `/api/oauth/token` (`authorization_code` with S256 PKCE, `refresh_token`), revocation at
-`/api/oauth/revoke`. Every answer to the app names this server as `iss`, refusals and errors included (RFC 9207). Redirect
-addresses must be `https://…` or `http://` on `localhost`, `127.0.0.1` or `[::1]`, and exactly one of those registered; on the
-person's own computer the port may be another one (RFC 8252). The consent page starts with **Read and write** only for an
-app that asks for the scope `write`; the person decides. A refresh token is always given (`offline_access`). A `refresh_token` request for a
-connection that made no request and no renewal for 90 days answers `400` with `invalid_grant` and removes the
-connection. The registration is kept for at least a day more; after that `/oauth/authorize` may no longer know the
-`client_id`, and the client registers again.
+(`/.well-known/oauth-authorization-server`): Client ID Metadata Documents, registration at `/api/oauth/register`,
+consent page at `/oauth/authorize`, tokens at `/api/oauth/token` (`authorization_code` with S256 PKCE, `refresh_token`),
+revocation at `/api/oauth/revoke`. Every answer to the app names this server as `iss`, refusals and errors included (RFC
+9207). Redirect addresses must be `https://…` or `http://` on `localhost`, `127.0.0.1` or `[::1]`, and exactly one of
+those registered; on the person's own computer the port may be another one (RFC 8252). The consent page starts with
+**Read and write** only for an app that asks for the scope `write`; the person decides. A refresh token is always given
+(`offline_access`). A `refresh_token` request for a connection that made no request and no renewal for 90 days answers
+`400` with `invalid_grant` and removes the connection. The registration is kept for at least a day more; after that
+`/oauth/authorize` may no longer know the `client_id`, and the client registers again.
+
+A `client_id` may be an `https` address with a path, on the usual port, without a user name or `#` and written in its
+normal form (`client_id_metadata_document_supported`). The server loads the document there once the person has signed
+in: with status `200`, as JSON, below 16 KiB, within 5 seconds, without redirections, and never from a private address.
+Its `client_id` has to be that address, letter by letter; it needs `client_name` and `redirect_uris`, of which only
+those allowed above count; and it can't ask for a shared secret. The app is a public client
+(`token_endpoint_auth_method` `none`) whatever else it says. The document is kept for as long as its `Cache-Control`
+says, from five minutes to a day, and for an hour when it says nothing. For each person, ten documents are loaded in ten
+minutes. Once one couldn't be loaded, the server leaves `client_id_metadata_document_supported` at `false` for an hour,
+so that the next try of the app registers instead.
 
 One request may hold at most 5 MiB and at most 30,000 list entries and object members, counted over the whole message
 (a page's Markdown is one, whatever its length). In the editor's JSON (`content`) every block counts: about 5,000 plain

@@ -467,9 +467,12 @@ a value that somebody without an account (in a public form, or in a calendar tha
 one escaped part of it.
 Image imports (`image-import.ts`, also behind row
 covers set from an address in bulk) are off until an administrator turns them on there, optionally for a list of hosts;
-they also keep to ports 80 and 443, and share 4 download slots across the server. Pages read for the AI (`ai-web.ts`,
-used by the `read_web` step of a run and by the web lookups of the chat) go through the same function with stricter
-rules. Four kinds of address are read, and never one a model wrote: those a search service returned, the one in the url
+they also keep to ports 80 and 443, and share 4 download slots across the server. The document of an app that identifies
+itself by an address (`app-documents.ts`) is loaded for the person who is asked to allow the app, and for nobody else:
+the endpoint for tokens, which anyone can reach, only looks at what was kept when the person allowed it. Pages read for
+the AI (`ai-web.ts`, used by the `read_web` step of a run and by the web lookups of the chat) go through the same
+function with stricter rules.
+Four kinds of address are read, and never one a model wrote: those a search service returned, the one in the url
 column a routine's owner chose, the pages that a routine's author named for it to read at every run, and an address that
 a person typed into their question in the chat. A routine's own list of domains holds for all that the routine reads.
 They must be on ports 80 or 443, with no user name or password. At most 3 redirections are followed, and
