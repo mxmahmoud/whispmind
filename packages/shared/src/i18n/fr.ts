@@ -4977,6 +4977,8 @@ export const fr: Messages = {
   "value.weatherSummary": "Prévisions",
   "value.you": "Vous",
   "view.add": "Ajouter une vue",
+  "view.barHide": "Masquer les filtres (ils restent appliqués)",
+  "view.barShow": "Afficher les filtres",
   "view.board": "Kanban",
   "view.calendar": "Calendrier",
   "view.calendarBy": "Placer les lignes selon",

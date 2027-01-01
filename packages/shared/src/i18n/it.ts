@@ -4923,6 +4923,8 @@ export const it: Catalogue = {
   "value.weatherSummary": "Previsioni",
   "value.you": "Tu",
   "view.add": "Aggiungi una vista",
+  "view.barHide": "Nascondi i filtri (restano applicati)",
+  "view.barShow": "Mostra i filtri",
   "view.board": "Bacheca",
   "view.calendar": "Calendario",
   "view.calendarBy": "Disponi le righe in base a",

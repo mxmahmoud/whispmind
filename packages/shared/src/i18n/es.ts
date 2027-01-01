@@ -4949,6 +4949,8 @@ export const es: Catalogue = {
   "value.weatherSummary": "Previsión",
   "value.you": "Tú",
   "view.add": "Añadir una vista",
+  "view.barHide": "Ocultar los filtros (se siguen aplicando)",
+  "view.barShow": "Mostrar los filtros",
   "view.board": "Tablero",
   "view.calendar": "Calendario",
   "view.calendarBy": "Colocar las filas según",

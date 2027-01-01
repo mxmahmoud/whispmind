@@ -5037,6 +5037,8 @@ export const tr: Catalogue = {
   "value.weatherSummary": "Hava tahmini",
   "value.you": "Siz",
   "view.add": "Görünüm ekle",
+  "view.barHide": "Filtreleri gizle (uygulanmaya devam eder)",
+  "view.barShow": "Filtreleri göster",
   "view.board": "Pano",
   "view.calendar": "Takvim",
   "view.calendarBy": "Satırları yerleştirme ölçütü",

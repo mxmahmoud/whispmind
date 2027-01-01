@@ -126,6 +126,38 @@ interface ViewTool {
   marker?: "data-automations-button" | "data-format-button" | "data-database-form-button";
   /** Opens the tool. A popover hangs from `anchor`. */
   open: (anchor: HTMLElement) => void;
+  /** What a press does, where the label doesn't say it, and whether what it shows and hides is there now. */
+  title?: string;
+  expanded?: boolean;
+}
+
+const HIDDEN_BARS = "whispmind-hidden-filter-bars";
+const HIDDEN_BARS_KEPT = 500;
+function readHiddenBars(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(HIDDEN_BARS) ?? "[]");
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether the filters of a view are out of sight, as somebody chose on this device. They apply all the same. */
+function useHiddenBar(viewId: string): [boolean, (hidden: boolean) => void] {
+  const [hidden, setHidden] = useState(readHiddenBars);
+  return [
+    hidden.includes(viewId),
+    (hide) => {
+      // Read again: another tab may have hidden one meanwhile.
+      const next = [...readHiddenBars().filter((id) => id !== viewId), ...(hide ? [viewId] : [])].slice(-HIDDEN_BARS_KEPT);
+      setHidden(next);
+      try {
+        localStorage.setItem(HIDDEN_BARS, JSON.stringify(next));
+      } catch {
+        // Private browsing: it holds for as long as the page is open.
+      }
+    },
+  ];
 }
 
 /** A tool's icon, label and count, the same on its button and on its row. */
@@ -242,6 +274,10 @@ export function ViewBar({
   const setFilterFocus = (focus: FilterFocus) => setFocused({ viewId: view.id, focus });
   const simpleFilters = config.simpleFilters ?? [];
   const advancedFilters = filterGroupLeaves(editableTree(config));
+  const hasFilters = simpleFilters.length > 0 || advancedFilters.length > 0;
+  const [barPutAway, putBarAway] = useHiddenBar(view.id);
+  // Readers have no button that would bring it back.
+  const barHidden = barPutAway && editable;
   const activeFilters = [...simpleFilters, ...advancedFilters].filter((f) => isActiveFilter(f, data)).length;
   const sorts = (config.sorts ?? []).filter((s) => data.properties.some((p) => p.id === s.propertyId)).length;
   const groupProp = view.type === "board" ? boardGroupProp(data, view) : data.properties.find((p) => p.id === config.groupBy);
@@ -256,7 +292,16 @@ export function ViewBar({
   const tools: ViewTool[] = [];
   if (editable) {
     tools.push(
-      { kind: "filter", icon: ListFilter, label: t("view.filter"), count: activeFilters, on: activeFilters > 0, onPhone: true, open: popover("filter") },
+      {
+        kind: "filter",
+        icon: ListFilter,
+        label: t("view.filter"),
+        count: activeFilters,
+        on: activeFilters > 0,
+        onPhone: true,
+        // With filters it shows and hides them, and more are added beside them.
+        ...(hasFilters ? { open: () => putBarAway(!barHidden), title: barHidden ? t("view.barShow") : t("view.barHide"), expanded: !barHidden } : { open: popover("filter") }),
+      },
       { kind: "sort", icon: ArrowUpDown, label: t("view.sort"), count: sorts, on: sorts > 0, onPhone: true, open: popover("sort") },
     );
     if (view.type === "table" || view.type === "board")
@@ -377,7 +422,7 @@ export function ViewBar({
           )}
           {!phone && searchBox}
           {strip.map((tool) => (
-            <button key={tool.kind} className={toolClass(tool.on)} onClick={(e) => tool.open(e.currentTarget)} {...(tool.marker && { [tool.marker]: true })}>
+            <button key={tool.kind} className={toolClass(tool.on)} title={tool.title} aria-expanded={tool.expanded} onClick={(e) => tool.open(e.currentTarget)} {...(tool.marker && { [tool.marker]: true })}>
               <ToolFace tool={tool} />
             </button>
           ))}
@@ -505,11 +550,13 @@ export function ViewBar({
           onClose={close}
           onAdd={(p) => {
             close();
+            putBarAway(false);
             save({ simpleFilters: [...simpleFilters, newFilter(p, data)] });
             setFilterFocus(simpleFilters.length);
           }}
           onAdvanced={() => {
             close();
+            putBarAway(false);
             const first = data.properties.find((p) => p.type !== "button");
             if (!advancedFilters.length && first) save(treePatch(appendNode(editableTree(config), [], newFilter(first, data))));
             setFilterFocus("advanced");
@@ -517,7 +564,7 @@ export function ViewBar({
         />
       )}
       {actions && phone && searchBox}
-      {actions && (simpleFilters.length > 0 || advancedFilters.length > 0) && (
+      {actions && hasFilters && !barHidden && (
         <FilterBar data={data} config={config} editable={editable} onChange={save} focus={filterFocus} setFocus={setFilterFocus} />
       )}
       {menu?.kind === "format" && (

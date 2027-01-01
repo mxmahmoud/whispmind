@@ -5037,6 +5037,8 @@ export const de: Catalogue = {
   "value.weatherSummary": "Vorhersage",
   "value.you": "Du",
   "view.add": "Ansicht hinzufügen",
+  "view.barHide": "Filter ausblenden (sie gelten weiter)",
+  "view.barShow": "Filter einblenden",
   "view.board": "Board",
   "view.calendar": "Kalender",
   "view.calendarBy": "Zeilen anordnen nach",

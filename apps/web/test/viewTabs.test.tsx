@@ -198,7 +198,7 @@ describe("the menu of a view", () => {
 
   it("names the side on the screen in Arabic, where the first tab is on the right", async () => {
     setLocaleResolver(() => "ar");
-    page.documentElement.dir = "rtl";
+    Object.assign(page.documentElement, { dir: "rtl" });
     await draw();
     await click(tabs()[1]);
     await click(move("right"));

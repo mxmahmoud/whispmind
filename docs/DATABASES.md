@@ -165,6 +165,10 @@ the keyboard too. The button before the name gives the tab an icon, an emoji or 
 brings back that of the layout. This is for everybody who sees the view. The views of a linked database block have an order
 and icons of their own.
 
+**Filter** opens the list of columns while a view has no filters. Once it has some, a press hides the line with them, or
+shows it again. They apply all the same, and the button stays blue with their number. What is hidden is remembered on the
+device, for each view. Another filter is added with **+ Filter** in that line.
+
 ## Searching a view
 
 The **magnifier** in the bar above a database opens a search box: the rows of the current view are filtered as you type,

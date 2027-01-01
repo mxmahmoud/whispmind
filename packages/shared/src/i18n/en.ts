@@ -4837,6 +4837,8 @@ export const en = {
   "value.weatherSummary": "Forecast",
   "value.you": "You",
   "view.add": "Add a view",
+  "view.barHide": "Hide the filters (they still apply)",
+  "view.barShow": "Show the filters",
   "view.board": "Board",
   "view.calendar": "Calendar",
   "view.calendarBy": "Place rows by",

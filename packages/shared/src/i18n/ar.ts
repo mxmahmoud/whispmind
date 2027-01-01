@@ -6019,6 +6019,8 @@ export const ar: Catalogue = {
   "value.weatherSummary": "توقعات الطقس",
   "value.you": "أنت",
   "view.add": "إضافة طريقة عرض",
+  "view.barHide": "إخفاء عوامل التصفية (تبقى مطبَّقة)",
+  "view.barShow": "إظهار عوامل التصفية",
   "view.board": "لوحة",
   "view.calendar": "تقويم",
   "view.calendarBy": "توزيع الصفوف حسب",
