@@ -8,9 +8,10 @@ import { forInputMethod } from "../lib/focus";
 import { PageGlyph } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { blocksToMove, linksTo, moveBlocksTo } from "./moveToPage";
+import { followBlocks } from "./sharedDrag";
 
-/** Where blocks between `from` and `to` are after a change of the page, also one by somebody else. Null once they are gone. */
-export function followed({ from, to }: { from: number; to: number }, { mapping }: Pick<Transaction, "mapping">) {
+/** Where blocks between `from` and `to` are after a change of a page that nobody else writes in. Null once they are gone. */
+function followed({ from, to }: { from: number; to: number }, { mapping }: Transaction) {
   const [start, end] = [mapping.mapResult(from, 1), mapping.mapResult(to, -1)];
   return (start.deleted && end.deleted) || end.pos <= start.pos ? null : { from: start.pos, to: end.pos };
 }
@@ -25,9 +26,10 @@ export function MoveBlocksDialog({ editor, pageId, pages, range, onClose }: { ed
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
+    const find = followBlocks(editor.state, where.current);
     const follow = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged) return;
-      const now = followed(where.current, transaction);
+      const now = find ? find(editor.state) : followed(where.current, transaction);
       if (now) where.current = now;
       else close.current();
     };
