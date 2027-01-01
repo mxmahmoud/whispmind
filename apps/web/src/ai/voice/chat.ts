@@ -821,7 +821,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const speaks = !!turn && (spoke || finished);
     if (!busy) {
       // What they say goes the same way, and then it is said why.
-      if (speaks) return;
+      if (speaks) return mouth?.end();
       // It has what was said in its text field, to be sent again.
       if (!why) return pause();
       rests = true;
@@ -830,7 +830,10 @@ export function createVoiceChat(options: VoiceChatOptions) {
     }
     const acting = actsOnAnswer(question, inLanguage);
     if (!before && (acting || consentWords(question, inLanguage))) {
-      if (speaks) return void (repeat = acting ? question : null);
+      if (speaks) {
+        repeat = acting ? question : null;
+        return mouth?.end();
+      }
       say([words("ai.voice.stillAtIt")]);
       return voice().end();
     }
@@ -839,8 +842,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
       say([words("ai.voice.later")]);
       return voice().end();
     }
-    // They went on meanwhile, and something was said to that: asked again once it is said.
-    if (mouth) return voice().end();
+    // Something is being said to what they went on to say meanwhile, and that is all: it is asked again after that.
+    if (mouth) return mouth.end();
     // It said that it was free: asked again in a while, and not at once.
     if (options.free?.() ?? true) later(FREE_TRIES - 1, NOTHING_MS);
     else next();

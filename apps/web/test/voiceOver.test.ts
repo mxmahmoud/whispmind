@@ -949,6 +949,34 @@ describe("the voice chat, interrupted by speaking", () => {
     s.chat.end();
   });
 
+  it("goes on after a noise over its last words when the conversation was too busy for what was said before", async () => {
+    setTalksOver(true);
+    for (const question of ["Undo that", "And who waters the garden?"]) {
+      let refuse: (why: Refusal) => void = () => {};
+      const s = scene({ ask: () => new Promise((resolve) => (refuse = resolve)) });
+      await s.chat.start();
+      s.begins();
+      s.chat.mute();
+      s.chat.mute();
+      await s.understood(question, true);
+      await settle();
+      await s.say("And eggs");
+      s.mouth().onStart();
+      await settle();
+      await s.loud(600, 0.001);
+      await s.loud(250);
+      s.clear();
+      refuse({ busy: true });
+      await settle();
+      expect([question, s.log]).toEqual([question, ["end of text"]]);
+      await s.understood("");
+      expect([s.log.includes("go on"), s.state()]).toEqual([true, "speaking"]);
+      s.mouth().onDone();
+      expect(s.chat.shown().waiting.join()).toBe(question === "Undo that" ? "And eggs" : "");
+      s.chat.end();
+    }
+  });
+
   it("is told the end of an answer that comes while the microphone is asked for to be watched", async () => {
     setTalksOver(true);
     const s = scene();
