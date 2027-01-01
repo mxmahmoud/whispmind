@@ -199,6 +199,8 @@ again, and the two faults at the top of "Fixed" are back as well. Reload all ope
   the text around ([#110](https://github.com/mxmahmoud/whispmind/issues/110)).
 - Apps that sign in: when an app can't be allowed, the page says why, if there is more to say than that the request
   isn't valid ([#110](https://github.com/mxmahmoud/whispmind/issues/110)).
+- Dependencies: zbus 6.12.0 and 5.19.3 in the desktop app for Linux, for RUSTSEC-2026-0752. The app's own code doesn't
+  do what that fault needs.
 
 ## [6.6.0] - 2027-01-01
 
