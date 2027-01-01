@@ -1,4 +1,5 @@
 /** The routes of AI runs (apps/server/src/routes/ai.ts). Runs are not started here: the assistant's chat does that. */
+import { localDay } from "@whispmind/shared";
 import type { AiAboutMe, AiChangeEntry, AiChangeLeft, AiInfo, AiOwnRun, AiProposalPreview, AiRunPreview, AiRunProposalView, AiRunView, AiSpaceTrust, AiStays, Locale } from "@whispmind/shared";
 import { api, ApiError } from "../lib/api";
 
@@ -58,7 +59,7 @@ export const aiRunsApi = {
   remove: (runId: string) => api<{ ok: boolean }>(`/ai/runs/${id(runId)}`, { method: "DELETE" }),
   proposalPreview: (runId: string, proposalId: string) => api<AiProposalPreview>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/preview`),
   applyProposal: (runId: string, proposalId: string, revision: string) =>
-    api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/apply`, { method: "POST", body: { revision } }),
+    api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/apply`, { method: "POST", body: { revision, today: localDay(new Date()) } }),
   dismissProposal: (runId: string, proposalId: string) =>
     api<{ proposal: AiRunProposalView }>(`/ai/runs/${id(runId)}/proposals/${id(proposalId)}/dismiss`, { method: "POST" }),
   /**
@@ -68,7 +69,7 @@ export const aiRunsApi = {
   applySome: (answer: string, shown: readonly AiProposalPreview[], byWords = false) =>
     api<{ changes: AiProposalPreview[]; left: AiChangeLeft[]; above?: { answer: string; change: string }[] }>(`/ai/runs/${id(answer)}/apply`, {
       method: "POST",
-      body: { proposals: shown.map((c) => ({ id: c.proposal.id, revision: c.revision })), ...(byWords ? { byWords } : {}) },
+      body: { proposals: shown.map((c) => ({ id: c.proposal.id, revision: c.revision })), ...(byWords ? { byWords } : {}), today: localDay(new Date()) },
     }),
   dismissSome: (answer: string, shown: readonly AiProposalPreview[]) =>
     api<{ changes: AiProposalPreview[] }>(`/ai/runs/${id(answer)}/dismiss`, { method: "POST", body: { ids: shown.map((c) => c.proposal.id) } }),

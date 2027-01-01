@@ -461,7 +461,7 @@ describe("the changes under a quick answer", () => {
     expect(box.textContent).toContain("Change: Dentist (Appointments)");
     // Something would be lost: the button says so.
     await click("Apply and replace");
-    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/apply", body: { revision: "r-p1" } }]);
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/apply", body: { revision: "r-p1", today: expect.any(String) } }]);
     expect(box.textContent).toContain("Changed: Dentist (Appointments)");
     expect(button("Undo")).toBeTruthy();
     expect(doc.activeElement.getAttribute("data-ai-change")).toBe("applied");
@@ -476,7 +476,7 @@ describe("the changes under a quick answer", () => {
     expect(box.querySelector("del")!.textContent).toBe("11:00");
     server.refuse = {};
     await click("Apply and replace");
-    expect(asked.at(-1)!.body).toEqual({ revision: "r-new" });
+    expect(asked.at(-1)!.body).toEqual({ revision: "r-new", today: new Date().toLocaleDateString("sv-SE") });
   });
 
   it("is dismissed, and can't be applied when something is in the way", async () => {
@@ -495,7 +495,7 @@ describe("the changes under a quick answer", () => {
     expect(box.querySelector("[data-ai-waits]")!.textContent).toBe(`Waits for your press. ${t("ai.waits.there")}`);
     expect([button("Apply"), box.querySelector("[data-ai-at-once-offer]")]).toEqual([undefined, null]);
     await click("Add again");
-    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/apply", body: { revision: "r-p1" } }]);
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/p1/apply", body: { revision: "r-p1", today: expect.any(String) } }]);
     // Trusting a space would change nothing about that.
     const trust = [{ id: "w1", name: "Household" }];
     await leave();
@@ -647,7 +647,7 @@ describe("the changes under a quick answer", () => {
     await click("Yes, make them at once");
     expect(asked).toEqual([
       { path: "/auth/me", body: { applyAiChanges: true } },
-      { path: "/ai/runs/a1/apply", body: { proposals: [{ id: "p1", revision: "r-p1" }] } },
+      { path: "/ai/runs/a1/apply", body: { proposals: [{ id: "p1", revision: "r-p1" }], today: expect.any(String) } },
     ]);
     expect(qc.getQueryData<PublicUser>(["me"])!.applyAiChanges).toBe(true);
     expect(box.textContent).toContain("Added to Shopping: Milk, Bread");
@@ -948,7 +948,7 @@ describe("several changes of an answer that wait", () => {
       for (const words of ["Apply the paint on Monday", "Yes", "What is left?"]) expect([words, typed.takes(words)]).toEqual([words, false]);
       await tick("n2");
       await enter("Apply all");
-      expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n3", revision: "r-n3" }], byWords: true } }]);
+      expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n3", revision: "r-n3" }], byWords: true, today: expect.any(String) } }]);
       expect(state()).toBe("2 done, 1 still waits for you");
       // All that was asked for is made: the cards say so.
       expect(note()).toBe("");
@@ -989,7 +989,7 @@ describe("several changes of an answer that wait", () => {
       server.press = { n2: ["outside"] };
       await draw(<Talk changes={server.changes} />);
       await enter("Apply them");
-      expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n2", revision: "r-n2" }], byWords: true } }]);
+      expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n2", revision: "r-n2" }], byWords: true, today: expect.any(String) } }]);
       expect([state(), note()]).toEqual(["1 done, 2 still wait for you", "One change is done. One change waits for your press: Something from outside was read for it."]);
       // The cards are out of sight, so it is said that all is done; and there is nothing left to apply.
       server.press = {};
@@ -1113,7 +1113,7 @@ describe("several changes of an answer that wait", () => {
     await pressIt(look(1));
     expect(box.querySelector("[data-dialog]")!.textContent).toContain("Notes on room 2");
     await click("Apply");
-    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/n2/apply", body: { revision: "r-n2" } }]);
+    expect(asked).toEqual([{ path: "/ai/runs/a1/proposals/n2/apply", body: { revision: "r-n2", today: expect.any(String) } }]);
     expect(box.querySelector("[data-dialog]")).toBeNull();
     // It stands below as a card, with its own Undo; the others still wait.
     expect(state()).toBe("1 done, 2 still wait for you");
@@ -1434,7 +1434,7 @@ describe("a change of work in steps", () => {
     await React.act(async () => propsOf(box.querySelector("[data-ai-tick-all]")!).onChange());
     await settled();
     await click("Apply all (2)");
-    expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n2", revision: "r-n2" }] } }]);
+    expect(asked).toEqual([{ path: "/ai/runs/a1/apply", body: { proposals: [{ id: "n1", revision: "r-n1" }, { id: "n2", revision: "r-n2" }], today: expect.any(String) } }]);
     expect(box.querySelector("[data-ai-state]")!.textContent).toBe("Done");
   });
 

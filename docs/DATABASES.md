@@ -378,8 +378,9 @@ Importing a CSV file or a Notion workspace, and the desktop sync, write their ro
 CSV file is imported, a dialog asks whether you wrote it yourself, for the
 [AI assistant](AI_ASSISTANT.md#texts-of-your-own-that-count-as-from-outside).
 
-"Today" is the day of whoever adds the row: the browser's in the app, the visitor's for a form, the routine's time zone
-for a routine, and the rule's time zone for a recurring template. When no day is given, or one more than a day away from
+"Today" is the day of whoever adds the row: the browser's in the app, also for rows that the assistant adds at once or when
+you apply a suggestion, the visitor's for a form, the routine's time zone for a routine, the rule's time zone for a recurring
+template, and the day an agent names as `today` with the tools that add rows. When no day is given, or one more than a day away from
 the date in UTC, the server's day counts.
 
 A column that must stay unique can't have a default value, and a column with one can't be made unique. Removing the

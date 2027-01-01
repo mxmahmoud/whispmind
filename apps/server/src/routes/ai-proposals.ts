@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { AI_QUICK, AI_UNDO_DAYS, t, type AiChangeEntry, type AiChangeLeft, type AiProposalPreview, type AiRunProposalView } from "@whispmind/shared";
+import { AI_QUICK, AI_UNDO_DAYS, isCalendarDay, t, type AiChangeEntry, type AiChangeLeft, type AiProposalPreview, type AiRunProposalView } from "@whispmind/shared";
 import {
   applyAnswer,
   applyProposal,
@@ -37,8 +37,10 @@ import { requireAiRuns, startOf } from "./ai.js";
 type RunParams = { Params: { id: string } };
 type ProposalParams = { Params: { id: string; pid: string } };
 
+/** The day where the person is, for the columns of a new row that begin with today: the server doesn't know their time zone. */
+const today = z.string().refine(isCalendarDay).optional();
 /** `revision`: that of the preview they looked at (AiProposalPreview). */
-const applyInput = z.strictObject({ revision: z.string().max(100).optional() });
+const applyInput = z.strictObject({ revision: z.string().max(100).optional(), today });
 
 /**
  * Several of one run or answer, each with the revision that was on their screen: without one, nothing says what they looked at. `byWords`:
@@ -47,6 +49,7 @@ const applyInput = z.strictObject({ revision: z.string().max(100).optional() });
 const someInput = z.strictObject({
   proposals: z.array(z.strictObject({ id: z.string().min(1).max(64), revision: z.string().min(1).max(100) })).min(1).max(200),
   byWords: z.literal(true).optional(),
+  today,
 });
 const idsInput = z.strictObject({ ids: z.array(z.string().min(1).max(64)).min(1).max(200) });
 
@@ -105,7 +108,7 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
     const user = withRuns(req);
     const { proposal, result } = ownChange(user.id, req.params);
     if (isInternal(req.headers)) throw forbidden();
-    const { revision } = parseBody(applyInput, req.body ?? {});
+    const { revision, today } = parseBody(applyInput, req.body ?? {});
     if (proposal.status !== "open") throw decided();
     // There already, with a page above it.
     if (wentAlong(db, user.id, proposal)) return { proposal: proposalView(app, user.id, proposal, waitsIn(result)) };
@@ -113,7 +116,7 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
     if (revision !== undefined && revision !== now.revision) throw new HttpError(409, "proposal_changed", t("error.aiProposalChanged"));
     // What replaces or empties a cell isn't applied unseen: the line of a suggestion is a model's, and may not say so.
     if (revision === undefined && now.overwrites) throw new HttpError(409, "proposal_overwrites", t("error.aiProposalOverwrites"));
-    return { proposal: proposalView(app, user.id, await applyProposal(app, user, proposal, now, req), waitsIn(result)) };
+    return { proposal: proposalView(app, user.id, await applyProposal(app, user, proposal, now, req, undefined, today), waitsIn(result)) };
   });
 
   app.post<ProposalParams>("/runs/:id/proposals/:pid/dismiss", async (req): Promise<{ proposal: AiRunProposalView }> => {
@@ -126,8 +129,8 @@ export const aiProposalRoutes: FastifyPluginAsync = async (app) => {
   app.post<RunParams>("/runs/:id/apply", async (req): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[] }> => {
     const user = decider(req, withRuns);
     const run = ownRun(user.id, req.params.id);
-    const { proposals, byWords } = parseBody(someInput, req.body);
-    return applyAnswer(app, user, run, proposals, req, byWords);
+    const { proposals, byWords, today } = parseBody(someInput, req.body);
+    return applyAnswer(app, user, run, proposals, req, byWords, today);
   });
 
   app.post<RunParams>("/runs/:id/dismiss", async (req): Promise<{ changes: AiProposalPreview[] }> => {

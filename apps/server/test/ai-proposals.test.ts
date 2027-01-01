@@ -384,6 +384,25 @@ describe("suggested rows and cells", () => {
     expect((await rowsOf(tasks.id)).map((r) => r.title)).toEqual(["Dig"]);
   });
 
+  it("gives a new row the day where the person is, where a column begins with today", async () => {
+    const tasks = await database("Tasks", [["Since", "date", { default: { kind: "today", plusDays: 0 } }]]);
+    const args = { databaseId: tasks.id, rows: [{ values: { [tasks.ids.title!]: "Dig" } }] };
+    const since = async () => (await rowsOf(tasks.id)).map((r) => (r.values[tasks.ids.Since!] as { start: string }).start);
+    // A day apart from the server's, as it is for somebody on the other side of midnight.
+    const day = (off: number) => new Date(Date.now() + off * 86_400_000).toISOString().slice(0, 10);
+    const one = suggest("add_database_row", args);
+    expect((await apply(one, { revision: (await preview(one)).revision, today: day(-1) })).statusCode).toBe(200);
+    const { runId, ids } = suggestAll([["add_database_row", args]]);
+    const [{ revision }] = (await boris.get(`/api/ai/runs/${runId}/changes`)).json().changes;
+    expect((await boris.post(`/api/ai/runs/${runId}/apply`, { proposals: [{ id: ids[0], revision }], today: day(1) })).statusCode).toBe(200);
+    expect(await since()).toEqual([day(-1), day(1)]);
+    // A tab from before says none, and a day there isn't is refused.
+    const last = suggest("add_database_row", args);
+    expect(code(await apply(last, { today: "2027-02-30" }))[0]).toBe(400);
+    expect((await apply(last, {})).statusCode).toBe(200);
+    expect(await since()).toHaveLength(3);
+  });
+
   it("stops at the first row refused, and says how many were added", async () => {
     const plants = await database("Plants", [["Code", "text"]]);
     const { title, Code } = plants.ids as Record<string, string>;

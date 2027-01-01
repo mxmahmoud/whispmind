@@ -2146,7 +2146,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     if (!wait.why.length) {
       try {
         // As things are now: a change before it may have changed them.
-        await applyProposal(app, person, stored, currentChange(app, userId, run, stored), null, atOnce);
+        await applyProposal(app, person, stored, currentChange(app, userId, run, stored), null, atOnce, dayIn(new Date(), zone));
       } catch (err) {
         // Decided in another tab at this very moment.
         if (!(err instanceof HttpError)) throw err;
