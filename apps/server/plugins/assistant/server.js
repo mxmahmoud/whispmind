@@ -2284,8 +2284,8 @@ export function activate(whispmind) {
     const { detailed } = wording(user);
     const call = new AbortController();
     calls.add(call);
+    let res;
     try {
-      let res;
       try {
         // As the model's, only the address the administrator typed may be on the local network. It is never left for
         // another one: a redirection counts as a refusal.
@@ -2310,7 +2310,10 @@ export function activate(whispmind) {
       // The plugin stops: no other model is asked.
       throw call.signal.aborted ? call.signal.reason : e;
     } finally {
-      calls.delete(call);
+      // A sound that is passed on while it still comes is under way until its end.
+      const done = () => calls.delete(call);
+      if (res?.stream && !res.stream.closed) res.stream.once("close", done);
+      else done();
     }
   }
   /** A failure that is news, for the log: names and codes, and no word of the service's. */

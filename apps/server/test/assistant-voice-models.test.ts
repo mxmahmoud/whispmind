@@ -173,6 +173,28 @@ describe("a sound that is played while it comes", () => {
     expect([(await flowing("Two.")).model, models()]).toEqual([FISH, [FISH]]);
   });
 
+  it("is ended with the plugin, or when its settings are saved", async () => {
+    await enable();
+    const { port } = app.server.address() as AddressInfo;
+    const ended = new Promise<void>((resolve) =>
+      router.instead.set(HEYGEN, (res) => {
+        res.writeHead(200, { "content-type": "audio/mpeg" }).write("abcd");
+        res.on("close", resolve);
+      }),
+    );
+    const res = await fetch(`http://127.0.0.1:${port}${A}/voice/speech`, { method: "POST", headers: { "content-type": "application/json", cookie: boris.cookie }, body: JSON.stringify({ text: "Two.", stream: true }) });
+    const reader = res.body!.getReader();
+    await reader.read();
+    const began = Date.now();
+    await enable({ voiceWords: "another" });
+    await ended;
+    await expect(reader.read()).rejects.toThrow();
+    // At once, and not as one that has stopped coming.
+    expect(Date.now() - began).toBeLessThan(2_000);
+    // That it was stopped says nothing of the service.
+    expect((await info()).voice.rows.speak[0]).toEqual({ model: HEYGEN, voice: "nadine" });
+  });
+
   it("is ended upstream when the person stops it, and no model is left out for that", async () => {
     await enable();
     const { port } = app.server.address() as AddressInfo;
