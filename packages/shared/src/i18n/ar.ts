@@ -3367,13 +3367,23 @@ export const ar: Catalogue = {
   "markdown.imageNamed": "صورة: {name}",
   "markdown.openExternal": "هل تريد فتح هذا العنوان في علامة تبويب جديدة؟\n\n{url}",
   "mcp.address": "عنوان الخادم",
-  "mcp.claudeAi":
-    "Claude (الويب وسطح المكتب والجوال): من «Settings › Connectors» أضف موصّلًا مخصصًا بهذا العنوان. بعدها يسألك Whispmind عن المساحات التي يمكنه الوصول إليها.",
-  "mcp.claudeCode": "Claude Code والوكلاء الآخرون: أنشئ رمز API أدناه، ثم:",
+  "mcp.agent": "وكيلك",
+  "mcp.agentOther": "وكيل آخر",
   "mcp.docs": "الدليل",
   "mcp.intro": "اسمح لمساعد ذكاء اصطناعي مثل Claude بالبحث والقراءة والكتابة في Whispmind باسمك، ضمن المساحات التي تختارها.",
-  "mcp.notHttps": "هذا العنوان لا يستخدم HTTPS: يناسب الوكلاء على شبكتك مثل Claude Code، لا موصّلات Claude.",
-  "mcp.public": "يتصل Claude من خوادم Anthropic: يجب أن يكون هذا العنوان متاحًا من الإنترنت عبر HTTPS.",
+  "mcp.notHttps": "هذا العنوان لا يستخدم HTTPS، لذلك لا يستطيع {name} الوصول إليه. أما وكيل على شبكتك فيستطيع ذلك باستخدام رمز API.",
+  "mcp.public": "يتصل {name} من خوادم الشركة المطوّرة له: يجب أن يكون هذا العنوان متاحًا من الإنترنت عبر HTTPS.",
+  "mcp.steps.chatgpt":
+    "في ChatGPT على الويب افتح «Plugins» واختر + ثم «Add custom MCP server» والصق العنوان. بعدها يسألك Whispmind عن المساحات التي يمكنه الوصول إليها. توفّر OpenAI ذلك مع Business وEnterprise وEdu.",
+  "mcp.steps.claude":
+    "في Claude افتح «Customize › Connectors» واختر «\u2066+ Add\u2069» ثم «Add custom connector» والصق العنوان. بعدها يسألك Whispmind عن المساحات التي يمكنه الوصول إليها.",
+  "mcp.steps.cursor": "أنشئ رمز API أدناه وضعه مكان \u2066nt_…\u2069 ثم أضف هذا إلى الملف \u2066~/.cursor/mcp.json\u2069:",
+  "mcp.steps.gemini":
+    "في gemini.google.com افتح «Settings › Connected Apps» واختر «Add a custom app» والصق العنوان. بعدها يسألك Whispmind عن المساحات التي يمكنه الوصول إليها. توفّر Google ذلك حاليًا في الولايات المتحدة وبالإنجليزية فقط، ومع حساب شخصي.",
+  "mcp.steps.other": "أعطه العنوان. فإما أن يسجّل الدخول بنفسه، وإما أن يرسل مع كل طلب رمز API تنشئه أدناه:",
+  "mcp.steps.signIn": "شغّل هذا الأمر. تُفتح صفحة من Whispmind تختار فيها المساحات:",
+  "mcp.steps.token": "أنشئ رمز API أدناه وضعه مكان \u2066nt_…\u2069 ثم شغّل هذا الأمر:",
+  "mcp.steps.vscode": "شغّل «MCP: Add Server» من لوحة الأوامر واختر «HTTP» والصق العنوان. تُفتح صفحة من Whispmind تختار فيها المساحات.",
   "mcp.title": "وكلاء الذكاء الاصطناعي (MCP)",
   "mentions.mentionedYou": "{name} أشار إليك",
   "mentions.push": "{name} أشار إليك في «{page}»",

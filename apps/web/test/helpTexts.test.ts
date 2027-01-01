@@ -105,7 +105,7 @@ const IN_SIGHT = {
   "who can see or do it": ["ai.about.private", "ai.admin.guestsHelp", "ai.usage.help", "button.notifyHint", "button.publicLinkHint", "button.publicRunsAs", "dbForm.adminEnableHelp", "devices.intro", "group.adminHelp", "guest.adminHelp", "guest.inviteHelp", "share.publicHelp", "site.adminEnableHelp", "site.enableHelp", "tokens.intro", "tokens.toolsHelp"],
   "can't be undone": ["account.deleteAccountHelp", "account.emptySpaceHelp", "admin.deleteUnusedFilesHelp", "ai.activity.deleteConfirm", "ai.admin.enableHelp", "ai.admin.keepDaysHelp", "backup.help", "ownWords.means", "plugins.passwordDropped", "twoFactor.recoveryHelp"],
   "an error or a state": ["admin.backupFilesInBucket", "button.publicClosed", "button.webhookPolicyOff", "dbForm.stopped", "plugins.installOff", "reminders.notifyAppExpect", "reminders.notifyAppHeld", "routine.step.webhooksOff", "share.leftOutAuthor", "share.leftOutEditors", "sync.held"],
-  "has to be typed or done exactly": ["admin.imageImportHostsHelp", "admin.importMaxHelp", "mcp.claudeAi", "notion.step1", "notion.step2", "notion.step3", "site.domainHelp"],
+  "has to be typed or done exactly": ["admin.imageImportHostsHelp", "admin.importMaxHelp", "mcp.steps.chatgpt", "mcp.steps.claude", "mcp.steps.gemini", "mcp.steps.vscode", "notion.step1", "notion.step2", "notion.step3", "site.domainHelp"],
 } as const satisfies Record<string, MessageKey[]>;
 
 /** The part in sight of a text that was put in two. */

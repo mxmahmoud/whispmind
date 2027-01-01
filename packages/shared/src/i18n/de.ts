@@ -2939,13 +2939,24 @@ export const de: Catalogue = {
   "markdown.imageNamed": "Bild: {name}",
   "markdown.openExternal": "Diese Adresse in einem neuen Tab öffnen?\n\n{url}",
   "mcp.address": "Serveradresse",
-  "mcp.claudeAi":
-    "Claude (Web, Desktop und Mobil): Füge unter Einstellungen › Konnektoren einen benutzerdefinierten Konnektor mit dieser Adresse hinzu. Whispmind fragt dich dann, welche Bereiche er erreichen darf.",
-  "mcp.claudeCode": "Claude Code und andere Agenten: Erstelle unten ein Token und führe dann das aus:",
+  "mcp.agent": "Dein Agent",
+  "mcp.agentOther": "Ein anderer",
   "mcp.docs": "Anleitung",
   "mcp.intro": "Lass einen KI-Assistenten wie Claude in deinem Namen in Whispmind suchen, lesen und schreiben. Du bestimmst, in welchen Bereichen.",
-  "mcp.notHttps": "Diese Adresse nutzt kein HTTPS. Für Agenten in deinem Netzwerk wie Claude Code reicht das, für die Konnektoren von Claude nicht.",
-  "mcp.public": "Claude greift von den Servern von Anthropic aus zu. Diese Adresse muss deshalb aus dem Internet über HTTPS erreichbar sein.",
+  "mcp.notHttps": "Diese Adresse nutzt kein HTTPS. {name} erreicht sie deshalb nicht, ein Agent in deinem eigenen Netzwerk mit einem Token schon.",
+  "mcp.public": "{name} greift von den Servern des Anbieters aus zu. Diese Adresse muss deshalb aus dem Internet über HTTPS erreichbar sein.",
+  "mcp.steps.chatgpt":
+    "Öffne in ChatGPT im Web „Plugins“, wähle + und „Add custom MCP server“ und füge die Adresse ein. Whispmind fragt dich dann, welche Bereiche es erreichen darf. OpenAI bietet das mit Business, Enterprise und Edu an.",
+  "mcp.steps.claude":
+    "Öffne in Claude „Customize › Connectors“, wähle „+ Add“ und „Add custom connector“ und füge die Adresse ein. Whispmind fragt dich dann, welche Bereiche Claude erreichen darf.",
+  "mcp.steps.cursor": "Erstelle unten ein Token, setze es an die Stelle von nt_… und füge das in die Datei ~/.cursor/mcp.json ein:",
+  "mcp.steps.gemini":
+    "Öffne auf gemini.google.com „Settings › Connected Apps“, wähle „Add a custom app“ und füge die Adresse ein. Whispmind fragt dich dann, welche Bereiche Gemini erreichen darf. Google bietet das vorerst nur in den USA und auf Englisch an, mit einem privaten Konto.",
+  "mcp.steps.other": "Gib ihm die Adresse. Entweder meldet er sich selbst an, oder er schickt mit jeder Anfrage ein Token von unten mit:",
+  "mcp.steps.signIn": "Führe das aus. Es öffnet sich eine Seite von Whispmind, auf der du die Bereiche wählst:",
+  "mcp.steps.token": "Erstelle unten ein Token, setze es an die Stelle von nt_… und führe das aus:",
+  "mcp.steps.vscode":
+    "Führe in der Befehlspalette „MCP: Add Server“ aus, wähle „HTTP“ und füge die Adresse ein. Es öffnet sich eine Seite von Whispmind, auf der du die Bereiche wählst.",
   "mcp.title": "KI-Agenten (MCP)",
   "mentions.mentionedYou": "{name} hat dich erwähnt",
   "mentions.push": "{name} hat dich in {page} erwähnt",

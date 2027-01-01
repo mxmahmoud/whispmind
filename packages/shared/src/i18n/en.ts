@@ -2827,13 +2827,24 @@ export const en = {
   "markdown.imageNamed": "Image: {name}",
   "markdown.openExternal": "Open this address in a new tab?\n\n{url}",
   "mcp.address": "Server address",
-  "mcp.claudeAi":
-    "Claude (web, desktop and mobile): in Settings › Connectors, add a custom connector with this address. Whispmind then asks you which spaces it may reach.",
-  "mcp.claudeCode": "Claude Code and other agents: create a token below, then:",
+  "mcp.agent": "Your agent",
+  "mcp.agentOther": "Another one",
   "mcp.docs": "Guide",
   "mcp.intro": "Let an AI assistant such as Claude search, read and write in Whispmind as you, within the spaces you choose.",
-  "mcp.notHttps": "This address is not HTTPS: it suits agents on your network, such as Claude Code, but not Claude's connectors.",
-  "mcp.public": "Claude connects from Anthropic's servers: this address must be reachable from the internet over HTTPS.",
+  "mcp.notHttps": "This address is not HTTPS, so {name} can't reach it. An agent on your own network can, with a token.",
+  "mcp.public": "{name} connects from its maker's servers: this address must be reachable from the internet over HTTPS.",
+  "mcp.steps.chatgpt":
+    "In ChatGPT on the web, open Plugins, choose + and “Add custom MCP server”, and paste the address. Whispmind then asks you which spaces it may reach. OpenAI offers this with Business, Enterprise and Edu.",
+  "mcp.steps.claude":
+    "In Claude, open Customize › Connectors, choose “+ Add” and “Add custom connector”, and paste the address. Whispmind then asks you which spaces it may reach.",
+  "mcp.steps.cursor": "Create a token below, put it in place of nt_…, and add this to the file ~/.cursor/mcp.json:",
+  "mcp.steps.gemini":
+    "On gemini.google.com, open Settings › Connected Apps, choose “Add a custom app” and paste the address. Whispmind then asks you which spaces it may reach. For now Google offers this in the US and in English only, with a personal account.",
+  "mcp.steps.other": "Give it the address. Either it signs in by itself, or it sends a token from below with each request:",
+  "mcp.steps.signIn": "Run this. A page of Whispmind opens, where you choose the spaces:",
+  "mcp.steps.token": "Create a token below, put it in place of nt_…, and run this:",
+  "mcp.steps.vscode":
+    "Run “MCP: Add Server” from the Command Palette, choose HTTP and paste the address. A page of Whispmind opens, where you choose the spaces.",
   "mcp.title": "AI agents (MCP)",
   "mentions.mentionedYou": "{name} mentioned you",
   "mentions.push": "{name} mentioned you in {page}",

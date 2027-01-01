@@ -4,26 +4,56 @@ Whispmind has a built-in [MCP](https://modelcontextprotocol.io) server, so that 
 search, read and write your pages and databases, tick off your to-dos, read attached files, answer comments and remind
 you, all of it as you and within the spaces you choose.
 
+- [Which agents work](#which-agents-work)
 - [Connecting Claude (claude.ai, desktop and mobile apps)](#connecting-claude)
-- [Connecting Claude Code or another agent](#connecting-claude-code-or-another-agent)
+- [Connecting ChatGPT](#connecting-chatgpt)
+- [Connecting Gemini](#connecting-gemini)
+- [Connecting Claude Code or another agent](#connecting-claude-code-or-another-agent): also Codex, Gemini CLI, VS Code and
+  Cursor
 - [Choosing the tools](#choosing-the-tools)
 - [What an agent can do](#what-an-agent-can-do)
+- [What an agent can't do, and why](#what-an-agent-cant-do-and-why)
 - [Keeping an eye on agents](#keeping-an-eye-on-agents)
 - [For developers](#for-developers)
 
 The server's address is `APP_URL` followed by `/mcp`, e.g. `https://whispmind.example.com/mcp`. It is shown in
-**My account › AI agents (MCP)**.
+**My account › AI agents (MCP)**, with the steps for each of the agents below.
+
+## Which agents work
+
+The steps are those of the makers' own pages on **1 January 2027**, and the menus of other companies change: each part
+has the link. "Tried" means that the program itself connected to a Whispmind server on that day and was given the
+tools. The others are only described.
+
+| Agent | From where | With | Needs | Tried |
+| --- | --- | --- | --- | --- |
+| [Claude](#connecting-claude) (web, desktop, phone) | Anthropic's servers | Sign-in | HTTPS, reachable from the internet; any plan (one connector of your own with Free) | no |
+| [ChatGPT](#connecting-chatgpt) (web) | OpenAI's servers | Sign-in | HTTPS, reachable from the internet; Business, Enterprise or Edu | no |
+| [Gemini](#connecting-gemini) (web, then phone) | Google's servers | Sign-in | HTTPS, reachable from the internet; a personal account, 18 or over, in the US, in English | no |
+| [Claude Code](#claude-code) | Your computer | Token or sign-in | Nothing with a token; HTTPS for the sign-in | 2.1.358, both |
+| [Codex](#codex) | Your computer | Token or sign-in | Nothing | 0.180.0, both |
+| [Gemini CLI](#gemini-cli) | Your computer | Token or sign-in | A folder you trust | 0.74.1, token |
+| [VS Code](#vs-code) | Your computer | Token or sign-in | Nothing | 1.151.1, token; the sign-in as far as Whispmind's page |
+| [Cursor](#cursor) | Your computer | Token or sign-in | Nothing | no |
+| [An agent of your own](#any-other-agent) | Anywhere | Token or sign-in | The Streamable HTTP transport | the libraries for TypeScript (1.10 to 1.32, and 2.6) and Python (1.9, 1.28 and 2.4), and FastMCP 4.2 |
+
+**Sign-in** opens a page of Whispmind, where you choose the spaces, whether the agent may write, and its tools. A
+**token** is made under **My account › API tokens** and goes along with each request.
 
 ## Connecting Claude
 
-Claude's custom connectors work on claude.ai and in the desktop and mobile apps.
+Claude's custom connectors work on claude.ai and in the desktop and mobile apps, on every plan; with Free, you can
+have one ([Anthropic's
+guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)).
 
 1. Whispmind must be **reachable from the internet over HTTPS**: Claude connects from Anthropic's servers, not from your
    computer. Put Whispmind behind an HTTPS reverse proxy or a tunnel (Cloudflare Tunnel, Tailscale Funnel…) and set
    `APP_URL` to that public `https://…` address (see [DEPLOYMENT.md](DEPLOYMENT.md)). The proxy must pass on `/mcp`,
    `/oauth/…`, `/api/…` and `/.well-known/…`, which it does when it forwards everything to Whispmind.
-2. In Claude, open **Settings › Connectors**, choose **Add custom connector**, give it a name and paste the server's
-   address. No client id or secret is needed.
+2. In Claude, open the connectors page, [claude.ai/customize/connectors](https://claude.ai/customize/connectors), choose
+   **+ Add**, then **Add custom connector**, paste the server's address and choose **Continue**. Leave the sign-in method at
+   **OAuth** and choose **Add**. No client id or secret is needed. With Team and Enterprise, an owner adds it first, under
+   **Organization settings › Connectors › Add › Custom › Web**; then each member connects on the connectors page.
 3. Claude opens a Whispmind page (sign in if asked). Choose the spaces Claude may reach. **Read only** is chosen at first:
    choose **Read and write** if Claude should write, too, and [which tools](#choosing-the-tools) it gets. Then **Allow**.
 
@@ -44,26 +74,131 @@ An app says who it is in one of two ways:
   Administration › Security.
 
 A connected app that makes no request and renews nothing for 90 days is disconnected: at its next try the server
-refuses it, the connection leaves **My account › API tokens**, and the app has to be allowed again as in step 3.
-An app with an address of its own can ask again at any time. Of an app that registered, Whispmind keeps what it knows for at
-least a day after that, so that it gets the same page when it asks again right away. Later that may be gone: Whispmind then
-shows "This connection request is not valid. Start again from the app.", and the connector has to be removed in the app and
-added again. Personal tokens are not concerned: they end on the date chosen for them, or never.
+refuses it, the connection leaves **My account › API tokens**, and the app has to be allowed again as in step 3. An
+app with an address of its own can ask again at any time. Of an app that registered, Whispmind keeps what it knows for
+at least a day after that, so that it gets the same page when it asks again right away. Later that may be gone:
+Whispmind then shows "This connection request is not valid. Start again from the app.", and the connector has to be
+removed in the app and added again. Personal tokens are not concerned: they end on the date chosen for them, or never.
+
+## Connecting ChatGPT
+
+ChatGPT takes servers of your own on the web alone, and OpenAI names **Business, Enterprise and Edu** for it, where an
+administrator or owner sets it up ([OpenAI's
+help](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt),
+[guide](https://developers.openai.com/api/docs/guides/custom-mcp-server)). Whispmind has to be reachable from the
+internet over HTTPS, as for Claude.
+
+1. Open [chatgpt.com/plugins](https://chatgpt.com/plugins), choose the plus sign, then **Add custom MCP server**.
+2. Give it a name and paste the server's address. Choose **OAuth**, without a client id.
+3. Read the warning, choose **I understand and want to continue**, then **Create as a plugin**, and install it.
+4. ChatGPT opens a Whispmind page, as Claude does in step 3 above.
+
+In a chat, type `@` and choose it. ChatGPT asks before each tool that isn't marked as reading only, and tells them
+apart by the marks Whispmind sets.
+
+Known not to work: the phone apps. Deep research only reads, and OpenAI's guide for it asks for a pair of tools,
+`search` and `fetch`, with answers of a form of their own, which Whispmind doesn't have yet.
+
+## Connecting Gemini
+
+The Gemini app takes servers of your own as **custom apps**. For now Google offers that only to people of 18 or over
+in the US, with a personal account (not one of work or school) and in English, while **History** is on ([Google's
+help](https://support.google.com/gemini/answer/17209137)). Whispmind has to be reachable from the internet over HTTPS,
+as for Claude.
+
+1. On a computer, open [gemini.google.com](https://gemini.google.com), then **Settings › Connected Apps**.
+2. Under **Custom apps**, choose **Add a custom app**, paste the server's address and choose **Next**. No credentials are needed:
+   Gemini registers with your server.
+3. Gemini opens a Whispmind page, as Claude does in step 3 above.
+
+It then works in the phone app as well. Type `@` in a prompt and choose it. Gemini asks you before it writes. For the
+command line, see [Gemini CLI](#gemini-cli).
 
 ## Connecting Claude Code or another agent
 
-Agents that let you set a header (Claude Code, scripts, most MCP clients) can use a **personal token** instead, and
-work on your local network too, without HTTPS:
+Agents on your own computer can use a **personal token**, and so work on your local network too, without HTTPS:
 
 1. In **My account › API tokens**, create a token for the spaces the agent should reach, read only or read and
    write, the latter with [the tools](#choosing-the-tools) it needs.
-2. Add the server with the token. For Claude Code:
+2. Add the server with the token, in place of `nt_…` below.
 
-   ```sh
-   claude mcp add --transport http whispmind https://whispmind.example.com/mcp --header "Authorization: Bearer nt_…"
-   ```
+Or they **sign in**, as Claude does above: then leave the token out. The page that opens warns you that the access
+goes to a program on your own computer. Whoever can read the settings of an agent can use a token that stands in them.
 
-Agents that only know OAuth connect as Claude does above.
+### Claude Code
+
+```sh
+claude mcp add --transport http whispmind https://whispmind.example.com/mcp --header "Authorization: Bearer nt_…"
+```
+
+To sign in instead, leave out `--header …` and run `claude mcp login whispmind`, or `/mcp` in a session. Claude Code
+sends what it signs in with only over HTTPS, or to `localhost`: with an `http://` address on your network, use a
+token. It loads the tools when it needs them, and the nine of every day at once. An answer of more than 50,000
+characters goes into a file that it can search ([Anthropic's guide](https://code.claude.com/docs/en/mcp)).
+
+### Codex
+
+```sh
+codex mcp add whispmind --url https://whispmind.example.com/mcp
+```
+
+It signs in right away. If it says that the sign-in failed, run `codex mcp login whispmind`. With a token: keep it in
+an environment variable and add `--bearer-token-env-var WHISPMIND_TOKEN`. In the desktop app and the IDE extension:
+**Settings** (or the gear) **› MCP servers › Add server**, **Streamable HTTP**, the address, then **Authenticate**.
+They share `~/.codex/config.toml` ([OpenAI's guide](https://learn.chatgpt.com/docs/extend/mcp)).
+
+### Gemini CLI
+
+```sh
+gemini mcp add --transport http --scope user --header "Authorization: Bearer nt_…" whispmind https://whispmind.example.com/mcp
+```
+
+`gemini mcp list` says whether it is connected. In a folder that you haven't trusted, it stays **Disabled**: start
+`gemini` there once, and it asks you. To sign in instead, leave out `--header …` and type `/mcp auth whispmind` in a
+session ([guide](https://geminicli.com/docs/tools/mcp-server/)).
+
+### VS Code
+
+Run **MCP: Add Server** from the Command Palette, choose **HTTP**, paste the address and give it a name. VS Code opens
+the Whispmind page by itself. The page starts with **Read only**: choose **Read and write** if it should write. Or
+with a token, in `.vscode/mcp.json` of a folder, for which VS Code asks you once:
+
+```json
+{
+  "inputs": [{ "type": "promptString", "id": "whispmind", "description": "Whispmind token", "password": true }],
+  "servers": {
+    "whispmind": { "type": "http", "url": "https://whispmind.example.com/mcp", "headers": { "Authorization": "Bearer ${input:whispmind}" } }
+  }
+}
+```
+
+A request may have at most 128 tools over all servers. All of Whispmind's are 90: [choose
+groups](#choosing-the-tools), or untick some under **Configure Tools**. Microsoft is moving the settings of agents to
+a file `.mcp.json`, in which `${input:…}` isn't known
+([guide](https://code.visualstudio.com/docs/copilot/customization/mcp-servers),
+[reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)).
+
+### Cursor
+
+In `~/.cursor/mcp.json` for all projects, or `.cursor/mcp.json` in one:
+
+```json
+{
+  "mcpServers": {
+    "whispmind": { "url": "https://whispmind.example.com/mcp", "headers": { "Authorization": "Bearer ${env:WHISPMIND_TOKEN}" } }
+  }
+}
+```
+
+To sign in instead, leave out `headers`. The servers stand under **Customize**, where you turn them on and off, and
+Cursor asks before it uses a tool. Agents in the cloud don't read the file in your home folder. Its documentation has
+moved and now speaks of Grok Build ([guide](https://cursor.com/docs/context/mcp)).
+
+### Any other agent
+
+Give it the address. It needs the **Streamable HTTP** transport (not the older SSE one alone), and either sends the
+header `Authorization: Bearer nt_…` or signs in with OAuth, for which it registers by itself. See [For
+developers](#for-developers).
 
 ## Choosing the tools
 
@@ -72,11 +207,11 @@ write begins with **Pages and rows**, and you tick what else it needs, on the pa
 
 | Group | What for |
 | --- | --- |
-| **Pages and rows** | Pages and their history, single rows, to-dos and reminders, comments, daily notes, templates, files, the trash |
-| **Building databases** | New databases, their columns, choices, constraints, views and row templates |
+| **Pages and rows** | Pages and their history, rows, also up to 100 at once, to-dos and reminders, comments, daily notes, templates, files, the trash |
+| **Building databases** | New databases, their columns, choices, constraints, views and row templates, sub-items and dependencies |
 | **Dashboards** | Widgets, charts, maps, linked views, columns on a page |
-| **Routines** | Automations of a database |
-| **Bulk and exchange** | Up to 100 rows at once, whole databases in and out, covers and images from the web, files as bytes |
+| **Routines** | Automations of a database, templates on a schedule |
+| **Bulk and exchange** | CSV files and whole databases in and out, rows matched on a value that doesn't repeat, receipts for scripts, covers and images from the web, files as bytes |
 
 Searching, reading pages and querying databases come with every group. You can change the choice at any time under **My account ›
 API tokens**, with **Change tools**; the app gets the others once it loads its list of tools anew, usually in a new chat. Asked for
@@ -157,12 +292,42 @@ protects you are the spaces you choose, and **Read only**.
 
 With read-only access, an agent only gets the reading tools, but for `list_trash`: the trash names what may be restored,
 which it can't do. It acts as you: it can't reach what you can't, and its changes show at once to people who have the page
-open. It can't delete pages for good, change sharing, public links, your account or the administration; deleting a database
-property or option is permanent and needs explicit confirmation when values would be lost; deleting an attachment is
-permanent and refused while a page uses it. There is no tool for changing or deleting a comment or a reminder, for
-notifications or for pressing a button. Over REST, the same token can change and delete your own comments (see [API.md](API.md)).
+open.
 
 The runtime tool catalogue (`tools/list`) and its input schemas are the authority for parameters, limits, allowed types and defaults, and `describe_format` for the larger settings that the catalogue only names. The sections below describe behavior that is not apparent from the schema. See [API.md](API.md) for native routes and [source](../apps/server/src/mcp.ts) for the definitions.
+
+### What an agent can't do, and why
+
+"REST" says whether the same token can do it over the [REST API](API.md): a script may, where a model that has just
+read a stranger's text shouldn't.
+
+| | Why | REST |
+| --- | --- | --- |
+| **On purpose** | | |
+| Share a page, make or change a public link or a form, invite people | Who sees something is for people to decide. An agent is told that a page is public, no more. | no |
+| Your account, tokens, sign-ins, groups, the administration | A connection never has more power than you gave it. | no |
+| Delete pages, databases and rows for good | What an agent deletes goes to the trash, and comes back from there. | no, but for the [desktop app's sync](API.md#tokens) |
+| Write to people: a mention, a step that notifies | It would speak in your name. An answer to a comment tells those who wrote in its thread. | no |
+| Steps of routines and buttons that call an address or open a link | A model shouldn't be able to send your pages anywhere. | yes |
+| Steps that ask the AI | They are set up in the app, where you see what they may read. | no |
+| Say who may change a routine | That is its owner's, in the app. | no |
+| Take a lock off | A lock is there to keep text from being changed. | yes |
+| Press a button | It does what somebody else set up, in your name. | no |
+| The [AI assistant](AI_ASSISTANT.md) and plugins | Two models would act on each other's word. | no |
+| **Not yet** | | |
+| Change or delete a comment, comment on a passage | Quote the passage in a comment on the page. | your own: change and delete |
+| Change, put off or delete a reminder | It can set one and mark it as done. | no |
+| Your notifications, favourites and settings | | no |
+| Move a row to another database | Copy it there, and move the old one to the trash. | no |
+| Add to a list cell without sending all of it | It reads the row first. | no |
+| Steps of a routine that add text to a page, dates that move along when a row waits for another | Set up in the app. | yes |
+| Pages to pick with `@`, and ready-made commands | The server offers tools alone. | |
+| Answers in fields of their own (`structuredContent`), and the `fetch` tool of ChatGPT's research | Answers are text that holds JSON. | |
+| Ask you itself before something that can't be undone | It asks the model for `confirm: true`. Your client can ask you before such tools: leave that on. | |
+
+What it can do and can't be undone: delete a column, a choice, a view, a routine or an attachment, turn sub-items or
+dependencies off, and overwrite cells. For values that would be lost, `confirm: true` is needed; an attachment is
+refused while a page uses it; and changed cells are in the answer as `previous`.
 
 ### Arguments, refusals and people
 
@@ -186,7 +351,7 @@ Answers give the address of a page as `url`: `APP_URL/page/` followed by its id.
 
 ### Page content and history
 
-`read_page` returns `contentRevision`, a hash of the page's current content. `replace_page_section` replaces the blocks under one unique top-level heading, up to the next heading of the same or a higher level, with parsed Markdown; the heading and every other block (charts, widgets, linked views, columns) keep their identity. The heading is matched on its plain text (without Markdown marks; headings holding mentions cannot be addressed). Headings in the new body that are of the same or a higher level start new sections. Pass `expectedRevision` to refuse when the page changed since it was read; missing or duplicated headings and locked pages are refused. The content before and after is kept as versions.
+`read_page` returns `contentRevision`, a hash of the page's current content. `replace_page_section` replaces the blocks under one unique top-level heading, up to the next heading of the same or a higher level, with parsed Markdown; the heading and every other block (charts, widgets, linked views, columns) keep their identity. The heading is matched on its plain text (without Markdown marks; of a date in it the day, as `2027-01-08` or as it was read; of a mention nothing). Headings in the new body that are of the same or a higher level start new sections. Pass `expectedRevision` to refuse when the page changed since it was read; missing or duplicated headings and locked pages are refused. The content before and after is kept as versions.
 
 With `format: "json"`, `read_page` gives the content as the editor's JSON: the object about the page comes first, then an empty line, then the JSON. `create_page`, `append_to_page`, `replace_page_content` and `add_database_row` take it back as `content`, in the place of `markdown` (both, or neither where one is needed, is an error). That is the way to change a page with columns, colours, charts, buttons or linked databases without taking them apart. A synced block is only its reference in it. A file block or a player can be put anywhere this way, for a file that is attached to the page: `{ "type": "fileAttachment", "attrs": { "url", "name", "size", "mimeType" } }`, a `video` with `src`, an `audio` with `src` and `name`. `replace_page_section` and `add_database_rows` take Markdown only. `describe_format` with the kind `block` shows the blocks that Markdown can't write. An attribute that a block doesn't have is named in the answer, with those it has (`unknownAttributes`): it does nothing.
 
@@ -282,7 +447,7 @@ View settings (`create_database_view`, `update_database_view`, `update_linked_da
 
 ### CSV files
 
-**In.** `import_database` with a `databaseId` adds the rows of a CSV file to that database, at most 5,000 rows and 5 MB. A short one goes along as text (`csv`), any other as an attached file (`attachmentId`, from `create_upload_url`), so that it doesn't go through the chat. The first line has the headers. Commas, semicolons and tabs are told apart, files of older spreadsheets (Windows-1252) are read too, and a number may have signs between its thousands (`1.234,56`).
+**In.** `import_database` with a `databaseId` adds the rows of a CSV file to that database, at most 5,000 rows and 5 MB. A short one goes along as text (`csv`), any other as an attached file (`attachmentId`, from `create_upload_url`), so that it doesn't go through the chat. The first line has the headers; with `columns`, it is the line with the headers named there, and what a bank wrote above it is passed over (`linesAbove`). Commas, semicolons and tabs are told apart, files of older spreadsheets (Windows-1252) are read too, a number may have signs between its thousands (`1.234,56`), and a day may be `2026-12-31`, `31/12/2026`, `31.12.2026` or `31.12.26`.
 
 - A header is matched with the name of a column. `columns` says what another one stands for: `{ "Buchungstag": "Date", "Betrag": "Amount" }`. When none is the title's, the first column of the file is. The answer lists them as `matchedColumns`, and as `leftOutColumns` those that have no column here.
 - Columns and choices are added only when asked, with `createColumns` and `createOptions`, and named in `createdColumns` and `createdOptions`.
@@ -443,16 +608,16 @@ Both get the same tools with the same rights and limits. Two things differ: olde
 described in draft 7 of JSON Schema, newer ones in that of 2020-12, which goes without saying there (no `$schema`); and a tool the connection doesn't have is a tool error
 (`isError: true`) for older clients and a JSON-RPC error (`-32602`) for newer ones, as their version wants it.
 
-The list of tools has about 117,000 characters for a connection that writes, and 29,000 for one that only reads. Some
+The list of tools has about 124,000 characters for a connection that writes, and 30,000 for one that only reads. Some
 clients give all of it to the model before the first word, so large settings are announced as a plain object with a line
-about what it holds, and long patterns of ids aren't. A test keeps the list below 120,000. Clients that look for tools
+about what it holds, and long patterns of ids aren't. A test keeps the list below 126,000. Clients that look for tools
 when they need one find the nine of every day marked with `_meta["anthropic/alwaysLoad"]` (`search`, `read_page`,
 `query_database`, `get_database`, `list_todos`, `create_page`, `append_to_page`, `add_database_row`,
 `update_database_row`; about 16,000 characters): Claude Code loads these at once. To keep them out, set `"alwaysLoad":
 false` for the server in its configuration.
 
 Which tools a connection gets goes by its token (`toolGroups`; `apps/server/src/mcp-groups.ts` names the tools of each group, and a
-test wants every tool there), not by the address. **Pages and rows** alone has about 56,000 characters. A call of a tool whose group
+test wants every tool there), not by the address. **Pages and rows** alone has about 60,000 characters. A call of a tool whose group
 is off is a tool error (`isError: true`) for every version of the protocol, and says how to get it.
 
 The server gives its name (that of the instance), its address, an icon that anyone may load, and

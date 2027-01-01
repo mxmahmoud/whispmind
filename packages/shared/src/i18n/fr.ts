@@ -2908,13 +2908,24 @@ export const fr: Messages = {
   "markdown.imageNamed": "Image : {name}",
   "markdown.openExternal": "Ouvrir cette adresse dans un nouvel onglet ?\n\n{url}",
   "mcp.address": "Adresse du serveur",
-  "mcp.claudeAi":
-    "Claude (web, ordinateur et mobile) : dans Paramètres › Connecteurs, ajoutez un connecteur personnalisé avec cette adresse. Whispmind vous demande alors à quels espaces il peut accéder.",
-  "mcp.claudeCode": "Claude Code et autres agents : créez un jeton ci-dessous, puis :",
+  "mcp.agent": "Votre agent",
+  "mcp.agentOther": "Un autre",
   "mcp.docs": "Guide",
   "mcp.intro": "Laissez un assistant IA comme Claude chercher, lire et écrire dans Whispmind en votre nom, dans les espaces que vous choisissez.",
-  "mcp.notHttps": "Cette adresse n'est pas en HTTPS : elle convient aux agents de votre réseau, comme Claude Code, mais pas aux connecteurs de Claude.",
-  "mcp.public": "Claude se connecte depuis les serveurs d'Anthropic : cette adresse doit être joignable depuis internet en HTTPS.",
+  "mcp.notHttps": "Cette adresse n'est pas en HTTPS : {name} ne peut pas la joindre. Un agent de votre propre réseau le peut, avec un jeton.",
+  "mcp.public": "{name} se connecte depuis les serveurs de son éditeur : cette adresse doit être joignable depuis internet en HTTPS.",
+  "mcp.steps.chatgpt":
+    "Dans ChatGPT sur le web, ouvrez « Plugins », choisissez + puis « Add custom MCP server », et collez l'adresse. Whispmind vous demande alors à quels espaces il peut accéder. OpenAI le propose avec Business, Enterprise et Edu.",
+  "mcp.steps.claude":
+    "Dans Claude, ouvrez « Customize › Connectors », choisissez « + Add » puis « Add custom connector », et collez l'adresse. Whispmind vous demande alors à quels espaces il peut accéder.",
+  "mcp.steps.cursor": "Créez un jeton ci-dessous, mettez-le à la place de nt_… et ajoutez ceci au fichier ~/.cursor/mcp.json :",
+  "mcp.steps.gemini":
+    "Sur gemini.google.com, ouvrez « Settings › Connected Apps », choisissez « Add a custom app » et collez l'adresse. Whispmind vous demande alors à quels espaces il peut accéder. Pour l'instant, Google ne le propose qu'aux États-Unis et en anglais, avec un compte personnel.",
+  "mcp.steps.other": "Donnez-lui l'adresse. Soit il se connecte de lui-même, soit il envoie un jeton créé ci-dessous avec chaque requête :",
+  "mcp.steps.signIn": "Exécutez ceci. Une page de Whispmind s'ouvre, où vous choisissez les espaces :",
+  "mcp.steps.token": "Créez un jeton ci-dessous, mettez-le à la place de nt_… et exécutez ceci :",
+  "mcp.steps.vscode":
+    "Exécutez « MCP: Add Server » depuis la palette de commandes, choisissez « HTTP » et collez l'adresse. Une page de Whispmind s'ouvre, où vous choisissez les espaces.",
   "mcp.title": "Agents IA (MCP)",
   "mentions.mentionedYou": "{name} vous a mentionné",
   "mentions.push": "{name} vous a mentionné dans {page}",

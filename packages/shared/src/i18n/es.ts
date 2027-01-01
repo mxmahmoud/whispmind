@@ -2894,13 +2894,24 @@ export const es: Catalogue = {
   "markdown.imageNamed": "Imagen: {name}",
   "markdown.openExternal": "¿Abrir esta dirección en una pestaña nueva?\n\n{url}",
   "mcp.address": "Dirección del servidor",
-  "mcp.claudeAi":
-    "Claude (web, escritorio y móvil): en Ajustes › Conectores, añade un conector personalizado con esta dirección. Whispmind te preguntará entonces a qué espacios puede acceder.",
-  "mcp.claudeCode": "Claude Code y otros agentes: crea un token abajo y luego:",
+  "mcp.agent": "Tu agente",
+  "mcp.agentOther": "Otro",
   "mcp.docs": "Guía",
   "mcp.intro": "Deja que un asistente de IA como Claude busque, lea y escriba en Whispmind en tu nombre, dentro de los espacios que elijas.",
-  "mcp.notHttps": "Esta dirección no es HTTPS: sirve para agentes de tu red, como Claude Code, pero no para los conectores de Claude.",
-  "mcp.public": "Claude se conecta desde los servidores de Anthropic: esta dirección debe ser accesible desde internet por HTTPS.",
+  "mcp.notHttps": "Esta dirección no es HTTPS, así que {name} no puede acceder a ella. Un agente de tu propia red sí, con un token.",
+  "mcp.public": "{name} se conecta desde los servidores de su proveedor: esta dirección debe ser accesible desde internet por HTTPS.",
+  "mcp.steps.chatgpt":
+    "En ChatGPT en la web, abre «Plugins», elige + y «Add custom MCP server», y pega la dirección. Whispmind te preguntará entonces a qué espacios puede acceder. OpenAI lo ofrece con Business, Enterprise y Edu.",
+  "mcp.steps.claude":
+    "En Claude, abre «Customize › Connectors», elige «+ Add» y «Add custom connector», y pega la dirección. Whispmind te preguntará entonces a qué espacios puede acceder.",
+  "mcp.steps.cursor": "Crea un token abajo, ponlo en lugar de nt_… y añade esto al archivo ~/.cursor/mcp.json:",
+  "mcp.steps.gemini":
+    "En gemini.google.com, abre «Settings › Connected Apps», elige «Add a custom app» y pega la dirección. Whispmind te preguntará entonces a qué espacios puede acceder. Por ahora Google solo lo ofrece en Estados Unidos y en inglés, con una cuenta personal.",
+  "mcp.steps.other": "Dale la dirección. O bien inicia sesión por sí mismo, o bien envía un token creado abajo con cada petición:",
+  "mcp.steps.signIn": "Ejecuta esto. Se abre una página de Whispmind, donde eliges los espacios:",
+  "mcp.steps.token": "Crea un token abajo, ponlo en lugar de nt_… y ejecuta esto:",
+  "mcp.steps.vscode":
+    "Ejecuta «MCP: Add Server» desde la paleta de comandos, elige «HTTP» y pega la dirección. Se abre una página de Whispmind, donde eliges los espacios.",
   "mcp.title": "Agentes de IA (MCP)",
   "mentions.mentionedYou": "{name} te mencionó",
   "mentions.push": "{name} te mencionó en {page}",

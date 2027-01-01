@@ -12,7 +12,6 @@ import { askConfirm } from "../lib/confirm";
 import { FIRST_TOOLS, TokenTools, ToolGroupChoice } from "./ToolGroups";
 
 const DOCS_URL = "https://github.com/mxmahmoud/whispmind/blob/main/docs/API.md";
-const MCP_DOCS_URL = "https://github.com/mxmahmoud/whispmind/blob/main/docs/MCP.md";
 const EXPIRY_DAYS = [30, 90, 365] as const;
 const day = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { dateStyle: "medium" });
 
@@ -201,50 +200,6 @@ function NewToken({ token, onDone }: { token: string; onDone: () => void }) {
       <Button type="button" variant="ghost" onClick={onDone}>
         {t("common.close")}
       </Button>
-    </div>
-  );
-}
-
-/** How to connect an AI agent to Whispmind's MCP server. */
-export function McpConnect() {
-  const url = `${window.location.origin}/mcp`;
-  const [copied, setCopied] = useState(false);
-  const command = `claude mcp add --transport http whispmind ${url} --header "Authorization: Bearer nt_…"`;
-  return (
-    <div className="space-y-3 text-sm" data-mcp>
-      <p className="text-neutral-600 dark:text-neutral-400">
-        {t("mcp.intro")}{" "}
-        <a href={MCP_DOCS_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline dark:text-blue-400">
-          {t("mcp.docs")}
-        </a>
-      </p>
-      <div>
-        <span className="mb-1 block font-medium">{t("mcp.address")}</span>
-        <div className="flex items-center gap-2">
-          <input
-            readOnly
-            value={url}
-            onFocus={(e) => e.target.select()}
-            className="min-w-0 flex-1 rounded border border-neutral-300 bg-white px-2 py-1 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-900"
-            data-mcp-url
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() =>
-              void copyText(url).then(setCopied)
-            }
-          >
-            {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("tokens.copied") : t("tokens.copy")}
-          </Button>
-        </div>
-      </div>
-      <p>{t("mcp.claudeAi")}</p>
-      <p className={window.location.protocol === "https:" ? "text-xs text-neutral-500" : "text-xs text-amber-700 dark:text-amber-400"}>
-        {window.location.protocol === "https:" ? t("mcp.public") : t("mcp.notHttps")}
-      </p>
-      <p>{t("mcp.claudeCode")}</p>
-      <pre className="rounded bg-neutral-100 px-2 py-1.5 font-mono text-xs break-all whitespace-pre-wrap dark:bg-neutral-800">{command}</pre>
     </div>
   );
 }

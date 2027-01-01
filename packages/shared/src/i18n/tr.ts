@@ -2940,13 +2940,25 @@ export const tr: Catalogue = {
   "markdown.imageNamed": "Görsel: {name}",
   "markdown.openExternal": "Bu adres yeni sekmede açılsın mı?\n\n{url}",
   "mcp.address": "Sunucu adresi",
-  "mcp.claudeAi":
-    "Claude (web, masaüstü ve mobil): Ayarlar › Bağlayıcılar bölümünde bu adresle özel bir bağlayıcı ekleyin. Ardından Whispmind size hangi alanlara erişebileceğini sorar.",
-  "mcp.claudeCode": "Claude Code ve diğer ajanlar: aşağıdan bir jeton oluşturun, sonra:",
+  "mcp.agent": "Ajanınız",
+  "mcp.agentOther": "Başka bir ajan",
   "mcp.docs": "Kılavuz",
-  "mcp.intro": "Claude gibi bir yapay zekâ asistanının, seçtiğiniz alanlarda sizin adınıza Whispmind'da arama yapmasına, okumasına ve yazmasına izin verin.",
-  "mcp.notHttps": "Bu adres HTTPS kullanmıyor: Claude Code gibi ağınızdaki ajanlar için uygundur ama Claude'un bağlayıcıları için uygun değildir.",
-  "mcp.public": "Claude, Anthropic'in sunucularından bağlanır: bu adrese internetten HTTPS ile ulaşılabilmelidir.",
+  "mcp.intro":
+    "Claude gibi bir yapay zekâ asistanının, seçtiğiniz alanlarda sizin adınıza Whispmind'da arama yapmasına, okumasına ve yazmasına izin verin.",
+  "mcp.notHttps": "Bu adres HTTPS kullanmıyor, bu yüzden {name} ona ulaşamaz. Kendi ağınızdaki bir ajan ise bir jetonla ulaşabilir.",
+  "mcp.public": "{name}, üreticisinin sunucularından bağlanır: bu adrese internetten HTTPS ile ulaşılabilmelidir.",
+  "mcp.steps.chatgpt":
+    "ChatGPT'nin web sürümünde “Plugins” bölümünü açın, + ve “Add custom MCP server” seçeneklerini seçip adresi yapıştırın. Ardından Whispmind size hangi alanlara erişebileceğini sorar. OpenAI bunu Business, Enterprise ve Edu ile sunuyor.",
+  "mcp.steps.claude":
+    "Claude'da “Customize › Connectors” bölümünü açın, “+ Add” ve “Add custom connector” seçeneklerini seçip adresi yapıştırın. Ardından Whispmind size hangi alanlara erişebileceğini sorar.",
+  "mcp.steps.cursor": "Aşağıdan bir jeton oluşturun, nt_… yerine yazın ve bunu ~/.cursor/mcp.json dosyasına ekleyin:",
+  "mcp.steps.gemini":
+    "gemini.google.com adresinde “Settings › Connected Apps” bölümünü açın, “Add a custom app” seçeneğini seçip adresi yapıştırın. Ardından Whispmind size hangi alanlara erişebileceğini sorar. Google bunu şimdilik yalnızca ABD'de ve İngilizce olarak, kişisel hesapla sunuyor.",
+  "mcp.steps.other": "Ona adresi verin. Ya kendisi oturum açar ya da her istekle birlikte aşağıda oluşturduğunuz bir jetonu gönderir:",
+  "mcp.steps.signIn": "Bunu çalıştırın. Alanları seçeceğiniz bir Whispmind sayfası açılır:",
+  "mcp.steps.token": "Aşağıdan bir jeton oluşturun, nt_… yerine yazın ve bunu çalıştırın:",
+  "mcp.steps.vscode":
+    "Komut paletinden “MCP: Add Server” komutunu çalıştırın, “HTTP” seçip adresi yapıştırın. Alanları seçeceğiniz bir Whispmind sayfası açılır.",
   "mcp.title": "Yapay zekâ ajanları (MCP)",
   "mentions.mentionedYou": "{name} sizden bahsetti",
   "mentions.push": "{name} sizden {page} sayfasında bahsetti",
