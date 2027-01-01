@@ -825,6 +825,62 @@ describe("the voice chat", () => {
       s.chat.end();
     });
 
+    it("says so when nothing of what was said was understood, as nobody is listened to again by itself", async () => {
+      const s = scene();
+      await s.chat.start();
+      s.begins();
+      s.chat.mute();
+      await s.understands("");
+      expect(s.chat.shown()).toMatchObject({ state: "muted", note: tIn("en", "ai.voice.nothing") });
+      s.chat.mute();
+      await settle();
+      expect(s.chat.shown()).toMatchObject({ state: "listening", note: null });
+      // After a pause it listens, and there is nothing to say.
+      await s.say("");
+      expect(s.chat.shown()).toMatchObject({ state: "listening", note: null });
+      s.chat.end();
+    });
+
+    it("listens during the work when it is turned off and on again at once, also where a recognition had heard nobody", async () => {
+      for (const steady of [true, false]) {
+        const s = scene();
+        s.ear.steady = steady;
+        await s.chat.start();
+        await s.say("Write the plan of the week into my notes");
+        s.chat.press();
+        if (steady) s.begins();
+        s.chat.mute();
+        s.chat.mute();
+        expect([steady, s.state()]).toEqual([steady, "thinking"]);
+        s.clear();
+        await s.understands("");
+        expect([steady, s.log, s.state()]).toEqual([steady, ["listen"], "listening"]);
+        s.chat.end();
+      }
+    });
+
+    it("says that it is off when the answer was over while the microphone was asked for, and doesn't go on thinking", async () => {
+      const s = scene();
+      await s.chat.start();
+      await s.say("What is left?");
+      s.answer({ text: "Two tasks are left. The" });
+      s.mouth().onStart();
+      s.chat.press();
+      s.chat.mute();
+      let given = () => {};
+      s.ear.open.mockImplementationOnce(() => new Promise<void>((resolve) => (given = resolve)));
+      s.chat.mute();
+      s.answer({ text: "Two tasks are left. The first is due.", done: true });
+      expect([s.state(), s.chat.shown().since]).toEqual(["thinking", null]);
+      s.chat.mute();
+      expect([s.state(), s.chat.shown().muted]).toEqual(["muted", true]);
+      s.clear();
+      given();
+      await settle();
+      expect([s.log, s.state()]).toEqual([["rest"], "muted"]);
+      s.chat.end();
+    });
+
     it("deals with what was said during the work once that is over, like with anything said then, and keeps nothing back", async () => {
       const left: string[] = [];
       const s = scene({ onLeft: (words) => left.push(words) });

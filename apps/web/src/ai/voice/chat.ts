@@ -471,6 +471,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
   /** The microphone is had, asked for if need be. */
   async function had(): Promise<boolean> {
     if (given) return true;
+    // Nobody is to be listened to for it.
+    if (!opening) asker = -1;
     try {
       await (opening ??= ear.open().finally(() => (opening = null)));
     } catch {
@@ -511,6 +513,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     show({ state: still ? "thinking" : "speaking", heard, ...(noises === MOST_NOISES && noise ? { note: t("ai.voice.overNoise") } : {}) });
     mouth?.go();
     if (untold || (work && latest)) tell(latest!);
+    // Turned on again meanwhile, while there was nothing more to read.
+    if (still && work && wants && !reads()) return void hear();
     goesOn();
     void watch();
   }
@@ -564,6 +568,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
           show({ unsent: false });
         }
         if (over) return overhears(text);
+        // Turned off, it doesn't listen to them again by itself.
+        if (!text && shown.muted && ear.steady) show({ note: t("ai.voice.nothing") });
         if (!text) nobodySpoke();
         else if (early) meanwhile(text);
         else fresh(text);
@@ -612,7 +618,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
   function nobodySpoke() {
     // It was kept for a while, and an answer is read by now: to its end.
     if (!still && !work && !untold) return void watch();
-    if (untold || !work || ear.steady) return onward();
+    if (untold || !work || ear.steady || backOn) return onward();
     // A recognition ends after some silence, and a phone may begin each one with a sound: during the work it isn't begun again and
     // again, but at a press.
     wants = false;
@@ -1275,7 +1281,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     mute(off = !shown.muted) {
       if (is("over") || off === shown.muted) return;
       if (off) {
-        const rested = is("listening") || is("starting") || is("paused") || shown.tries;
+        const rested = is("listening") || is("starting") || is("paused") || shown.tries || (!turn && listens());
         if (shown.tries) {
           round++;
           hush();

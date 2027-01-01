@@ -937,6 +937,44 @@ describe("the voice chat, interrupted by speaking", () => {
     expect(pressed.state()).toBe("over");
   });
 
+  it("listens after a noise when the microphone was turned off and on again meanwhile, and there is nothing more to read", async () => {
+    const s = await reading({}, { text: "Two tasks are left.", written: true, looking: true });
+    s.mouth().onQuiet!();
+    expect([s.state(), s.watched()]).toEqual(["thinking", true]);
+    await s.loud(250);
+    s.chat.mute();
+    s.chat.mute();
+    await s.understood("", true);
+    expect([s.log.at(-1), s.state()]).toEqual(["listen", "listening"]);
+    s.chat.end();
+  });
+
+  it("is told the end of an answer that comes while the microphone is asked for to be watched", async () => {
+    setTalksOver(true);
+    const s = scene();
+    await s.chat.start();
+    await s.say("Write the plan of the week into my notes");
+    s.chat.press();
+    s.chat.mute();
+    s.chat.mute();
+    await settle();
+    s.begins();
+    s.chat.mute();
+    s.chat.cancel();
+    s.mouth().onStart();
+    await s.understood("", true);
+    s.ear.open.mockImplementationOnce(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    s.chat.mute();
+    s.clear();
+    s.answer({ done: true });
+    expect([s.log, s.state()]).toEqual([["end of text"], "speaking"]);
+    await pass(50);
+    s.mouth().onDone();
+    await settle();
+    expect(s.state()).toBe("listening");
+    s.chat.end();
+  });
+
   describe("tried", () => {
     /** The try, with how loud it is during each of its two sentences. */
     const tried = async (first: number, second: number) => {
