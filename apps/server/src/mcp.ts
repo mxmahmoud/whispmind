@@ -60,10 +60,11 @@ export const MCP_MAX_BYTES = 5 * 1024 * 1024;
 export const MCP_MAX_ELEMENTS = 30_000;
 
 /**
- * The most messages a list may hold, one of them a tool call. The messages of a list run together, and all their answers are
- * kept until the last is there: a few reads of a long page would fill the memory of a small server.
+ * The most messages a list may hold, one of them a tool call or another that reads pages (READS_PAGES). The messages of a list run
+ * together, and all their answers are kept until the last is there: a few reads of a long page would fill the memory of a small server.
  */
 export const MCP_MAX_MESSAGES = 10;
+const READS_PAGES: ReadonlySet<unknown> = new Set(["tools/call", "resources/read", "resources/list", "completion/complete"]);
 
 /** What an agent is told of the lines below: those that need the right to write are left out for a connection that only reads. */
 const TASKS: readonly [text: string, writes?: true][] = [
@@ -3344,10 +3345,10 @@ export const mcpRoutes: FastifyPluginAsync<{ limiter: RateLimiter }> = async (ap
 
   app.post("/mcp", { bodyLimit: MCP_MAX_BYTES, onRequest: requireToken, errorHandler: tooLarge }, async (req, reply) => {
     if (Array.isArray(req.body)) {
-      const calls = req.body.filter((m: { method?: unknown } | null) => m?.method === "tools/call").length;
+      const calls = req.body.filter((m: { method?: unknown } | null) => READS_PAGES.has(m?.method)).length;
       if (req.body.length > MCP_MAX_MESSAGES || calls > 1)
         return reply.status(400).send(
-          rpcError(-32600, `A list may hold at most ${MCP_MAX_MESSAGES} messages, and one tools/call among them. Nothing was done. Send each tool call as a request of its own.`, {
+          rpcError(-32600, `A list may hold at most ${MCP_MAX_MESSAGES} messages, and among them one that calls a tool or reads pages (${[...READS_PAGES].join(", ")}). Nothing was done. Send each of these as a request of its own.`, {
             error: "too_many_messages",
             maxMessages: MCP_MAX_MESSAGES,
             maxToolCalls: 1,

@@ -133,14 +133,19 @@ describe("MCP server", () => {
       for (const bearer of [null, "nt_nope"]) for (const body of ["{", JSON.stringify("a".repeat(MCP_MAX_BYTES))]) expect((await post(bearer, body)).statusCode).toBe(401);
     });
 
-    it("takes one tool call in a list, among a few messages", async () => {
+    it("takes one message in a list that calls a tool or reads pages, among a few others", async () => {
       const bearer = await token([personal], true);
       const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
       const read = toolCall("read_page", { pageId: "none" });
       const some = await overHttp(bearer, [list, read]);
       expect(some.status).toBe(200);
       expect(some.json).toHaveLength(2);
-      for (const messages of [[read, { ...read, id: 8 }], Array.from({ length: MCP_MAX_MESSAGES + 1 }, (_, id) => ({ ...list, id }))]) {
+      // Pages to pick are read beside the tools: ten long ones at once would fill the memory of a small server.
+      const page = { jsonrpc: "2.0", id: 9, method: "resources/read", params: { uri: "whispmind://page/none" } };
+      const pages = { jsonrpc: "2.0", id: 10, method: "resources/list" };
+      const typed = { jsonrpc: "2.0", id: 11, method: "completion/complete", params: { ref: { type: "ref/resource", uri: "whispmind://page/{id}" }, argument: { name: "id", value: "a" } } };
+      for (const one of [page, pages, typed]) expect((await overHttp(bearer, [list, one])).status).toBe(200);
+      for (const messages of [[read, { ...read, id: 8 }], [page, { ...page, id: 8 }], [read, page], [pages, typed], Array.from({ length: MCP_MAX_MESSAGES + 1 }, (_, id) => ({ ...list, id }))]) {
         const res = await overHttp(bearer, messages);
         expect(res.status).toBe(400);
         expect(res.json).toMatchObject({ id: null, error: { code: -32600, data: { error: "too_many_messages", maxMessages: MCP_MAX_MESSAGES, maxToolCalls: 1 } } });
