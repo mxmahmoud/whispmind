@@ -958,7 +958,7 @@ describe("a table", () => {
   async function table({ view, role = "editor", locked = false, writes = true }: { view?: DatabaseViewInfo; role?: string; locked?: boolean; writes?: boolean } = {}) {
     saved.length = 0;
     shown.length = 0;
-    const data = { id: "db1", title: "Ideas", role, locked, properties, views: view ? [view] : [], rows, people: {}, related: {}, rollupTargets: {} } as unknown as DatabaseData;
+    const data = { id: "db1", title: "Ideas", role, locked, properties, views: view ? [view] : [], rows, people: {}, related: {}, rollupTargets: {}, templates: [] } as unknown as DatabaseData;
     await draw(
       <RowFormatProvider rows={rows} view={view} ctx={data}>
         <TableView data={data} actions={writes ? actions : undefined} view={view} ctx={data} rows={rows} rowHref={(r) => `/page/${r.id}`} />

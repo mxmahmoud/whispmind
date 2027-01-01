@@ -462,9 +462,10 @@ CSV file.
   written it, in a [public form](#public-forms) say, and it would run when the file is opened. An import takes that sign
   away again. Numbers and phone numbers stay as they are. So it is in the CSV files of an exported page or space, too.
 - **In:** the first line names the columns. Columns and choices that aren't there are made. An amount may be written as
-  `1.234,56`, and a day as `2026-12-31`, `31/12/2026`, `31.12.2026`, `31.12.26` or in words, [as above](#what-the-menu-of-a-column-offers).
-  A new column of dates with times keeps them; one that is there, only if it includes the time. What a column can't take is left out:
-  a day that doesn't exist, say, or a person that isn't among those you know. At most 5,000 rows at once.
+  `1.234,56`, and a day as `2026-12-31`, `31/12/2026`, `31.12.2026`, `31.12.26` or in words,
+  [as above](#what-the-menu-of-a-column-offers). A new column of dates with times keeps them; one that is there, only if
+  it includes the time. What a column can't take is left out: a day that doesn't exist, say, or a person that isn't among
+  those you know. At most 5,000 rows at once.
 
 [AI agents](MCP.md#csv-files) can do both, try an import first, and pass over the lines that a bank writes above the
 headers.

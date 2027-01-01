@@ -77,7 +77,7 @@ vi.mock("../src/lib/api", async (original) => {
     apiIfChanged: (path: string) =>
       answer(() => {
         if (!path.startsWith("/databases/db1")) throw new Error(`nobody answers ${path}`);
-        return { data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: [title, column(), second()], views: [], rows: [row], people: {}, related: {}, rollupTargets: {} } }, etag: null, nativeGeneration: 0 };
+        return { data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: [title, column(), second()], views: [], rows: [row], people: {}, related: {}, rollupTargets: {}, templates: [] } }, etag: null, nativeGeneration: 0 };
       }),
   };
 });
@@ -364,7 +364,7 @@ describe("a new order saved from a table", () => {
       { id: "p1", name: "Priority", type: "select", position: 1, config: { options: [{ id: "low", name: "Low", color: "gray" }, { id: "high", name: "High", color: "red" }] } },
     ];
     const rows = [{ id: "r1", title: "First", icon: null, values: { p1: "low" } }] as unknown as DatabaseRow[];
-    const data = { id: "db1", title: "Ideas", role, locked, properties, views: [], rows, people: {}, related: {}, rollupTargets: {} } as unknown as DatabaseData;
+    const data = { id: "db1", title: "Ideas", role, locked, properties, views: [], rows, people: {}, related: {}, rollupTargets: {}, templates: [] } as unknown as DatabaseData;
     await draw(<TableView data={data} actions={writes ? actions : undefined} view={undefined} ctx={data} rows={rows} rowHref={(r) => `/page/${r.id}`} />);
   };
 

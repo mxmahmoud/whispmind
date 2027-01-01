@@ -3939,7 +3939,7 @@ export const ar: Catalogue = {
   "property.confirmDelete": "هل تريد حذف العمود «{name}» وكل قيمه؟",
   "property.confirmType": "هل تريد تغيير «{name}» إلى {type}؟ ستُحوَّل القيم الموجودة متى أمكن.",
   "property.confirmTypeClears": {
-    zero: "هل تريد تغيير «{name}» إلى {type}؟ كل القيم مناسبة.",
+    zero: "هل تريد تغيير «{name}» إلى {type}؟ {count} قيمة من {total} لا تناسب هذا النوع وستُحذف نهائيًا.",
     one: "هل تريد تغيير «{name}» إلى {type}؟ قيمة واحدة من {total} لا تناسب هذا النوع وستُحذف نهائيًا.",
     two: "هل تريد تغيير «{name}» إلى {type}؟ قيمتان من {total} لا تناسبان هذا النوع وستُحذفان نهائيًا.",
     few: "هل تريد تغيير «{name}» إلى {type}؟ {count} قيم من {total} لا تناسب هذا النوع وستُحذف نهائيًا.",

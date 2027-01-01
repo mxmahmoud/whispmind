@@ -1580,13 +1580,18 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const apply = async () => {
       const changes: { rowId: string; before: Record<string, unknown>; after: Record<string, unknown> }[] = [];
       let applied = 0;
-      for (const rowId of rowIds) {
-        const done = await fill(rowId);
-        if (done) applied++;
-        if (done?.changed) changes.push({ rowId, ...done.changed });
+      let ran = false;
+      try {
+        for (const rowId of rowIds) {
+          const done = await fill(rowId);
+          if (done) applied++;
+          if (done?.changed) changes.push({ rowId, ...done.changed });
+        }
+      } finally {
+        // Also for the rows that were done before one failed.
+        if (!fromAutomation(req)) ran = await app.automations.rowsChanged(changes.map((change) => ({ databaseId: database.id, ...change, ...changeOrigin(req) })));
       }
       if (!applied) throw new HttpError(403, "cannot_apply_template", t("error.templateRowsReadOnly"));
-      const ran = !fromAutomation(req) && (await app.automations.rowsChanged(changes.map((change) => ({ databaseId: database.id, ...change, ...changeOrigin(req) }))));
       return { applied, skipped: rowIds.length - applied, ...(ran ? { automationsRan: true as const } : {}) };
     };
     const answer = await (several ? oneCallAtATime(app, `template:${user.id}`, apply) : apply());

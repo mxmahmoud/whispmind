@@ -563,7 +563,8 @@ describe("the text in a field of a menu, when somebody presses beside the menu",
     it("is saved as a filter's value, also before the pause it is saved after", async () => {
       const filter = { propertyId: "p_title", operator: "contains", value: "" };
       await draw(bar({}, { simpleFilters: [filter] } as Partial<ViewConfig>));
-      await click(all("button").find((b) => b.hasAttribute("aria-expanded")));
+      // The chip, and not "Filter" above it, which shows and hides the line with them.
+      await click(all("[role='toolbar']")[0]!.querySelectorAll("button").find((b) => b.hasAttribute("aria-expanded")));
       await type(named(t("filter.value")), "garden");
       await pressOn();
       expect(sent).toEqual([{ viewId: "v1", config: { simpleFilters: [{ ...filter, value: "garden" }] } }]);
