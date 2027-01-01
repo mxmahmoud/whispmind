@@ -988,7 +988,7 @@ function buildServer(
         "Searches page titles, page content, the values of database rows (\"Customer: Dupont\") and attached files (PDFs, scans) in the spaces this connection can reach. " +
         "Filters narrow the results; without a query, lists the most recently changed pages that match them. In a snippet, ** stands around the words found. updatedBy is who changed it last. Of a file that was found, file.id goes to read_attachment.",
       inputSchema: {
-        query: z.string().max(200).optional().describe("Words to find; every word must appear, the last one may be unfinished."),
+        query: z.string().max(200).optional().describe('Words to find; every word must appear, the last one may be unfinished. Words in "double quotes" are found as they stand.'),
         spaceId: z.string().optional().describe("Only in this space (see list_spaces)."),
         kind: z.enum(SEARCH_KINDS).optional().describe("Only pages, databases, database rows or attached files."),
         databaseId: z.string().optional().describe("Only rows of this database."),

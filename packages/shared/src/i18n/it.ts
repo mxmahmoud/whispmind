@@ -4068,6 +4068,7 @@ export const it: Catalogue = {
   "search.hintChoose": "↑↓ per scegliere",
   "search.hintClose": "Esc per chiudere",
   "search.hintOpen": "Invio per aprire",
+  "search.hintPhrase": "\"…\" per le parole esatte",
   "search.kind.database": "Database",
   "search.kind.file": "File",
   "search.kind.page": "Pagine",

@@ -774,6 +774,9 @@ Search looks in page titles and content, in attached files (PDF, images and scan
 shows the database and the row ("Invoices › INV-12"), with the matching cells under it ("Customer: Dupont · Status:
 Paid"). Text, number, select, status, person, link, e-mail, phone, file and ID columns are searched.
 
+Every word has to appear, in any order; of the last one the beginning is enough. Words in quotation marks (`"opening hours"`,
+also „…“, “…” and «…») have to stand together in that order, each whole. The search of a mini-site works the same way.
+
 ### Filters
 
 The filters under the search box narrow the results. They can be combined:

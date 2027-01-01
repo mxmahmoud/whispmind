@@ -4157,6 +4157,7 @@ export const tr: Catalogue = {
   "search.hintChoose": "Seçmek için ↑↓",
   "search.hintClose": "Kapatmak için Esc",
   "search.hintOpen": "Açmak için Enter",
+  "search.hintPhrase": "Tam ifade için \"…\"",
   "search.kind.database": "Veritabanları",
   "search.kind.file": "Dosyalar",
   "search.kind.page": "Sayfalar",

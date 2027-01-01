@@ -986,6 +986,7 @@ their names. With `?database=<id>` it answers the `views` of that database, its 
 scans) of the token's spaces: `{ "results": [{ "id", "title", "kind", "path", "workspaceId", "databaseId"?, "snippet", "match"?,
 "updatedAt", "updatedBy"?, "file"? }] }`. `databaseId` is the database of a row, `updatedBy` (`id`, `name`) who changed the
 page last. In a `snippet`, the characters U+0001 and U+0002 stand before and after a word that was found.
+Words in double quotes are found only where they stand together in that order.
 A row is found by its cells as well as its title: searching `dupont` finds the invoice whose "Customer" is Dupont, with
 the snippet `Customer: Dupont · Status: Paid` and `"match": "cells"`. Text, number, select, status, person, link,
 e-mail, phone, file and ID columns are searched; computed ones (formulas, rollups) are not.

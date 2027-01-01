@@ -3991,6 +3991,7 @@ export const en = {
   "search.hintChoose": "↑↓ to choose",
   "search.hintClose": "Esc to close",
   "search.hintOpen": "Enter to open",
+  "search.hintPhrase": "\"…\" for exact words",
   "search.kind.database": "Databases",
   "search.kind.file": "Files",
   "search.kind.page": "Pages",

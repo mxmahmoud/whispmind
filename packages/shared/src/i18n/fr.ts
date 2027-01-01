@@ -4118,6 +4118,7 @@ export const fr: Messages = {
   "search.hintChoose": "↑↓ pour choisir",
   "search.hintClose": "Échap pour fermer",
   "search.hintOpen": "Entrée pour ouvrir",
+  "search.hintPhrase": "« … » pour les mots exacts",
   "search.kind.database": "Bases de données",
   "search.kind.file": "Fichiers",
   "search.kind.page": "Pages",

@@ -551,6 +551,7 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
           <span>{t("search.hintChoose")}</span>
           <span>{t("palette.hintRun")}</span>
           <span>{t("palette.hintActions")}</span>
+          <span className="max-sm:hidden">{t("search.hintPhrase")}</span>
           <span className="max-sm:hidden">{t("search.hintClose")}</span>
         </div>
       </div>

@@ -4952,6 +4952,7 @@ export const ar: Catalogue = {
   "search.hintChoose": "↑↓ للاختيار",
   "search.hintClose": "Esc للإغلاق",
   "search.hintOpen": "Enter للفتح",
+  "search.hintPhrase": "\"…\" للعبارة كما هي",
   "search.kind.database": "قواعد البيانات",
   "search.kind.file": "الملفات",
   "search.kind.page": "الصفحات",

@@ -4169,6 +4169,7 @@ export const de: Catalogue = {
   "search.hintChoose": "↑↓ zum Auswählen",
   "search.hintClose": "Esc zum Schließen",
   "search.hintOpen": "Enter zum Öffnen",
+  "search.hintPhrase": "„…“ für den genauen Wortlaut",
   "search.kind.database": "Datenbanken",
   "search.kind.file": "Dateien",
   "search.kind.page": "Seiten",
