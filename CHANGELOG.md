@@ -81,8 +81,8 @@ again, and the two faults at the top of "Fixed" are back as well. Reload all ope
   `restore_from_trash` take up to 100 pages or rows, `add_database_rows` and `update_database_rows` up to 100 rows
   without further preparation. More than ten go to the trash only once that is confirmed, and the answer names them
   (docs/MCP.md, [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
-- MCP: a change of cells answers what they held before, so that "undo that" works. What somebody changed since is left
-  alone (docs/MCP.md, [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
+- MCP: when cells change, the answer says what they held before, so that "undo that" works. What somebody changed since
+  is left alone (docs/MCP.md, [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
 - MCP: `import_database` adds the rows of a CSV file, such as a bank statement, to a database that exists. It can be
   tried first, passes over lines above the headers, says what was left out, and adds columns and choices only when
   asked. `create_database_export` gives a database or one of its views as CSV or JSON, with formulas worked out: the
@@ -157,8 +157,8 @@ again, and the two faults at the top of "Fixed" are back as well. Reload all ope
   error codes than before, the text of a refusal no longer begins with "MCP error -32602", and the entry `execution` is
   gone from the list of tools, as it only said what goes without saying (docs/MCP.md,
   [#100](https://github.com/mxmahmoud/whispmind/issues/100)).
-- Databases: a CSV file finds people only among those you know. It may write amounts as 1.234,56 and days as 31.12.26
-  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Databases: the import of a CSV file finds people only among those you know. Amounts may be written as 1.234,56, and
+  days as 31.12.26 ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
 - For scripts: `POST /api/databases/:id/rows/match` gives the values of `patch` under the names they were sent with
   (docs/API.md, [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
 
