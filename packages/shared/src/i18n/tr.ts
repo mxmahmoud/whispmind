@@ -2407,6 +2407,7 @@ export const tr: Catalogue = {
   "error.tokenReadOnly": "Bu API jetonu salt okunur.",
   "error.tokenWorkspace": "Bir jeton yalnızca üyesi olduğunuz alanlara erişebilir.",
   "error.tooManyRequests": "Çok fazla istek: bir dakika bekleyip tekrar deneyin.",
+  "error.tooManyOptions": "“{name}” bu dosyadan, bir içe aktarmanın sınırı olan {max} yeni seçenekten fazlasını alırdı. Önce onu metin sütununa dönüştürün veya dosyayı parçalar hâlinde içe aktarın.",
   "error.tooManyRows": "Bir içe aktarmada en fazla {max} satır olabilir.",
   "error.trashFirst": "Önce sayfayı çöp kutusuna taşıyın.",
   "error.unauthorized": "Lütfen oturum açın.",

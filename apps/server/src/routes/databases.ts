@@ -138,7 +138,7 @@ import { assertConfirmed, assertRemovable, assertStructureRemovable, removalGuar
 import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
-import { knownUserIds, personFinder } from "../users.js";
+import { knownUserIds, peopleInReach, personFinder } from "../users.js";
 import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, revision, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
 import { sendDatabaseExport, sendDatabaseRows } from "../database-transfer.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
@@ -1875,7 +1875,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       columns,
       createColumns: input.createColumns,
       createOptions: input.createOptions,
-      people: knownUserIds(db, user),
+      // For an app or agent only those that it is told of, as where it names somebody in a row (personFinder).
+      people: req.tokenScope ? new Set(peopleInReach(db, user.id).map(({ id }) => id)) : knownUserIds(db, user),
       canLink: (p) => atLeast(getPageRole(db, user.id, p.config.databaseId!), p.config.twinPropertyId ? "editor" : "viewer"),
     });
     const added = new Set<string>();

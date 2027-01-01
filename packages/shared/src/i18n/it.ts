@@ -2338,6 +2338,7 @@ export const it: Catalogue = {
   "error.tokenReadOnly": "Questo token API è di sola lettura.",
   "error.tokenWorkspace": "Un token raggiunge solo gli spazi di cui sei membro.",
   "error.tooManyRequests": "Troppe richieste: aspetta un minuto e riprova.",
+  "error.tooManyOptions": "«{name}» riceverebbe da questo file più di {max} nuove opzioni, il massimo per un'importazione. Trasformala prima in una colonna di testo o importa il file in più parti.",
   "error.tooManyRows": "Al massimo {max} righe per importazione.",
   "error.trashFirst": "Sposta prima la pagina nel cestino.",
   "error.unauthorized": "Accedi per continuare.",

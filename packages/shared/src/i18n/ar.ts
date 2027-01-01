@@ -2735,6 +2735,7 @@ export const ar: Catalogue = {
   "error.tokenReadOnly": "رمز API هذا للقراءة فقط.",
   "error.tokenWorkspace": "لا يمكن لرمز API الوصول إلا إلى المساحات التي أنت عضو فيها.",
   "error.tooManyRequests": "طلبات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.",
+  "error.tooManyOptions": "سيحصل العمود «{name}» من هذا الملف على أكثر من {max} من الخيارات الجديدة، وهو الحد الأقصى لكل استيراد. حوّله أولًا إلى عمود نص، أو استورد الملف على أجزاء.",
   "error.tooManyRows": "الحد الأقصى لكل استيراد هو {max} من الصفوف.",
   "error.trashFirst": "انقل الصفحة إلى سلة المهملات أولًا.",
   "error.unauthorized": "يلزم تسجيل الدخول.",

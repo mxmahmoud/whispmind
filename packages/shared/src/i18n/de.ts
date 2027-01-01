@@ -2405,6 +2405,7 @@ export const de: Catalogue = {
   "error.tokenReadOnly": "Dieses API-Token ist schreibgeschützt.",
   "error.tokenWorkspace": "Ein Token gilt nur für Bereiche, in denen du Mitglied bist.",
   "error.tooManyRequests": "Zu viele Anfragen: Warte eine Minute und versuche es erneut.",
+  "error.tooManyOptions": "„{name}“ bekäme aus dieser Datei mehr als {max} neue Optionen, und mehr nimmt ein Import nicht. Mach vorher eine Textspalte daraus oder importiere die Datei in Teilen.",
   "error.tooManyRows": "Höchstens {max} Zeilen pro Import.",
   "error.trashFirst": "Verschiebe die Seite zuerst in den Papierkorb.",
   "error.unauthorized": "Bitte melde dich an.",

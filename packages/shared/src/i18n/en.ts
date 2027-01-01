@@ -2301,6 +2301,7 @@ export const en = {
   "error.tokenReadOnly": "This API token is read-only.",
   "error.tokenWorkspace": "A token can only reach spaces you are a member of.",
   "error.tooManyRequests": "Too many requests: wait a minute and try again.",
+  "error.tooManyOptions": "“{name}” would get more than {max} new choices from this file, the most for one import. Make it a text column first, or import the file in parts.",
   "error.tooManyRows": "At most {max} rows per import.",
   "error.trashFirst": "Move the page to the trash first.",
   "error.unauthorized": "Please sign in.",

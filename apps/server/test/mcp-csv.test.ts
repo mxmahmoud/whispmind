@@ -183,6 +183,18 @@ describe("a CSV file", () => {
     expect(performance.now() - began).toBeLessThan(4_000);
   });
 
+  it("gives a column no more new choices than it has rows, or nothing of it is taken", async () => {
+    const tool = await agent();
+    const { id: databaseId } = await tool("create_database", { spaceId: hotel, title: "Labels", columns: [{ name: "Label", type: "multi_select" }] });
+    const csv = (rows: number, each: number) => ["Name,Label", ...Array.from({ length: rows }, (_, i) => `Row,"${Array.from({ length: each }, (_, k) => `l${i * each + k}`).join(",")}"`)].join("\n");
+    expect(await refused(tool("import_database", { databaseId, csv: csv(51, 100), createOptions: true }))).toMatch(/^“Label” would get more than 5,?000 new choices/);
+    // In the app, which makes the choices by itself, as well.
+    const inApp = await boris.post(`/api/databases/${databaseId}/import`, { csv: csv(51, 100) });
+    expect([inApp.statusCode, inApp.json().error]).toEqual([400, "too_many_options"]);
+    expect(await rowsOf(tool, databaseId)).toEqual([]);
+    expect(await tool("import_database", { databaseId, csv: csv(50, 100), createOptions: true })).toMatchObject({ added: 50 });
+  });
+
   it("finds people only among those the person knows", async () => {
     const mia = await inviteUser(app, boris, { name: "Mia Berger", email: "mia@example.com", password: "password-of-mia" });
     await inviteUser(app, boris, { name: "Theo Stern", email: "theo@example.com", password: "password-of-theo" });
@@ -192,6 +204,12 @@ describe("a CSV file", () => {
     const done = await tool("import_database", { databaseId, csv: "Nom,Who\nEarly,mia berger\nLate,theo@example.com" });
     expect(done.droppedValues).toEqual({ Who: { count: 1, examples: ["theo@example.com"] } });
     expect((await rowsOf(tool, databaseId)).map(({ values }) => values.Who)).toEqual([["Mia Berger"], undefined]);
+    // An administrator knows everybody, and their agent only the people of its spaces, as where it names one in a row.
+    const own = await (await agent())("import_database", { databaseId, csv: "Nom,Who\nEarly,mia berger\nLate,theo@example.com" });
+    expect(own.droppedValues).toEqual(done.droppedValues);
+    expect(await refused((await agent())("add_database_row", { databaseId, values: { Who: ["Theo Stern"] } }))).toContain("No user named");
+    ok(await boris.post(`/api/databases/${databaseId}/import`, { csv: "Nom,Who\nLate,theo@example.com" }));
+    expect(ok(await boris.get(`/api/databases/${databaseId}`)).database.people).toMatchObject({ [await mia.id()]: "Mia Berger" });
   });
 
   it("is answered in the app as it was", async () => {

@@ -2377,6 +2377,7 @@ export const fr: Messages = {
   "error.tokenReadOnly": "Ce jeton d'API est en lecture seule.",
   "error.tokenWorkspace": "Un jeton ne peut accéder qu'aux espaces dont vous êtes membre.",
   "error.tooManyRequests": "Trop de requêtes : attendez une minute et réessayez.",
+  "error.tooManyOptions": "« {name} » recevrait de ce fichier plus de {max} nouveaux choix, le maximum pour un import. Faites-en d'abord une colonne de texte, ou importez le fichier en plusieurs parties.",
   "error.tooManyRows": "{max} lignes au maximum par import.",
   "error.trashFirst": "Mettez d'abord la page à la corbeille.",
   "error.unauthorized": "Vous devez vous connecter.",

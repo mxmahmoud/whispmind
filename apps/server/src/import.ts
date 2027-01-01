@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import { isTick, OPTION_COLORS, yesOrNo, type CellValue, type DatabaseProperty, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { isTick, OPTION_COLORS, t, yesOrNo, type CellValue, type DatabaseProperty, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
 import { parseDate, parseNumber } from "./databases.js";
 import type { DbLike } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
 import { withoutQuote } from "./export.js";
+import { HttpError } from "./http.js";
 import { rowOf } from "./pages.js";
 
 export const IMPORT_MAX_ROWS = 5000;
@@ -12,6 +13,12 @@ export const IMPORT_MAX_ROWS = 5000;
 export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 /** Columns that one import makes, at most: a line can name hundreds of thousands. */
 const IMPORT_MAX_COLUMNS = 5000;
+
+/**
+ * New choices that one import may give a column: one for each row. A file with lists of them can bring a million, which would fill the
+ * memory of a small server, and the column would be slow ever after.
+ */
+export const IMPORT_MAX_OPTIONS = IMPORT_MAX_ROWS;
 
 /** What a column of checkboxes is known by. A column of 1 or "x" may as well be one of numbers, or of texts. */
 const isYesOrNo = (text: string) => yesOrNo(text) !== null || text === "✓" || text === "✔";
@@ -230,6 +237,7 @@ export function planImport(
       plan.options.set(prop.id, list);
       const added = plan.newOptions.get(prop.name) ?? [];
       plan.newOptions.set(prop.name, added);
+      if (added.length >= IMPORT_MAX_OPTIONS) throw new HttpError(400, "too_many_options", t("error.tooManyOptions", { name: prop.name, max: IMPORT_MAX_OPTIONS }));
       added.push(kept);
       // Of so many short ids, two would be the same now and then.
       do id = randomUUID().slice(0, 8);
