@@ -1290,6 +1290,7 @@ export const it: Catalogue = {
   "block.editedBy": "Ultima modifica di {name}",
   "block.keepRow": "Mantieni le colonne affiancate sul telefono",
   "block.linkCopied": "Link copiato",
+  "block.linkNotFound": "Questo blocco non c'è più, o non puoi aprirlo.",
   "block.moveDown": "Sposta giù",
   "block.moveToPageFailed": "Non è stato possibile spostare i blocchi in questa pagina.",
   "block.moveToPageKept": "I blocchi sono stati aggiunti all'altra pagina, ma non è stato possibile rimuoverli da quella da cui provenivano.",

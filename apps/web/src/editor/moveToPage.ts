@@ -91,8 +91,13 @@ function linkAt(view: EditorView, target: EventTarget | null): HTMLElement | nul
   return el && view.dom.contains(el) && el.dataset.pageLink ? el : null;
 }
 
-/** Sends the blocks to the page, then takes them off this one (faded meanwhile); they stay if it can't take them. */
-function moveBlocks(view: EditorView, drag: { target: string; from: number; to: number; nodes: Node[] }, link: HTMLElement) {
+/**
+ * Sends the blocks to the page, then takes them off this one (faded meanwhile); they stay if it can't take them. Links to them follow, and
+ * linked databases keep their views: for that the server is told where they come from. Says whether they left.
+ */
+export function moveBlocksTo(view: EditorView, drag: { target: string; from: number; to: number; nodes: Node[] }, sourcePageId: string): Promise<boolean> {
+  // One move at a time: the first would lose its place.
+  if (moveToPageKey.getState(view.state)?.moving) return Promise.resolve(false);
   const content = drag.nodes.map((n) => n.toJSON());
   const tr = view.state.tr
     .setMeta(moveToPageKey, { moving: { from: drag.from, to: drag.to } })
@@ -101,21 +106,17 @@ function moveBlocks(view: EditorView, drag: { target: string; from: number; to: 
   // Nothing selected any more.
   tr.setSelection(TextSelection.near(tr.doc.resolve(drag.from), -1));
   view.dispatch(tr);
-  api(`/pages/${encodeURIComponent(drag.target)}/content`, { method: "POST", body: { content: { type: "doc", content }, beforeBlankLine: true } })
+  return api(`/pages/${encodeURIComponent(drag.target)}/content`, { method: "POST", body: { content: { type: "doc", content }, beforeBlankLine: true, movedFrom: sourcePageId } })
     .then(() => {
-      if (!takeOffMoved(view)) {
-        // They are on both pages.
-        void showAlert(t("block.moveToPageKept"));
-        return;
-      }
-      // The link shows it took them.
-      if (!link.isConnected) return;
-      link.classList.add(DONE);
-      window.setTimeout(() => link.classList.remove(DONE), 900);
+      const left = takeOffMoved(view);
+      // They are on both pages.
+      if (!left) void showAlert(t("block.moveToPageKept"));
+      return left;
     })
     .catch((err: Error) => {
       if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(moveToPageKey, { moving: null }).setMeta("addToHistory", false));
       void showAlert(`${t("block.moveToPageFailed")} ${err.message}`);
+      return false;
     });
 }
 
@@ -189,7 +190,12 @@ export const MoveToPage = Extension.create<{ pageId: string | null }>({
               if (!drag || !link) return false;
               event.preventDefault();
               view.dragging = null;
-              moveBlocks(view, drag, link);
+              void moveBlocksTo(view, drag, pageId).then((left) => {
+                // The link shows it took them.
+                if (!left || !link.isConnected) return;
+                link.classList.add(DONE);
+                window.setTimeout(() => link.classList.remove(DONE), 900);
+              });
               return true;
             },
           },

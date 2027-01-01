@@ -70,14 +70,25 @@ of them: they all follow. A click on that handle opens a menu for all of them: t
 duplicate, move up or down, delete. Turned into a list, they become one list; what isn't text stays as it is. On Mac, use ⌘
 instead of Ctrl.
 
-### Moving blocks to a subpage
+### Moving blocks to another page
 
-Drag one block, or the selected blocks, by their handle onto a link to another page (a subpage's entry, for one): the
+**Move to…** in the menu of a block, or of the selected blocks, offers the pages of the same space: pick one, or type a part
+of its name and press Enter. The blocks go to the end of that page.
+
+Or drag one block, or the selected blocks, by their handle onto a link to another page (a subpage's entry, for one): the
 link lights up, and on drop the blocks go to the end of that page (before its empty last line) and leave this one,
 without leaving it. They stay faded until that page has them; if it can't take them (no right to edit it, locked, a
 database), they stay where they were and a message says why. If they can't leave this page by then (you opened another
 page meanwhile, for one), a message says they are on both. Items of a list arrive in a list like theirs. Undo (Ctrl+Z)
 brings them back here, and leaves the copy in the other page.
+
+**Links follow.** A link to a block (*Copy link to block* in its menu) leads to the page the block is in now, also after several
+moves, for whoever may open both pages. Else, and when the block was deleted, the page says that it is gone or that you can't
+open it. A linked database takes its views along, without those with a condition that names a row you can't see.
+
+- Comments stay on the page they were written on, and files belong to the page they were added to.
+- Blocks moved before version 6.8.0, or by an older app, aren't followed. Between the desktop app and a server, a link follows
+  only on the side where the block was moved.
 
 ## The trash, and links to what is in it
 

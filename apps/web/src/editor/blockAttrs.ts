@@ -83,14 +83,16 @@ export function ensureBlockId(editor: Editor, pos: number): string | null {
   return id;
 }
 
-export function findBlockById(doc: Node, id: string): number | null {
+/** Where the first node of this kind begins. */
+export function findBlock(doc: Node, is: (node: Node) => boolean): number | null {
   let found: number | null = null;
   doc.descendants((n, pos) => {
     if (found !== null) return false;
-    if (n.attrs.blockId === id) found = pos;
+    if (is(n)) found = pos;
   });
   return found;
 }
+export const findBlockById = (doc: Node, id: string) => findBlock(doc, (n) => n.attrs.blockId === id);
 
 /** The position of the page's to-do of this rank (0 for the first), in the order "Tasks" counts them. */
 export function findTaskByRank(doc: Node, rank: number): number | null {

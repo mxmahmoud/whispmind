@@ -1341,6 +1341,7 @@ export const tr: Catalogue = {
   "block.editedBy": "Son düzenleyen: {name}",
   "block.keepRow": "Telefonda sütunları yan yana tut",
   "block.linkCopied": "Bağlantı kopyalandı",
+  "block.linkNotFound": "Bu blok artık yok ya da açma izniniz yok.",
   "block.moveDown": "Aşağı taşı",
   "block.moveToPageFailed": "Bloklar bu sayfaya taşınamadı.",
   "block.moveToPageKept": "Bloklar diğer sayfaya eklendi ama geldikleri sayfadan kaldırılamadı.",

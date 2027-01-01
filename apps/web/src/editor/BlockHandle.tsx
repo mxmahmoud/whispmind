@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Code,
   Copy,
+  CornerUpRight,
   FileX,
   GripVertical,
   Heading1,
@@ -38,7 +39,7 @@ import {
   Scissors,
   Unlink,
 } from "lucide-react";
-import { OPTION_COLORS, TASK_REPEAT_CHOICES, blockAttachmentId, parseTaskRepeat, t, type MessageKey, type OptionColor } from "@whispmind/shared";
+import { OPTION_COLORS, TASK_REPEAT_CHOICES, blockAttachmentId, parseTaskRepeat, t, type MessageKey, type OptionColor, type PageSummary } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
 import { isMac } from "../components/QuickCapture";
 import { controlKey, shiftKey } from "../lib/keys";
@@ -55,6 +56,7 @@ import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange,
 import { forInputMethod, showAlert } from "../lib/confirm";
 import { normalize } from "../lib/actions";
 import { nestedHandles } from "./handleTargets";
+import { MoveBlocksDialog } from "./MoveBlocksDialog";
 import { dirFor, inlineKey, inlineSign, isRtl } from "../lib/direction";
 
 /**
@@ -64,12 +66,15 @@ import { dirFor, inlineKey, inlineSign, isRtl } from "../lib/direction";
 export function BlockHandle({
   editor,
   pageId,
+  spacePages,
   onComment,
   personName,
   canDeleteFiles,
 }: {
   editor: Editor;
   pageId: string;
+  /** The pages of its space, for "Move to…". */
+  spacePages: () => PageSummary[];
   onComment?: () => void;
   /** Today's name of someone, from their id (the one kept in the block may be older). */
   personName?: (id: string) => string | undefined;
@@ -86,6 +91,8 @@ export function BlockHandle({
   } | null>(null);
   // The "Custom…" repeat of a to-do, at its position.
   const [repeating, setRepeating] = useState<{ pos: number; repeat: string | null } | null>(null);
+  // The blocks that "Move to…" asks a page for.
+  const [moving, setMoving] = useState<{ from: number; to: number } | null>(null);
   useEffect(() => {
     editor.storage.handleTargets.shown = current;
   }, [editor]);
@@ -187,6 +194,7 @@ export function BlockHandle({
           personName={personName}
           canDeleteFiles={canDeleteFiles}
           onCustomRepeat={(pos, repeat) => setRepeating({ pos, repeat })}
+          onMoveTo={setMoving}
           onClose={() => {
             // Several blocks: still selected, the keys (Ctrl+C, Delete…) go on acting on them.
             if (menu.group && !editor.isDestroyed) editor.view.focus();
@@ -194,6 +202,7 @@ export function BlockHandle({
           }}
         />
       )}
+      {moving && <MoveBlocksDialog editor={editor} pageId={pageId} pages={spacePages()} range={moving} onClose={() => setMoving(null)} />}
       {repeating && <TaskRepeatDialog initial={repeating.repeat} onSave={(r) => setTaskRepeat(editor, repeating.pos, r)} onClose={() => setRepeating(null)} />}
     </>
   );
@@ -310,7 +319,7 @@ function Swatch({ color }: { color: BlockColor | null }) {
 
 /**
  * The menu of a block (a click on its dots): turn into, color, icon (callouts), repeat (to-dos), side by side on a phone (columns),
- * copy link, duplicate, move, comment, delete file (file blocks), delete.
+ * copy link, duplicate, move to another page, move, comment, delete file (file blocks), delete.
  */
 function BlockMenu({
   editor,
@@ -322,6 +331,7 @@ function BlockMenu({
   personName,
   canDeleteFiles,
   onCustomRepeat,
+  onMoveTo,
   onClose,
 }: {
   editor: Editor;
@@ -333,6 +343,7 @@ function BlockMenu({
   personName?: (id: string) => string | undefined;
   canDeleteFiles?: boolean;
   onCustomRepeat?: (pos: number, repeat: string | null) => void;
+  onMoveTo: (range: { from: number; to: number }) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -452,12 +463,20 @@ function BlockMenu({
       editor.view.focus();
       document.execCommand(command);
     });
+  const moveTo: Action = {
+    id: "move-to",
+    label: t("page.moveTo"),
+    icon: <CornerUpRight size={16} />,
+    keywords: "move to page",
+    run: act(() => onMoveTo(group ?? { from: block.pos, to: block.pos + block.node.nodeSize })),
+  };
   const groupActions: Action[] = [
     ...(kinds.length ? [{ id: "turn", label: t("block.turnInto"), icon: <Repeat2 size={16} />, sub: "turn" as const, run: open("turn") }] : []),
     ...(colors.length ? [{ id: "color", label: t("block.color"), icon: <Palette size={16} />, sub: "color" as const, run: open("color") }] : []),
     { id: "copy", label: t("block.copy"), icon: <ClipboardCopy size={16} />, keys: `${mod}C`, run: clipboard("copy") },
     { id: "cut", label: t("block.cut"), icon: <Scissors size={16} />, keys: `${mod}X`, run: clipboard("cut") },
     { id: "duplicate", label: t("block.duplicate"), icon: <Copy size={16} />, keys: `${mod}D`, run: run((r) => duplicateRange(editor.state, r)) },
+    moveTo,
     { id: "up", label: t("block.moveUp"), icon: <ArrowUp size={16} />, keys: `${mod}${shift}↑`, run: run((r) => moveRange(editor.state, r, -1)) },
     { id: "down", label: t("block.moveDown"), icon: <ArrowDown size={16} />, keys: `${mod}${shift}↓`, run: run((r) => moveRange(editor.state, r, 1)) },
     {
@@ -537,6 +556,7 @@ function BlockMenu({
               ]
             : []),
         { id: "duplicate", label: t("block.duplicate"), icon: <Copy size={16} />, keys: `${mod}D`, run: act(() => duplicateBlock(editor, block)) },
+        moveTo,
         { id: "up", label: t("block.moveUp"), icon: <ArrowUp size={16} />, keys: `${mod}${shift}↑`, run: act(() => moveBlock(editor, block, -1)) },
         { id: "down", label: t("block.moveDown"), icon: <ArrowDown size={16} />, keys: `${mod}${shift}↓`, run: act(() => moveBlock(editor, block, 1)) },
         ...(onComment && block.node.textContent.trim()

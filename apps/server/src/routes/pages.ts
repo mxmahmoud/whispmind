@@ -59,6 +59,7 @@ import { isSyncedSpace, moveSubtreeToSpace, pagesMoving, subtreeIds } from "../s
 import { deleteForGood, restoreFromTrash, unlinkDeleted } from "../trash.js";
 import { limitRemindersIn, syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
+import { blockIdsIn, copyLinkedViews, linkIdsIn, noteMoved, withoutBlockIds } from "../block-links.js";
 import { openThreads } from "./comments.js";
 import { getSnapshot, listVersions, recordAgentVersion, recordSnapshot } from "../history.js";
 import { applyBlockPlan, planBlockRestore, type BlockPlan } from "../block-restore.js";
@@ -85,6 +86,9 @@ const contentBody = z
     content: z.unknown().optional(),
     // Adding (POST): before the empty line at the end of the page, as blocks moved there from the editor.
     beforeBlankLine: z.boolean().optional(),
+    // Adding (POST): the page they were moved from, which whoever sends them takes them off. Links to them follow, and linked databases
+    // keep their views (block-links.ts).
+    movedFrom: z.string().max(100).optional(),
     // Replacing (PUT) with Markdown: what it can't say stays or is refused, unless its loss is confirmed (markdown-keep.ts).
     keep: z.boolean().optional(),
     confirmLoss: z.boolean().optional(),
@@ -238,12 +242,34 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
     assertUnlocked(page);
     const doc = contentInput(req.body, user.id)!;
+    const { beforeBlankLine, movedFrom } = parseBody(contentBody, req.body ?? {});
+    const from = movedFrom ? requirePageRole(db, user.id, movedFrom, "editor").page : null;
+    if (from) {
+      if (from.kind === "database" || from.id === page.id) throw new HttpError(400, "not_a_page", t("error.notAPage"));
+      assertUnlocked(from);
+    }
     checkPageButtons(user.id, page, doc);
     limitRemindersIn(db, user.id, doc.content);
-    const { beforeBlankLine } = parseBody(contentBody, req.body ?? {});
     const check = writeCheck(req.headers);
-    const added = withOwnButtonIds(doc.content ?? [], readContent(app.collab, db, page.id));
-    await appendDocToPage(app, page.id, user.id, added, { beforeBlankLine, before: () => check?.([page.id]) });
+    const current = readContent(app.collab, db, page.id);
+    let added = withOwnButtonIds(doc.content ?? [], current);
+    // Only what that page holds now has moved: nobody makes a link to it lead elsewhere for a block that it never had.
+    const source = from && readContent(app.collab, db, from.id);
+    const moved = (idsIn: typeof blockIdsIn) => {
+      const held = source ? idsIn(source) : new Set<string>();
+      return [...idsIn(doc)].filter((id) => held.has(id));
+    };
+    const [blockIds, linkIds] = [moved(blockIdsIn), moved(linkIdsIn)];
+    if (from) added = withoutBlockIds(added, blockIdsIn(current));
+    await appendDocToPage(app, page.id, user.id, added, {
+      beforeBlankLine,
+      before: () => {
+        check?.([page.id]);
+        // Before anybody sees the block, whose first sight would make it a view.
+        if (from) copyLinkedViews(db, user.id, linkIds, from.id, page.id, linkIdsIn(current));
+      },
+    });
+    if (from) noteMoved(db, blockIds, from.id, page.id);
     return { ok: true };
   });
 
