@@ -86,6 +86,11 @@ brings them back here, and leaves the copy in the other page.
 moves, for whoever may open both pages. Else, and when the block was deleted, the page says that it is gone or that you can't
 open it. A linked database takes its views along, without those with a condition that names a row you can't see.
 
+**A link to a block as a reference.** Pasted on its own, with nothing marked, such a link becomes the beginning of that block's text,
+as it is now, and a press leads there. Who may not read the block sees *Block not found*, on public pages it is *Linked block*, and
+exports never hold its text. Ctrl+Shift+V pastes the link as it is. Tabs and apps from before 6.8.0 don't open a page with such
+a reference, and a desktop app from before doesn't sync its space, until they are updated.
+
 - Comments stay on the page they were written on, and files belong to the page they were added to.
 - Blocks moved before version 6.8.0, or by an older app, aren't followed. Between the desktop app and a server, a link follows
   only on the side where the block was moved.

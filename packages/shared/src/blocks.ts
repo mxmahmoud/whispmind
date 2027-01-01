@@ -30,6 +30,7 @@ export const BLOCK_ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
   nestedBlock: [],
   fileAttachment: ["url", "name", "size", "mimeType", "preview"],
   pageLink: ["pageId", "title"],
+  blockMention: ["target", "pageId"],
   dateMention: ["id", "date", "reminder", "remindAt", "remindUser"],
   userMention: ["id", "userId", "groupId", "name", "by"],
   databaseBlock: ["pageId", "linked", "linkId"],

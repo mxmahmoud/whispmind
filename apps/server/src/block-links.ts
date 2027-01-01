@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { atLeast, type ViewConfig } from "@whispmind/shared";
+import { atLeast, type BlockPreview, type ViewConfig } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
-import { blockMoves, databaseViews } from "./db/schema.js";
-import { readContent, type Collab, type ProseMirrorNode } from "./collab.js";
+import { blockMoves, databaseViews, pages } from "./db/schema.js";
+import { prosemirrorToText, readContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { canReadAs, listProperties, validateIdentityConfig } from "./databases.js";
 import { getPageRole } from "./permissions.js";
 import { SYNCED_NODE } from "./synced-blocks.js";
@@ -81,6 +81,26 @@ export function placeOf(db: Db, collab: Collab, userId: string, pageId: string, 
   if (here) return here;
   const noted = db.select({ to: blockMoves.toPageId }).from(blockMoves).where(and(eq(blockMoves.fromPageId, pageId), eq(blockMoves.blockId, blockId))).get();
   return noted ? within(noted.to) : null;
+}
+
+const PREVIEW_MAX = 120;
+
+function blockIn(node: ProseMirrorNode, blockId: string): ProseMirrorNode | undefined {
+  if (node.attrs?.blockId === blockId) return node;
+  for (const child of node.content ?? []) {
+    const found = blockIn(child, blockId);
+    if (found) return found;
+  }
+}
+
+/** What a reference to a block shows to this person: asked anew each time, as a page that holds one only has the ids. Null as for placeOf. */
+export function previewOf(db: Db, collab: Collab, userId: string, pageId: string, blockId: string): BlockPreview | null {
+  const place = placeOf(db, collab, userId, pageId, blockId);
+  const block = place && blockIn(readContent(collab, db, place.syncedId ?? place.pageId), blockId);
+  const page = place && db.select({ title: pages.title, icon: pages.icon }).from(pages).where(eq(pages.id, place.pageId)).get();
+  if (!block || !page) return null;
+  const text = prosemirrorToText(block).replace(/\s+/g, " ").trim();
+  return { pageId: place.pageId, blockId, pageTitle: page.title, pageIcon: page.icon, text: text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text, type: block.type };
 }
 
 /**

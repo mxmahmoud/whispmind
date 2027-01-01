@@ -8,7 +8,7 @@
  */
 
 /** Kinds that stand in a line of text. */
-const INLINE: ReadonlySet<string> = new Set(["text", "hardBreak", "pageLink", "dateMention", "userMention", "mathInline"]);
+const INLINE: ReadonlySet<string> = new Set(["text", "hardBreak", "pageLink", "blockMention", "dateMention", "userMention", "mathInline"]);
 
 /** Kinds that have a place of their own. Any other kind that isn't inline stands wherever blocks do. */
 const ONLY: Readonly<Record<string, string>> = {

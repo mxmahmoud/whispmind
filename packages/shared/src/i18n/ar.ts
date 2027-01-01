@@ -1594,6 +1594,8 @@ export const ar: Catalogue = {
   "block.keepRow": "إبقاء الأعمدة متجاورة على الهاتف",
   "block.linkCopied": "تم نسخ الرابط",
   "block.linkNotFound": "لم تعد هذه الكتلة موجودة، أو لا يمكنك فتحها.",
+  "blockRef.label": "كتلة مرتبطة",
+  "blockRef.notFound": "لم يُعثر على الكتلة",
   "block.moveDown": "نقل لأسفل",
   "block.moveToPageFailed": "تعذّر نقل الكتل إلى هذه الصفحة.",
   "block.moveToPageKept": "أُضيفت الكتل إلى الصفحة الأخرى، لكن تعذّرت إزالتها من الصفحة التي جاءت منها.",

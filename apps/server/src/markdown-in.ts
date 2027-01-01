@@ -818,6 +818,11 @@ export function checkContent(json: unknown, userId: string, maxNodes = 20_000): 
       // An equation is its LaTeX, as text: never longer than the editor draws.
       if (n.type === "mathInline" || n.type === "mathBlock") attrs = { latex: typeof attrs.latex === "string" ? attrs.latex.slice(0, MAX_LATEX) : "" };
       if (n.type === "image") attrs = { ...attrs, ...imageLayout(attrs) };
+      // Only which block it is: what it shows is asked for by whoever reads the page.
+      if (n.type === "blockMention") {
+        const id = (value: unknown) => (typeof value === "string" && /^[\w-]{1,100}$/.test(value) ? value : null);
+        attrs = { target: id(attrs.target), pageId: id(attrs.pageId) };
+      }
       if (n.type === "dateMention") {
         attrs.id = randomUUID();
         if (attrs.remindUser !== userId) attrs = { ...attrs, reminder: null, remindAt: null, remindUser: null };

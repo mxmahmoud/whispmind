@@ -1343,6 +1343,8 @@ export const tr: Catalogue = {
   "block.keepRow": "Telefonda sütunları yan yana tut",
   "block.linkCopied": "Bağlantı kopyalandı",
   "block.linkNotFound": "Bu blok artık yok ya da açma izniniz yok.",
+  "blockRef.label": "Bağlantılı blok",
+  "blockRef.notFound": "Blok bulunamadı",
   "block.moveDown": "Aşağı taşı",
   "block.moveToPageFailed": "Bloklar bu sayfaya taşınamadı.",
   "block.moveToPageKept": "Bloklar diğer sayfaya eklendi ama geldikleri sayfadan kaldırılamadı.",

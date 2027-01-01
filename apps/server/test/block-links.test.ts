@@ -123,6 +123,69 @@ describe("the place of a block", () => {
   });
 });
 
+describe("a reference to a block", () => {
+  const mention = (pageId: string, target = "keys"): ProseMirrorNode => ({ type: "paragraph", content: [{ type: "text", text: "See " }, { type: "blockMention", attrs: { target, pageId } }] });
+  const shows = async (who: Client, page = A, block = "keys") => {
+    const res = await who.get(`/api/blocks/${block}/preview?page=${page}`);
+    return res.statusCode === 200 ? res.json().block : res.statusCode;
+  };
+
+  it("shows the block's text as it is now, where it is now", async () => {
+    await write(A, p("Keys are in the\n left drawer", "keys"), p("x".repeat(300), "long"));
+    expect(await shows(boris)).toEqual({ pageId: A, blockId: "keys", pageTitle: "A", pageIcon: null, text: "Keys are in the left drawer", type: "paragraph" });
+    expect((await shows(boris, A, "long")).text).toBe(`${"x".repeat(119)}…`);
+    await move(A, B);
+    expect(await shows(boris)).toMatchObject({ pageId: B, pageTitle: "B", text: "Keys are in the left drawer" });
+    const { id } = (await boris.post(`/api/pages/${A}/synced-blocks`, { content: [p("In a synced one", "synced")] })).json();
+    await write(A, { type: "syncedBlock", attrs: { sourceId: id } });
+    expect(await shows(boris, A, "synced")).toMatchObject({ pageId: A, text: "In a synced one" });
+  });
+
+  it("tells whoever can't read the block nothing of it: not in the answer, the page, its Markdown, its export, nor the search", async () => {
+    await write(A, p("The safe is behind the mirror", "keys"));
+    await boris.put(`/api/pages/${C}/content`, { content: { type: "doc", content: [mention(A)] } });
+    await share(C, "viewer");
+    expect(await shows(alice)).toBe(404);
+    expect((await alice.get(`/api/blocks/keys/preview?page=${A}`)).json()).toEqual((await alice.get(`/api/blocks/nothing/preview?page=${A}`)).json());
+    for (const path of [`/api/pages/${C}/content`, `/api/pages/${C}/export`, "/api/search?q=mirror", "/api/search?q=safe"]) {
+      const res = await alice.get(path);
+      expect(res.statusCode, path).toBe(200);
+      expect(res.body, path).not.toMatch(/mirror|safe is/);
+    }
+    expect((await boris.get(`/api/pages/${C}/content`)).json().markdown.trim()).toMatch(new RegExp(`^See \\[↗ [^\\]]+\\]\\(\\S*/page/${A}#block-keys\\)$`));
+  });
+
+  it("keeps only the ids, and no sign of an address in them", async () => {
+    const odd = { type: "blockMention", attrs: { target: "a/../b", pageId: A, text: "The safe", href: "https://example.org" } };
+    await boris.put(`/api/pages/${C}/content`, { content: { type: "doc", content: [{ type: "paragraph", content: [odd] }] } });
+    const { target, pageId, ...more } = blocks(C)[0]!.content![0]!.attrs!;
+    expect([target ?? null, pageId, more]).toEqual([null, A, {}]);
+  });
+
+  it("counts as a link to the block's page", async () => {
+    await boris.put(`/api/pages/${C}/content`, { content: { type: "doc", content: [mention(A)] } });
+    expect((await boris.get(`/api/pages/${A}/backlinks`)).json().pages.map((b: { id: string; excerpt: string }) => [b.id, b.excerpt])).toEqual([[C, "See"]]);
+  });
+
+  it("leads to the copy in a copied page, and nowhere on a public one that doesn't publish the block's page", async () => {
+    await write(A, p("Keys", "keys"), mention(A), mention(B, "ownB"));
+    const copy = (await boris.post(`/api/pages/${A}/duplicate`)).json().page.id as string;
+    expect(blocks(copy).slice(1).map((b) => b.content![1]!.attrs)).toMatchObject([{ target: "keys", pageId: copy }, { target: "ownB", pageId: B }]);
+    const { link } = (await boris.put(`/api/pages/${A}/public-link`, { includeSubpages: false })).json();
+    const shown = (await new Client(app).get(`/api/public/${link.token}/pages/${A}`)).json();
+    const page = JSON.stringify(shown);
+    expect(page).toContain(`"blockMention","attrs":{"target":"keys","pageId":"${A}"`);
+    expect(page).toContain('"blockMention","attrs":{"target":null,"pageId":null');
+    expect(page).not.toContain(B);
+    expect(page).not.toContain("ownB");
+  });
+
+  it("isn't for tokens", async () => {
+    const { token } = (await boris.post("/api/tokens", { name: "Script", workspaceIds: [ws], readOnly: false, expiresInDays: null })).json();
+    expect((await app.inject({ url: `/api/blocks/keys/preview?page=${A}`, headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(403);
+  });
+});
+
 describe("blocks sent as moved from another page", () => {
   it("take the right to edit that page, which isn't locked: else nothing changes anywhere", async () => {
     await share(A, "viewer");

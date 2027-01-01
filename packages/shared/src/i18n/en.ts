@@ -1265,6 +1265,8 @@ export const en = {
   "block.keepRow": "Keep the columns side by side on a phone",
   "block.linkCopied": "Link copied",
   "block.linkNotFound": "This block is gone, or you can't open it.",
+  "blockRef.label": "Linked block",
+  "blockRef.notFound": "Block not found",
   "block.moveDown": "Move down",
   "block.moveToPageFailed": "The blocks couldn't be moved to this page.",
   "block.moveToPageKept": "The blocks were added to the other page but couldn't be removed from the one they came from.",

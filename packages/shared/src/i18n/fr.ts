@@ -1324,6 +1324,8 @@ export const fr: Messages = {
   "block.keepRow": "Garder les colonnes côte à côte sur téléphone",
   "block.linkCopied": "Lien copié",
   "block.linkNotFound": "Ce bloc n'est plus là, ou vous n'y avez pas accès.",
+  "blockRef.label": "Bloc lié",
+  "blockRef.notFound": "Bloc introuvable",
   "block.moveDown": "Descendre",
   "block.moveToPageFailed": "Les blocs n'ont pas pu être déplacés dans cette page.",
   "block.moveToPageKept": "Les blocs ont été ajoutés à l'autre page, mais n'ont pas pu être retirés de celle d'où ils venaient.",

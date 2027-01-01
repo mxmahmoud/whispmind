@@ -1316,6 +1316,8 @@ export const es: Catalogue = {
   "block.keepRow": "Mantener las columnas lado a lado en el teléfono",
   "block.linkCopied": "Enlace copiado",
   "block.linkNotFound": "Este bloque ya no está, o no puedes abrirlo.",
+  "blockRef.label": "Bloque enlazado",
+  "blockRef.notFound": "Bloque no encontrado",
   "block.moveDown": "Bajar",
   "block.moveToPageFailed": "No se pudieron mover los bloques a esta página.",
   "block.moveToPageKept": "Los bloques se añadieron a la otra página, pero no se pudieron quitar de la página de la que venían.",

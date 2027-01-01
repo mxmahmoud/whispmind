@@ -92,6 +92,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
         attrs.title = untitled;
       }
     }
+    // Leads only within what the link publishes, and shows nothing of the block.
+    if (attrs && node.type === "blockMention" && (typeof attrs.pageId !== "string" || !inScope(link, attrs.pageId))) Object.assign(attrs, { target: null, pageId: null });
     if (attrs && node.type === "buttonBlock") attrs.config = publicButton(attrs.config);
     // Who set a reminder, and when, is nobody else's business.
     if (attrs && node.type === "dateMention") Object.assign(attrs, { reminder: null, remindAt: null, remindUser: null });

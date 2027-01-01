@@ -26,6 +26,7 @@ import {
   Video,
   Audio,
 } from "./nodes";
+import { BlockMention } from "./blockMention";
 import { pluginNodes } from "../plugins/nodes";
 import { BlockAttributes } from "./blockAttrs";
 import { HandleTargets } from "./handleTargets";
@@ -124,6 +125,7 @@ export function baseExtensions(opts: {
     NestedBlock,
     FileAttachment.configure({ preview: pdfPreview(opts) }),
     PageLink.configure(opts.pageLink ?? {}),
+    BlockMention.configure({ live: !opts.publicToken, ...opts.pageLink }),
     // Visitors of a public page get no such lines (dead-lines.ts on the server).
     ...(opts.publicToken ? [] : [TrashedLines]),
     DateMention,

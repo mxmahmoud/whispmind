@@ -14,6 +14,8 @@ import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
 const p = (text: string): ProseMirrorNode => ({ type: "paragraph", content: [{ type: "text", text }] });
 const NESTED: ProseMirrorNode = { type: "nestedBlock", content: [p("Above"), p("Under")] };
+/** A reference to a block, which apps know since a later version than the one before. */
+const REFERENCE: ProseMirrorNode = { type: "paragraph", content: [{ type: "text", text: "Under" }, { type: "blockMention", attrs: { target: "b", pageId: "p" } }] };
 const doc = (...content: ProseMirrorNode[]): ProseMirrorNode => ({ type: "doc", content });
 
 let app: FastifyInstance;
@@ -75,7 +77,11 @@ describe("an app that opens a page for live editing", { timeout: 40_000 }, () =>
     expect(shut.refused[0]).toBe(APP_OUTDATED);
     const today = open(outline, CONTENT_VERSION);
     await vi.waitFor(() => expect(today.text()).toContain("Under"), LONG);
-    const late = open(outline, CONTENT_VERSION - 1);
+    const before = open(outline, 2);
+    await vi.waitFor(() => expect(before.text()).toContain("Under"), LONG);
+    const referring = await boris.createPage(space, "Referring");
+    await writeContent(app.collab, app.db, referring, doc(REFERENCE), null);
+    const late = open(referring, CONTENT_VERSION - 1);
     await vi.waitFor(() => expect(late.refused).toEqual([APP_OUTDATED]), LONG);
     expect([shut.text(), late.text()]).toEqual(["", ""]);
     // A text that only speaks of such a block is no block.
@@ -126,10 +132,13 @@ describe("an app that syncs a space", () => {
     expect((await boris.post(`/api/sync/${space}/push`, { peer: PEER, changes: pages })).statusCode).toBe(200);
   });
 
-  it("is told to update as a page has one, before it gets or changes it, and gets everything once it is", async () => {
+  it.each<[string, ProseMirrorNode, number]>([
+    ["blocks under another one", NESTED, 1],
+    ["a reference to a block", REFERENCE, 2],
+  ])("is told to update as a page has %s, before it gets or changes it, and gets everything once it is", async (_, block, version) => {
     const page = await boris.createPage(space, "Outline");
-    await writeContent(app.collab, app.db, page, doc(NESTED), null);
-    for (const res of [await pull(null), await pull(CONTENT_VERSION - 1), await pull(null, boris, "&only=page")]) {
+    await writeContent(app.collab, app.db, page, doc(block), null);
+    for (const res of [await pull(null), await pull(version), await pull(null, boris, "&only=page")]) {
       expect([res.statusCode, res.json().error]).toEqual([426, APP_OUTDATED]);
       expect(res.body).not.toContain("Under");
     }
@@ -138,7 +147,7 @@ describe("an app that syncs a space", () => {
     const changes = (today.json().changes as { entity: string }[]).filter((c) => c.entity === "page");
     const push = (contentVersion?: number) => boris.post(`/api/sync/${space}/push`, { peer: PEER, changes, contentVersion });
     expect([(await push()).statusCode, (await push(CONTENT_VERSION)).statusCode]).toEqual([426, 200]);
-    expect(readContent(app.collab, app.db, page)).toEqual(doc(NESTED));
+    expect(readContent(app.collab, app.db, page)).toEqual(doc(block));
   });
 
   it("isn't told of blocks in a space that its person can't open", async () => {

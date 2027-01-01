@@ -1333,6 +1333,8 @@ export const de: Catalogue = {
   "block.keepRow": "Spalten auch auf dem Handy nebeneinander",
   "block.linkCopied": "Link kopiert",
   "block.linkNotFound": "Der Block ist weg, oder du darfst ihn nicht öffnen.",
+  "blockRef.label": "Verlinkter Block",
+  "blockRef.notFound": "Block nicht gefunden",
   "block.moveDown": "Nach unten",
   "block.moveToPageFailed": "Die Blöcke konnten nicht auf diese Seite verschoben werden.",
   "block.moveToPageKept": "Die Blöcke wurden auf die andere Seite kopiert, konnten hier aber nicht entfernt werden.",

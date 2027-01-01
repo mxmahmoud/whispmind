@@ -76,6 +76,13 @@ function inline(nodes: ProseMirrorNode[] | undefined, links: MarkdownLinks, cell
         const target = links.page(String(n.attrs?.pageId ?? ""));
         return target ? `[${escapeText(title, cell)}](${dest(target, cell)})` : escapeText(title, cell);
       }
+      if (n.type === "blockMention") {
+        // Never the text of the block, which not everybody may read who reads this.
+        const label = escapeText(`↗ ${translate("blockRef.label")}`, cell);
+        const { target, pageId } = n.attrs ?? {};
+        const page = target && pageId ? links.page(String(pageId)) : null;
+        return page ? `[${label}](${dest(`${page}#block-${String(target)}`, cell)})` : label;
+      }
       if (n.type === "dateMention") {
         const date = String(n.attrs?.date ?? "");
         const words = escapeText(dateWords(date), cell);
