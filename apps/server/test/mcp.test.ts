@@ -608,7 +608,7 @@ describe("MCP server", () => {
     const created = (await call(client, "create_page", { spaceId: personal, title: "Courses", markdown: "- [ ] Pain\n- [ ] Lait" })).json();
     await call(client, "append_to_page", { pageId: created.id, markdown: "Penser au **fromage**." });
     const read = await call(client, "read_page", { pageId: created.id });
-    expect(read.text).toContain('"title": "Courses"');
+    expect(read.text).toContain('"title":"Courses"');
     expect(read.text).toContain("- [ ] Pain");
     expect(read.text).toContain("Penser au **fromage**.");
     expect((await call(client, "list_pages", { spaceId: personal })).json().map((p: { title: string }) => p.title)).toContain("Courses");
@@ -646,7 +646,7 @@ describe("MCP server", () => {
     expect(open.rows[0]).toMatchObject({ id: row.id, title: "Filtre", values: { Nom: "Filtre", Statut: "À faire", Échéance: { start: "2026-11-15" } } });
 
     const page = await call(client, "read_page", { pageId: row.id });
-    expect(page.text).toContain('"Statut": "À faire"');
+    expect(page.text).toContain('"Statut":"À faire"');
     expect(page.text).toContain("Réf. F-12");
     expect((await call(client, "get_database", { databaseId: db.id })).json()).toMatchObject({ rowCount: 2 });
   });

@@ -68,6 +68,7 @@ import { changeOrigin } from "../origin.js";
 import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
 import { contentMarkdown, rewriteBlocks, rewriteFromJson, spliced, withOwnButtonIds, type Rewrite, type Splice } from "../markdown-keep.js";
 import { conflict, contentRevision } from "../dashboard-blocks.js";
+import { headingsOf, sectionOf } from "./page-sections.js";
 import { buttonsIn, checkButtons } from "../step-targets.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
@@ -175,14 +176,22 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   };
 
   // A page's content, as Markdown and as the editor's JSON (what people are typing included).
-  app.get<{ Params: { id: string } }>("/:id/content", async (req) => {
+  app.get<{ Params: { id: string }; Querystring: { section?: string; headings?: string } }>("/:id/content", async (req) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
-    const content = readContent(app.collab, db, page.id);
+    const all = readContent(app.collab, db, page.id);
+    // Only what stands under one heading, as PUT …/section takes it: with the place of its first block, and a revision of its own.
+    const part = typeof req.query.section === "string" ? sectionOf(all, req.query.section.trim()) : undefined;
+    const content = part?.section ?? all;
     // Synced blocks are written out in the Markdown; the JSON keeps them as they are.
-    const markdown = contentMarkdown({ db, userId: user.id, appUrl: app.config.appUrl }, content);
-    return { id: page.id, title: page.title, markdown, content };
+    const write = (doc: ProseMirrorNode) => contentMarkdown({ db, userId: user.id, appUrl: app.config.appUrl }, doc);
+    const markdown = write(content);
+    return {
+      id: page.id, title: page.title, markdown, content,
+      ...(part ? { from: part.from, revision: contentRevision(content) } : {}),
+      ...(req.query.headings === "true" ? { headings: headingsOf(content, markdown, write) } : {}),
+    };
   });
 
   // Replaces the content (PUT) or adds to its end (POST).
