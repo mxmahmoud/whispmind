@@ -643,6 +643,8 @@ const ATTACHMENT_CHUNK = 64 * 1024;
 const MAX_SHOWN_IMAGE = 700 * 1024;
 /** How much of a file's text is given at once: clients cut or put aside what is much longer. */
 const FILE_TEXT = { most: 100_000, usual: 40_000 };
+/** How long one that was only just attached is waited for, and how often it is looked at: a PDF takes a moment, a scanned page a few seconds. */
+const FILE_READ = { withinMs: 8_000, everyMs: 250 };
 /** Why a file has no text to give. */
 const NO_FILE_TEXT = {
   pending: "The server hasn't read this file yet. Try again in a minute; if it stays so, the tools to read it are missing on the server.",
@@ -739,7 +741,7 @@ function attachmentTransfer(app: FastifyInstance, req: FastifyRequest) {
     const next = offset + bytes.length;
     return { attachmentId, offset, total, data: bytes.toString("base64"), sha256: sha256(bytes), nextOffset: next < total ? next : null };
   }
-  return { upload, download };
+  return { upload, download, isReading: () => app.extractor.isReading() };
 }
 
 function validateViewSettings(database: DatabaseAnswer["database"], settings: z.infer<typeof viewSettings>) {
@@ -984,7 +986,7 @@ function buildServer(
       title: "Search",
       description:
         "Searches page titles, page content, the values of database rows (\"Customer: Dupont\") and attached files (PDFs, scans) in the spaces this connection can reach. " +
-        "Filters narrow the results; with filters and no query, lists the most recently changed pages that match them. In a snippet, ** stands around the words found. updatedBy is who changed it last. Of a file that was found, file.id goes to read_attachment.",
+        "Filters narrow the results; without a query, lists the most recently changed pages that match them. In a snippet, ** stands around the words found. updatedBy is who changed it last. Of a file that was found, file.id goes to read_attachment.",
       inputSchema: {
         query: z.string().max(200).optional().describe("Words to find; every word must appear, the last one may be unfinished."),
         spaceId: z.string().optional().describe("Only in this space (see list_spaces)."),
@@ -1011,6 +1013,8 @@ function buildServer(
         editedSince: either(given.editedSince, given.edited_since),
       };
       for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+      // Neither words nor a filter: what changed last of all. Finding nothing would be taken for an empty workspace.
+      if (!query?.trim() && !Object.values(filters).some(Boolean)) params.set("editedSince", "9999d");
       const { results } = await call<{ results: SearchResult[] }>("GET", `/search?${params}`);
       if (!results.length && !offset) await inReach(filters.workspaceId, filters.databaseId);
       const next = (offset ?? 0) + results.length;
@@ -1128,11 +1132,11 @@ function buildServer(
       page: PageFlags & PagePlace & { id: string; kind: string; title: string; backlinks: Backlink[]; openComments: number; breadcrumb: { title: string }[]; updatedAt: string; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
     }>("GET", `/pages/${pid}?backlinks=true&comments=true`);
     if (page.kind === "database") return { database: page.id, title: page.title };
-    const part = (query: string) => call<{ markdown: string; content: ProseMirrorNode; from?: number; revision?: string; headings?: PageHeading[] }>("GET", `/pages/${pid}/content${query}`);
-    const content = await part(asked.outline ? "?headings=true" : asked.heading !== undefined ? `?section=${encodeURIComponent(asked.heading)}` : "");
+    const part = (query: string) => call<{ markdown: string; content: ProseMirrorNode; from?: number; revision?: string; headings?: PageHeading[]; inTrash?: string[] }>("GET", `/pages/${pid}/content?trash=true${query}`);
+    const content = await part(asked.outline ? "&headings=true" : asked.heading !== undefined ? `&section=${encodeURIComponent(asked.heading)}` : "");
     const given = asJson && !asked.outline
       ? { text: JSON.stringify(content.content), whole: asked.heading === undefined, first: true, about: asked.heading === undefined ? {} : { heading: asked.heading } }
-      : await partOf(content.markdown, asked, async () => content.headings ?? (await part("?headings=true")).headings!);
+      : await partOf(content.markdown, asked, async () => content.headings ?? (await part("&headings=true")).headings!);
     if (!given) throw new ApiError(`There is nothing at offset ${asked.offset}: the Markdown has ${content.markdown.length} characters.`);
     const { attachments: pageFiles } = given.first ? await call<{ attachments: unknown[] }>("GET", `/pages/${pid}/attachments`) : { attachments: [] };
     const hidden = await hiddenIn(call, pageId, asJson || !given.first ? [] : hiddenBlocks(content.content).map(({ type, path: [at, ...path] }) => ({ type, path: [at! + (content.from ?? 0), ...path] })));
@@ -1160,6 +1164,7 @@ function buildServer(
       ...(schedule ? { schedule: scheduleAnswer(schedule) } : {}),
       ...(pageFiles.length ? { attachments: pageFiles } : {}),
       ...(hidden.length ? { hiddenBlocks: hidden } : {}),
+      ...(given.first && content.inTrash?.length ? { inTrash: content.inTrash } : {}),
     };
     if (page.kind === "row" && page.parentId) {
       head.databaseId = page.parentId;
@@ -1181,7 +1186,7 @@ function buildServer(
     {
       title: "Read a page",
       description:
-        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. linkedFrom counts the pages that link to it, openComments the comment threads that aren't resolved (list_comments); public: true means that a public link leads to it, so that anyone who has the link reads what you add. hiddenBlocks names the blocks the Markdown says nothing of (charts, widgets, buttons…), with their path in the page; a map also with what update_map_block takes. A template that repeats has its schedule. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database. " +
+        "A page's title, place and content as Markdown: a JSON object about the page, an empty line, then the content. linkedFrom counts the pages that link to it, openComments the comment threads that aren't resolved (list_comments); public: true means that a public link leads to it, so that anyone who has the link reads what you add. hiddenBlocks names the blocks the Markdown says nothing of (charts, widgets, buttons…), with their path in the page; a map also with what update_map_block takes. inTrash has the ids of pages it links to that are in the trash. A template that repeats has its schedule. For a database row, also its cell values and how its properties are listed (propertiesDisplay). For a database, use get_database and query_database. " +
         `A page of more than ${READ_AT_ONCE.usual.toLocaleString("en")} characters comes in parts, the first with its headings: go on with nextOffset, or take one heading. Only the whole page has a contentRevision; what stands under a heading has a sectionRevision for replace_page_section.`,
       inputSchema: {
         pageId: id("page"),
@@ -1360,12 +1365,19 @@ function buildServer(
       },
       annotations: read,
     },
-    async ({ attachmentId, offset, maxChars }) => {
-      const { attachment, status, text: words, cut } = await call<{ attachment: { filename: string; mimeType: string; size: number; pageId: string }; status: keyof typeof NO_FILE_TEXT; text: string | null; cut: boolean }>("GET", `/attachments/${encodeURIComponent(attachmentId)}/text`);
-      const { filename, mimeType, size, pageId } = attachment;
-      let picture: { data: string; mimeType: string } | undefined;
+    async ({ attachmentId, offset, maxChars }, signal) => {
+      const look = () => call<{ attachment: { filename: string; mimeType: string; size: number; pageId: string }; status: keyof typeof NO_FILE_TEXT; text: string | null; cut: boolean }>("GET", `/attachments/${encodeURIComponent(attachmentId)}/text`);
+      let file = await look();
+      const { filename, mimeType, size, pageId } = file.attachment;
       const isPicture = /^image\/(png|jpeg|gif|webp)$/.test(mimeType);
-      if (isPicture && !offset && size <= MAX_SHOWN_IMAGE) {
+      const isShown = isPicture && size <= MAX_SHOWN_IMAGE;
+      // A picture is there to look at without its words.
+      for (const until = Date.now() + FILE_READ.withinMs; !isShown && file.status === "pending" && transfer.isReading() && Date.now() < until && !signal?.aborted; file = await look()) {
+        await new Promise((resolve) => setTimeout(resolve, FILE_READ.everyMs));
+      }
+      const { status, text: words, cut } = file;
+      let picture: { data: string; mimeType: string } | undefined;
+      if (isShown && !offset) {
         const { data } = await transfer.download(attachmentId, 0, MAX_SHOWN_IMAGE, true);
         // By its bytes: a client that is told another type than it has may refuse the whole answer.
         const extension = imageExtension(Buffer.from(data.slice(0, 64), "base64"));
@@ -3268,7 +3280,7 @@ export function collectTools(call: Call, names: readonly string[]): ReadonlyMap<
   buildServer(
     call,
     { tokenId: "", name: "", workspaceIds: [], readOnly: false },
-    { upload: noFiles, download: noFiles },
+    { upload: noFiles, download: noFiles, isReading: () => false },
     () => false,
     { appUrl: "", imageImports: false },
     (name, tool) => {

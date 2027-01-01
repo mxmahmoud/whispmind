@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
@@ -361,6 +361,20 @@ describe("attached files", () => {
     expect(words).toBe("Roof first");
   });
 
+  it("that were only just attached are waited for while the server reads them", async () => {
+    const page = await boris.createPage(hotel, "Contracts");
+    const read = await toolsOf(await newToken([hotel], true));
+    const isReading = vi.spyOn(app.extractor, "isReading").mockReturnValue(true);
+    const id = file(page, "lease.pdf", "application/pdf", null, "pending");
+    setTimeout(() => app.db.update(attachments).set({ text: "Rent: 800 €", textStatus: "done" }).where(eq(attachments.id, id)).run(), 300);
+    expect(split(await read("read_attachment", { attachmentId: id })).words).toBe("Rent: 800 €");
+    // Nobody waits for what isn't being read: the tools for it may be missing.
+    isReading.mockReturnValue(false);
+    const asked = Date.now();
+    expect((await read("read_attachment", { attachmentId: file(page, "b.pdf", "application/pdf", null, "pending") })).isError).toBe(true);
+    expect(Date.now() - asked).toBeLessThan(2000);
+  });
+
   it("that are pictures are shown, told by their bytes", async () => {
     const page = await boris.createPage(hotel, "Invoices");
     const tool = await agent();
@@ -497,4 +511,32 @@ it("gives one answer for what is out of reach, in the trash and not there at all
       for (const ids of [elsewhere, trashed, none]) expect(await call(name, args(ids)), name).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^Not found: [^:]*whoami lists them\)\.$/) }] });
     expect((await call("list_todos")).content[0]!.text).not.toContain(words);
   }
+});
+
+describe("what is there", () => {
+  it("is found without words and without a filter, too: what changed last", async () => {
+    const tool = await agent([hotel]);
+    await boris.createPage(personal, "Diary");
+    for (const title of ["Pool", "Breakfast"]) await boris.createPage(hotel, title);
+    for (const asked of [{}, { query: "  " }]) expect((await tool("search", asked)).results.map((found: { title: string }) => found.title).sort()).toEqual(["Breakfast", "Pool"]);
+  });
+
+  it("isn't what an inbox has put in the trash: a page names those of its links that lead there", async () => {
+    const tool = await agent();
+    const ids: string[] = [];
+    for (const title of ["Roses", "asdf"]) ids.push(ok(await boris.post("/api/inbox", { text: title })).page.id);
+    const { places } = await tool("whoami");
+    expect(await tool("read_page", { pageId: places.inbox })).not.toHaveProperty("inTrash");
+    await tool("trash_page", { pageId: ids[1] });
+    expect((await tool("read_page", { pageId: places.inbox })).inTrash).toEqual([ids[1]]);
+    expect((await tool("list_pages", { parentId: places.inbox })).pages.map((page: { title: string }) => page.title)).toEqual(["Roses"]);
+    // Not of a page that they couldn't read: its name in the link is all they are told.
+    const secret = await mia.createPage(await mia.personalWorkspace(), "Secret");
+    const shared = await boris.createPage(hotel, "Links");
+    await writeContent(app.collab, app.db, shared, { type: "doc", content: [{ type: "paragraph", content: [{ type: "pageLink", attrs: { pageId: secret, title: "Secret" } }] }] }, null);
+    ok(await mia.delete(`/api/pages/${secret}`));
+    expect(await tool("read_page", { pageId: shared })).not.toHaveProperty("inTrash");
+    await tool("restore_from_trash", { pageId: ids[1] });
+    expect(await tool("read_page", { pageId: places.inbox })).not.toHaveProperty("inTrash");
+  });
 });

@@ -1,7 +1,7 @@
 import { linkLineTo, type ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
 import { once } from "./once.js";
-import { getChain, isTrashed } from "./permissions.js";
+import { getChain, isTrashed, pageReader } from "./permissions.js";
 
 /** The parts of lists, which go once nothing is left in them. Every other block then keeps an empty line, as it can't be without any. */
 const LIST_PARTS = new Set(["bulletList", "orderedList", "taskList", "listItem", "taskItem"]);
@@ -33,4 +33,20 @@ export function withoutDeadLines(db: Db, content: ProseMirrorNode): ProseMirrorN
     return { ...node, content: [blankLine(), ...left] };
   };
   return without(content);
+}
+
+const LINKS = new Set(["pageLink", "pageMention", "databaseBlock"]);
+/** How many links of a page are looked up. */
+const LINKS_LOOKED_UP = 1_000;
+
+/** The pages and databases in the trash that this content leads to, of those this person could read: its lines stay, and say nothing of it. */
+export function linksToTrash(db: Db, userId: string, content: ProseMirrorNode): string[] {
+  const linked = new Set<string>();
+  const look = (node: ProseMirrorNode) => {
+    if (LINKS.has(node.type) && typeof node.attrs?.pageId === "string") linked.add(node.attrs.pageId);
+    node.content?.forEach(look);
+  };
+  look(content);
+  const reader = pageReader(db, userId);
+  return [...linked].slice(0, LINKS_LOOKED_UP).filter((id) => isTrashed(reader.chain(id)) && reader.role(id, { includeTrashed: true }));
 }
