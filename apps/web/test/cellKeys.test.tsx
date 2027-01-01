@@ -397,13 +397,17 @@ describe("a cell with a text field, in a table", () => {
     for (const [key, held] of [
       ["k", { ctrlKey: true, code: "KeyK" }],
       ["n", { ctrlKey: true, altKey: true, code: "KeyN" }],
-      ["ñ", { ctrlKey: true, altKey: true, altGraph: true, code: "KeyN" }],
-      ["j", { ctrlKey: true, altKey: true, altGraph: true, code: "KeyJ" }],
+      ["j", { ctrlKey: true, altKey: true, code: "KeyJ" }],
+      // Ctrl and "\\", which takes AltGr on a German keyboard.
+      ["\\", { ctrlKey: true, altKey: true, altGraph: true, code: "Minus" }],
     ] as [string, Held][])
       expect(await press(cell(), key, held), key).toEqual({ prevented: false, stopped: false });
     expect(field()).toBeNull();
-    await press(cell(), "@", { ctrlKey: true, altKey: true, altGraph: true, code: "KeyQ" });
-    expect(propsOf(field()!).value).toBe("@");
+    for (const [key, code] of [["@", "KeyQ"], ["ñ", "KeyN"]] as const) {
+      await open("text");
+      await press(cell(), key, { ctrlKey: true, altKey: true, altGraph: true, code });
+      expect(propsOf(field()!).value).toBe(key);
+    }
   });
 
   it("leaves Enter on a link in it to the link", async () => {

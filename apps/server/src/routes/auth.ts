@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { APP_OPENED_HEADER, AVATAR_MAX_BYTES, deleteMeInput, listText, loginInput, t, updateMeInput } from "@whispmind/shared";
+import { APP_OPENED_HEADER, AVATAR_MAX_BYTES, changedShortcuts, deleteMeInput, listText, loginInput, t, updateMeInput } from "@whispmind/shared";
 import { and, count, countDistinct, eq, inArray, ne, sql } from "drizzle-orm";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../auth/password.js";
 import { deleteSession, deleteUserSessions, LEGACY_SESSION_COOKIE, ownLengthLeft, replaceSession, SESSION_COOKIE } from "../auth/sessions.js";
@@ -124,6 +124,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     if (input.pageProperties !== undefined) set.pageProperties = input.pageProperties;
     if (input.nameNewPages !== undefined) set.nameNewPages = input.nameNewPages;
     if (input.fullWidthPages !== undefined) set.fullWidthPages = input.fullWidthPages;
+    if (input.shortcuts !== undefined) set.shortcuts = changedShortcuts(input.shortcuts);
     if (input.applyAiChanges !== undefined) set.applyAiChanges = input.applyAiChanges;
     if (changesEmail) set.email = input.email;
     if (input.newPassword) set.passwordHash = await hashPassword(input.newPassword);

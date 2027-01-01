@@ -772,6 +772,13 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 Matching ignores accents and case (also the dot of the Turkish i and the hamza of Arabic letters), and the actions used
 most recently come first. Actions you can't do (editing a read-only page, for example) are not listed.
 
+### Your own keyboard shortcuts
+
+**My account › Keyboard shortcuts** has the keys for the search, the sidebar, today's note (once daily notes are on) and quick
+capture. Press the keys of one, then the new ones: Ctrl, Alt or ⌘ with another key, or an F key. Delete leaves it without any, and
+the arrow beside it brings the usual ones back. Keys that the editor or the browser uses can't be given. They belong to your
+account, and are not offered on a phone.
+
 The browser's **Back** and **Forward** show a page again at the place where you left it, and so does a tab of the open
 pages, and a row opened beside its page, until the app is reloaded or closed. With a picture, a PDF, the page history, the
 search, the template gallery or an empty quick capture open, Back closes only that, and the page stays. The sidebar unfolds

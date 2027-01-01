@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Link,
   NavLink,
@@ -37,8 +37,8 @@ import {
 } from "../lib/reminders";
 import { useAppNotices } from "../lib/appNotices";
 import { useCommentNotifications } from "../comments/queries";
-import { t, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
-import { controlKey } from "../lib/keys";
+import { t, type PageSummary, type ShortcutId, type WorkspaceSummary } from "@whispmind/shared";
+import { hotkeyText, useHotkey } from "../lib/hotkeys";
 import { workspaceName } from "../lib/labels";
 import { api, isOfflineError } from "../lib/api";
 import {
@@ -62,17 +62,13 @@ import { PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from 
 import { Avatar } from "./Avatar";
 import { Button, CancelButton, ErrorText, Field, Modal } from "./ui";
 import { usePlugins } from "../plugins/registry";
-import { SearchDialog, useSearchShortcut } from "./SearchDialog";
+import { SearchDialog } from "./SearchDialog";
 import { useAppActions } from "./appActions";
 import { TemplateGalleryHost } from "./TemplateGallery";
-import {
-  captureShortcutLabel,
-  QuickCaptureDialog,
-  useCaptureShortcut,
-} from "./QuickCapture";
+import { QuickCaptureDialog } from "./QuickCapture";
 import { MobileBar, SidebarLayout } from "./SidebarLayout";
 import { SidebarShortcuts } from "./SidebarShortcuts";
-import { journalShortcutLabel, useDailyNotes, useJournalShortcut, useOpenDailyNote } from "./Journal";
+import { useDailyNotes, useOpenDailyNote } from "./Journal";
 import { PeekProvider, RowPeek } from "./RowPeek";
 import { askForPanel } from "../plugins/hostPages";
 import { PanelHost } from "../plugins/PanelHost";
@@ -108,19 +104,13 @@ export function AppShell() {
   const onPageRoute = useMatch("/page/:id");
   const onHome = useMatch({ path: "/", end: true });
   const onPage = onPageRoute || onHome;
-  useSearchShortcut(useCallback(() => setSearching(true), []));
-  // The search lies over dialogs: left open, it would hide quick capture, which has the keyboard. For a guest nothing
-  // opens, so the search stays.
-  useCaptureShortcut(
-    useCallback(() => {
-      setCapturing(true);
-      if (!guest) setSearching(false);
-    }, [guest]),
-  );
+  useHotkey("search", () => setSearching(true));
+  // The search lies over dialogs: left open, it would hide quick capture, which has the keyboard. A guest has no inbox.
+  useHotkey("capture", guest ? null : () => (setCapturing(true), setSearching(false)));
   const openDailyNote = useOpenDailyNote();
   // Daily notes are off until the person turns them on (My account, the palette or the guided tour).
   const dailyNotes = useDailyNotes().enabled;
-  useJournalShortcut(useCallback(() => void (dailyNotes ? openDailyNote() : undefined), [dailyNotes, openDailyNote]));
+  useHotkey("journal", dailyNotes ? () => void openDailyNote() : null);
   // "Capture" from the installed app's icon menu opens "/?capture". The shortcuts and widgets of the Android app also open
   // "/?search" and "/?panel=assistant". Any website can link there: so nothing is sent by it, and no microphone starts.
   const [params, setParams] = useSearchParams();
@@ -163,6 +153,12 @@ export function AppShell() {
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${isActive ? "bg-neutral-200/70 font-medium dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"}`;
 
+  const keysOf = (id: ShortcutId) =>
+    !touch &&
+    !!hotkeyText(id) && (
+      <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">{hotkeyText(id)}</kbd>
+    );
+
   const branded = branding.customName || branding.logoUrl;
   const sidebar = (
     <>
@@ -193,35 +189,14 @@ export function AppShell() {
         className="mx-2 mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-400 dark:hover:bg-neutral-800/60"
       >
         <Search size={16} /> {t("search.button")}
-        {!touch && (
-          <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
-            {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : `${controlKey()} K`}
-          </kbd>
-        )}
+        {keysOf("search")}
       </button>
       <SidebarShortcuts
         guest={guest}
         due={due}
         onCapture={() => setCapturing(true)}
-        captureHint={
-          !touch && (
-            <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
-              {captureShortcutLabel()}
-            </kbd>
-          )
-        }
-        dailyNote={
-          dailyNotes
-            ? {
-                run: () => void openDailyNote(),
-                hint: !touch && (
-                  <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
-                    {journalShortcutLabel()}
-                  </kbd>
-                ),
-              }
-            : null
-        }
+        captureHint={keysOf("capture")}
+        dailyNote={dailyNotes ? { run: () => void openDailyNote(), hint: keysOf("journal") } : null}
       />
       <nav className="flex-1 space-y-5 px-2 py-2 md:overflow-y-auto">
         <FavoritesSection />

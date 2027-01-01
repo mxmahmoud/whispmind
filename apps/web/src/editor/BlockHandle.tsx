@@ -41,8 +41,7 @@ import {
 } from "lucide-react";
 import { OPTION_COLORS, TASK_REPEAT_CHOICES, blockAttachmentId, parseTaskRepeat, t, type MessageKey, type OptionColor, type PageSummary } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
-import { isMac } from "../components/QuickCapture";
-import { controlKey, shiftKey } from "../lib/keys";
+import { controlKey, isMac, shiftKey } from "../lib/keys";
 import { editedLabel } from "../components/EditedAt";
 import { copyText } from "../lib/browser";
 import { deleteFile } from "../lib/deleteFile";

@@ -16,7 +16,7 @@ import { useSettledMenu } from "../lib/settledMenu";
 import { EditedWords } from "./EditedAt";
 import { FontTiles } from "./FontPicker";
 import { OwnWordsItem, useOutsideMarks } from "./OwnWords";
-import { isMac } from "./QuickCapture";
+import { printKeys } from "../lib/hotkeys";
 import { controlKey } from "../lib/keys";
 import { SyncWords } from "./SyncStatus";
 
@@ -209,7 +209,7 @@ export function PageOptions({
       </a>
       <Item
         icon={<Printer size={15} />}
-        hint={<kbd className="text-xs text-neutral-400">{isMac() ? "⌘P" : `${controlKey()}+P`}</kbd>}
+        hint={printKeys() && <kbd className="text-xs text-neutral-400">{printKeys("+")}</kbd>}
         onClick={then(() => onOpen("print"))}
         data-print-page
       >

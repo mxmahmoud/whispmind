@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, SignInDevice, ToolGroup } from "@whispmind/shared";
+import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, Shortcuts, SignInDevice, ToolGroup } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
@@ -49,7 +49,7 @@ export const users = sqliteTable(
     // The pages, databases and rows this person creates start full width; off until they turn it on.
     fullWidthPages: integer("full_width_pages", { mode: "boolean" }).notNull().default(false),
     // The keyboard shortcuts this person chose, where they aren't the usual ones (shared/shortcuts.ts).
-    shortcuts: text("shortcuts", { mode: "json" }).$type<Record<string, string>>().notNull().default({}),
+    shortcuts: text("shortcuts", { mode: "json" }).$type<Shortcuts>().notNull().default({}),
     // What this person asks the assistant to change is changed at once, where ai-waits.ts allows it; off until they turn it on.
     applyAiChanges: integer("apply_ai_changes", { mode: "boolean" }).notNull().default(false),
     // How the properties of database rows opened as pages show for this person, unless a page chooses for everyone.

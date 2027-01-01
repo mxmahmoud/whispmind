@@ -8,6 +8,7 @@ import {
   Fingerprint,
   Import,
   Info,
+  Keyboard,
   KeyRound,
   Languages,
   Lock,
@@ -65,13 +66,15 @@ import { workspaceName } from "../lib/labels";
 import { SectionCard, SectionNav, useCurrentSection, useScrollToHash, type NavSection } from "../components/SectionNav";
 import { askConfirm, showAlert } from "../lib/confirm";
 import { PagePropertiesChoice } from "../components/PagePropertiesChoice";
+import { ShortcutSettings } from "../components/ShortcutSettings";
+import { useIsMobile, useIsTouch } from "../lib/mobile";
 import { useNameNewPages } from "../lib/newPage";
 import { AboutMe, useAboutMe } from "../ai/AboutMe";
 import { MyAiActivity, useAiActivity } from "../ai/AiActivity";
 import { MyUsage } from "../ai/MyUsage";
 
 /** The page's sections, in order: the menu on the left and the cards share these ids (links like /account#import). */
-const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
+const SECTIONS: (NavSection & { memberOnly?: boolean; keyboardOnly?: boolean })[] = [
   { id: "profile", icon: UserRound, label: () => t("account.nav.profile") },
   { id: "address", icon: AtSign, label: () => t("account.nav.address") },
   { id: "password", icon: Lock, label: () => t("account.nav.password") },
@@ -81,6 +84,7 @@ const SECTIONS: (NavSection & { memberOnly?: boolean })[] = [
   { id: "language", icon: Languages, label: () => t("account.nav.language") },
   { id: "appearance", icon: Palette, label: () => t("account.nav.appearance") },
   { id: "themes", icon: SwatchBook, label: () => t("account.nav.themes") },
+  { id: "shortcuts", icon: Keyboard, label: () => t("account.nav.shortcuts"), keyboardOnly: true },
   { id: "email", icon: Mail, label: () => t("account.nav.emails") },
   // A guest has no space to import into, and no tokens nor connected apps.
   { id: "import", icon: Import, label: () => t("account.nav.import"), memberOnly: true },
@@ -102,13 +106,16 @@ export function AccountPage() {
   const aiActivity = useAiActivity();
   const about = useAboutMe();
   const aiShown = aiActivity.shown || about.shown;
+  const [mobile, touch] = [useIsMobile(), useIsTouch()];
+  const phone = mobile && touch;
+  const setMe = useSetMe();
   const content = useRef<HTMLDivElement>(null);
   const [current, pick] = useCurrentSection(content, SECTIONS[0].id);
   // Links to a section (#import) open the page there.
   useScrollToHash(content, user ? hash : "");
   if (!user) return null;
   const sections = SECTIONS.filter(
-    (s) => !(s.memberOnly && user.role === "guest") && (s.id !== "services" || !!services.data?.length) && (s.id !== "ai" || aiShown),
+    (s) => !(s.memberOnly && user.role === "guest") && !(s.keyboardOnly && phone) && (s.id !== "services" || !!services.data?.length) && (s.id !== "ai" || aiShown),
   );
   return (
     <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-12">
@@ -142,6 +149,11 @@ export function AccountPage() {
           <Section title={t("themes.title")} more={t("themes.helpMore")} id="themes">
             <ColorThemes />
           </Section>
+          {!phone && (
+            <Section title={t("account.nav.shortcuts")} id="shortcuts">
+              <ShortcutSettings user={user} onSaved={setMe} />
+            </Section>
+          )}
           <EmailPrefsSection />
           {/* A guest has no space to import into, and no tokens nor connected apps. */}
           {user.role !== "guest" && (

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shortcutsSchema, type Shortcuts } from "./shortcuts.js";
 import { LOCALES, t, type Locale } from "./i18n/index.js";
 import { propertiesDisplaySchema, type PropertiesDisplay } from "./page-properties.js";
 
@@ -156,6 +157,7 @@ export const updateMeInput = z
     pageProperties: propertiesDisplaySchema.optional(),
     nameNewPages: z.boolean().optional(),
     fullWidthPages: z.boolean().optional(),
+    shortcuts: shortcutsSchema.optional(),
     applyAiChanges: z.boolean().optional(),
   })
   .strict();
@@ -190,6 +192,8 @@ export interface PublicUser {
   nameNewPages: boolean;
   /** The pages, databases and rows they create start full width: off until the person turns it on. */
   fullWidthPages: boolean;
+  /** The keyboard shortcuts of the app that they changed, by what each does; "" for one that was removed (shortcuts.ts). */
+  shortcuts: Shortcuts;
   /** What they ask the assistant to change is changed at once, where nothing speaks against it: off until they turn it on. */
   applyAiChanges: boolean;
   createdAt: string;

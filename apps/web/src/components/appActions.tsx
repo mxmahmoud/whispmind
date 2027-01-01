@@ -36,8 +36,8 @@ import { useSession } from "../lib/session";
 import { setTheme, type ThemeChoice } from "../lib/theme";
 import { getTabs, setTabsEnabled } from "../lib/tabs";
 import { switchServer } from "../lib/whispmindApp";
-import { captureShortcutLabel } from "./QuickCapture";
-import { journalShortcutLabel, useDailyNotes } from "./Journal";
+import { useDailyNotes } from "./Journal";
+import { hotkeyText } from "../lib/hotkeys";
 import { useLocalGraph } from "../lib/localGraph";
 import { startTour } from "../lib/onboarding";
 import { openTemplateGallery, useGallery } from "./TemplateGallery";
@@ -127,7 +127,7 @@ export function useAppActions({
         keywords: () => t("palette.kwCapture"),
         section: "create",
         icon: <Inbox size={16} />,
-        shortcut: captureShortcutLabel(),
+        shortcut: hotkeyText("capture"),
         run: capture,
       },
       {
@@ -136,7 +136,7 @@ export function useAppActions({
         keywords: () => t("journal.keywords"),
         section: "create",
         icon: <CalendarDays size={16} />,
-        shortcut: journalShortcutLabel(),
+        shortcut: hotkeyText("journal"),
         when: () => dailyNotes.enabled,
         run: dailyNote,
       },
