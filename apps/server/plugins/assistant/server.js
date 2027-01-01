@@ -2289,7 +2289,8 @@ export function activate(whispmind) {
         // As the model's, only the address the administrator typed may be on the local network. It is never left for
         // another one: a redirection counts as a refusal.
         const ends = signal ? AbortSignal.any([call.signal, signal]) : call.signal;
-        res = await whispmind.net.request(url, { method: "POST", timeoutMs: VOICE_MS, idleMs: VOICE_MS, ...sent, allowPrivate: true, signal: ends });
+        // Somebody waits for each of these: the connection is kept for the next one.
+        res = await whispmind.net.request(url, { method: "POST", timeoutMs: VOICE_MS, idleMs: VOICE_MS, ...sent, allowPrivate: true, reuse: true, signal: ends });
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         if (why === "timeout") throw failing(typed(502, "provider_slow", text("voiceSlow"), "timeout"), { why: "slow" });
@@ -2725,6 +2726,7 @@ export function activate(whispmind) {
           timeoutMs: firstMs,
           idleMs,
           stream: true,
+          reuse: true,
           signal,
         });
       } catch (e) {

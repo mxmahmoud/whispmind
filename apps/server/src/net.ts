@@ -99,6 +99,11 @@ export interface OutboundOptions {
   idleMs?: number;
   /** Checked on the first address and on each redirection, before connecting: false refuses it (AddressNotAllowedError). */
   acceptUrl?: (url: URL) => boolean;
+  /**
+   * Keeps the connection for the next request to the same place, for a minute: a new one costs several journeys to the service and back,
+   * and somebody may be waiting. For a service that is asked again and again.
+   */
+  reuse?: boolean;
   /** Aborted, it ends the request at any time: it rejects or, with `stream`, the answer being read ends with an error. */
   signal?: AbortSignal;
 }
@@ -119,6 +124,19 @@ export interface OutboundResponse {
   stream?: http.IncomingMessage;
 }
 
+/** How long a connection that is kept waits for the next request (ms), and how many of them for each place. */
+const KEPT = { keepAlive: true, timeout: 60_000, maxFreeSockets: 4 };
+/**
+ * The connections that are kept (see `reuse`). Where one leads was checked when it was made, by the rule of that request: those that may
+ * lead to the local network are kept apart, and a request that may not go there never gets one.
+ */
+const kept = {
+  "http:": { local: new http.Agent(KEPT), outside: new http.Agent(KEPT) },
+  "https:": { local: new https.Agent(KEPT), outside: new https.Agent(KEPT) },
+};
+/** What a request meets on a kept connection that the other side has closed meanwhile. */
+const CLOSED = /^(?:ECONNRESET|EPIPE)$/;
+
 /** `follow`: a redirection this answer gives will be followed, so its body is never read. */
 function requestOnce(url: URL, opts: OutboundOptions, deadline: number, follow: boolean): Promise<OutboundResponse> {
   return new Promise((resolve, reject) => {
@@ -138,16 +156,18 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number, follow: 
         callback(null, list[0]!.address, list[0]!.family);
       });
     };
+    let answered = false;
     const req = transport.request(
       url,
       {
         method: opts.method ?? "GET",
         headers: { ...opts.headers, ...(opts.body === undefined ? {} : { "content-length": String(Buffer.byteLength(opts.body)) }) },
         lookup,
-        agent: false,
+        agent: opts.reuse ? kept[url.protocol as keyof typeof kept][allowPrivate ? "local" : "outside"] : false,
         signal: opts.signal,
       },
       (res) => {
+        answered = true;
         if (opts.stream) {
           clearTimeout(timer);
           res.setTimeout(opts.idleMs ?? 60_000, () => res.destroy(new Error("timeout")));
@@ -187,7 +207,12 @@ function requestOnce(url: URL, opts: OutboundOptions, deadline: number, follow: 
       reject(err);
     };
     const timer = setTimeout(() => fail(new Error("timeout")), Math.max(1, deadline - Date.now()));
-    req.on("error", fail);
+    req.on("error", (err: NodeJS.ErrnoException) => {
+      if (answered || !opts.reuse || !req.reusedSocket || !CLOSED.test(err.code ?? "") || opts.signal?.aborted) return fail(err);
+      // Nobody has read a word of it: it is sent once more, on a new connection.
+      clearTimeout(timer);
+      requestOnce(url, { ...opts, reuse: false }, deadline, follow).then(resolve, reject);
+    });
     req.end(opts.body);
   });
 }
