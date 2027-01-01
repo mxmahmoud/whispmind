@@ -270,13 +270,18 @@ function valuesByIds(properties: DatabaseProperty[], values: Record<string, unkn
 /**
  * What the cells that a request names held before it changed them, in the form that `values` takes and under the names it used: sent back,
  * they go back to that. Those that hold what they held are left out. People, rows and files by id, as a name may be somebody else's too.
+ * A linked row that is in the trash isn't named, and no cell would take it back.
  */
-function previousCells(properties: DatabaseProperty[], named: readonly string[], before: Record<string, unknown>, after: Record<string, unknown>): Record<string, unknown> {
+function previousCells(db: Db, properties: DatabaseProperty[], named: readonly string[], before: Record<string, unknown>, after: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
     named.flatMap((key): [string, unknown][] => {
       const prop = findProperty(properties, key);
       if (!prop || sameCell(before[prop.id], after[prop.id])) return [];
-      const was = before[prop.id] ?? null;
+      let was = before[prop.id] ?? null;
+      if (prop.type === "relation" && Array.isArray(was)) {
+        const there = new Set(listRowPages(db, prop.config.databaseId ?? "", inArray(pages.id, was as string[])).map(({ id }) => id));
+        was = (was as string[]).filter((id) => there.has(id));
+      }
       const options = prop.config.options ?? [];
       const option = (id: string) => {
         const name = options.find((o) => o.id === id)?.name;
@@ -1571,7 +1576,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         return true;
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
-      if (before) previous = previousCells(properties, named, before, cellsNow());
+      if (before) previous = previousCells(db, properties, named, before, cellsNow());
       if (!fromAutomation(req)) noteOrigin(db, req.params.id, req.params.rowId, changeOrigin(req));
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       const ran =

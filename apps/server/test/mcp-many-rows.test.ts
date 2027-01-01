@@ -46,6 +46,23 @@ const fill = async (tool: Tool, databaseId: string, n: number, values: Record<st
   (await tool("add_database_rows", { databaseId, items: Array.from({ length: n }, (_, i) => ({ values: { Nom: `Order ${i + 1}`, ...values } })) })).results.map((r: { rowId: string }) => r.rowId) as string[];
 const rowsOf = async (tool: Tool, databaseId: string) => (await tool("query_database", { databaseId, limit: 200, includeRowRevision: true })).rows as { id: string; title: string; values: Record<string, unknown>; revision: string }[];
 
+describe("what a cell held before", () => {
+  it("leaves out a linked row that is in the trash, so that the rest can go back", async () => {
+    const tool = await agent();
+    const guests = (await tool("create_database", { spaceId: hotel, title: "Guests" })).id as string;
+    const [gone, there] = (await fill(tool, guests, 2, {})) as [string, string];
+    const databaseId = await orders(tool);
+    await tool("create_database_property", { databaseId, name: "Guest", type: "relation", config: { databaseId: guests } });
+    const [one, two] = (await fill(tool, databaseId, 2, { Guest: [gone, there] })) as [string, string];
+    await tool("trash_page", { pageId: gone });
+    const { previous } = await tool("update_database_row", { databaseId, rowId: one, values: { Guest: null } });
+    expect(previous).toEqual({ Guest: [there] });
+    expect(await tool("update_database_row", { databaseId, rowId: one, values: previous, expected: { Guest: null } })).toMatchObject({ ok: true });
+    await tool("trash_page", { pageId: there });
+    expect((await tool("update_database_rows", { databaseId, items: [{ rowId: two, values: { Guest: [] } }] })).results[0].previous).toEqual({ Guest: null });
+  });
+});
+
 describe("the trash", () => {
   it("takes many rows at once, by name, asks for a word above ten, and gives them back", async () => {
     const tool = await agent();
