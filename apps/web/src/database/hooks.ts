@@ -5,7 +5,7 @@ import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewCon
 import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { isPageLeft, onPageLeft } from "../lib/pageLeft";
-import { useLastErrors } from "../lib/queries";
+import { keys, useLastErrors } from "../lib/queries";
 import { showAlert } from "../lib/confirm";
 import { optionIds, startOrderSave, withOption, withOptionEdit, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
 
@@ -74,6 +74,12 @@ function withCells(d: Pick<DatabaseData, "properties">, row: DatabaseRow, values
  * rollups; in its own (`id`), the answer already holds the row, so it is read again only when `others` may have changed.
  */
 export const staleAfterCell = (queryKey: readonly unknown[], id: string, others: boolean) => queryKey[0] === "database" && (queryKey[1] !== id || others);
+
+/** Reads again what shows the cover of a row (or of any), which a column may give: its page, and "Recently visited". */
+function readCoversAgain(qc: QueryClient, rowId?: string) {
+  void qc.invalidateQueries({ queryKey: rowId ? keys.page(rowId) : ["page"] });
+  void qc.invalidateQueries({ queryKey: ["recent"] });
+}
 
 /** What the browser holds rows in: a database, or one row opened as a page. */
 type RowsHeld = Pick<DatabaseData, "properties" | "related" | "people">;
@@ -184,6 +190,8 @@ export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, chang
       const prop = qc.getQueryData<D>(key)?.properties.find((p) => p.id === save.propId);
       // In this database, a relation to itself (sub-items, dependencies) changes the other side, moving a date can move the
       // rows waiting on it, and automations may have changed any row (a payment marked paid adds the next one).
+      // The image of that column is the cover of the row's page.
+      if (prop?.config.cover) readCoversAgain(qc, row.id);
       const others = automationsRan || (prop?.type === "relation" && prop.config.databaseId === id) || prop?.type === "date";
       const cells = cellsUnderWay(qc, id).get(row.id) ?? {};
       // It doesn't replace a newer state of the row: of a later save that was answered first, or read meanwhile. There
@@ -486,7 +494,11 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       if (addOption && option) patch((d) => ({ ...d, properties: withOption(d.properties, propId, option, addOption.id) }));
     },
     // Type changes convert values on the server: reload everything.
-    onSettled: (_, __, change) => (columnsSettled(qc, id, change) ? refreshColumns() : undefined),
+    onSettled: (_, __, change) => {
+      // What gives the rows their covers is among a column's settings.
+      if (change.config || change.type) readCoversAgain(qc);
+      return columnsSettled(qc, id, change) ? refreshColumns() : undefined;
+    },
     onError: (err, { propId, addOption }, context) => {
       // An order that was not saved goes back at once: when the server can't be reached, reading it again fails too.
       const before = context?.orderSave?.failed();

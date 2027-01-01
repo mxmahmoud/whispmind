@@ -68,8 +68,8 @@ import { attachments, databaseProperties, databaseUniqueConstraints, databaseVie
 import { importedViewState } from "./notion/view-diagnostics.js";
 import { HttpError } from "./http.js";
 import { getPageRole, readableChildren } from "./permissions.js";
-import { type PageMeta, rowOf } from "./pages.js";
-import { currentLocale, cutFileName, t, writtenDates } from "@whispmind/shared";
+import { type ColumnCover, leftElsewhere, type PageMeta, rowOf } from "./pages.js";
+import { COVER_IMAGE_TYPES, coverPropertyOf, currentLocale, cutFileName, t, writtenDates } from "@whispmind/shared";
 
 export type PropertyRow = typeof databaseProperties.$inferSelect;
 
@@ -438,6 +438,7 @@ export function loadDatabase(db: Db, page: PageMeta, role: PageRole, canRead: Ca
   const identity = protectedViews
     ? projectIdentityViews(db, properties, views, read, { rows: rawRows, related: {} }) : undefined;
   const rows = restrictedRows ? rawRows.filter(row => read(row.id)) : rawRows;
+  applyColumnCovers(db, properties, rows);
   if (views.some((v) => v.type === "gallery")) addImagePreviews(db, rows);
   const { related, rollupTargets } = enrichRows(db, properties, rows, read, restrictedRows);
   const people = collectPeople(db, properties, rows, rollupTargets);
@@ -519,6 +520,59 @@ export function listRowTemplates(db: DbLike, databaseId: string): RowTemplate[] 
     .where(and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, true), isNull(pages.deletedAt)))
     .orderBy(pages.createdAt)
     .all();
+}
+
+/**
+ * The covers that rows get from the file column that gives them (PropertyConfig.cover), by row: the first image in the cell. Only files
+ * attached to the row itself count: a pushed cell may name any file of the server.
+ */
+function columnCovers(db: DbLike, properties: DatabaseProperty[], rows: readonly { id: string; values: Record<string, unknown> }[]): Map<string, string> {
+  const covers = new Map<string, string>();
+  const column = coverPropertyOf(properties);
+  if (!column) return covers;
+  const files = rows.map((r) => ({ rowId: r.id, ids: ((listOf(r.values[column.id], isFile) as FileValue[] | null) ?? []).map((f) => f.id) })).filter((r) => r.ids.length);
+  const ids = [...new Set(files.flatMap((r) => r.ids))];
+  const imageOf = new Map<string, string>();
+  // Bound SQL parameters independently of the number of references in the rows.
+  for (let offset = 0; offset < ids.length; offset += 500) {
+    const images = db
+      .select({ id: attachments.id, pageId: attachments.pageId })
+      .from(attachments)
+      .where(and(inArray(attachments.id, ids.slice(offset, offset + 500)), inArray(attachments.mimeType, [...COVER_IMAGE_TYPES])))
+      .all();
+    for (const image of images) imageOf.set(image.id, image.pageId);
+  }
+  for (const { rowId, ids } of files) {
+    const first = ids.find((id) => imageOf.get(id) === rowId);
+    if (first) covers.set(rowId, `/api/attachments/${first}`);
+  }
+  return covers;
+}
+
+/** Gives rows, as they are shown, the covers of that column. A row without an image there keeps the cover set by hand. */
+export function applyColumnCovers(db: DbLike, properties: DatabaseProperty[], rows: DatabaseRow[]) {
+  const covers = columnCovers(db, properties, rows);
+  for (const r of rows) r.cover = covers.get(r.id) ?? r.cover;
+}
+
+/** The same for one page; null when its cover is its own: it is no row, or there is no image in the cell. */
+export function rowPageCover(db: DbLike, page: Pick<PageMeta, "id" | "kind" | "parentId">): ColumnCover | null {
+  if (page.kind !== "row" || !page.parentId) return null;
+  const column = coverPropertyOf(listProperties(db, page.parentId));
+  // Of a row left in a database of another space, nothing of that one is said.
+  if (!column || leftElsewhere(db, page.id)) return null;
+  const values = db.select({ props: pages.props }).from(pages).where(eq(pages.id, page.id)).get()?.props ?? {};
+  const cover = columnCovers(db, [column], [{ id: page.id, values }]).get(page.id);
+  return cover ? { cover, property: { id: column.id, name: column.name } } : null;
+}
+
+/** One column at most gives the rows their covers: the others stop when `propertyId` does. */
+export function onlyCoverColumn(db: DbLike, databaseId: string, propertyId: string) {
+  for (const p of listProperties(db, databaseId)) {
+    if (p.id === propertyId || !p.config.cover) continue;
+    const { cover: _cover, ...config } = p.config;
+    db.update(databaseProperties).set({ config }).where(eq(databaseProperties.id, p.id)).run();
+  }
 }
 
 /** Rows without a cover show the first image of their content on gallery cards. */

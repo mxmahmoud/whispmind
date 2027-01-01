@@ -226,6 +226,8 @@ export const propertyConfigSchema = z
     options: z.array(selectOptionSchema).max(OPTIONS_MAX).optional(),
     /** currency: ISO 4217 code */
     currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+    /** file: the first image in a row's cell is the row's cover, before the one set by hand. One column of a database at most. */
+    cover: z.boolean().optional(),
     /** number / currency / percent */
     decimals: z.number().int().min(0).max(8).optional(),
     /** date */
@@ -289,6 +291,9 @@ export interface DatabaseProperty {
   /** Names the column had before, the last first: only with GET /api/databases/:id, and only when there are any. */
   formerNames?: string[];
 }
+
+/** The file column that gives the rows their covers (see PropertyConfig.cover): the first one, as a sync may bring two. */
+export const coverPropertyOf = (properties: DatabaseProperty[]): DatabaseProperty | null => properties.find((p) => p.type === "file" && p.config.cover === true) ?? null;
 
 export interface DateValue {
   start: string;

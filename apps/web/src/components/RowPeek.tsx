@@ -228,7 +228,7 @@ function PeekContent({ page }: { page: PageDetail }) {
   return (
     <>
       {page.cover && (
-        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} editable={canEdit} onChange={save} />
+        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} fromProperty={page.coverProperty?.name} editable={canEdit} onChange={save} />
       )}
       <div className="px-6 pb-24 pt-6 sm:px-12" style={{ fontFamily }} data-page-font={page.font ?? "default"}>
         <div className="flex flex-wrap items-end gap-1">

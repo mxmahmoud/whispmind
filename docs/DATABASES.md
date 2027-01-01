@@ -97,6 +97,10 @@ A click on a column's header opens its menu. Beside its name and settings:
   the menu; it is at the top of the menu, and beside the name on a row's page too. The AI assistant is given it with the
   column's name. It is a note among those who work with the database: public pages leave it out. It stays when the column
   gets another type.
+- **Use as cover**, in a column of files: the first image in the cell of each row is the cover of that row, on its page,
+  on gallery cards, in "Recently visited" and on public pages. It changes with the cell. A row without an image there
+  shows the cover set by hand, which is never overwritten and comes back when you untick the box. One column of a
+  database can do that. A gallery that shows another column of files on its cards goes on showing that one.
 - **Wrap long text**: long values go on over several lines instead of being cut at the column's edge. Each view has its
   own choice, and a phone, where a table shows as cards, follows it. It is offered for columns that can hold a long
   value, and the names of the options in a multi-select column wrap too; the title always wraps.
@@ -122,7 +126,8 @@ On a phone, and in the views without a header, the same settings are under *Prop
 
 An app of version 6.2.5 or earlier on a computer shows all of this, but can't change the settings of a column with a
 description, nor the columns of a view in which somebody made one narrower than 60 pixels, and it forgets which columns
-wrap. Update it too.
+wrap. One of version 6.7.1 or earlier shows the covers set by hand, and can't change the settings of the column that gives
+the covers. Update it too.
 
 ## Routines, and the tools on a phone
 
@@ -260,7 +265,7 @@ A row opened as a page lists its properties above its content. To keep pages cle
   "N properties" line, or hides them. The guided tour offers the same choice.
 - **For one page, for everyone**: its ⋯ menu › *Properties* overrides each reader's choice (or goes back to it).
 - A row's public page follows the page's choice. A property set to *Always hide* is not published there, nor is its
-  value, and a page that hides its properties publishes none of them. This only covers the row's own page: when the
+  value, nor the cover it gives, and a page that hides its properties publishes none of them. This only covers the row's own page: when the
   database itself is published (by its own link, or by the link of a page above it that includes its subpages), its
   rows are published with all their values, hidden properties included, whatever its views show. To keep a value
   private, keep it out of published databases.

@@ -113,6 +113,8 @@ import {
   validateValues,
   unknownColumn,
   canReadAs,
+  applyColumnCovers,
+  onlyCoverColumn,
   databaseVersion,
   validateIdentityConfig,
   listViews,
@@ -467,6 +469,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, databaseId);
     // Read on its own: listRowPages leaves out row templates, which are edited like rows.
     const row = toRow(db.select().from(pages).where(eq(pages.id, rowId)).get()!, properties);
+    applyColumnCovers(db, properties, [row]);
     const { related, rollupTargets } = enrichRows(db, properties, [row], canReadAs(db, userId));
     // Names of the people in its cells: someone just added would otherwise show without a name until a reload.
     return { row, related, people: collectPeople(db, properties, [row], rollupTargets) };
@@ -779,6 +782,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (measures) return { total: rows.length, ...totals };
     const start = cursorStart(input.cursor, rows);
     const slice = rows.slice(start, start + input.limit);
+    applyColumnCovers(db, properties, slice);
     const next = start + input.limit < rows.length ? encodeCursor(slice[slice.length - 1]!.id, start + input.limit) : null;
     const responseRows = input.includeRowRevision || input.includeFileProperties ? slice.map(row => {
       const visible = atLeast(getPageRole(db, user.id, row.id), "viewer");
@@ -826,6 +830,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     } else {
       delete config.plugin;
     }
+    if (input.type !== "file" || !config.cover) delete config.cover;
     settleDefault(db, req.params.id, { name: input.name, type: input.type }, config);
     if (input.type === "rollup") checkRollupConfig(db, listProperties(db, req.params.id), config);
     if (input.type === "formula" && config.expression?.trim()) checkFormula(listProperties(db, req.params.id), null, config.expression);
@@ -847,6 +852,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           position: nextPos(req.params.id),
         })
         .run();
+      if (config.cover) onlyCoverColumn(tx, req.params.id, id);
       if (twin) {
         tx.insert(databaseProperties)
           .values({
@@ -918,6 +924,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.config && input.config.description === undefined && prop.config.description) input.config = { ...input.config, description: prop.config.description };
     // So is a plugin column's type.
     if (input.config && prop.type === "plugin") input.config = { ...input.config, plugin: prop.config.plugin };
+    // Only a column of files gives covers.
+    if (input.config && ((input.type ?? prop.type) !== "file" || !input.config.cover)) delete input.config.cover;
     if (input.config && prop.type === "rollup") checkRollupConfig(db, properties, input.config, prop);
     if (input.config?.expression?.trim() && prop.type === "formula" && input.config.expression !== prop.config.expression) {
       checkFormula(properties, prop.id, input.config.expression);
@@ -1017,6 +1025,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const description = input.description ?? input.config?.description;
       if (description !== undefined) set.config = withDescription(set.config ?? prop.config, description);
       if (Object.keys(set).length) tx.update(databaseProperties).set(set).where(eq(databaseProperties.id, prop.id)).run();
+      if (set.config?.cover) onlyCoverColumn(tx, req.params.id, prop.id);
       if (input.dryRun) {
         const cells = new Map(listRowPages(tx, req.params.id).map((r) => [r.id, r.props?.[prop.id]]));
         for (const r of rows) {
@@ -1057,7 +1066,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (!prop.config.databaseId) throw notFound();
       requireDatabase(db, user.id, prop.config.databaseId, relationTargetRole(false));
     }
-    const { twinPropertyId: _twin, role: _role, shiftDependents: _shift, ...own } = prop.config;
+    const { twinPropertyId: _twin, role: _role, shiftDependents: _shift, cover: _cover, ...own } = prop.config;
     // Steps that notify people are set up by members in the app: a copy is no way around that.
     const settings: PropertyConfig = keepsNotifySteps(db, user.id) ? own : withoutNotifySteps(own);
     const config = prop.type === "relation" ? { ...settings, twinPropertyId: null } : settings;
@@ -1528,6 +1537,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, req.params.id);
     const row = db.select().from(pages).where(eq(pages.id, req.params.rowId)).get()!;
     const data = toRow(row, properties);
+    applyColumnCovers(db, properties, [data]);
     const { related, rollupTargets } = enrichRows(db, properties, [data], canReadAs(db, user.id));
     // Whether the reader may change the columns too (an editor of the database, which is not locked): the role above
     // may come from a share of the row alone.

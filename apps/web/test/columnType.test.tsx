@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t, type DatabaseData, type DatabaseProperty } from "@whispmind/shared";
 
-// The question before a column takes another type: with how many of its values would be erased, which the server finds by trying.
+// The question before a column takes another type: with how many of its values would be erased, which the server finds by trying. And what
+// only the menu of some types has.
 
 vi.hoisted(() => {
   // The shared UI components read the page as they load.
@@ -49,6 +50,31 @@ async function choose() {
   await does(() => propsOf(select).onChange({ target: { value: "date" } }));
   await settled();
 }
+
+describe("the menu of a column of files", () => {
+  const PHOTO = { id: "photo", name: "Photo", type: "file", config: { description: "The view" }, position: 1 } as DatabaseProperty;
+  const menu = (prop: DatabaseProperty, onChangeConfig = vi.fn()) => <PropertyMenu prop={prop} properties={[prop]} databaseId="db1" data={DATA} onRename={nothing} onChangeType={nothing} onChangeConfig={onChangeConfig} onChangeOption={nothing} onDeleteOption={nothing} onDelete={nothing} />;
+  const box = () => all("[data-use-as-cover]")[0];
+
+  it("has a tick that makes them the covers of the rows, and takes it back", async () => {
+    const saved = vi.fn();
+    await draw(menu(PHOTO, saved));
+    expect(propsOf(box()).checked).toBe(false);
+    await does(() => propsOf(box()).onChange({ target: { checked: true } }));
+    expect(saved).toHaveBeenLastCalledWith({ description: "The view", cover: true });
+    await teardown();
+    setup();
+    await draw(menu({ ...PHOTO, config: { cover: true } }, saved));
+    expect(propsOf(box()).checked).toBe(true);
+    await does(() => propsOf(box()).onChange({ target: { checked: false } }));
+    expect(JSON.stringify(saved.mock.lastCall)).toBe("[{}]");
+  });
+
+  it("is the only one that has it", async () => {
+    await draw(menu(WHEN));
+    expect(box()).toBeUndefined();
+  });
+});
 
 describe("another type for a column", () => {
   const named = { name: "When", type: t("type.date") };

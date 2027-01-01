@@ -102,6 +102,17 @@ describe("a row at the side", () => {
     expect(button(t("cover.add"))).toBeUndefined();
   });
 
+  it("says from which column its cover is, which is changed there and only moved here", async () => {
+    Object.assign(row, { cover: "/api/attachments/f1", coverProperty: { id: "photo", name: "Photo" } });
+    await openRow();
+    const panel = find("[data-row-peek]")!;
+    expect(panel.querySelector("[data-cover-from]")!.textContent).toBe(t("cover.fromProperty", { name: "Photo" }));
+    expect([button(t("cover.change")), button(t("cover.add"))]).toEqual([undefined, undefined]);
+    await choose(t("cover.reposition"));
+    await choose(t("cover.savePosition"));
+    expect(sent).toEqual([{ coverPosition: 50 }]);
+  });
+
   it.each([
     ["who may only read it", () => void (server.role = "viewer")],
     ["while it is locked", () => void (server.locked = true)],

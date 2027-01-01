@@ -32,6 +32,7 @@ import {
   type CellValue,
   type ColumnDefault,
 } from "@whispmind/shared";
+import { CheckSetting } from "../components/HelpSign";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
 import { CURRENCIES, typeLabel } from "./format";
 import { columnProblem, dbKey, readDatabaseSnapshot, useDatabase } from "./hooks";
@@ -275,6 +276,7 @@ export function PropertyMenu({
           {t("property.includeTime")}
         </label>
       )}
+      {prop.type === "file" && <CheckSetting plain className="px-1" label={t("property.useAsCover")} checked={!!prop.config.cover} onChange={(e) => onChangeConfig({ ...prop.config, cover: e.target.checked || undefined })} data-use-as-cover />}
       {hasOptions(prop.type) && <OptionsEditor databaseId={databaseId} prop={prop} onChange={onChangeOption} onDelete={onDeleteOption} onReorder={onReorderOptions} onAdd={onAddOption} />}
       {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
       {/* Guests can't set up steps that tell people. */}

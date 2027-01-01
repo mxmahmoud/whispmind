@@ -384,7 +384,7 @@ function PageView({ page }: { page: PageDetail }) {
       </header>
 
       {page.cover && (
-        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} editable={canEdit} onChange={save} />
+        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} fromProperty={page.coverProperty?.name} editable={canEdit} onChange={save} />
       )}
       <div
         className={pageBox(page)}
