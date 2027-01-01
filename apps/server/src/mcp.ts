@@ -20,6 +20,7 @@ import { AUTOMATION_BRIEFS, type Brief, describeFormat, FORMAT_KINDS, PROPERTY_B
 import { listPart, PAGES_AT_ONCE, partArguments, type Part, type PartAsked, partOf, READ_AT_ONCE, treeBelow } from "./mcp-parts.js";
 import { headingsOf, sectionOf } from "./routes/page-sections.js";
 import { missingGroups } from "./mcp-groups.js";
+import { answers } from "./mcp-outputs.js";
 import { linkedCreate, linkedAdd, linkedUpdate } from "./linked-view-contract.js";
 import { chartDisplayConfig, widgetCreate, widgetUpdate } from "./dashboard-widget-contract.js";
 import { blockDelete } from "./block-delete-contract.js";
@@ -215,6 +216,8 @@ export function apiCaller(app: FastifyInstance, headers: Record<string, string>)
 
 const text = (value: string): CallToolResult => ({ content: [{ type: "text", text: value }] });
 const json = (value: unknown): CallToolResult => text(JSON.stringify(value));
+/** An answer that programs get as an object, too (mcp-outputs.ts): `named` where the text is a bare list, as it has always been. */
+const answer = (value: object, named: object = value): CallToolResult => ({ ...json(value), structuredContent: named as Record<string, unknown> });
 
 /** Cell values keyed by column name, with option, people and row names instead of ids. */
 function readable(properties: DatabaseProperty[], values: Record<string, CellValue>, people: Record<string, string>, related: Record<string, RelatedRow>, fileProperties?: FilePropertyReadback, rollupTargets: Record<string, DatabaseProperty | null> = {}) {
@@ -782,6 +785,8 @@ interface ServerFacts {
   icon?: { src: string; mimeType?: string; sizes?: string[] };
   /** For a client that speaks version 2026-07-28 of the protocol; the older ones are answered as they always were. */
   modern?: boolean;
+  /** For a client that knows answers as objects: those of a version before 2025-06-18 don't. */
+  structured?: boolean;
 }
 
 /** How long a client may keep the list of tools and what the server says of itself: an administrator may turn image imports on or off. */
@@ -865,7 +870,7 @@ function buildServer(
   scope: TokenScope,
   transfer: ReturnType<typeof attachmentTransfer>,
   shouldStop: () => boolean,
-  { appUrl, imageImports, icon, modern = false }: ServerFacts,
+  { appUrl, imageImports, icon, modern = false, structured = false }: ServerFacts,
   collect?: (name: string, tool: CollectedTool) => void,
 ): McpServer {
   const server = new McpServer(
@@ -911,9 +916,11 @@ function buildServer(
     const inputSchema = only(z.object(config.inputSchema));
     collect?.(name, { schema: inputSchema, run: (args) => run(args as z.infer<z.ZodObject<A>>) });
     offered.add(name);
-    server.registerTool(name, { ...config, inputSchema: announced(inputSchema, modern, briefs), ...(EVERYDAY.has(name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}) }, async (args, { mcpReq }) => {
+    const outputSchema = structured ? answers(name) : undefined;
+    server.registerTool(name, { ...config, inputSchema: announced(inputSchema, modern, briefs), ...(outputSchema ? { outputSchema } : {}), ...(EVERYDAY.has(name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}) }, async (args, { mcpReq }) => {
       try {
-        return await run(args as z.infer<z.ZodObject<A>>, mcpReq.signal);
+        const { structuredContent, ...plain } = await run(args as z.infer<z.ZodObject<A>>, mcpReq.signal);
+        return outputSchema ? { ...plain, structuredContent } : plain;
       } catch (err) {
         if (err instanceof ApiError) {
           // Settings of the right form that don't fit what they are for.
@@ -940,7 +947,7 @@ function buildServer(
         authorId: z.string().optional().describe("Only pages created (files: added) by this person: a user id, an exact name or me."),
         editedSince: editedSince.optional().describe('Only pages changed since a number of days ("7d") or a date ("2026-01-31").'),
         limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
-        offset: z.number().int().min(0).max(1000).optional().describe("Passes over so many results, to go on."),
+        offset: z.number().int().min(0).max(1000).optional().describe("nextOffset of the last answer."),
         space_id: olderName("spaceId"),
         database_id: olderName("databaseId"),
         author_id: olderName("authorId"),
@@ -960,7 +967,12 @@ function buildServer(
       for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
       const { results } = await call<{ results: SearchResult[] }>("GET", `/search?${params}`);
       if (!results.length && !offset) await inReach(filters.workspaceId, filters.databaseId);
-      return json(results.map(({ workspaceId, snippet, ...found }) => ({ ...found, spaceId: workspaceId, snippet: snippet.replace(/[\u0001\u0002]/g, "**"), url: urlOf(found.id) })));
+      const next = (offset ?? 0) + results.length;
+      return answer({
+        results: results.map(({ workspaceId, snippet, ...found }) => ({ ...found, spaceId: workspaceId, snippet: snippet.replace(/[\u0001\u0002]/g, "**"), url: urlOf(found.id) })),
+        // As many as were asked for: there may be more.
+        ...(results.length === (limit ?? 20) && next <= 1000 ? { nextOffset: next } : {}),
+      });
     },
   );
 
@@ -1011,7 +1023,10 @@ function buildServer(
       inputSchema: { includeMembers: z.boolean().optional().describe(`Also who is in each space, by id and name (at most ${MEMBERS_LISTED}; memberCount counts them all): for a person column or an author filter.`) },
       annotations: read,
     },
-    async ({ includeMembers }) => json(await spaces(includeMembers)),
+    async ({ includeMembers }) => {
+      const there = await spaces(includeMembers);
+      return answer(there, { spaces: there });
+    },
   );
 
   tool(
@@ -1042,11 +1057,78 @@ function buildServer(
         `/workspaces/${encodeURIComponent(spaceId)}/pages?dates=true`,
       );
       const shown = (p: (typeof pages)[number]) => ({ id: p.id, parentId: p.parentId, kind: p.kind, title: p.title, ...(p.icon ? { icon: p.icon } : {}), ...flags(p) });
-      if (!asked && pages.length <= PAGES_AT_ONCE.whole) return json(pages.map(shown));
+      if (!asked && pages.length <= PAGES_AT_ONCE.whole) {
+        const all = pages.map(shown);
+        return answer(all, { pages: all });
+      }
       const { entries, ...place } = listPart(treeBelow(pages, parentId ?? null, depth), offset, limit ?? PAGES_AT_ONCE.usual);
-      return json({ ...place, pages: entries.map(({ page, below }) => ({ ...shown(page), updatedAt: page.updatedAt, ...(below ? { below } : {}) })) });
+      return answer({ ...place, pages: entries.map(({ page, below }) => ({ ...shown(page), updatedAt: page.updatedAt, ...(below ? { below } : {}) })) });
     },
   );
+
+  /** What agents are given of a page, by every way there is: what is known of it, and its content. A database has none. */
+  const readPage = async ({
+    pageId,
+    format,
+    include,
+    includeFileProperties: files,
+    includeRowRevision: revision,
+    ...asked
+  }: { pageId: string; format?: "markdown" | "json"; include?: "backlinks"[]; includeFileProperties?: boolean; includeRowRevision?: boolean } & PartAsked): Promise<{ head: Record<string, unknown>; text: string } | { database: string; title: string }> => {
+    const asJson = format === "json";
+    if (asJson && (asked.offset !== undefined || asked.maxChars !== undefined)) throw new ApiError("offset and maxChars count characters of Markdown. With format json, take one heading, or the whole page.");
+    const pid = encodeURIComponent(pageId);
+    const { page } = await call<{
+      page: PageFlags & PagePlace & { id: string; kind: string; title: string; backlinks: Backlink[]; openComments: number; breadcrumb: { title: string }[]; updatedAt: string; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
+    }>("GET", `/pages/${pid}?backlinks=true&comments=true`);
+    if (page.kind === "database") return { database: page.id, title: page.title };
+    const part = (query: string) => call<{ markdown: string; content: ProseMirrorNode; from?: number; revision?: string; headings?: PageHeading[] }>("GET", `/pages/${pid}/content${query}`);
+    const content = await part(asked.outline ? "?headings=true" : asked.heading !== undefined ? `?section=${encodeURIComponent(asked.heading)}` : "");
+    const given = asJson && !asked.outline
+      ? { text: JSON.stringify(content.content), whole: asked.heading === undefined, first: true, about: asked.heading === undefined ? {} : { heading: asked.heading } }
+      : await partOf(content.markdown, asked, async () => content.headings ?? (await part("?headings=true")).headings!);
+    if (!given) throw new ApiError(`There is nothing at offset ${asked.offset}: the Markdown has ${content.markdown.length} characters.`);
+    const { attachments: pageFiles } = given.first ? await call<{ attachments: unknown[] }>("GET", `/pages/${pid}/attachments`) : { attachments: [] };
+    const hidden = await hiddenIn(call, pageId, asJson || !given.first ? [] : hiddenBlocks(content.content).map(({ type, path: [at, ...path] }) => ({ type, path: [at! + (content.from ?? 0), ...path] })));
+    const schedule = given.first && page.template ? (await call<{ recurrence: Recurrence | null }>("GET", `/pages/${pid}/recurrence`)).recurrence : null;
+    const head: Record<string, unknown> = {
+      id: page.id,
+      title: page.title,
+      kind: page.kind,
+      path: page.breadcrumb.map((b) => b.title).join(" / "),
+      ...place(page),
+      url: urlOf(page.id),
+      linkedFrom: page.backlinks.length,
+      openComments: page.openComments,
+      ...(include?.includes("backlinks") ? { backlinks: page.backlinks.slice(0, BACKLINKS_LISTED).map(({ id, title, kind, excerpt }) => ({ id, title, kind, excerpt })) } : {}),
+      updatedAt: page.updatedAt,
+      ...(given.whole ? { contentRevision: contentRevision(content.content) } : { part: partNote(given, asked, scope.readOnly) }),
+      ...given.about,
+      // Under a heading that was read to its end.
+      ...(content.revision && given.first && !given.about.nextOffset ? { sectionRevision: content.revision } : {}),
+      // A row's own choice of how its properties are listed; null follows each reader's.
+      ...(page.kind === "row" ? { propertiesDisplay: page.propertiesDisplay ?? null } : {}),
+      ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
+      ...(page.font ? { font: page.font } : {}),
+      ...flags(page),
+      ...(schedule ? { schedule: scheduleAnswer(schedule) } : {}),
+      ...(pageFiles.length ? { attachments: pageFiles } : {}),
+      ...(hidden.length ? { hiddenBlocks: hidden } : {}),
+    };
+    if (page.kind === "row" && page.parentId) {
+      head.databaseId = page.parentId;
+      // Row templates are not database members; preserve their historical page-only projection.
+      if (!page.template) {
+        const query = [files ? "includeFileProperties=true" : "", revision ? "includeRowRevision=true" : ""].filter(Boolean).join("&");
+        const db = await call<ExactRowAnswer>("GET", `/databases/${encodeURIComponent(page.parentId)}/rows/${pid}${query ? "?" + query : ""}`);
+        head.values = readable(db.properties, db.row.values, db.people, db.related, files ? db.fileProperties ?? {} : undefined, db.rollupTargets);
+        if (files) head.fileProperties = db.fileProperties ?? {};
+        if (revision && db.revision) head.revision = db.revision;
+      }
+    }
+    return { head, text: given.text };
+  };
+  const isDatabase = ({ title, database }: { title: string; database: string }) => `"${title}" is a database: use get_database and query_database with id ${database}.`;
 
   tool(
     "read_page",
@@ -1065,59 +1147,9 @@ function buildServer(
       },
       annotations: read,
     },
-    async ({ pageId, format, include, includeFileProperties: files, includeRowRevision: revision, ...asked }) => {
-      const asJson = format === "json";
-      if (asJson && (asked.offset !== undefined || asked.maxChars !== undefined)) throw new ApiError("offset and maxChars count characters of Markdown. With format json, take one heading, or the whole page.");
-      const pid = encodeURIComponent(pageId);
-      const { page } = await call<{
-        page: PageFlags & PagePlace & { id: string; kind: string; title: string; backlinks: Backlink[]; openComments: number; breadcrumb: { title: string }[]; updatedAt: string; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
-      }>("GET", `/pages/${pid}?backlinks=true&comments=true`);
-      if (page.kind === "database") return text(`"${page.title}" is a database: use get_database and query_database with id ${page.id}.`);
-      const part = (query: string) => call<{ markdown: string; content: ProseMirrorNode; from?: number; revision?: string; headings?: PageHeading[] }>("GET", `/pages/${pid}/content${query}`);
-      const content = await part(asked.outline ? "?headings=true" : asked.heading !== undefined ? `?section=${encodeURIComponent(asked.heading)}` : "");
-      const given = asJson && !asked.outline
-        ? { text: JSON.stringify(content.content), whole: asked.heading === undefined, first: true, about: asked.heading === undefined ? {} : { heading: asked.heading } }
-        : await partOf(content.markdown, asked, async () => content.headings ?? (await part("?headings=true")).headings!);
-      if (!given) throw new ApiError(`There is nothing at offset ${asked.offset}: the Markdown has ${content.markdown.length} characters.`);
-      const { attachments: pageFiles } = given.first ? await call<{ attachments: unknown[] }>("GET", `/pages/${pid}/attachments`) : { attachments: [] };
-      const hidden = await hiddenIn(call, pageId, asJson || !given.first ? [] : hiddenBlocks(content.content).map(({ type, path: [at, ...path] }) => ({ type, path: [at! + (content.from ?? 0), ...path] })));
-      const schedule = given.first && page.template ? (await call<{ recurrence: Recurrence | null }>("GET", `/pages/${pid}/recurrence`)).recurrence : null;
-      const head: Record<string, unknown> = {
-        id: page.id,
-        title: page.title,
-        kind: page.kind,
-        path: page.breadcrumb.map((b) => b.title).join(" / "),
-        ...place(page),
-        url: urlOf(page.id),
-        linkedFrom: page.backlinks.length,
-        openComments: page.openComments,
-        ...(include?.includes("backlinks") ? { backlinks: page.backlinks.slice(0, BACKLINKS_LISTED).map(({ id, title, kind, excerpt }) => ({ id, title, kind, excerpt })) } : {}),
-        updatedAt: page.updatedAt,
-        ...(given.whole ? { contentRevision: contentRevision(content.content) } : { part: partNote(given, asked, scope.readOnly) }),
-        ...given.about,
-        // Under a heading that was read to its end.
-        ...(content.revision && given.first && !given.about.nextOffset ? { sectionRevision: content.revision } : {}),
-        // A row's own choice of how its properties are listed; null follows each reader's.
-        ...(page.kind === "row" ? { propertiesDisplay: page.propertiesDisplay ?? null } : {}),
-        ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
-        ...(page.font ? { font: page.font } : {}),
-        ...flags(page),
-        ...(schedule ? { schedule: scheduleAnswer(schedule) } : {}),
-        ...(pageFiles.length ? { attachments: pageFiles } : {}),
-        ...(hidden.length ? { hiddenBlocks: hidden } : {}),
-      };
-      if (page.kind === "row" && page.parentId) {
-        head.databaseId = page.parentId;
-        // Row templates are not database members; preserve their historical page-only projection.
-        if (!page.template) {
-          const query = [files ? "includeFileProperties=true" : "", revision ? "includeRowRevision=true" : ""].filter(Boolean).join("&");
-          const db = await call<ExactRowAnswer>("GET", `/databases/${encodeURIComponent(page.parentId)}/rows/${pid}${query ? "?" + query : ""}`);
-          head.values = readable(db.properties, db.row.values, db.people, db.related, files ? db.fileProperties ?? {} : undefined, db.rollupTargets);
-          if (files) head.fileProperties = db.fileProperties ?? {};
-          if (revision && db.revision) head.revision = db.revision;
-        }
-      }
-      return text(`${JSON.stringify(head)}\n\n${given.text}`);
+    async (asked) => {
+      const page = await readPage(asked);
+      return text("database" in page ? isDatabase(page) : `${JSON.stringify(page.head)}\n\n${page.text}`);
     },
   );
 
@@ -1141,7 +1173,7 @@ function buildServer(
     async ({ databaseId }) => {
       const { database } = await call<DatabaseAnswer>("GET", `/databases/${encodeURIComponent(databaseId)}`);
       const { page } = await call<{ page: PageFlags & PagePlace & { description: string } }>("GET", `/pages/${encodeURIComponent(databaseId)}`);
-      return json({
+      return answer({
         id: database.id,
         title: database.title,
         ...place(page),
@@ -1206,7 +1238,7 @@ function buildServer(
         ...(includeRowRevision ? { includeRowRevision: true } : {}),
         ...(includeFileProperties ? { includeFileProperties: true } : {}),
       });
-      return json({
+      return answer({
         total: res.total,
         nextCursor: res.nextCursor,
         rows: res.rows.map((r) => ({ id: r.id, title: r.title, ...(r.icon ? { icon: r.icon } : {}), values: readable(res.properties, r.values, res.people, res.related, includeFileProperties ? r.fileProperties ?? {} : undefined, res.rollupTargets), updatedAt: r.updatedAt, ...(includeRowRevision && r.revision ? { revision: r.revision } : {}), ...(includeFileProperties ? { fileProperties: r.fileProperties ?? {} } : {}) })),
@@ -1236,7 +1268,7 @@ function buildServer(
     },
     async ({ databaseId, groupBy, measures, filters, filterMode, viewId, search }) => {
       if (!groupBy && !measures) throw new ApiError("Give `groupBy`, `measures` or both.");
-      return json(await call("POST", `/databases/${encodeURIComponent(databaseId)}/query`, {
+      return answer(await call<object>("POST", `/databases/${encodeURIComponent(databaseId)}/query`, {
         ...(groupBy ? { groupBy } : {}),
         ...(measures ? { measures } : {}),
         ...(filters ? { filters: filters.map((f) => ({ propertyId: f.column, operator: f.operator, value: f.value ?? null })) } : {}),
@@ -2060,7 +2092,7 @@ function buildServer(
         ...(fullWidth !== undefined ? { fullWidth } : {}),
         ...sentContent(content),
       });
-      return json({ id: page.id, created: true, url: urlOf(page.id), ...noted(content) });
+      return answer({ id: page.id, created: true, url: urlOf(page.id), ...noted(content) });
     },
   );
 
@@ -2790,7 +2822,7 @@ function buildServer(
         ...(today ? { today } : {}),
         ...sentContent(content),
       });
-      return json({ id: row.id, created: true, url: urlOf(row.id), ...(templateLeftOut ? { templateLeftOut } : {}), ...noted(content) });
+      return answer({ id: row.id, created: true, url: urlOf(row.id), ...(templateLeftOut ? { templateLeftOut } : {}), ...noted(content) });
     },
   );
 
@@ -2807,7 +2839,7 @@ function buildServer(
         values,
         ...(expected ? { expected: Object.fromEntries(Object.entries(expected).map(([column, value]) => [column, { value }])) } : {}),
       });
-      return json({ ok: true, ...(previous ? { previous } : {}) });
+      return answer({ ok: true, ...(previous ? { previous } : {}) });
     },
   );
 
@@ -2970,7 +3002,7 @@ function buildServer(
     }
     const summary: Record<string, number> = {};
     for (const result of results) summary[result.status] = (summary[result.status] ?? 0) + 1;
-    return json({ databaseId: args.databaseId, results, summary });
+    return answer({ databaseId: args.databaseId, results, summary });
   }
 
   tool("issue_bulk_operation_ids", {
@@ -3069,7 +3101,7 @@ function buildServer(
     }
     const summary: Record<string, number> = {};
     for (const result of results) summary[result.status] = (summary[result.status] ?? 0) + 1;
-    return json({ databaseId: args.databaseId, constraintId: args.constraintId, results, summary });
+    return answer({ databaseId: args.databaseId, constraintId: args.constraintId, results, summary });
   });
 
   return server;
@@ -3201,6 +3233,7 @@ export const mcpRoutes: FastifyPluginAsync<{ limiter: RateLimiter }> = async (ap
       imageImports: getInstanceSettings(app.db).imageImports,
       icon: serverIcon(),
       modern,
+      structured: modern || (header("mcp-protocol-version") ?? "") >= "2025-06-18",
     });
     // The package's handlers get the body as it was read, beside this request, which has only its headers: writing it out once more
     // would take its size in memory again.
