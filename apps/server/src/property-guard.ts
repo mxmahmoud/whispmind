@@ -4,7 +4,7 @@ import { databaseProperties, pages, propertySnapshots } from "./db/schema.js";
 import type { Db } from "./db/index.js";
 import { HttpError } from "./http.js";
 import { getChain, getPageRole, isTrashed } from "./permissions.js";
-import { listRowPages } from "./databases.js";
+import { listRowPages, listTrashedRowPages } from "./databases.js";
 
 /** A property whose calculation reads the one being removed. */
 export interface PropertyDependent {
@@ -94,10 +94,10 @@ export function propertyDependents(db: Db, databaseId: string, prop: DatabasePro
 /** Whether a cell with this in it holds anything. */
 export const isHeld = (v: unknown): boolean => v !== null && v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length);
 
-/** Rows holding a value for `prop` (restricted to `optionIds` when given), or named in `also`. */
-export function rowsWithValues(db: Db, databaseId: string, prop: DatabaseProperty, optionIds?: Set<string>, also?: ReadonlySet<string>): number {
+/** How many of these rows hold a value for `prop` (restricted to `optionIds` when given), or are named in `also`. */
+function rowsWithValues(rows: readonly { id: string; props: unknown }[], prop: DatabaseProperty, optionIds?: Set<string>, also?: ReadonlySet<string>): number {
   let count = 0;
-  for (const row of listRowPages(db, databaseId)) {
+  for (const row of rows) {
     if (also?.has(row.id)) {
       count++;
       continue;
@@ -118,8 +118,11 @@ export function assertRemovable(db: Db, userId: string, databaseId: string, prop
   // What a conversion cleared can be put back while the column is there: it is lost with the column, like the values of now.
   const before = removedOptions ? undefined : new Set(db.select({ cells: propertySnapshots.cells }).from(propertySnapshots).where(eq(propertySnapshots.propertyId, prop.id)).all().flatMap(({ cells }) => Object.keys(cells)));
   // Removing options no row uses changes no calculated result.
-  const count = rowsWithValues(db, databaseId, prop, removedOptions, before);
-  if (!removedOptions || count) {
+  const used = rowsWithValues(listRowPages(db, databaseId), prop, removedOptions, before);
+  // A row in the trash can come back, and would be without its value then: put there first, it would be lost without a word.
+  const trashed = rowsWithValues(listTrashedRowPages(db, databaseId), prop, removedOptions, before);
+  const count = used + trashed;
+  if (!removedOptions || used) {
     const dependents = propertyDependents(db, databaseId, prop);
     if (dependents.length) {
       const visible = dependents.filter((d) => atLeast(getPageRole(db, userId, d.databaseId), "viewer"));
@@ -130,7 +133,7 @@ export function assertRemovable(db: Db, userId: string, databaseId: string, prop
     }
   }
   if (count && !guard.confirm) {
-    throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} values that would be erased${before?.size ? ", counting those that its conversion cleared and that can still be put back" : ""}. Repeat with confirm: true to remove them.`, { rows: count });
+    throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} values that would be erased${before?.size ? ", counting those that its conversion cleared and that can still be put back" : ""}${trashed ? ", counting those in the trash" : ""}. Repeat with confirm: true to remove them.`, { rows: count });
   }
 }
 
@@ -148,7 +151,8 @@ export function assertConfirmed(guard: RemovalGuard | null, about: Record<string
  */
 export function assertStructureRemovable(db: Db, userId: string, databaseId: string, pair: DatabaseProperty[], guard: RemovalGuard) {
   for (const prop of pair) assertRemovable(db, userId, databaseId, prop, { confirm: true });
-  const count = listRowPages(db, databaseId).filter((row) => pair.some((prop) => isHeld((row.props as Record<string, unknown> | null)?.[prop.id]))).length;
+  // Those in the trash too, as for a column.
+  const count = [...listRowPages(db, databaseId), ...listTrashedRowPages(db, databaseId)].filter((row) => pair.some((prop) => isHeld((row.props as Record<string, unknown> | null)?.[prop.id]))).length;
   if (count && !guard.confirm) {
     const names = new Intl.ListFormat("en").format(pair.map(({ name }) => `"${name}"`));
     throw new HttpError(409, "values_present", `${count} ${count === 1 ? "row holds" : "rows hold"} links in ${names} that would be erased for good. Repeat with confirm: true to remove them.`, { rows: count, names: pair.map(({ name }) => name) });

@@ -148,9 +148,34 @@ describe("a guarded request names what it would take", () => {
     expect(ok(await boris.get(`${path}/rows/${rows[0]}`)).row.values[floor.id] ?? null).toBeNull();
     const refused = await boris.delete(`${path}/properties/${floor.id}${GUARD}`);
     expect([refusal(refused), refused.json().message]).toEqual([[409, "values_present", { rows: 2 }], expect.stringContaining("can still be put back")]);
-    // Without the rows, nothing is left to put back.
-    for (const row of rows) await boris.delete(`/api/pages/${row}`);
+    // A row in the trash may come back. Once they are gone for good, nothing is left to put back.
+    for (const row of rows) ok(await boris.delete(`/api/pages/${row}`));
+    expect(refusal(await boris.delete(`${path}/properties/${floor.id}${GUARD}`))).toEqual([409, "values_present", { rows: 2 }]);
+    for (const row of rows) ok(await boris.delete(`/api/pages/${row}/permanent`));
     ok(await boris.delete(`${path}/properties/${floor.id}${GUARD}`));
+  });
+
+  it("the entries of rows in the trash, which would come back without them", async () => {
+    const { path, state, phone, rows, properties } = await guests();
+    ok(await boris.put(`${path}/structure`, { subItems: true }));
+    const parent = (await properties()).find((p) => p.config.role === "parent")!;
+    ok(await boris.patch(`${path}/rows/${rows[1]}`, { values: { [parent.id]: [rows[0]] } }));
+    const trash = async (how: "delete" | "restore") => {
+      for (const row of rows) ok(how === "delete" ? await boris.delete(`/api/pages/${row}`) : await boris.post(`/api/pages/${row}/restore`));
+    };
+    const choice = async () => ok(await boris.get(`${path}/rows/${rows[1]}`)).row.values[state.id];
+    await trash("delete");
+    const column = await boris.delete(`${path}/properties/${phone.id}${GUARD}`);
+    expect([refusal(column), column.json().message]).toEqual([[409, "values_present", { rows: 2 }], expect.stringContaining("in the trash")]);
+    const left = (await properties()).find((p) => p.id === state.id)!.config.options!.filter((o) => o.id !== "done");
+    expect(refusal(await boris.patch(`${path}/properties/${state.id}${GUARD}`, { config: { options: left } }))).toEqual([409, "values_present", { rows: 1 }]);
+    expect(refusal(await boris.put(`${path}/structure${GUARD}`, { subItems: false }))).toEqual([409, "values_present", expect.objectContaining({ rows: 2 })]);
+    const merge = `${path}/properties/${state.id}/merge-options`;
+    expect(refusal(await boris.post(merge + GUARD, { from: ["done"], into: "open" }))).toEqual([409, "not_confirmed", { rows: 1, from: ["Done"], into: "Open" }]);
+    // Merged, they have the other choice when they come back, and no empty cell; so also in the app.
+    expect(ok(await boris.post(merge, { from: ["done"], into: "open" }))).toMatchObject({ rows: 1 });
+    await trash("restore");
+    expect(await choice()).toBe("open");
   });
 
   it("all columns of sub-items and dependencies that go, at once", async () => {

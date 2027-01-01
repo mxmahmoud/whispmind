@@ -4,7 +4,7 @@ import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTempla
 import { automationRuns, automations, databaseForms, databaseProperties, databaseViews, formerColumnNames, pages, propertySnapshots } from "./db/schema.js";
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
-import { listProperties, listRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
+import { listProperties, listRowPages, listTrashedRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
 import { assertConfirmed, isHeld, propertyDependents, type PropertyDependent, type RemovalGuard } from "./property-guard.js";
 import { withMergedCells, withMergedChoices, withMergedTrigger } from "./routine-steps.js";
 import { assertNotConstrained, assertStillUnique } from "./unique-constraints.js";
@@ -775,11 +775,13 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
   if (sources.includes(target)) throw new HttpError(400, "merge_into_itself", "The target option cannot be one of the options merged into it.");
   into = target;
   const gone = new Set(sources);
-  const rows = listRowPages(db, databaseId);
-  const touched = rows.filter((r) => {
+  const names = (r: { props: Record<string, unknown> | null }) => {
     const v = r.props?.[prop.id];
     return prop.type === "select" ? typeof v === "string" && gone.has(v) : Array.isArray(v) && v.some((x) => gone.has(x as string));
-  });
+  };
+  const touched = listRowPages(db, databaseId).filter(names);
+  // A row in the trash can come back, and a choice that is gone by then would be an empty cell.
+  const trashed = listTrashedRowPages(db, databaseId).filter(names);
   if (touched.length) {
     const moved = new Map<string, CellValue>(touched.map((r) => {
       const v = r.props![prop.id];
@@ -788,13 +790,15 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
     assertStillUnique(db, databaseId, prop, prop.type, moved, false);
     const dependents = propertyDependents(db, databaseId, prop);
     if (dependents.length) throw new HttpError(409, "property_in_use", `Property is used by: ${dependents.map((d) => `${d.type} "${d.name}"`).join("; ")}. Update or remove them first.`);
+  }
+  if (touched.length || trashed.length) {
     // Which of them a row had can't be told afterwards.
-    assertConfirmed(guard, { rows: touched.length, from: options.filter((o) => gone.has(o.id)).map((o) => o.name), into: options.find((o) => o.id === into)!.name });
+    assertConfirmed(guard, { rows: touched.length + trashed.length, from: options.filter((o) => gone.has(o.id)).map((o) => o.name), into: options.find((o) => o.id === into)!.name });
   }
   let viewCount = 0;
   let formCount = 0;
   db.transaction((tx) => {
-    for (const r of touched) {
+    for (const r of [...touched, ...trashed]) {
       const props = { ...(r.props ?? {}) } as Record<string, unknown>;
       const v = props[prop.id];
       props[prop.id] = prop.type === "select" ? into : [...new Set((v as string[]).map((x) => (gone.has(x) ? into : x)))];
@@ -842,5 +846,5 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
     const waiting = tx.select({ id: automationRuns.id, held: automationRuns.held }).from(automationRuns).where(and(eq(automationRuns.status, "held"), sql`instr(${automationRuns.held}, ${prop.id}) > 0`)).all();
     for (const { id, held } of waiting) if (held) tx.update(automationRuns).set({ held: { ...held, ai: withMergedCells(held.ai, prop.id, gone, into) } }).where(eq(automationRuns.id, id)).run();
   });
-  return { propertyId, into, merged: sources, rows: touched.length, views: viewCount, forms: formCount };
+  return { propertyId, into, merged: sources, rows: touched.length + trashed.length, views: viewCount, forms: formCount };
 }
