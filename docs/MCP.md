@@ -96,8 +96,13 @@ internet over HTTPS, as for Claude.
 In a chat, type `@` and choose it. ChatGPT asks before each tool that isn't marked as reading only, and tells them
 apart by the marks Whispmind sets.
 
-Known not to work: the phone apps. Deep research only reads, and OpenAI's guide for it asks for a pair of tools,
-`search` and `fetch`, with answers of a form of their own, which Whispmind doesn't have yet.
+Known not to work: the phone apps.
+
+Deep research and company knowledge only read, with a pair of tools whose form OpenAI sets, `search` and `fetch`. Whispmind
+offers `fetch` to connections made from ChatGPT, also to those that only read: it gives the whole text of something that
+`search` found, with its address as the source. Other agents don't get it, as `read_page` does the same. It follows
+OpenAI's guide, and wasn't tried with the research itself. Research that you start over OpenAI's API with a token of
+yours doesn't get it.
 
 ## Connecting Gemini
 
@@ -222,11 +227,64 @@ Connections from before the update have all tools, and a connection that only re
 **This is no lock.** A token can do over the [REST API](API.md) all that its spaces and its access allow, whatever its tools are. What
 protects you are the spaces you choose, and **Read only**.
 
+## Pages to pick, and commands
+
+Some clients let you pick a page yourself, rather than describe it and let the agent search: in Claude Code, type `@`, and
+pages stand beside your files. The list has the 100 pages and 50 databases that were changed last, in the spaces of the
+connection. Any other page is found by the words of its title, where the client asks for it while you type. It is read as
+`read_page` reads it, a long one its first part.
+
+**The titles of these pages show in the client**, before you have asked the agent for anything: clients fetch the list when
+they connect.
+
+There are also four commands for what is asked often. Claude Code has them under `/`, with the name of the server:
+
+| Command | What it does |
+| --- | --- |
+| `plan_day` | What is due today and what is late, from your to-dos, reminders and databases, in an order to do it. Changes nothing. |
+| `weekly_review` | What changed in the last seven days, what is still open, and what comes next. Changes nothing. |
+| `file_inbox` | Suggests a place for each note in your inbox, waits for your answer, then moves them. For connections that write, with **Pages and rows**. |
+| `table_from_text` | Makes a database of a list or a text in the chat, once you agree to its columns. For connections that write, with **Pages and rows** and **Building databases**. |
+
+The agent then writes to you in the language of your account. The texts of the commands are the same for everybody, and
+nothing from a page is in them: a model takes them for your own words.
+
+## Asked before what can't be undone
+
+An agent says by itself that something is confirmed (`confirm: true`), and a page with instructions hidden in it could talk
+it into that. So where your client can show a question, Whispmind asks **you**, in your language and with names and
+numbers: *Delete the column “Phone” of “Guests” with 312 values? This can't be undone.* Only your yes does it. That goes for:
+
+- deleting a column with values in it, and removing choices that rows use;
+- merging choices that rows use;
+- turning sub-items or dependencies off while rows are linked;
+- putting a converted column back, when rows got values since;
+- deleting a view, a routine or an attached file;
+- moving a page to another space: the question says who sees it then;
+- rewriting a page, or a part of it, when blocks would lose what Markdown can't say.
+
+You aren't asked about what you can take back: the trash, changed cells, an older version of a page, a column that is
+converted. And never about what would be refused anyway.
+
+Your yes holds for what the question said. When a number in it changes before you answer, you are asked anew, and after ten
+minutes as well. After a no, the agent is told to leave it, and to ask you what you want instead.
+
+**This is a help, and no lock.** A program can answer by itself, and over the [REST API](API.md) a token is asked nothing.
+What protects you are the spaces you choose, and **Read only**.
+
+It needs a client that speaks version 2026-07-28 of the protocol and can show questions. With any other, the agent's
+`confirm` is enough, as before: leave the question on that your client itself can ask before such tools.
+
+**Runs that nobody watches**, such as one that starts every night: if the client says that it can ask, and nobody is there to
+answer, the step is refused, and nothing is done. Make a token of its own for them and turn on **Works without me**, under
+**My account › API tokens › Change tools**. The agent's `confirm` is enough then. Only you can turn it on, in the app, and it
+changes nothing of what the token may do.
+
 ## What an agent can do
 
 | Tool | What it does |
 | --- | --- |
-| `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. Each result has its address, its space, for a row its database, and who changed it last. `offset` goes on beyond the 50 of one answer. |
+| `search` | Searches titles, content, values of database rows and attached files (PDFs, scans); filters: space, kind, database, author, edited since. Each result has its address, its space, for a row its database, and who changed it last. The answer is `{ "results", "nextOffset" }`: `offset` goes on beyond the 50 of one answer. |
 | `whoami` | The user it acts as (id, name, role), the spaces it reaches, whether it may only read, which groups of tools are off (`toolsOff`), and the ids of the person's home page, start page, inbox and journal (`places`). The e-mail address is not told. |
 | `list_spaces`, `list_pages` | The spaces it can reach, with `includeMembers` also who is in them, by id and name; and the tree of pages and databases of one, with `fullWidth`, `compact` and `locked` where a page has them, or a part of it (`parentId`, `depth`, `limit`). |
 | `read_page` | A page as Markdown (or as the editor's JSON, with `format: "json"`), with its place in the tree, its address, whether it is public, how many pages link to it (`include: ["backlinks"]` lists them), how many comment threads are open, its `icon` and `font` (when it has one), its settings where they are on (`fullWidth`, `compact`, `locked`, `template`) and the blocks its Markdown says nothing of (`hiddenBlocks`); for a database row, its cell values too. A long page comes in parts, by offset or by heading: see [Long pages and large spaces](#long-pages-and-large-spaces). |
@@ -321,13 +379,11 @@ read a stranger's text shouldn't.
 | Move a row to another database | Copy it there, and move the old one to the trash. | no |
 | Add to a list cell without sending all of it | It reads the row first. | no |
 | Steps of a routine that add text to a page, dates that move along when a row waits for another | Set up in the app. | yes |
-| Pages to pick with `@`, and ready-made commands | The server offers tools alone. | |
-| Answers in fields of their own (`structuredContent`), and the `fetch` tool of ChatGPT's research | Answers are text that holds JSON. | |
-| Ask you itself before something that can't be undone | It asks the model for `confirm: true`. Your client can ask you before such tools: leave that on. | |
 
 What it can do and can't be undone: delete a column, a choice, a view, a routine or an attachment, turn sub-items or
-dependencies off, and overwrite cells. For values that would be lost, `confirm: true` is needed; an attachment is
-refused while a page uses it; and changed cells are in the answer as `previous`.
+dependencies off, and overwrite cells. For values that would be lost, `confirm: true` is needed, and
+[you are asked](#asked-before-what-cant-be-undone) where your client can show a question; an attachment is refused while a
+page uses it; and changed cells are in the answer as `previous`.
 
 ### Arguments, refusals and people
 
@@ -367,7 +423,7 @@ A client takes only so much from a tool at once: about 150,000 characters on cla
 
 Somebody who has read a part and sends it back as the whole page deletes the rest. So a part has no `contentRevision`, and says to use `replace_page_section`. What stands under a heading, read to its end, comes with a `sectionRevision`: as `expectedRevision` of `replace_page_section` it refuses only when this section changed, whatever happened elsewhere on the page. `replace_page_content` doesn't take it.
 
-`list_pages` gives a whole space as a list, as before, up to 1,000 pages. With `parentId` (what is below a page; `spaceId` may then be left out), `depth`, `limit` or `offset`, and for a larger space, the answer is `{ "total", "nextOffset", "pages" }`: each page is followed by those below it, has `updatedAt`, and `below` counts the pages that `depth` left out. With the id of the inbox from `whoami`, it lists the notes there. `list_databases` and `list_templates` take `spaceId`, `limit` and `offset`, `search` takes `offset` up to 1,000: go on as long as there are as many results as `limit`. What changes between two calls can shift such a list.
+`list_pages` gives a whole space as a list, as before, up to 1,000 pages. With `parentId` (what is below a page; `spaceId` may then be left out), `depth`, `limit` or `offset`, and for a larger space, the answer is `{ "total", "nextOffset", "pages" }`: each page is followed by those below it, has `updatedAt`, and `below` counts the pages that `depth` left out. With the id of the inbox from `whoami`, it lists the notes there. `list_databases` and `list_templates` take `spaceId`, `limit` and `offset`, `search` takes `offset` up to 1,000, and says where to go on with `nextOffset` as long as there may be more. What changes between two calls can shift such a list.
 
 All answers are JSON on one line.
 
@@ -604,21 +660,43 @@ one JSON answer:
 - **Versions 2024-10-07 to 2025-11-25**, which open with `initialize`. A client may also leave the handshake out, and send its
   requests alone. One that asks for a newer version in `initialize` is answered with 2025-11-25.
 
-Both get the same tools with the same rights and limits. Two things differ: older clients get the arguments of a tool
+Both get the same tools with the same rights and limits. Three things differ: only newer ones are asked before what can't be
+undone; older clients get the arguments of a tool
 described in draft 7 of JSON Schema, newer ones in that of 2020-12, which goes without saying there (no `$schema`); and a tool the connection doesn't have is a tool error
 (`isError: true`) for older clients and a JSON-RPC error (`-32602`) for newer ones, as their version wants it.
 
-The list of tools has about 124,000 characters for a connection that writes, and 30,000 for one that only reads. Some
+The list of tools has about 127,000 characters for a connection that writes, and 32,000 for one that only reads. Some
 clients give all of it to the model before the first word, so large settings are announced as a plain object with a line
-about what it holds, and long patterns of ids aren't. A test keeps the list below 126,000. Clients that look for tools
+about what it holds, and long patterns of ids aren't. A test keeps the list below 127,500. Clients that look for tools
 when they need one find the nine of every day marked with `_meta["anthropic/alwaysLoad"]` (`search`, `read_page`,
 `query_database`, `get_database`, `list_todos`, `create_page`, `append_to_page`, `add_database_row`,
-`update_database_row`; about 17,000 characters): Claude Code loads these at once. To keep them out, set `"alwaysLoad":
+`update_database_row`; about 18,500 characters): Claude Code loads these at once. To keep them out, set `"alwaysLoad":
 false` for the server in its configuration.
 
 Which tools a connection gets goes by its token (`toolGroups`; `apps/server/src/mcp-groups.ts` names the tools of each group, and a
-test wants every tool there), not by the address. **Pages and rows** alone has about 60,000 characters. A call of a tool whose group
+test wants every tool there), not by the address. **Pages and rows** alone has about 63,000 characters. A call of a tool whose group
 is off is a tool error (`isError: true`) for every version of the protocol, and says how to get it.
+
+**Answers as objects.** `search`, `list_spaces`, `list_pages`, `get_database`, `query_database`, `aggregate_database`,
+`create_page`, `fetch` and the tools that add or change rows give their answer as `structuredContent`, too, and say in
+`outputSchema` what is always in it; there may be more in it. The text beside it is the same JSON. Only `list_spaces` and
+`list_pages` of a whole space have a bare list as text, which the object holds as `spaces` or `pages`. Clients get this that
+name version 2025-06-18 or later in `MCP-Protocol-Version`; for others nothing changes. A refusal (`isError`) is text
+alone. `read_page` stays text: a JSON object, an empty line, and the page.
+
+**Resources and prompts.** `resources/list` gives the pages and databases changed last, all at once and without a cursor, as
+some clients fetch every part each time they connect. An address is `whispmind://page/` and the page's id, with its title in
+front in the list and in `completion/complete` (`House-rules-<id>`): only the id counts, so a page with a new name is still
+found. What isn't there and what is out of reach get the same error (`-32602`). The prompts take no arguments. No change of
+either is announced, and nobody can subscribe.
+
+**Questions.** A client that names `elicitation` with `form` among its capabilities gets `resultType: "input_required"` for a
+step that can't be undone, with one request, `sure`: a form without fields, to accept or to decline. It sends the call again
+with the answer in `inputResponses` and `requestState` as it got it. That state is signed, tells nothing, and holds once,
+for ten minutes, for the same token, tool, arguments and words of the question. Anything else counts as no answer, and the
+question comes again. The server keeps nothing but the answers that were used, in memory. A declined or closed question is
+a tool error. `apps/server/src/mcp-ask.ts` does this, over the routes' own `guard=removal`
+([API](API.md#confirming-what-cant-be-undone)).
 
 The server gives its name (that of the instance), its address, an icon that anyone may load, and
 instructions of less than 4,000 characters, whose first paragraph stands alone. The `Origin` header isn't checked: only the

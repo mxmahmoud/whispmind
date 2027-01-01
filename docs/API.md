@@ -104,9 +104,28 @@ most 30 names, and `total`) or its `type` (`invalid_value`):
 | 403 | `token_not_allowed` | Tokens can't make this request (see above). |
 | 403 | `token_read_only` | Writing with a read-only token. |
 | 404 | `not_found` | It doesn't exist, or the token can't reach it (they are not told apart). |
-| 409 | Conflict | Stale guard, conflicting identity or closed bulk admission (see route contract). |
+| 409 | Conflict | Stale guard, conflicting identity or closed bulk admission (see route contract), or something that has to be [confirmed](#confirming-what-cant-be-undone). |
 | 423 | Locked | Native structure/host lock prevents the write. |
 | 429 | `too_many_requests` | More than 300 requests in a minute with this token (`API_RATE_LIMIT` on the server changes it). `Retry-After` gives the seconds until the next request counts. |
+
+### Confirming what can't be undone
+
+These requests take `?guard=removal`, as the tools of the [MCP server](MCP.md#asked-before-what-cant-be-undone) send it. What
+would be lost, or shown to others, is then refused with `409` until `&confirm=true` is added, with names and numbers in
+`details`. That is looked at last, when nothing else speaks against it. Without `guard` they do it at once, as the app does.
+
+| Request | `error` | `details` |
+| --- | --- | --- |
+| `DELETE /api/pages/:id/attachments/:attachmentId` | `not_confirmed` | `name`, `page` (its title) |
+| `DELETE /api/databases/:id/views/:viewId` | `not_confirmed` | `name` |
+| `DELETE /api/automations/:id` | `not_confirmed` | `name` |
+| `POST /api/databases/:id/properties/:propId/merge-options`, when rows use one of them | `not_confirmed` | `rows`, `from`, `into` (names) |
+| `POST /api/pages/:id/move`, to another space | `not_confirmed` | `name`, `pages` (with those below it), `from`, `to` (ids), `public: true` when it gets public |
+| `DELETE` and `PATCH /api/databases/:id/properties/:propId`, when values or used choices go | `values_present` | `rows` |
+| `PUT /api/databases/:id/structure`, when linked columns go | `values_present` | `rows`, `names` |
+
+Two others ask for it in their body: `POST …/properties/:propId/restore` (`409 rows_added` with `rows`, until `confirm: true`)
+and the rewriting of a page with `keep` (`409 content_loss` with `blocks` and, in all, `total`, until `confirmLoss: true`).
 
 Ids are UUIDs except opaque server-issued bulk operation identities. Dates are ISO 8601. The native [token allowlist](../apps/server/src/api-tokens.ts) and route schemas are authoritative for access and parameters; not every internal browser route is exposed to API tokens.
 
