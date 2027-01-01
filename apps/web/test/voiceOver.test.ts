@@ -829,6 +829,9 @@ describe("the voice chat, interrupted by speaking", () => {
       const s = await tried(0.002, 0.2);
       expect(s.log).toEqual(["drop", "watch", ...first, "unwatch", "silent", "watch", ...second, "unwatch", "silent", "listen"]);
       expect([s.state(), s.chat.shown().note, kept["whispmind-voice-over-level"]]).toEqual(["listening", "It works: I heard you while I was speaking. Turn on “Interrupt by speaking” to do that at any time.", "0.03"]);
+      setTalksOver(true);
+      s.chat.overChanged();
+      expect(s.chat.shown().note).toBe("It works: I heard you while I was speaking. You can interrupt me like that at any time.");
       // The end of their "stop" is no question.
       await s.say("Stop");
       expect(s.log.at(-1)).toBe("listen");

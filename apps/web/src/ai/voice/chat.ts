@@ -1156,6 +1156,9 @@ export function createVoiceChat(options: VoiceChatOptions) {
     else remark([words("ai.voice.cancelled")]);
   }
 
+  /** What was said of a try that showed that they can interrupt it here. It is another thing once that is turned on. */
+  let worked = "";
+  const itWorks = () => (worked = t(options.talksOver?.() ? "ai.voice.overWorks" : "ai.voice.overWorksOff", { name: t("ai.voice.over") }));
   /**
    * Tries whether the person can interrupt it by speaking, here: it says a sentence while they are silent, and finds out how loud this device
    * hears it, and another one that they are to interrupt. Nothing of that is recorded or sent. A press ends it.
@@ -1201,9 +1204,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     const level = spoken === null ? null : finder.found();
     const heard = level === null ? null : await says("ai.voice.overTryNow", createNotice(level));
     if (ended()) return;
-    /** What it means for them: whether it is turned on by now counts as well. */
-    const means = level === null ? "ai.voice.overItself" : !heard ? "ai.voice.overUnheard" : options.talksOver?.() ? "ai.voice.overWorks" : "ai.voice.overWorksOff";
-    show({ heard: "", ...(spoken === null ? {} : { note: t(means, { name: t("ai.voice.over") }) }) });
+    const means = () => (heard ? itWorks() : t(level === null ? "ai.voice.overItself" : "ai.voice.overUnheard", { name: t("ai.voice.over") }));
+    show({ heard: "", ...(spoken === null ? {} : { note: means() }) });
     // Their "stop" was for the try: they say it to its end before they are listened to, and it is no question.
     if (heard) await new Promise((resolve) => setTimeout(resolve, TRIED_MS));
     if (ended()) return;
@@ -1258,7 +1260,12 @@ export function createVoiceChat(options: VoiceChatOptions) {
     cancel,
     tryOver,
     /** The person wants to interrupt it by speaking from now on, or no longer. */
-    overChanged: () => (options.talksOver?.() ? void watch() : unwatched()),
+    overChanged() {
+      // They did what the try has just told them to.
+      if (worked && shown.note === worked) show({ note: itWorks() });
+      if (options.talksOver?.()) void watch();
+      else unwatched();
+    },
 
     /**
      * Turns the microphone off, or on again. Off, it is let go of at once and nothing opens it (see `hear`), while the voice goes on
