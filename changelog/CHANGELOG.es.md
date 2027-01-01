@@ -5,18 +5,12 @@ tras una actualización. Una versión que falta aquí se muestra en inglés.
 
 ## [6.7.1] - 2027-01-02
 
-Whispmind 6.7.1 corrige un fallo del chat de voz: lo que decías justo antes de apagar el micrófono se quedaba sin
-respuesta. No hay nada más nuevo: lo que trajo la 6.7.0 está en la sección siguiente. El número 6.7.1 es propio de
-Whispmind: la última versión de Nootion que incluye sigue siendo la 6.4.0.
-
-Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos, como antes de cada actualización. No
-hay migraciones y nadie tiene que volver a iniciar sesión. Después de actualizar, recarga todas las pestañas abiertas.
-Se puede volver a la 6.7.0.
+Antes de actualizar, haz como siempre una copia de seguridad de la carpeta de datos; después, recarga todas las pestañas
+abiertas.
 
 ### Fixed
 
-- Chat de voz: cuando apagas el micrófono justo después de hablar, lo que has dicho recibe respuesta, como después de
-  una pausa, y el micrófono sigue apagado. Antes no se enviaba
+- Chat de voz: cuando apagas el micrófono justo después de hablar, lo que has dicho recibe respuesta
   ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
 
 ## [6.7.0] - 2027-01-01
