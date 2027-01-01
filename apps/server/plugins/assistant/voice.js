@@ -521,6 +521,31 @@ export async function wholeSound(stream, ms) {
 }
 
 /**
+ * That sound as it comes, once its beginning is there: one without any, or that breaks off before, can still be read by another model
+ * (null, or the error). Later it ends with an error where it breaks off, or isn't whole within `ms` (null: it has the time it takes), and
+ * `broke(error)` is told. Not when nobody reads on, as the person left.
+ */
+export async function flowingSound(stream, ms, broke) {
+  if (ms !== null) {
+    const timer = setTimeout(() => stream.destroy(new Error("timeout")), ms);
+    stream.once("close", () => clearTimeout(timer));
+  }
+  const sound = soundOf(stream);
+  const first = await sound.next();
+  if (first.done) return null;
+  return (async function* () {
+    try {
+      yield first.value;
+      yield* sound;
+    } catch (e) {
+      // Given up by whoever read it, it was closed without an error.
+      if (stream.errored) broke(e);
+      throw e;
+    }
+  })();
+}
+
+/**
  * Bare samples, which no browser plays by themselves: { rate, channels } of whole numbers of 16 bits, as the service says it
  * ("audio/pcm;rate=44100;channels=1"), else as OpenAI makes them. Either is 0 where it says what can't be: played at another speed, or with
  * the channels mixed up, it would be noise. Null for any other sound. `format`: the one that was asked for.

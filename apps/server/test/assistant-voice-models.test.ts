@@ -110,6 +110,88 @@ describe("the sound of a model", () => {
   });
 });
 
+describe("a sound that is played while it comes", () => {
+  type Res = import("node:http").ServerResponse;
+  /** The sound as a browser gets it: its pieces, with when each came, and whether it broke off. */
+  const flowing = async (text: string, stream = true) => {
+    const { port } = app.server.address() as AddressInfo;
+    const began = Date.now();
+    const res = await fetch(`http://127.0.0.1:${port}${A}/voice/speech`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: boris.cookie },
+      body: JSON.stringify({ text, stream }),
+    });
+    const pieces: string[] = [];
+    let first = 0;
+    let broke = false;
+    try {
+      for await (const piece of res.body as unknown as AsyncIterable<Uint8Array>) {
+        first ||= Date.now() - began;
+        pieces.push(Buffer.from(piece).toString("latin1"));
+      }
+    } catch {
+      broke = true;
+    }
+    return { model: decodeURIComponent(res.headers.get("x-voice-model") ?? ""), samples: res.headers.get("x-voice-samples"), sound: pieces.join(""), first, whole: Date.now() - began, broke };
+  };
+  /** Begins at once, and goes on after 600 ms; or breaks off there. */
+  const slowly = (type: string, breaks = false) => (res: Res) => {
+    res.writeHead(200, { "content-type": type });
+    res.write("abcd");
+    setTimeout(() => (breaks ? res.destroy() : res.end("efgh")), 600);
+  };
+  beforeEach(async () => void (await app.listen({ port: 0, host: "127.0.0.1" })));
+
+  it("is passed on from its first byte also where several models stand in the row, and bare samples as they are, with what they are", async () => {
+    await enable();
+    router.instead.set(HEYGEN, (res, { format }) => (format === "pcm" ? slowly("audio/pcm;rate=44100;channels=1") : error(`response_format "${format}" is not supported. Supported: pcm.`, 400))(res));
+    const first = await flowing("Two tasks are left.");
+    expect([first.model, first.samples, first.sound, first.broke]).toEqual([HEYGEN, "44100 1", "abcdefgh", false]);
+    expect(first.first).toBeLessThan(500);
+    expect(first.whole).toBeGreaterThan(550);
+    router.instead.set(HEYGEN, slowly("audio/mpeg"));
+    expect(await flowing("Two.")).toMatchObject({ samples: null, sound: "abcdefgh", broke: false });
+    // A tab of before asks for nothing of the kind, and gets a whole file.
+    router.instead.set(HEYGEN, slowly("audio/pcm;rate=44100;channels=1"));
+    const old = await flowing("Two.", false);
+    expect([old.samples, old.sound.slice(0, 4), old.sound.length, old.first > 550]).toEqual([null, "RIFF", 52, true]);
+  });
+
+  it("is left to the next model where it is empty or ends before it has begun, and noted where it breaks off later", async () => {
+    await enable();
+    for (const nothing of [sends(200, "", "audio/mpeg"), (res: Res) => void (res.writeHead(200, { "content-type": "audio/mpeg" }), res.flushHeaders(), setTimeout(() => res.destroy(), 20))]) {
+      await enable({ voiceWords: String(Math.random()) });
+      router.instead.set(HEYGEN, nothing);
+      expect(await flowing("Two.")).toMatchObject({ model: FISH, sound: `ID3 ${FISH}`, broke: false });
+    }
+    await enable({ voiceWords: "breaks" });
+    router.instead.set(HEYGEN, slowly("audio/mpeg", true));
+    expect(await flowing("Two.")).toMatchObject({ model: HEYGEN, sound: "abcd", broke: true });
+    expect((await info()).voice.rows.speak[0].failed).toMatchObject({ why: "down", until: expect.any(Number) });
+    // The rest is asked for anew, and comes from the next one.
+    models();
+    expect([(await flowing("Two.")).model, models()]).toEqual([FISH, [FISH]]);
+  });
+
+  it("is ended upstream when the person stops it, and no model is left out for that", async () => {
+    await enable();
+    const { port } = app.server.address() as AddressInfo;
+    const ended = new Promise<void>((resolve) =>
+      router.instead.set(HEYGEN, (res) => {
+        res.writeHead(200, { "content-type": "audio/mpeg" }).write("abcd");
+        res.on("close", resolve);
+      }),
+    );
+    const stop = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${port}${A}/voice/speech`, { method: "POST", headers: { "content-type": "application/json", cookie: boris.cookie }, body: JSON.stringify({ text: "Two.", stream: true }), signal: stop.signal });
+    await res.body!.getReader().read();
+    stop.abort();
+    await ended;
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await info()).voice.rows.speak[0]).toEqual({ model: HEYGEN, voice: "nadine" });
+  });
+});
+
 describe("a service that answers in its own way", () => {
   it("reads as before where it breaks on a format it doesn't know, and isn't asked for that one again", async () => {
     for (const status of [500, 501]) {
