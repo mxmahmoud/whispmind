@@ -569,7 +569,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
         const { again } = mine;
         deaf();
         // The recording is all there is of what they said.
-        if (again && !options.onlyThis?.(e)) unsent = { again, early };
+        // Said over what was read, it was said before what is read now, which may end with a question: it is no yes to that.
+        if (again && !options.onlyThis?.(e)) unsent = { again, early: early || !!over };
         lost = again ? options.describe(e) : null;
         show({ unsent: !!unsent });
         failed(e);
@@ -598,8 +599,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
   }
 
   function nobodySpoke() {
-    // It was kept for a while, and something is read by now.
-    if (!still) return void watch();
+    // It was kept for a while, and an answer is read by now: to its end.
+    if (!still && !work && !untold) return void watch();
     if (untold || !work || ear.steady) return onward();
     // A recognition ends after some silence, and a phone may begin each one with a sound: during the work it isn't begun again and
     // again, but at a press.
@@ -710,7 +711,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     goOn(text);
     show({ waiting: [...shown.waiting, text], heard: "" });
     // Once the answer is read, where that was told meanwhile.
-    if (!work && !untold && mouth) return;
+    if (!work && !untold && !still) return;
     if (!work) return onward();
     const first = !told.has("later");
     told.add("later");
@@ -750,7 +751,8 @@ export function createVoiceChat(options: VoiceChatOptions) {
     later(tries);
     // Another window, say, has the conversation for a while.
     if (tries === FREE_TRIES) return hear();
-    if (tries < FREE_TRIES) show({ state: "thinking" });
+    // Who is speaking goes on being listened to, and the window says so: a press ends what they say, and doesn't drop it.
+    if (tries < FREE_TRIES && !(turn && spoke && !finished)) show({ state: "thinking" });
   }
   function later(tries: number, ms = FREE_MS) {
     clearTimeout(retry);
@@ -1196,7 +1198,7 @@ export function createVoiceChat(options: VoiceChatOptions) {
     },
     shown: () => shown,
     /** Whether an answer is worked on or read, or it asks for a yes or a no. */
-    answering: () => work || untold || ((is("thinking") || is("speaking")) && !turn),
+    answering: () => work || untold || !!over || ((is("thinking") || is("speaking")) && !turn),
     /** What is handed on to the chat that takes the place of this one. */
     kept: (): VoiceKept => ({ muted: shown.muted, held: shown.held, waiting: shown.waiting, toldWhy, asking, unsent, lost }),
     /** The language of what is said now, told before its words are known. */
