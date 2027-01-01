@@ -1,9 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { FastifyError, FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { type CallToolResult, classifyInboundRequest, createMcpHandler, McpServer, PROTOCOL_VERSION_META_KEY, type StandardSchemaWithJSON, type ToolAnnotations, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { appName, type Backlink, DEFAULT_APP_NAME, allViewFilters, describeFormatRules, COVER_GRADIENTS, DESCRIPTION_MAX, pageFontSchema, CALC_FUNCTIONS, hostRelationProperty, visualNumericProperty, visualGroupProperty, OPTION_COLORS, SEARCH_KINDS, VIEW_TYPES, ROW_LIMIT_VIEWS, isRelationIdentityOperator, isRelationIdentityValue, propertyConfigSchema, propertiesDisplaySchema, propertyVisibilitySchema, type DatabaseRow, type DatabaseViewInfo, uniqueIdText, type PropertyConfig, type PropertyType, type CellValue, type DatabaseProperty, pluginNodeName, type RelatedRow, type SearchResult, type UniqueConstraint, type WorkspaceSummary, automationConditionsSchema, automationTriggerSchema, buttonStepSchema, type Automation, DEFAULT_VALUE_TYPES, isOnlyDots, isCalendarDay, plainFileName, commentMentions, commentPlainText, type CommentThread, dayIn, isTimeZone, type Reminder, REMINDER_TEXT_MAX, TASKS_DONE_DAYS, type TaskEntry, tasksByDate, type TasksResponse, timeIn } from "@whispmind/shared";
 import { findTokenUser, type TokenScope } from "./api-tokens.js";
 import { fenceBlock, fenceTag } from "./ai-fence.js";
@@ -677,6 +675,35 @@ interface ServerFacts {
   appUrl: string;
   imageImports: boolean;
   icon?: { src: string; mimeType?: string; sizes?: string[] };
+  /** For a client that speaks version 2026-07-28 of the protocol; the older ones are answered as they always were. */
+  modern?: boolean;
+}
+
+/** How long a client may keep the list of tools and what the server says of itself: an administrator may turn image imports on or off. */
+const LISTS_KEPT_MS = 5 * 60_000;
+const KEPT = { ttlMs: LISTS_KEPT_MS, cacheScope: "private" } as const;
+
+/** An issue of Zod's in words, with the place it is about. */
+const issueText = ({ message, path }: z.core.$ZodIssue) =>
+  path.length ? `${message} at ${path.reduce<string>((at, part, i) => (i === 0 ? String(part) : typeof part === "number" ? `${at}[${part}]` : `${at}.${String(part)}`), "")}` : message;
+
+/**
+ * What a tool takes, as the protocol's package checks and announces it: each refusal on a line of its own, and for older clients in
+ * the dialect they have always been given (draft 7), as libraries in use among them refuse a schema that names another.
+ */
+function announced<T extends z.ZodType>(schema: T, modern: boolean): StandardSchemaWithJSON<z.input<T>, z.output<T>> {
+  const described = (io: "input" | "output") => () => z.toJSONSchema(schema, { target: modern ? "draft-2020-12" : "draft-7", io }) as Record<string, unknown>;
+  return {
+    "~standard": {
+      version: 1,
+      vendor: "zod",
+      validate: async (value) => {
+        const { success, data, error } = await schema.safeParseAsync(value);
+        return success ? { value: data } : { issues: [{ message: error.issues.map(issueText).join("\n") }] };
+      },
+      jsonSchema: { input: described("input"), output: described("output") },
+    },
+  };
 }
 
 /**
@@ -688,7 +715,7 @@ function buildServer(
   scope: TokenScope,
   transfer: ReturnType<typeof attachmentTransfer>,
   shouldStop: () => boolean,
-  { appUrl, imageImports, icon }: ServerFacts,
+  { appUrl, imageImports, icon, modern = false }: ServerFacts,
   collect?: (name: string, tool: CollectedTool) => void,
 ): McpServer {
   const server = new McpServer(
@@ -700,8 +727,24 @@ function buildServer(
       websiteUrl: appUrl,
       ...(icon ? { icons: [icon] } : {}),
     },
-    { instructions: instructions(appUrl, scope.readOnly), maxToolInputElements: MCP_MAX_ELEMENTS },
+    {
+      instructions: instructions(appUrl, scope.readOnly),
+      maxToolInputElements: MCP_MAX_ELEMENTS,
+      cacheHints: { "tools/list": KEPT, "server/discover": KEPT },
+      // Nobody is told of a change: a client of the newer version would hold a connection open to wait for it.
+      capabilities: { tools: { listChanged: !modern } },
+    },
   );
+  /** The names of the tools this connection gets. */
+  const offered = new Set<unknown>();
+  // Any other is refused. Older clients get that as a tool's refusal, as ever, which agents get to read; the newer version wants an
+  // error of the protocol, and gets it from the package.
+  if (!modern)
+    server.server.use("tools/call", (request, ctx, next) =>
+      offered.has(request.params?.name) || typeof request.params?.name !== "string"
+        ? next(request, ctx)
+        : { isError: true, content: [{ type: "text", text: `Tool ${request.params.name} not found` }] },
+    );
   /** Where a page, database or row opens in the app. */
   const urlOf = (pageId: string) => `${appUrl}/page/${pageId}`;
   const read: Marks = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -715,14 +758,15 @@ function buildServer(
   ) => {
     const inputSchema = only(z.object(config.inputSchema));
     collect?.(name, { schema: inputSchema, run: (args) => run(args as z.infer<z.ZodObject<A>>) });
-    server.registerTool(name, { ...config, inputSchema }, (async (args: z.infer<z.ZodObject<A>>, extra?: { signal?: AbortSignal }) => {
+    offered.add(name);
+    server.registerTool(name, { ...config, inputSchema: announced(inputSchema, modern) }, async (args, { mcpReq }) => {
       try {
-        return await run(args, extra?.signal);
+        return await run(args as z.infer<z.ZodObject<A>>, mcpReq.signal);
       } catch (err) {
         if (err instanceof ApiError) return { isError: true, content: [{ type: "text", text: refusalText(err) }] };
         throw err;
       }
-    }) as never);
+    });
   };
 
   tool(
@@ -2645,6 +2689,7 @@ export function collectTools(call: Call, names: readonly string[]): ReadonlyMap<
 /**
  * The MCP server (Streamable HTTP, without sessions), for AI agents such as Claude: each request is answered on its
  * own, with the tools of the token it carries. Tokens are personal API tokens, or tokens given to an app with OAuth.
+ * Version 2026-07-28 of the protocol and the ones before it, which open with a handshake, are served at the same address.
  */
 export const mcpRoutes: FastifyPluginAsync<{ limiter: RateLimiter }> = async (app, { limiter }) => {
   const metadata = `${app.config.appUrl}/.well-known/oauth-protected-resource/mcp`;
@@ -2725,12 +2770,16 @@ export const mcpRoutes: FastifyPluginAsync<{ limiter: RateLimiter }> = async (ap
     // The whole request, before the protocol's own checks: they copy it several times over, also what is no tool's argument.
     if (holdsMoreThan(req.body, MCP_MAX_ELEMENTS)) {
       const message = `The request holds more than ${MCP_MAX_ELEMENTS} list entries and object members, the most this server takes at once. Nothing was done. Send less at once: fewer rows, columns or entries in each call.`;
-      const { method, id: rpcId } = req.body as { method?: unknown; id?: unknown };
+      const { method, id: rpcId, params } = req.body as { method?: unknown; id?: unknown; params?: { _meta?: Record<string, unknown> } | null };
       // A tool call is answered as a tool's refusal, which agents get to read.
       if (method === "tools/call" && (typeof rpcId === "string" || typeof rpcId === "number"))
-        return { jsonrpc: "2.0", id: rpcId, result: { isError: true, content: [{ type: "text", text: message }], structuredContent: { error: "too_many_elements", maxElements: MCP_MAX_ELEMENTS } } };
+        return { jsonrpc: "2.0", id: rpcId, result: { ...(params?._meta?.[PROTOCOL_VERSION_META_KEY] ? { resultType: "complete" } : {}), isError: true, content: [{ type: "text", text: message }], structuredContent: { error: "too_many_elements", maxElements: MCP_MAX_ELEMENTS } } };
       return reply.status(400).send(rpcError(-32600, message, { error: "too_many_elements", maxElements: MCP_MAX_ELEMENTS }));
     }
+    // A client of the older versions says none in the request itself, or opens with their handshake, whatever version it asks for.
+    const header = (name: string) => req.headers[name] as string | undefined;
+    const sent = { httpMethod: "POST", protocolVersionHeader: header("mcp-protocol-version"), mcpMethodHeader: header("mcp-method"), mcpNameHeader: header("mcp-name"), body: req.body };
+    const modern = (req.body as { method?: unknown } | null)?.method !== "initialize" && classifyInboundRequest(sent).kind !== "legacy";
     const found = callers.get(req)!;
     // As the token's user: the same checks, limits and logs as any request made with the token.
     const call = apiCaller(app, { authorization: req.headers.authorization!, ...englishErrorsHeader });
@@ -2738,16 +2787,30 @@ export const mcpRoutes: FastifyPluginAsync<{ limiter: RateLimiter }> = async (ap
       appUrl: app.config.appUrl,
       imageImports: getInstanceSettings(app.db).imageImports,
       icon: serverIcon(),
+      modern,
     });
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-    reply.raw.on("close", () => {
-      void transport.close();
-      void server.close();
-    });
-    await server.connect(transport);
-    reply.hijack();
-    for (const [k, v] of Object.entries(cors)) reply.raw.setHeader(k, v);
-    await transport.handleRequest(req.raw, reply.raw, req.body);
+    // The package's handlers get the body as it was read, beside this request, which has only its headers: writing it out once more
+    // would take its size in memory again.
+    const gone = new AbortController();
+    const request = new Request(`${app.config.appUrl}/mcp`, { method: "POST", headers: req.headers as Record<string, string>, signal: gone.signal });
+    const closed = new Promise<null>((resolve) =>
+      reply.raw.once("close", () => {
+        gone.abort();
+        void server.close();
+        resolve(null);
+      }),
+    );
+    const answer = async () => {
+      if (modern) return createMcpHandler(() => server, { legacy: "reject", onerror: (err) => req.log.debug({ err }, "MCP request refused") }).fetch(request, { parsedBody: req.body });
+      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      await server.connect(transport);
+      return transport.handleRequest(request, { parsedBody: req.body });
+    };
+    // Whoever goes away gets no answer, and none is waited for.
+    const response = await Promise.race([answer(), closed]);
+    if (!response) return reply.hijack();
+    const body = Buffer.from(await response.arrayBuffer());
+    return reply.status(response.status).headers(Object.fromEntries(response.headers)).send(body.length ? body : undefined);
   });
 
   // Without sessions, there is no stream to open or session to end.
