@@ -163,6 +163,8 @@ const refusalText = ({ message, status, code, details }: ApiError) => {
   if (code === "row_move") return `${message} It stays in its database: a status such as Archived, with a view that filters it out, puts it aside. For another database, copy it there with add_database_row and move the old one to the trash.`;
   if (code === "too_many_blocks") return `${message} Nothing was written. append_to_page adds a part.`;
   if (code === "section_not_found" && headings) return `${message} The headings are ${listed(headings, total)}.`;
+  if (code === "not_a_template") return `${message} update_page with template: true makes a page one, create_row_template one for the rows of a database.`;
+  if (code === "bad_parent") return `${message} It is the parentId of the rule.`;
   if (code === "bad_content") return `${message} describe_format with kind "block" shows the blocks that Markdown can't write.`;
   if (code === "task_changed") return "This to-do isn't there any more as it was given: its page changed. Nothing was checked. list_todos with its pageId says how it is now.";
   if (code === "content_loss") return `${message} ${losesTodos(details) ? "To tick a to-do off, use check_todo (list_todos with the pageId gives its key), which leaves its list as it is. " : ""}replace_page_section changes another part of the page; with \`content\` as the editor's JSON (read_page with format json), any block can be changed, and the blocks sent back as they were read stay untouched.`;

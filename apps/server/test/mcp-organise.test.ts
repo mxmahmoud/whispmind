@@ -335,10 +335,12 @@ describe("templates that repeat", () => {
     expect(await no({ ...daily, timeZone: "Berlin" })).toContain("IANA");
     expect(await no({ ...daily, dateProperty: "Nom" })).not.toBe("not refused");
     const page = await boris.createPage(near, "No template");
-    expect(await no(daily, page)).not.toBe("not refused");
+    // In English, as all that an agent is told, whatever the language of the person, and with what would be right.
+    expect(await no(daily, page)).toMatch(/^Only a template can repeat\. update_page with template: true/);
     // A page template needs a place for its pages.
     ok(await boris.patch(`/api/pages/${page}`, { template: true }));
-    expect(await no(daily, page)).not.toBe("not refused");
+    expect(await no(daily, page)).toMatch(/^Pick a page you can edit .*parentId/);
+    expect(await no({ ...daily, dateProperty: "Nom" })).toBe("Pick a date column of this database.");
     expect(await no(daily, await boris.createPage(far, "Elsewhere"))).toContain("Not found");
   });
 });

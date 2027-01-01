@@ -51,7 +51,7 @@ export const recurrenceRoutes: FastifyPluginAsync = async (app) => {
       if (!rule.parentId || !atLeast(getPageRole(db, user.id, rule.parentId), "editor")) throw new HttpError(400, "bad_parent", t("recurrence.badParent"));
     }
     // One that is paused may be saved: it copies nothing.
-    const why = rule.enabled ? whyNotCopied(db, user, currentLocale(), template.id, rule.parentId ?? template.parentId!) : null;
+    const why = rule.enabled ? whyNotCopied(db, user, currentLocale("recurrence.templateEditors"), template.id, rule.parentId ?? template.parentId!) : null;
     if (why) throw new HttpError(400, "template_editors", why);
     const values = { rule, nextRunAt: nextRun(rule), createdBy: user.id, spaces: spacesForLater(), lastError: null };
     db.insert(recurrences)
