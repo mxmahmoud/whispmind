@@ -46,7 +46,7 @@ describe("a shortcut as it is written", () => {
   });
 
   it("is not one that the editor or the browser uses", () => {
-    for (const text of ["Mod+B", "Mod+F", "Mod+Z", "Mod+Shift+Z", "Mod+Shift+8", "Mod+Alt+4", "Mod+Alt+C", "Mod+T", "Mod+W", "Ctrl+B"]) expect(isReservedShortcut(text), text).toBe(true);
+    for (const text of ["Mod+B", "Mod+F", "Mod+Z", "Mod+Shift+Z", "Mod+Shift+8", "Mod+Alt+4", "Mod+Alt+C", "Mod+T", "Mod+W", "Ctrl+B", "Mod+0", "Mod++", "Mod+-"]) expect(isReservedShortcut(text), text).toBe(true);
     for (const text of [...Object.values(DEFAULT_SHORTCUTS), "Mod+P", "Mod+Shift+K", "Alt+B", "F2"]) expect(isReservedShortcut(text), text).toBe(false);
   });
 });

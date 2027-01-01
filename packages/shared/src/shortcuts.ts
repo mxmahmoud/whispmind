@@ -53,12 +53,12 @@ const alike = (text: string): string => {
 };
 export const sameShortcut = (a: string, b: string): boolean => alike(a) === alike(b);
 
-/** What the editor and text fields use (the first three), and what browsers keep for themselves. */
+/** What the editor and text fields use (the first three), what browsers keep for themselves, and what makes a page larger. */
 const RESERVED = new Set([
   ...[..."ABCDEFIUVXYZ"].map((key) => `Mod+${key}`),
   ...[..."ZHSBV789"].map((key) => `Mod+Shift+${key}`),
   ...[..."01234C"].map((key) => `Mod+Alt+${key}`),
-  ...[..."NTWQ"].map((key) => `Mod+${key}`),
+  ...[..."NTWQ0+-="].map((key) => `Mod+${key}`),
   ...[..."NTW"].map((key) => `Mod+Shift+${key}`),
 ]);
 export const isReservedShortcut = (text: string): boolean => RESERVED.has(alike(text));
