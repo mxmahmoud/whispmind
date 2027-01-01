@@ -3,6 +3,22 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
+## [6.7.1] - 2027-01-02
+
+Whispmind 6.7.1 corregge un difetto della chat vocale: ciò che dicevi subito prima di spegnere il microfono restava
+senza risposta. Non c'è altro di nuovo: le novità della 6.7.0 si trovano nella sezione seguente. Il numero 6.7.1 è
+proprio di Whispmind: l'ultima versione di Nootion che contiene resta la 6.4.0.
+
+Da sapere prima di aggiornare: fai un backup della cartella dei dati, come prima di ogni aggiornamento. Non ci sono
+migrazioni e nessuno deve accedere di nuovo. Dopo l'aggiornamento, ricarica tutte le schede aperte. Tornare alla 6.7.0
+funziona.
+
+### Fixed
+
+- Chat vocale: quando spegni il microfono subito dopo aver parlato, ciò che hai detto riceve risposta, come dopo una
+  pausa, e il microfono resta spento. Prima non veniva inviato
+  ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
+
 ## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0 riguarda una chat vocale che risponde prima e che puoi interrompere parlando, e gli agenti IA che

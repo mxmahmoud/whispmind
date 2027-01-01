@@ -3,6 +3,21 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.7.1] - 2027-01-02
+
+Whispmind 6.7.1 behebt einen Fehler im Sprachchat: Was du gesagt hast, kurz bevor du das Mikrofon ausgeschaltet hast,
+wurde nicht beantwortet. Sonst ist nichts neu: Was 6.7.0 gebracht hat, steht im Abschnitt darunter. Die Nummer 6.7.1 ist
+Whispminds eigene: Die neueste Nootion-Version darin ist weiterhin 6.4.0.
+
+Vor dem Update zu wissen: Sichere den Datenordner, wie vor jedem Update. Es gibt keine Migrationen, und niemand muss
+sich neu anmelden. Lade nach dem Update alle offenen Tabs neu. Zurück zu 6.7.0 geht.
+
+### Fixed
+
+- Sprachchat: Schaltest du das Mikrofon direkt nach dem Sprechen aus, wird beantwortet, was du gesagt hast, wie nach
+  einer Pause, und das Mikrofon bleibt aus. Bisher wurde es nicht gesendet
+  ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
+
 ## [6.7.0] - 2027-01-01
 
 In Whispmind 6.7.0 geht es um einen Sprachchat, der früher antwortet und den du durch Sprechen unterbrechen kannst, und

@@ -3,6 +3,22 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
+## [6.7.1] - 2027-01-02
+
+Whispmind 6.7.1 sesli sohbetteki bir hatayı gideriyor: Mikrofonu kapatmadan hemen önce söyledikleriniz yanıtsız
+kalıyordu. Başka bir yenilik yok: 6.7.0 ile gelenler bir sonraki bölümde. 6.7.1 numarası Whispmind'ın kendisine ait:
+İçindeki en yeni Nootion sürümü hâlâ 6.4.0.
+
+Güncellemeden önce bilinmesi gerekenler: Her güncellemeden önce olduğu gibi veri klasörünü yedekleyin. Veritabanı geçişi
+yok ve kimsenin yeniden oturum açması gerekmiyor. Güncellemeden sonra açık olan tüm sekmeleri yenileyin. 6.7.0'a dönmek
+mümkün.
+
+### Fixed
+
+- Sesli sohbet: Konuştuktan hemen sonra mikrofonu kapattığınızda söyledikleriniz, bir duraklamadan sonra olduğu gibi
+  yanıtlanıyor ve mikrofon kapalı kalıyor. Önceden gönderilmiyordu
+  ([#119](https://github.com/mxmahmoud/whispmind/issues/119)).
+
 ## [6.7.0] - 2027-01-01
 
 Whispmind 6.7.0'ın konusu, daha erken yanıt veren ve konuşarak sözünü kesebildiğiniz bir sesli sohbet ile MCP üzerinden
