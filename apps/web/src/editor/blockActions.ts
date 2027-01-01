@@ -68,25 +68,38 @@ const MAKE: Record<TurnInto, (c: ChainedCommands) => ChainedCommands> = {
 const LISTS = ["bulletList", "orderedList", "taskList"];
 const WRAPPED = [...LISTS, "blockquote", "callout"];
 
-/** The steps that turn one block into `kind`. */
+/** What a block is known by and its color, where it has any, and a place in its first line, which its text keeps. */
+function signsOf(node: Node, pos: number) {
+  const { color, blockId } = node.attrs;
+  let line: Node | null = color || blockId ? node : null;
+  for (; line && !line.isTextblock; pos++) line = line.firstChild;
+  return line ? [{ color, blockId, at: pos + 1 }] : [];
+}
+
+/** The steps that turn one block into `kind`. It and what is within it keep their colors, and links to them keep working. */
 function turnSteps(chain: ChainedCommands, { pos, node }: Block, kind: TurnInto): ChainedCommands {
+  const signs = signsOf(node, pos);
+  node.descendants((inner, offset) => void signs.push(...signsOf(inner, pos + 1 + offset)));
+  let before = 0;
   // The whole text of the block selected, out of its lists and quotes, then made into the new kind.
   const plain = chain
     .command(({ tr }) => {
+      before = tr.mapping.maps.length;
       tr.setSelection(TextSelection.between(tr.doc.resolve(pos + 1), tr.doc.resolve(pos + node.nodeSize - 1)));
       return true;
     })
     .clearNodes();
   return MAKE[kind](plain).command(({ tr }) => {
-    // The block keeps its color, and links to it keep working.
-    const { color, blockId } = node.attrs;
-    if (color || blockId) {
-      // The block of the text, or what it was wrapped in: a quote, a callout, the item of a list.
-      const { $from } = tr.selection;
-      const at = $from.before(Math.max(1, $from.depth - (WRAPPED.includes(kind) ? 1 : 0)));
-      const target = tr.doc.nodeAt(at);
-      if (target && hasAttr(target, "blockId"))
-        tr.setNodeMarkup(at, undefined, { ...target.attrs, ...(blockId ? { blockId } : {}), ...(color && hasAttr(target, "color") ? { color } : {}) });
+    const mapping = tr.mapping.slice(before);
+    for (const { color, blockId, at } of signs) {
+      const $at = tr.doc.resolve(mapping.map(at));
+      // What the line was wrapped in (a quote, a callout, the item of a list), unless another has that; else the line.
+      for (let depth = Math.max(1, $at.depth - (WRAPPED.includes(kind) ? 1 : 0)); depth <= $at.depth; depth++) {
+        const { attrs } = $at.node(depth);
+        if (!hasAttr($at.node(depth), "blockId") || attrs.blockId || attrs.color) continue;
+        tr.setNodeMarkup($at.before(depth), undefined, { ...attrs, ...(blockId ? { blockId } : {}), ...(color && hasAttr($at.node(depth), "color") ? { color } : {}) });
+        break;
+      }
     }
     return true;
   });
@@ -114,7 +127,7 @@ export function currentKindOf(blocks: Block[]): TurnInto | null {
 export function turnIntoBlocks(editor: Editor, blocks: Block[], kind: TurnInto) {
   const first = blocks[0]!;
   const last = blocks.at(-1)!;
-  // A list is turned item by item, as each has a color and links of its own.
+  // A list is turned item by item: each becomes a quote or a callout of its own.
   const each = blocks.filter(canTurnInto).flatMap((b) => {
     if (!LISTS.includes(b.node.type.name)) return [b];
     const items: Block[] = [];

@@ -104,6 +104,21 @@ describe("several blocks turned into another kind", () => {
     expect(page()[1]).toBe("callout.red#B(paragraph(b))");
   });
 
+  it("keep those of what was within them: items under an item, and the lines of a callout", () => {
+    const nested = ul(li("a", { blockId: "A" }, ul(li("b", { blockId: "B", color: "red" }), li("c"))), li("d", { blockId: "D" }));
+    open(nested);
+    turnInto(editor, block("a", "listItem"), "taskList");
+    expect(page()).toEqual(["taskList(taskItem#A(paragraph(a)) taskItem.red#B(paragraph(b)) taskItem(paragraph(c)))", "bulletList(listItem#D(paragraph(d)))"]);
+    editor.destroy();
+    open(nested, p("e", { blockId: "E" }));
+    turn({ node: editor.state.doc.child(0), pos: 0 }, block("e", "paragraph"), "h2");
+    expect(page()).toEqual(["h2#A(a)", "h2.red#B(b)", "h2(c)", "h2#D(d)", "h2#E(e)"]);
+    editor.destroy();
+    open({ type: "callout", attrs: { blockId: "K", color: "red" }, content: [p("a", { blockId: "A" }), p("", { blockId: "B" })] });
+    turnInto(editor, block("a", "callout"), "bulletList");
+    expect(page()).toEqual(["bulletList(listItem.red#K(paragraph#A(a)) listItem#B(paragraph))"]);
+  });
+
   it("leave what isn't text among them as it is", () => {
     open(hr, p("a"), hr, p("b"), { type: "image", attrs: { src: "/api/files/1" } });
     const { doc } = editor.state;
