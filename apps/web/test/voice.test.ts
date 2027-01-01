@@ -20,7 +20,7 @@ import { EarError, IDLE_MS, recognitionEar, recorderEar, type EarEvents, type Tu
 import { AUTO, choseAuto, goOnIn, languagesToAsk, onVoiceLanguage, readingLanguage, setVoiceLanguage, voiceLanguage } from "../src/ai/voice/language";
 import { endVoice, onScreen, watchLeaving } from "../src/ai/voice/leaving";
 import { createMouth, deviceVoice, NotHeard, type MouthOptions } from "../src/ai/voice/mouth";
-import { createPause, PAUSE_MS } from "../src/ai/voice/pause";
+import { createPause, PAUSE_MS, WORDS_PAUSE_MS } from "../src/ai/voice/pause";
 import { sentencesToRead } from "../src/ai/voice/plain";
 import { sleepSound } from "../src/ai/voice/sound";
 import { setVoiceSpeed, SPEEDS, voiceSpeed } from "../src/ai/voice/speed";
@@ -4163,7 +4163,7 @@ describe("the microphone and the speech service", () => {
     expect([v.box.querySelector("[role='alert']"), v.box.querySelector("[data-voice-unsent]")]).toEqual([null, null]);
     // It hears in one language, and says which.
     expect([choice().getAttribute("data-voice-language"), v.box.querySelectorAll("option").some((o) => o.textContent === "Automatic")]).toEqual(["de", false]);
-    await act(async () => void (hears("Was ist noch offen?"), await vi.advanceTimersByTimeAsync(PAUSE_MS + 100)));
+    await act(async () => void (hears("Was ist noch offen?"), await vi.advanceTimersByTimeAsync(WORDS_PAUSE_MS + 100)));
     expect(v.c.asked).toEqual(["Was ist noch offen?"]);
     await v.shows(v.c.messages);
     await v.pass(NOTHING_MS);
@@ -4172,7 +4172,7 @@ describe("the microphone and the speech service", () => {
     // Once its time is over, the service listens again, from the next turn on.
     await v.pass(90_000);
     fails = null;
-    await act(async () => void (hears("Und heute?"), await vi.advanceTimersByTimeAsync(PAUSE_MS + 100)));
+    await act(async () => void (hears("Und heute?"), await vi.advanceTimersByTimeAsync(WORDS_PAUSE_MS + 100)));
     await v.shows(v.c.messages);
     await v.pass(NOTHING_MS);
     // What it was said once more for is gone.
@@ -4787,7 +4787,7 @@ describe("the browser's own recognition", () => {
     made[1]!.hear("Que reste");
     await vi.advanceTimersByTimeAsync(1000);
     made[1]!.hear("Que reste-t-il", "à faire");
-    await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
+    await vi.advanceTimersByTimeAsync(WORDS_PAUSE_MS + 10);
     expect(await turn.text).toBe("Que reste-t-il à faire");
     expect(heard).toEqual(["Que reste", "Que reste-t-il à faire"]);
     // An ear is one of its language. Another one is chosen: the next ear hears in that one, and with the interface's where
@@ -4858,23 +4858,32 @@ describe("the browser's own recognition", () => {
     hears("was steht heute an", false);
     await vi.advanceTimersByTimeAsync(1000);
     hears("Was steht heute an?", true);
-    await vi.advanceTimersByTimeAsync(PAUSE_MS - 1000 - 10);
+    await vi.advanceTimersByTimeAsync(WORDS_PAUSE_MS - 1000 - 10);
     expect(over).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(20);
     expect([over.mock.calls.length, await turn.text, made[0]!.aborted]).toEqual([1, "Was steht heute an?", true]);
+    // Who thinks for a moment isn't cut off: the next word is told of only once it was said.
+    const thinks = ear.listen({});
+    made[1]!.stop = () => {};
+    const goesOn = (words: string) => made[1]!.onresult!({ results: [Object.assign([{ transcript: words }], { isFinal: true })] });
+    goesOn("Der Elektriker kommt morgen früh um");
+    await vi.advanceTimersByTimeAsync(PAUSE_MS + 400);
+    goesOn("Der Elektriker kommt morgen früh um acht");
+    await vi.advanceTimersByTimeAsync(WORDS_PAUSE_MS + 10);
+    expect(await thinks.text).toBe("Der Elektriker kommt morgen früh um acht");
     // A word more is one, also a second later; and what it isn't sure of may still change.
     const more = ear.listen({});
     const text = vi.fn();
     void more.text.then(text);
-    made[1]!.stop = () => {};
-    const again = (words: string) => made[1]!.onresult!({ results: [Object.assign([{ transcript: words }], { isFinal: false })] });
+    made[2]!.stop = () => {};
+    const again = (words: string) => made[2]!.onresult!({ results: [Object.assign([{ transcript: words }], { isFinal: false })] });
     again("Und");
     await vi.advanceTimersByTimeAsync(1000);
     again("Und morgen");
-    await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
+    await vi.advanceTimersByTimeAsync(WORDS_PAUSE_MS + 10);
     expect(text).not.toHaveBeenCalled();
     again("Und morgen?");
-    made[1]!.onend!();
+    made[2]!.onend!();
     expect(await more.text).toBe("Und morgen?");
     ear.close();
   });
@@ -4901,7 +4910,7 @@ describe("the browser's own recognition", () => {
     const late = ear.listen({});
     await vi.advanceTimersByTimeAsync(IDLE_MS - 500);
     made.at(-1)!.hear("Here");
-    await vi.advanceTimersByTimeAsync(PAUSE_MS + 10);
+    await vi.advanceTimersByTimeAsync(WORDS_PAUSE_MS + 10);
     expect(await late.text).toBe("Here");
     ear.close();
   });

@@ -2,6 +2,8 @@
 
 /** Silence that ends a turn, after something was said (ms). */
 export const PAUSE_MS = 1500;
+/** The same for a recognition, which tells of a word once it was said: who goes on is known only after the next one (ms). */
+export const WORDS_PAUSE_MS = PAUSE_MS + 500;
 /** How long a sound has to last to be speech: a click or a knock is shorter (ms). */
 const SPEECH_MS = 120;
 /** The quietest and the loudest level (0 to 1) that can count as the room's own noise. */

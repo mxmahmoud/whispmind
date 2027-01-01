@@ -311,7 +311,7 @@ describe("listening with the phone", () => {
 
     const paused = ear.listen({});
     app.answer("listen", "heard", { text: "And bread" });
-    await vi.advanceTimersByTimeAsync(1600);
+    await vi.advanceTimersByTimeAsync(2100);
     expect(app.done().at(-1)).toBe("stop");
     // One that never says that it is over holds nobody up.
     await vi.advanceTimersByTimeAsync(5100);

@@ -727,8 +727,8 @@ stays in the window until you press **Send** or **Discard** beside it. (A speech
 forgotten, and the window says so. After a silence of 0.7 seconds, the service may have got the recording by then, see below.) What you had said to its end is sent as usual. **M** on the keyboard does the same while the voice window has
 the focus. Each voice chat begins with the microphone on.
 
-With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you
-pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause
+With the browser's or the device's recognition, your words appear as you say them, and the pause is half a second longer, as
+each word is known only once it was said; with a speech service, they appear once you pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause
 is long enough. Go on talking before that, and it is dropped: the whole turn is sent again once you are done. That is
 one request more, so the browser does it once in a turn, and not at all after 16 requests within a minute, or 8 when one
 of them was of no use. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails,

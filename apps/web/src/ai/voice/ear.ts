@@ -6,7 +6,7 @@
 import { t } from "@whispmind/shared";
 import { inDesktopApp } from "../../lib/whispmindApp";
 import { voiceLanguage } from "./language";
-import { createPause, PAUSE_MS } from "./pause";
+import { createPause, PAUSE_MS, WORDS_PAUSE_MS } from "./pause";
 import { wakeSound } from "./sound";
 
 /** Why nothing is heard any more, for the words that tell what to do about it. `idle`: nobody has spoken (IDLE_MS); `away`: the speech service doesn't answer. */
@@ -644,7 +644,7 @@ export function recognitionEar({
         const began = words === last ? pausedAt : Date.now();
         [last, pausedAt] = [words, began];
         window.clearTimeout(quiet);
-        quiet = window.setTimeout(() => finish(sure), Math.max(0, began + PAUSE_MS - Date.now()));
+        quiet = window.setTimeout(() => finish(sure), Math.max(0, began + WORDS_PAUSE_MS - Date.now()));
       };
       r.onlevel = (level) => state === "hearing" && events.level?.(level);
       r.onerror = ({ error }) => {
