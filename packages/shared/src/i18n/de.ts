@@ -5066,6 +5066,8 @@ export const de: Catalogue = {
   "view.layout": "Layout",
   "view.list": "Liste",
   "view.more": "Mehr",
+  "view.moveLeft": "Nach links",
+  "view.moveRight": "Nach rechts",
   "view.name": "Name der Ansicht",
   "view.new": "Neue Ansicht",
   "view.noRows": "Keine Zeilen",

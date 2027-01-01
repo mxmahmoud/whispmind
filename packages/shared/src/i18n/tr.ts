@@ -5065,6 +5065,8 @@ export const tr: Catalogue = {
   "view.layout": "Düzen",
   "view.list": "Liste",
   "view.more": "Daha fazla",
+  "view.moveLeft": "Sola taşı",
+  "view.moveRight": "Sağa taşı",
   "view.name": "Görünüm adı",
   "view.new": "Yeni görünüm",
   "view.noRows": "Satır yok",

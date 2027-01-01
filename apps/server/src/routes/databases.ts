@@ -1088,8 +1088,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** The ids of all of these, once each and in a new order: refused when one is missing, as its place would be anybody's guess. */
-  const newOrder = (body: unknown, there: readonly { id: string }[]) => {
-    const { ids } = parseBody(z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(1000) }).strict(), body);
+  const orderedIds = z.array(z.string().min(1).max(64)).min(1).max(1000);
+  const newOrder = (ids: string[], there: readonly { id: string }[]) => {
     const known = new Set(there.map((one) => one.id));
     if (ids.length !== known.size || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
       throw new HttpError(400, "incomplete_order", `Name each of the ${known.size} exactly once.`);
@@ -1103,7 +1103,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const properties = listProperties(db, req.params.id);
-    const ids = newOrder(req.body, properties);
+    const ids = newOrder(parseBody(z.object({ ids: orderedIds }).strict(), req.body).ids, properties);
     const now = new Map(properties.map((p) => [p.id, p.position]));
     db.transaction((tx) => {
       for (const [position, id] of ids.entries()) if (now.get(id) !== position) tx.update(databaseProperties).set({ position }).where(eq(databaseProperties.id, id)).run();
@@ -1111,12 +1111,17 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  // The same for the views of the database itself; those of a linked database block belong to its page.
+  // The same for the views of the database itself, or for those of one linked database block, which belong to its page: the first one
+  // tells which. `viewIds` is the name that the original project gave them.
+  const viewOrder = z.union([z.object({ ids: orderedIds }).strict(), z.object({ viewIds: orderedIds }).strict()]);
   app.put<{ Params: { id: string } }>("/:id/views/order", async (req) => {
     const user = requireUser(req);
-    requireViewEditor(db, user.id, req.params.id, null);
-    const views = listViews(db, req.params.id);
-    const ids = newOrder(req.body, views);
+    const input = parseBody(viewOrder, req.body);
+    const named = "ids" in input ? input.ids : input.viewIds;
+    const owner = ownerOf(db.select().from(databaseViews).where(and(eq(databaseViews.id, named[0]!), eq(databaseViews.databaseId, req.params.id))).get());
+    requireViewEditor(db, user.id, req.params.id, owner);
+    const views = listViews(db, req.params.id, owner);
+    const ids = newOrder(named, views);
     const now = new Map(views.map((v) => [v.id, v.position]));
     db.transaction((tx) => {
       for (const [position, id] of ids.entries()) if (now.get(id) !== position) tx.update(databaseViews).set({ position }).where(eq(databaseViews.id, id)).run();

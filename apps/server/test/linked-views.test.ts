@@ -41,6 +41,77 @@ const linked = async (c: Client, dbId: string, pageId: string, blockId: string) 
 };
 const original = async (c: Client, dbId: string) => (await c.get(`/api/databases/${dbId}`)).json().database as DatabaseData;
 
+describe("the order of views", () => {
+  const order = (db: string, body: object, c: Client = boris) => c.put(`/api/databases/${db}/views/order`, body);
+  const names = (d: DatabaseData) => d.views.map((v) => v.name);
+
+  it("is changed for the database's own and for those of a linked block, each on its own", async () => {
+    const tasks = await tasksDb();
+    const kitchen = await boris.createPage(ws, "Kitchen");
+    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")), null);
+    const first = (await linked(boris, tasks.id, kitchen, "lv1")).views[0]!;
+    const add = async (name: string, more: object = {}) => (await boris.post(`/api/databases/${tasks.id}/views`, { name, type: "list", ...more })).json().view.id as string;
+    const owner = { pageId: kitchen, blockId: "lv1" };
+    const [here, there] = [await add("There", { owner }), await add("Own")];
+    // The name that the original project gave them is taken, too.
+    for (const [body, now] of [[{ ids: [here, first.id] }, ["There", first.name]], [{ viewIds: [first.id, here] }, [first.name, "There"]]] as const) {
+      const res = await order(tasks.id, body);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(names(await linked(boris, tasks.id, kitchen, "lv1"))).toEqual(now);
+      expect(names(await original(boris, tasks.id))).toEqual([tasks.firstView.name, "Own"]);
+    }
+    expect((await order(tasks.id, { ids: [there, tasks.firstView.id] })).statusCode).toBe(200);
+    expect(names(await original(boris, tasks.id))).toEqual(["Own", tasks.firstView.name]);
+
+    // All of one list, each once, and under one name.
+    for (const ids of [[there, here], [here, tasks.firstView.id, there], [first.id], [here, here], ["nobody", there], []]) expect((await order(tasks.id, { ids })).statusCode, ids.join()).toBe(400);
+    expect((await order(tasks.id, { ids: [here, first.id], viewIds: [here, first.id] })).statusCode).toBe(400);
+    expect((await order(tasks.id, { ids: ["nobody"] })).json().error).toBe("incomplete_order");
+
+    // A locked database keeps its own; those of the block go by its page.
+    await boris.patch(`/api/pages/${tasks.id}`, { locked: true });
+    expect((await order(tasks.id, { ids: [tasks.firstView.id, there] })).statusCode).toBe(423);
+    expect((await order(tasks.id, { ids: [here, first.id] })).statusCode).toBe(200);
+    await boris.patch(`/api/pages/${kitchen}`, { locked: true });
+    expect((await order(tasks.id, { ids: [first.id, here] })).statusCode).toBe(423);
+  });
+
+  it("is for who may change them: the editors of the page for those of its block", async () => {
+    const alice = await inviteUser(app, boris, { name: "Alice", email: "alice@example.com", password: "alice-password" });
+    const tasks = await tasksDb();
+    const kitchen = await boris.createPage(ws, "Kitchen");
+    await writeContent(app.collab, app.db, kitchen, doc(linkedBlock(tasks.id, "lv1")), null);
+    const mine = (await linked(boris, tasks.id, kitchen, "lv1")).views[0]!.id;
+    const second = (await boris.post(`/api/databases/${tasks.id}/views`, { name: "There", type: "list", owner: { pageId: kitchen, blockId: "lv1" } })).json().view.id as string;
+    expect((await order(tasks.id, { ids: [second, mine] }, alice)).statusCode).toBe(404);
+    const share = async (page: string, role: string) => boris.put(`/api/pages/${page}/shares`, { userId: await alice.id(), role });
+    await share(tasks.id, "viewer");
+    expect((await order(tasks.id, { ids: [second, mine] }, alice)).statusCode).toBe(404);
+    await share(kitchen, "editor");
+    expect((await order(tasks.id, { ids: [second, mine] }, alice)).statusCode).toBe(200);
+    expect((await order(tasks.id, { ids: [tasks.firstView.id] }, alice)).statusCode).toBe(404);
+    expect(names(await original(boris, tasks.id))).toEqual([tasks.firstView.name]);
+  });
+
+  it("writes only the places that change, and an icon stays until it is taken off", async () => {
+    const tasks = await tasksDb();
+    const patch = async (body: object) => expect((await boris.patch(`/api/databases/${tasks.id}/views/${tasks.firstView.id}`, body)).statusCode).toBe(200);
+    const config = async () => (await original(boris, tasks.id)).views.find((v) => v.id === tasks.firstView.id)!.config;
+    await patch({ configPatch: { icon: "🔨" } });
+    await patch({ configPatch: { sorts: [] } });
+    expect((await config()).icon).toBe("🔨");
+    await patch({ configPatch: { icon: null } });
+    expect((await config()).icon).toBeNull();
+    expect((await boris.patch(`/api/databases/${tasks.id}/views/${tasks.firstView.id}`, { configPatch: { icon: "x".repeat(65) } })).statusCode).toBe(400);
+
+    const ids = [tasks.firstView.id];
+    for (const name of ["B", "C"]) ids.push((await boris.post(`/api/databases/${tasks.id}/views`, { name, type: "list" })).json().view.id);
+    app.db.$client.exec("CREATE TEMP TABLE wrote (id TEXT); CREATE TEMP TRIGGER note AFTER UPDATE ON database_views BEGIN INSERT INTO wrote VALUES (NEW.id); END");
+    expect((await order(tasks.id, { ids: [ids[0], ids[2], ids[1]] })).statusCode).toBe(200);
+    expect(app.db.$client.prepare("SELECT DISTINCT id FROM wrote").all()).toHaveLength(2);
+  });
+});
+
 describe("linked views", () => {
   it("shows a database in another page with views of its own", async () => {
     const tasks = await tasksDb();

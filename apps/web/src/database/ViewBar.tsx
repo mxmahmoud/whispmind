@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowUpDown,
   ChevronLeft,
   ClipboardList,
@@ -70,7 +72,10 @@ import type { useDatabaseActions } from "./hooks";
 import { askConfirm, forInputMethod } from "../lib/confirm";
 import { menuField, useIsMobile } from "../lib/mobile";
 import { useSession } from "../lib/session";
-import { dirFor } from "../lib/direction";
+import { dirFor, inlineSign, isRtl } from "../lib/direction";
+import { pageIcon } from "../lib/icons";
+import { IconPanel, remember } from "../components/IconPicker";
+import { movedTab, trackTabDrag, type TabPlace } from "./viewTabs";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
@@ -87,12 +92,24 @@ export function ViewIcon({ type, size = 14 }: { type: ViewType; size?: number })
   return <Icon size={size} className="shrink-0" />;
 }
 
+/** The icon of a view's tab: its own, or that of its layout. The original project's drawings ("lucide:star") are not among ours. */
+export function ViewTabIcon({ view, size = 14 }: { view: Pick<DatabaseViewInfo, "type" | "config">; size?: number }) {
+  const { icon } = view.config;
+  const own = typeof icon === "string" && !icon.startsWith("lucide:") ? pageIcon(icon) : null;
+  if (!own) return <ViewIcon type={view.type} size={size} />;
+  return (
+    <span aria-hidden className="inline-flex shrink-0 items-center justify-center leading-none" style={{ minWidth: size, fontSize: size }} data-view-icon>
+      {own}
+    </span>
+  );
+}
+
 const control =
   "rounded border border-neutral-200 bg-transparent px-1.5 py-1 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900";
 const menuItem = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800";
 const inUse = "text-blue-600 dark:text-blue-400";
 
-type PopoverKind = "view" | "add" | "filter" | "sort" | "group" | "date" | "props" | "more" | "templates" | "format";
+type PopoverKind = "view" | "icon" | "add" | "filter" | "sort" | "group" | "date" | "props" | "more" | "templates" | "format";
 
 /** One tool of the current view. The strip and, on a phone, the list behind "More" are drawn from the same entries. */
 interface ViewTool {
@@ -179,6 +196,44 @@ export function ViewBar({
     // A phone had the box at the top of its screen (see SearchBox), and the bar out of sight above it.
     if (phone) bar.current?.scrollIntoView({ block: "nearest" });
   }, [searchOpen, phone]);
+  // A tab moved with a mouse or a pen, and the place it is over.
+  const tabs = useRef<HTMLDivElement>(null);
+  const [tabDrag, setTabDrag] = useState<{ id: string; place: TabPlace } | null>(null);
+  const tabPress = useRef<ReturnType<typeof trackTabDrag> | null>(null);
+  useEffect(() => () => tabPress.current?.cancel(), []);
+  const viewIds = data.views.map((v) => v.id);
+  const moveTab = (from: number, index: number) => {
+    const order = movedTab(viewIds, from, index);
+    if (order) actions?.reorderViews.mutate(order);
+  };
+  const startTabDrag = (e: React.PointerEvent, from: number) => {
+    const strip = tabs.current;
+    // A finger scrolls the tabs: for it, and for the keyboard, their places are changed in the view's menu.
+    if (!editable || !actions || !strip || data.views.length < 2 || e.button !== 0 || e.pointerType === "touch") return;
+    tabPress.current?.cancel();
+    const over = (place: TabPlace | null) => {
+      document.body.classList.toggle("nt-dragging-column", !!place);
+      setTabDrag(place && { id: viewIds[from]!, place });
+    };
+    tabPress.current = trackTabDrag({
+      rects: () => [...strip.querySelectorAll("[role='tab']")].map((tab) => tab.getBoundingClientRect()),
+      x: e.clientX,
+      y: e.clientY,
+      pointerId: e.pointerId,
+      sign: inlineSign(strip),
+      onMove: over,
+      onEnd: (place) => {
+        over(null);
+        if (place) moveTab(from, place.index);
+      },
+    });
+  };
+  /** Where the line is drawn that shows the place, in the strip. */
+  const lineAt = ({ x, top, bottom }: TabPlace) => {
+    const strip = tabs.current!;
+    const box = strip.getBoundingClientRect();
+    return { left: x - box.left + strip.scrollLeft - 1, top: top - box.top, height: bottom - top };
+  };
   const config = view.config;
   const save = (patch: Partial<ViewConfig>) => actions?.updateView.mutate({ viewId: view.id, config: patch });
   // The chip whose popover is open, for the view it belongs to.
@@ -250,19 +305,29 @@ export function ViewBar({
         role="tablist"
         aria-label={t("view.tabs")}
         data-view-tabs
-        className="flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible"
+        ref={tabs}
+        className="relative flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible"
       >
-        {data.views.map((v) => (
+        {data.views.map((v, i) => (
           <button
             key={v.id}
             role="tab"
+            onPointerDown={(e) => startTabDrag(e, i)}
+            // The browser's own drag, of the block around the view in a page, must not begin. The focus comes here all the same, so that a
+            // cell being edited is saved.
+            onMouseDown={(e) => {
+              if (!editable || e.button !== 0) return;
+              e.currentTarget.focus({ preventScroll: true });
+              e.preventDefault();
+            }}
             aria-selected={v.id === view.id}
             onClick={(e) => (v.id === view.id ? editable && setMenu({ kind: "view", anchor: e.currentTarget }) : onSelect(v.id))}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 ${v.id === view.id ? "bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"}`}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 ${tabDrag?.id === v.id ? "opacity-50 " : ""}${v.id === view.id ? "bg-neutral-100 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100" : "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"}`}
           >
-            <ViewIcon type={v.type} /> <span dir={dirFor(v.name)} className="max-w-40 truncate">{v.name}</span>
+            <ViewTabIcon view={v} /> <span dir={dirFor(v.name)} className="max-w-40 truncate">{v.name}</span>
           </button>
         ))}
+        {tabDrag && <span aria-hidden className="pointer-events-none absolute w-0.5 rounded bg-blue-500" style={lineAt(tabDrag.place)} data-tab-place />}
         {editable && (
           <button
             data-print-hide
@@ -387,8 +452,30 @@ export function ViewBar({
 
       {menu?.kind === "view" && actions && (
         <Popover anchor={menu.anchor} onClose={close} width={240}>
-          <ViewMenu view={view} canDelete={data.views.length > 1} actions={actions} onDuplicated={onSelect} onClose={close} />
+          <ViewMenu
+            view={view}
+            canDelete={data.views.length > 1}
+            actions={actions}
+            onIcon={() => setMenu({ kind: "icon", anchor: menu.anchor })}
+            onBefore={viewIds[0] === view.id ? undefined : () => moveTab(viewIds.indexOf(view.id), viewIds.indexOf(view.id) - 1)}
+            onAfter={viewIds.at(-1) === view.id ? undefined : () => moveTab(viewIds.indexOf(view.id), viewIds.indexOf(view.id) + 2)}
+            onDuplicated={onSelect}
+            onClose={close}
+          />
         </Popover>
+      )}
+      {menu?.kind === "icon" && actions && (
+        <IconPanel
+          anchor={menu.anchor}
+          hasIcon={!!config.icon}
+          onClose={close}
+          onPick={(icon) => {
+            if (icon) remember(icon);
+            // Null and not nothing: a setting that isn't there is left as it is.
+            save({ icon });
+            close();
+          }}
+        />
       )}
       {menu?.kind === "add" && actions && (
         <Popover anchor={menu.anchor} onClose={close} width={200}>
@@ -818,12 +905,20 @@ function ViewMenu({
   view,
   canDelete,
   actions,
+  onIcon,
+  onBefore,
+  onAfter,
   onDuplicated,
   onClose,
 }: {
   view: DatabaseViewInfo;
   canDelete: boolean;
   actions: Actions;
+  /** Chooses the icon of its tab. */
+  onIcon: () => void;
+  /** Move its tab one place towards the start and the end of the line; absent where it stands there. */
+  onBefore?: () => void;
+  onAfter?: () => void;
   onDuplicated: (id: string) => void;
   onClose: () => void;
 }) {
@@ -835,17 +930,34 @@ function ViewMenu({
     setTyped(null);
     if (name && name !== view.name) actions.updateView.mutate({ viewId: view.id, name });
   };
+  // The side that is on the screen: in Arabic, a place towards the start is one to the right.
+  const sides = [
+    { side: isRtl() ? "right" : "left", move: onBefore },
+    { side: isRtl() ? "left" : "right", move: onAfter },
+  ];
   return (
     <div>
-      <input
-        ref={menuField}
-        aria-label={t("view.name")}
-        value={typed ?? view.name}
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={rename}
-        onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && (rename(), onClose())}
-        className={`${control} mb-1 w-full`}
-      />
+      <div className="mb-1 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={onIcon}
+          aria-label={t("icon.change")}
+          title={t("icon.change")}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-neutral-100 touch:h-11 touch:w-11 dark:hover:bg-neutral-800"
+          data-view-icon-button
+        >
+          <ViewTabIcon view={view} size={16} />
+        </button>
+        <input
+          ref={menuField}
+          aria-label={t("view.name")}
+          value={typed ?? view.name}
+          onChange={(e) => setTyped(e.target.value)}
+          onBlur={rename}
+          onKeyDown={(e) => e.key === "Enter" && !forInputMethod(e.nativeEvent) && (rename(), onClose())}
+          className={`${control} min-w-0 flex-1`}
+        />
+      </div>
       <div className="px-2 py-1 text-xs text-neutral-500">{t("view.layout")}</div>
       {VIEW_TYPES.map((type) => (
         <button key={type} className={menuItem} onClick={() => actions.updateView.mutate({ viewId: view.id, type })}>
@@ -854,6 +966,22 @@ function ViewMenu({
         </button>
       ))}
       <div className="my-1 border-t border-neutral-200 dark:border-neutral-700" />
+      {sides.map(
+        ({ side, move }) =>
+          move && (
+            <button
+              key={side}
+              className={menuItem}
+              onClick={() => {
+                onClose();
+                move();
+              }}
+              data-move-view={side}
+            >
+              {side === "left" ? <ArrowLeft size={14} /> : <ArrowRight size={14} />} {t(side === "left" ? "view.moveLeft" : "view.moveRight")}
+            </button>
+          ),
+      )}
       <button
         className={menuItem}
         onClick={async () => {

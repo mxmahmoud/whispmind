@@ -432,6 +432,8 @@ export const COLUMN_WIDTH_MIN = 80;
 export const COLUMN_WIDTH_MAX = 1200;
 
 export interface ViewConfig {
+  /** The icon of the view's tab, an emoji or an uploaded one (see customIconId); without it, that of its layout. */
+  icon?: string | null;
   /** Column order and display settings. Properties missing from the list are shown at the end. */
   columns?: ViewColumn[];
   /** Calculation shown under each column, by property id. */
@@ -550,6 +552,7 @@ export type RowBodyPreview = { content: { type: "doc"; content?: unknown[] }; tr
 
 export const viewConfigSchema = z
   .object({
+    icon: z.string().max(64).nullable().optional(),
     columns: z
       .array(z.object({
         propertyId: z.string().min(1),

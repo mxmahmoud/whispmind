@@ -4864,6 +4864,8 @@ export const en = {
   "view.layout": "Layout",
   "view.list": "List",
   "view.more": "More",
+  "view.moveLeft": "Move left",
+  "view.moveRight": "Move right",
   "view.name": "View name",
   "view.new": "New view",
   "view.noRows": "No rows",

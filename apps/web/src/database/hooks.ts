@@ -574,6 +574,20 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     },
   });
 
+  /** The views in a new order, by their ids: all those of the database, or of the linked block. */
+  const reorderViews = useMutation({
+    mutationKey: ["database-view-order", id],
+    // Two presses on "Move right" are sent one after the other: the second order is the one meant.
+    scope: { id: `view-order-${id}` },
+    mutationFn: (ids: string[]) => api(`/databases/${id}/views/order`, { method: "PUT", body: { ids } }),
+    onMutate: async (ids) => {
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      patch((d) => ({ ...d, views: ids.flatMap((viewId) => d.views.filter((v) => v.id === viewId)) }));
+    },
+    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
+    onSettled: () => (qc.isMutating({ mutationKey: ["database-view-order", id] }) === 1 ? refresh() : undefined),
+  });
+
   const createView = useMutation({
     mutationFn: (body: { name: string; type: ViewType; duplicateOf?: string }) => api<{ view: DatabaseViewInfo }>(`/databases/${id}/views`, { method: "POST", body: owner ? { ...body, owner } : body }),
     onSuccess: ({ view }) => {
@@ -597,7 +611,7 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
-  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, editRows, addProperty, duplicateProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
+  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, editRows, addProperty, duplicateProperty, updateProperty, deleteProperty, updateView, createView, reorderViews, deleteView, refresh };
 }
 
 const VIEW_KEY = "whispmind-view-";

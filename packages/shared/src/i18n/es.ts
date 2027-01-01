@@ -4977,6 +4977,8 @@ export const es: Catalogue = {
   "view.layout": "Diseño",
   "view.list": "Lista",
   "view.more": "Más",
+  "view.moveLeft": "Mover a la izquierda",
+  "view.moveRight": "Mover a la derecha",
   "view.name": "Nombre de la vista",
   "view.new": "Nueva vista",
   "view.noRows": "Sin filas",

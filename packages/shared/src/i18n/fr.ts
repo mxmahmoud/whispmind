@@ -5005,6 +5005,8 @@ export const fr: Messages = {
   "view.layout": "Disposition",
   "view.list": "Liste",
   "view.more": "Plus",
+  "view.moveLeft": "Déplacer à gauche",
+  "view.moveRight": "Déplacer à droite",
   "view.name": "Nom de la vue",
   "view.new": "Nouvelle vue",
   "view.noRows": "Aucune ligne",

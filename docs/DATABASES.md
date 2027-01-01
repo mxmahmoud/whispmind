@@ -1,8 +1,9 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-moving, describing, wrapping and copying columns in a table, templates for rows that are there, routines, searching a view, public forms that add rows,
-sub-items and dependencies, hiding the properties of a row's page, default values, and CSV files.
+moving, describing, wrapping and copying columns in a table, templates for rows that are there, the tabs and filters of a
+view, routines, searching a view, public forms that add rows, sub-items and dependencies, hiding the properties of a
+row's page, default values, and CSV files.
 
 ## Opening a row in a side panel
 
@@ -155,6 +156,14 @@ properties, templates, routines, the form) is in the list that **More** opens, a
 On a touch screen, a menu that is a list to pick from (**Filter**, the choices of a select cell, the rows of a relation,
 the menu of a row, of a view or of a property) opens without the keyboard, so that the list stays in sight: tap its
 field to search or to rename. Opened with a key, a mouse or a trackpad, the field is ready to type into.
+
+## The tabs and filters of a view
+
+With a mouse or a pen, drag the tab of a view to another place; a blue line shows where it will stand, and Escape leaves
+it where it was. A click on the open tab brings its menu: **Move left** and **Move right** do the same, on a phone and with
+the keyboard too. The button before the name gives the tab an icon, an emoji or an image of your own; **Remove icon** there
+brings back that of the layout. This is for everybody who sees the view. The views of a linked database block have an order
+and icons of their own.
 
 ## Searching a view
 
