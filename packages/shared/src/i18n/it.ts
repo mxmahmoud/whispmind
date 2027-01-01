@@ -2870,6 +2870,8 @@ export const it: Catalogue = {
   "markdown.imageNamed": "Immagine: {name}",
   "markdown.openExternal": "Aprire questo indirizzo in una nuova scheda?\n\n{url}",
   "mcp.address": "Indirizzo del server",
+  "mcp.agent": "Il tuo agente",
+  "mcp.agentOther": "Un altro",
   "mcp.ask.column": {
     one: "Eliminare la colonna «{name}» di «{database}» con {count} valore? L'operazione è irreversibile.",
     other: "Eliminare la colonna «{name}» di «{database}» con {count} valori? L'operazione è irreversibile.",
@@ -2903,12 +2905,9 @@ export const it: Catalogue = {
   },
   "mcp.ask.routine": "Eliminare la routine «{name}» di «{database}»? L'operazione è irreversibile.",
   "mcp.ask.view": "Eliminare la vista «{name}» di «{database}»? L'operazione è irreversibile.",
-  "mcp.claudeAi":
-    "Claude (web, desktop e mobile): in Impostazioni › Connettori, aggiungi un connettore personalizzato con questo indirizzo. Whispmind ti chiederà poi a quali spazi può accedere.",
-  "mcp.claudeCode": "Claude Code e altri agenti: crea un token qui sotto, poi:",
   "mcp.docs": "Guida",
   "mcp.intro": "Lascia che un assistente IA come Claude cerchi, legga e scriva in Whispmind a nome tuo, negli spazi che scegli.",
-  "mcp.notHttps": "Questo indirizzo non è HTTPS: va bene per gli agenti della tua rete, come Claude Code, ma non per i connettori di Claude.",
+  "mcp.notHttps": "Questo indirizzo non è HTTPS, quindi {name} non può raggiungerlo. Un agente nella tua rete sì, con un token.",
   "mcp.prompt.file_inbox": "Riordina le note in arrivo",
   "mcp.prompt.file_inboxHelp": "Propone un posto per ogni nota in arrivo e la sposta quando sei d'accordo",
   "mcp.prompt.plan_day": "Pianifica la mia giornata",
@@ -2917,7 +2916,19 @@ export const it: Catalogue = {
   "mcp.prompt.table_from_textHelp": "Trasforma un elenco o un testo della chat in un database, quando sei d'accordo sulle colonne",
   "mcp.prompt.weekly_review": "Ripercorri la mia settimana",
   "mcp.prompt.weekly_reviewHelp": "Cosa è cambiato, cosa è ancora aperto e cosa viene dopo",
-  "mcp.public": "Claude si collega dai server di Anthropic: questo indirizzo deve essere raggiungibile da internet tramite HTTPS.",
+  "mcp.public": "{name} si collega dai server di chi lo produce: questo indirizzo deve essere raggiungibile da internet tramite HTTPS.",
+  "mcp.steps.chatgpt":
+    "In ChatGPT sul web, apri «Plugins», scegli + e «Add custom MCP server», poi incolla l'indirizzo. Whispmind ti chiederà a quali spazi può accedere. OpenAI lo offre con Business, Enterprise ed Edu.",
+  "mcp.steps.claude":
+    "In Claude, apri «Customize › Connectors», scegli «+ Add» e «Add custom connector», poi incolla l'indirizzo. Whispmind ti chiederà a quali spazi può accedere.",
+  "mcp.steps.cursor": "Crea un token qui sotto, mettilo al posto di nt_… e aggiungi questo al file ~/.cursor/mcp.json:",
+  "mcp.steps.gemini":
+    "Su gemini.google.com, apri «Settings › Connected Apps», scegli «Add a custom app» e incolla l'indirizzo. Whispmind ti chiederà a quali spazi può accedere. Per ora Google lo offre solo negli Stati Uniti e in inglese, con un account personale.",
+  "mcp.steps.other": "Dagli l'indirizzo. O accede da solo, oppure invia un token creato qui sotto con ogni richiesta:",
+  "mcp.steps.signIn": "Esegui questo. Si apre una pagina di Whispmind, dove scegli gli spazi:",
+  "mcp.steps.token": "Crea un token qui sotto, mettilo al posto di nt_… ed esegui questo:",
+  "mcp.steps.vscode":
+    "Esegui «MCP: Add Server» dalla tavolozza dei comandi, scegli «HTTP» e incolla l'indirizzo. Si apre una pagina di Whispmind, dove scegli gli spazi.",
   "mcp.title": "Agenti IA (MCP)",
   "mentions.mentionedYou": "{name} ti ha menzionato",
   "mentions.push": "{name} ti ha menzionato in {page}",
