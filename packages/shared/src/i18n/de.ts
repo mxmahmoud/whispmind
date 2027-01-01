@@ -4648,7 +4648,7 @@ export const de: Catalogue = {
   "toggle.placeholder": "Aufklappbarer Block",
   "tokens.access": "Zugriff",
   "tokens.app": "Verbundene App",
-  "tokens.confirmRevoke": "Das Token „{name}“ widerrufen? Apps, die es verwenden, funktionieren dann nicht mehr.",
+  "tokens.confirmRevoke": "Das Token „{name}“ widerrufen? Apps, die es verwenden, funktionieren dann nicht mehr. Routinen und sich wiederholende Vorlagen, die damit eingerichtet wurden, laufen weiter.",
   "tokens.copied": "Kopiert",
   "tokens.copy": "Kopieren",
   "tokens.copyNow": "Kopiere dieses Token jetzt: Es wird nicht noch einmal angezeigt.",

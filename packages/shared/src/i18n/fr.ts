@@ -4590,7 +4590,7 @@ export const fr: Messages = {
   "toggle.placeholder": "Bloc dépliable",
   "tokens.access": "Accès",
   "tokens.app": "Application connectée",
-  "tokens.confirmRevoke": "Révoquer le jeton « {name} » ? Les applications qui l'utilisent cesseront de fonctionner.",
+  "tokens.confirmRevoke": "Révoquer le jeton « {name} » ? Les applications qui l'utilisent cesseront de fonctionner. Les routines et les modèles récurrents configurés avec lui continuent.",
   "tokens.copied": "Copié",
   "tokens.copy": "Copier",
   "tokens.copyNow": "Copiez ce jeton maintenant : il ne sera plus affiché.",

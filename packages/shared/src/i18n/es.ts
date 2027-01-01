@@ -4562,7 +4562,7 @@ export const es: Catalogue = {
   "toggle.placeholder": "Desplegable",
   "tokens.access": "Acceso",
   "tokens.app": "Aplicación conectada",
-  "tokens.confirmRevoke": '¿Revocar el token "{name}"? Las aplicaciones que lo usan dejarán de funcionar.',
+  "tokens.confirmRevoke": '¿Revocar el token "{name}"? Las aplicaciones que lo usan dejarán de funcionar. Las rutinas y las plantillas que se repiten configuradas con él siguen en marcha.',
   "tokens.copied": "Copiado",
   "tokens.copy": "Copiar",
   "tokens.copyNow": "Copia este token ahora: no se volverá a mostrar.",

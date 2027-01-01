@@ -4648,7 +4648,7 @@ export const tr: Catalogue = {
   "toggle.placeholder": "Açılır bölüm",
   "tokens.access": "Erişim",
   "tokens.app": "Bağlı uygulama",
-  "tokens.confirmRevoke": "“{name}” jetonu geçersiz kılınsın mı? Bunu kullanan uygulamalar artık çalışmaz.",
+  "tokens.confirmRevoke": "“{name}” jetonu geçersiz kılınsın mı? Bunu kullanan uygulamalar artık çalışmaz. Onunla kurulan rutinler ve yinelenen şablonlar çalışmayı sürdürür.",
   "tokens.copied": "Kopyalandı",
   "tokens.copy": "Kopyala",
   "tokens.copyNow": "Bu jetonu şimdi kopyalayın: bir daha gösterilmeyecek.",

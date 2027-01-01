@@ -5583,7 +5583,7 @@ export const ar: Catalogue = {
   "toggle.placeholder": "قائمة قابلة للطي",
   "tokens.access": "الوصول",
   "tokens.app": "تطبيق متصل",
-  "tokens.confirmRevoke": "هل تريد إبطال رمز API «{name}»؟ ستتوقف التطبيقات التي تستخدمه عن العمل.",
+  "tokens.confirmRevoke": "هل تريد إبطال رمز API «{name}»؟ ستتوقف التطبيقات التي تستخدمه عن العمل. أما الروتينات والقوالب المتكررة التي أُعدّت به فتستمر.",
   "tokens.copied": "تم النسخ",
   "tokens.copy": "نسخ",
   "tokens.copyNow": "انسخ هذا الرمز الآن، فلن يظهر مرة أخرى.",

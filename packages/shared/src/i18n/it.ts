@@ -4537,7 +4537,7 @@ export const it: Catalogue = {
   "toggle.placeholder": "Elenco a scomparsa",
   "tokens.access": "Accesso",
   "tokens.app": "App collegata",
-  "tokens.confirmRevoke": 'Revocare il token "{name}"? Le app che lo usano smetteranno di funzionare.',
+  "tokens.confirmRevoke": 'Revocare il token "{name}"? Le app che lo usano smetteranno di funzionare. Le routine e i modelli ripetuti impostati con esso continuano.',
   "tokens.copied": "Copiato",
   "tokens.copy": "Copia",
   "tokens.copyNow": "Copia ora questo token: non verrà mostrato di nuovo.",

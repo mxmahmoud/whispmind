@@ -4458,7 +4458,7 @@ export const en = {
   "toggle.placeholder": "Toggle",
   "tokens.access": "Access",
   "tokens.app": "Connected app",
-  "tokens.confirmRevoke": 'Revoke the token "{name}"? Apps using it will stop working.',
+  "tokens.confirmRevoke": 'Revoke the token "{name}"? Apps using it will stop working. Routines and repeating templates that were set up with it go on.',
   "tokens.copied": "Copied",
   "tokens.copy": "Copy",
   "tokens.copyNow": "Copy this token now: it won't be shown again.",
