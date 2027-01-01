@@ -98,6 +98,8 @@ const BITS = 32_000;
 const LOOK_MS = 50;
 /** While nobody speaks, the recording begins anew this often, so that a long silence is never sent (ms). */
 const FRESH_MS = 8_000;
+/** The one before goes on for so long then: a word may just have begun, softly, and stands in that one as a whole (ms). */
+const ONSET_MS = 500;
 /**
  * What was said is sent after so much silence already (ms): most of the time it takes to be understood is over then when the turn is. Once for a
  * turn, as it was for nothing when the person goes on.
@@ -203,6 +205,8 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
     let recorder: MediaRecorder;
     let chunks: Blob[];
     let since = 0;
+    /** The recording of before, while the one that was begun anew is young. */
+    let older: { recorder: MediaRecorder; chunks: Blob[]; since: number; loudest: number } | null = null;
     let loudest = 0;
     let spoke = goesOn;
     let state: "hearing" | "ending" | "gone" = "hearing";
@@ -264,6 +268,21 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
       since = Date.now();
       loudest = 0;
       recorder.start();
+    };
+    /** Nobody needs this one any more. */
+    const forget = (one?: MediaRecorder) => {
+      if (!one) return;
+      one.ondataavailable = one.onstop = null;
+      if (one.state !== "inactive") one.stop();
+    };
+    /** Somebody has begun to speak since the recording was begun anew: the one before goes on in its place. */
+    const goBack = () => {
+      if (!older) return;
+      forget(recorder);
+      const now = loudest;
+      ({ recorder, chunks, since, loudest } = older);
+      loudest = Math.max(loudest, now);
+      older = null;
     };
     const typeOf = () => recorder.mimeType.split(";")[0] || "audio/webm";
     /** Sends what was recorded so far. The next part is recorded from before this one ends, so that no word falls between two. */
@@ -329,9 +348,8 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
       quiet();
       asked.abort();
       guess?.stop();
-      recorder.ondataavailable = null;
-      recorder.onstop = null;
-      if (recorder.state !== "inactive") recorder.stop();
+      forget(recorder);
+      forget(older?.recorder);
       chunks = [];
     };
     const finish = () => {
@@ -339,6 +357,7 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
       state = "ending";
       unheard = null;
       window.clearInterval(timer);
+      forget(older?.recorder);
       // Too short for a word, it may be one all the same ("no"): all of it is sent then.
       if (guess && heardSince(guess.at)) {
         guess.stop();
@@ -386,6 +405,11 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
       const now = Date.now();
       // Nobody is taken to be silent who can't be heard here.
       const is = holds && deaf ? "speaking" : pause.hear(level, now);
+      if (is !== "quiet" || pause.isLoud()) goBack();
+      else if (older && now - since >= ONSET_MS) {
+        forget(older.recorder);
+        older = null;
+      }
       if (is !== "quiet" && !spoke) {
         spoke = true;
         events.speech?.();
@@ -414,9 +438,8 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
         drop();
         return settle.reject(new EarError("idle"));
       }
-      if (!spoke && now - since >= (deaf ? seconds * 1000 : FRESH_MS)) {
-        recorder.ondataavailable = null;
-        recorder.stop();
+      if (!spoke && !older && !pause.isLoud() && now - since >= (deaf ? seconds * 1000 : FRESH_MS)) {
+        older = { recorder, chunks, since, loudest };
         record();
       }
     };
@@ -426,6 +449,7 @@ export function recorderEar({ context, transcribe, sooner, seconds, holds = fals
     record();
     const timer = window.setInterval(look, LOOK_MS);
     const pressed = () => {
+      goBack();
       // Not after a part that was told from the room: what comes behind that is silence.
       spoke ||= !parts.length && loudest > SOFT;
       finish();

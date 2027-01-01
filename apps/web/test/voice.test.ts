@@ -2898,6 +2898,32 @@ describe("the microphone and the speech service", () => {
     expect(tracks[0]!.stop).toHaveBeenCalled();
   });
 
+  it("has the first word from its beginning, also when the recording has just been begun anew", async () => {
+    const sent: Blob[] = [];
+    const ear = recorderEar({ context, seconds: 60, transcribe: async (recording) => (sent.push(recording), "Write it down") });
+    await ear.open();
+    /** They begin to speak so long after it was to begin anew for the first time, loudly or not. */
+    const says = async (after: number, loud: number, press = false) => {
+      const first = recorders.length + 1;
+      const turn = ear.listen({});
+      await vi.advanceTimersByTimeAsync(8000 + after);
+      level = loud;
+      await vi.advanceTimersByTimeAsync(press ? 200 : 1000);
+      if (press) turn.finish();
+      level = 0.001;
+      await vi.advanceTimersByTimeAsync(2000);
+      await turn.text;
+      expect(recorders.every((r) => r.state === "inactive")).toBe(true);
+      return Number(/\d+/.exec(await sent.pop()!.text())![0]) - first;
+    };
+    // Just before, just after, and when a soft "sch" may have come before it: the recording that has all of it is sent.
+    expect([await says(-60, 0.2), await says(20, 0.2), await says(300, 0.2)]).toEqual([0, 0, 0]);
+    expect(await says(700, 0.2)).toBe(1);
+    // A soft voice, sent by a press.
+    expect(await says(20, 0.008, true)).toBe(0);
+    ear.close();
+  });
+
   it("ends a turn after a minute, and sends no silence when the person ends it", async () => {
     const transcribe = vi.fn(async () => "Words");
     const ear = recorderEar({ context, seconds: 60, transcribe });

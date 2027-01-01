@@ -38,6 +38,8 @@ export function createPause(pauseMs = PAUSE_MS) {
     /** For how long nothing was heard since something was said (ms), and when that was speech last: no click, and no knock. */
     quietFor: (now: number) => (spoke ? now - quietSince : 0),
     wordAt: () => wordAt,
+    /** It is loud just now: a click, or the beginning of a word. */
+    isLoud: () => loudSince !== null,
     /** Somebody speaks already. */
     goesOn(now: number) {
       spoke = true;
