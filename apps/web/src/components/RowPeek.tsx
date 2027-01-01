@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
@@ -13,6 +13,7 @@ import { pageTitle } from "../lib/tree";
 import { usePageFontFamily } from "../lib/fonts";
 import { PageGlyph } from "../lib/icons";
 import { RowProperties } from "../database/RowProperties";
+import { RowTemplatePicker } from "../database/RowTemplates";
 import { PageEditor } from "../editor/PageEditor";
 import { Backlinks } from "./Backlinks";
 import { IconPicker } from "./IconPicker";
@@ -204,6 +205,9 @@ function PeekContent({ page }: { page: PageDetail }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const fontFamily = usePageFontFamily(page.font);
+  // A row with nothing in it offers the templates of its database.
+  const offerTemplates = canEdit && page.kind === "row" && !page.template && page.parentId;
+  const [empty, setEmpty] = useState(false);
 
   useEffect(() => {
     const el = titleRef.current;
@@ -255,8 +259,9 @@ function PeekContent({ page }: { page: PageDetail }) {
           className="-mx-1 w-[calc(100%+0.5rem)] resize-none overflow-hidden bg-transparent px-1 text-3xl font-bold outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600"
         />
         {page.kind === "row" && page.parentId && <RowProperties databaseId={page.parentId} rowId={page.id} locked={page.locked} display={page.propertiesDisplay} />}
+        {offerTemplates && empty && <RowTemplatePicker databaseId={offerTemplates} rowId={page.id} />}
         <div ref={bodyRef} className="mt-4">
-          <PageEditor page={page} canEdit={canEdit} />
+          <PageEditor page={page} canEdit={canEdit} onEmpty={offerTemplates ? setEmpty : undefined} />
         </div>
         <Backlinks pageId={page.id} />
       </div>

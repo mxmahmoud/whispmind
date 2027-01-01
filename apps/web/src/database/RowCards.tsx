@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { LayoutTemplate, Pencil, Plus, Trash2, X } from "lucide-react";
 import { canMoveBetweenGroups, initialValues, rowLimitOf, t, type RowGroup, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type ViewColumn, type ViewContext } from "@whispmind/shared";
 import { Cell } from "./Cell";
 import { OptionChip } from "./OptionPicker";
@@ -174,6 +174,18 @@ export function RowCards({
               className={`${barButton} min-w-10 justify-center active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}
             >
               <Pencil size={16} /> <span className="max-[479px]:sr-only">{t("selection.edit")}</span>
+            </button>
+          )}
+          {selection.template && (
+            <button
+              onClick={(e) => selection.template!.open(e.currentTarget)}
+              disabled={selection.template.disabled}
+              aria-label={t("template.apply")}
+              title={selection.template.disabled ? t("offline.unavailable") : t("template.apply")}
+              data-rows-template-open
+              className={`${barButton} min-w-10 justify-center active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}
+            >
+              <LayoutTemplate size={16} />
             </button>
           )}
           <button onClick={selection.remove} title={t("common.delete")} className={`${barButton} min-w-10 justify-center text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950`}>

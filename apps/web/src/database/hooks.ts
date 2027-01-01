@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, EditRowsInput, PropertyConfig, PropertyType, RelatedRow, RowsEdited, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
+import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, EditRowsInput, PageRole, PropertyConfig, PropertyType, RelatedRow, RowsEdited, RowTemplate, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig, t } from "@whispmind/shared";
 import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
@@ -113,6 +113,29 @@ export function withCellsUnderWay<D extends RowsHeld>(qc: QueryClient, id: strin
   if (!cells.size) return read;
   return changeRows(read, (row) => (cells.has(row.id) ? withCells(read, row, cells.get(row.id)!) : row));
 }
+
+/** A row read on its own, as its page shows it. */
+export interface RowData {
+  properties: DatabaseProperty[];
+  row: DatabaseRow;
+  /** The reader's role on the row (which may be shared on its own). */
+  role: PageRole;
+  /** Whether the reader may change the database's columns: an editor of the database, which is not locked. */
+  propertiesEditable?: boolean;
+  /** The templates of the database, the one for new rows first (see RowTemplatePicker). */
+  templates?: RowTemplate[];
+  people: Record<string, string>;
+  related: Record<string, RelatedRow>;
+  rollupTargets: Record<string, DatabaseProperty | null>;
+}
+
+export const changeRow = (d: RowData, change: (row: DatabaseRow) => DatabaseRow): RowData => ({ ...d, row: change(d.row) });
+
+/** Reads that row, for its properties and for what else a page needs of it. */
+export const rowQuery = (qc: QueryClient, databaseId: string, rowId: string) => ({
+  queryKey: ["database-row", rowId] as const,
+  queryFn: async () => withCellsUnderWay(qc, databaseId, await api<RowData>(`/databases/${databaseId}/rows/${rowId}`), changeRow),
+});
 
 /** The last save of each cell that has not come back from the server yet, by the cell, wherever on the page it was made. */
 const lastSaves = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();

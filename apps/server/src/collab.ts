@@ -656,8 +656,9 @@ export async function registerCollabRoute(app: FastifyInstance, collab: Collab) 
  * `writer`: the person who asked for the change. The mentions it writes are theirs, and it sets reminders for them only, whatever
  * the content says (see writers.ts). It also counts as their work on a page that the assistant made for somebody else (ai-made.ts). Null
  * only when the names in it can be believed as they are: it holds none, or it comes from the server that this computer keeps in step with.
+ * `tells`: when false, the people it mentions hear of it with the next change of the page, unless somebody has it open.
  */
-export async function editContent(collab: Collab, db: Db, pageId: string, change: (doc: Y.Doc) => void, writer: string | null) {
+export async function editContent(collab: Collab, db: Db, pageId: string, change: (doc: Y.Doc) => void, writer: string | null, tells = true) {
   if (writer !== null) noteHands(db, pageId, [writer]);
   if (collab.documents.has(pageId)) {
     const connection = await collab.openDirectConnection(pageId, { writer } satisfies ServerChange as unknown as CollabContext);
@@ -676,7 +677,7 @@ export async function editContent(collab: Collab, db: Db, pageId: string, change
   const { state, json, text } = encodeContent(y);
   db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, pageId)).run();
   syncReminders(db, pageId, json, writers);
-  collab.afterStored(pageId, json, writers);
+  if (tells) collab.afterStored(pageId, json, writers);
 }
 
 /**
@@ -843,6 +844,8 @@ export interface AppendOptions {
   beforeBlankLine?: boolean;
   /** Called at the very moment they are written; when it throws, nothing is. */
   before?: () => void;
+  /** See editContent. */
+  tells?: boolean;
 }
 
 /** Adds blocks at the end of a page. `writer`: see editContent. */
@@ -861,7 +864,7 @@ export async function appendContent(collab: Collab, db: Db, pageId: string, node
       fillY(fragment, nodes, fragment.length - 1);
     });
   };
-  await editContent(collab, db, pageId, append, writer);
+  await editContent(collab, db, pageId, append, writer, opts.tells);
 }
 
 /**

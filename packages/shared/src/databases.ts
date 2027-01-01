@@ -840,6 +840,25 @@ export const editRowsInput = z.union([
 
 export type EditRowsInput = z.input<typeof editRowsInput>;
 
+/** Rows that one call gives a template, at most: each of them gets its own copy of all files and subpages of it. */
+export const TEMPLATE_ROWS_MAX = 100;
+
+/** A row template for rows that are there: what it holds goes after what they hold, and into their empty cells. */
+export const applyRowTemplateInput = z
+  .object({
+    templateId: z.string().min(1).max(64),
+    rowIds: z.array(z.string().min(1).max(64)).min(1).max(TEMPLATE_ROWS_MAX).refine(rowsOnce),
+  })
+  .strict();
+
+/** How many rows got the template, and how many were left as they are: locked, gone, or not the person's to change. */
+export interface RowTemplateApplied {
+  applied: number;
+  skipped: number;
+  /** Automations ran for the change: any row may hold something else. */
+  automationsRan?: true;
+}
+
 /** What changing a column in several rows did. */
 export interface RowsEdited {
   /** How many rows hold something else now. */

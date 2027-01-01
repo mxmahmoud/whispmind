@@ -1,7 +1,7 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-moving, describing, wrapping and copying columns in a table, routines, searching a view, public forms that add rows,
+moving, describing, wrapping and copying columns in a table, templates for rows that are there, routines, searching a view, public forms that add rows,
 sub-items and dependencies, hiding the properties of a row's page, default values, and CSV files.
 
 ## Opening a row in a side panel
@@ -82,6 +82,21 @@ that ran is not undone, and may run again, as this changes the rows once more. W
 soon as the line is there. The line stays until you close it, change several rows again or leave the table.
 
 This takes a connection to the server, and up to 1,000 rows at a time.
+
+## A template for rows that are there
+
+**Templates** in the bar above a database makes what new rows start with. Rows that exist, those of an import say, can get a
+template too:
+
+- An empty row offers the templates under its properties, the one for new rows first.
+- **Apply a template** is in the menu of a row, and beside **Edit** when rows are ticked, on a phone too: up to 100 rows
+  at once. Before it goes to several rows, you are asked.
+
+The row keeps what it has. Only empty cells are filled, the title, the icon and the cover stay where there is one, and the
+content of the template goes after that of the row, whose history has it as it was. Each row gets
+its own copy of the files and subpages. Left alone are values that must stay unique, and the columns of sub-items and
+dependencies. Rows that are locked, or that you can't edit, stay as they are, and a message says how many did. Automations
+run as for cells filled by hand.
 
 ## What the menu of a column offers
 

@@ -70,6 +70,8 @@ import {
   ROWS_AT_ONCE_MAX,
   sameCell,
   type PropertyTried,
+  applyRowTemplateInput,
+  type RowTemplateApplied,
   type RowsEdited,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
@@ -133,7 +135,7 @@ import { noteOwnImport, saysOwn } from "./own-words.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
-import { afterRoleLinks, editRows, formerCell, givenCell, writeCells, type NextCell } from "../row-cells.js";
+import { afterRoleLinks, cellsToFill, editRows, formerCell, givenCell, writeCells, type NextCell } from "../row-cells.js";
 import { checkRoleLinks, roleTwin, setStructure, structureColumnsToGo } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
@@ -1530,6 +1532,60 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
+  // A template of the database for rows that are there, one after the other: only what is empty in a row is filled, and its content goes
+  // after that of the row. Rows that the person can't change are left as they are, without a word on why: nobody learns of a row here.
+  app.post<{ Params: { id: string } }>("/:id/rows/apply-template", async (req): Promise<RowTemplateApplied> => {
+    const user = requireUser(req);
+    const { templateId, rowIds } = parseBody(applyRowTemplateInput, req.body);
+    const { page: database } = requireDatabase(db, user.id, req.params.id, "viewer");
+    const template = listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId);
+    if (!template || !atLeast(getPageRole(db, user.id, template.id), "viewer")) throw notFound();
+    const properties = listProperties(db, database.id);
+    const title = properties.find((p) => p.type === "title")!;
+    const several = rowIds.length > 1;
+
+    /** Null for a row that is left as it is; the cells it held and holds, when they changed. */
+    const fill = async (rowId: string): Promise<{ changed: { before: Record<string, unknown>; after: Record<string, unknown> } | null } | null> => {
+      if (!getRowPage(db, database.id, rowId) || getPageMeta(db, rowId)?.locked || !atLeast(getPageRole(db, user.id, rowId), "editor")) return null;
+      let copy: NonNullable<Awaited<ReturnType<typeof copyTreeCounted>>["filled"]>;
+      try {
+        // Nobody who is mentioned in it is told a hundred times: see the rows of a script below.
+        const target = { workspaceId: database.workspaceId, parentId: database.id, position: 0, userId: user.id, keepsButtons: true, tellsLater: several };
+        copy = (await copyTreeCounted(db, app.collab, app.config.dataDir, template.id, target, { pageId: rowId, add: true })).filled!;
+      } catch (err) {
+        // Locked or gone while the files were copied: nothing was written.
+        if (err instanceof HttpError && (err.statusCode === 404 || err.statusCode === 423)) return null;
+        throw err;
+      }
+      const before = rowSnapshot(db, database.id, rowId);
+      const filled = db.transaction((tx) => {
+        const cells = cellsToFill(tx, database.id, properties, rowId, copy.cells);
+        dropLinksElsewhere(user.id, properties, cells);
+        if (!Object.keys(cells).length) return false;
+        writeCells(tx, database.id, properties, rowId, cells, writer(req), { own: new Set(rowIds) });
+        return true;
+      });
+      if (!fromAutomation(req)) noteOrigin(db, database.id, rowId, changeOrigin(req));
+      const after = rowSnapshot(db, database.id, rowId);
+      return { changed: before && after && (filled || copy.titled) ? { before: copy.titled ? { ...before, [title.id]: "" } : before, after } : null };
+    };
+    const apply = async () => {
+      const changes: { rowId: string; before: Record<string, unknown>; after: Record<string, unknown> }[] = [];
+      let applied = 0;
+      for (const rowId of rowIds) {
+        const done = await fill(rowId);
+        if (done) applied++;
+        if (done?.changed) changes.push({ rowId, ...done.changed });
+      }
+      if (!applied) throw new HttpError(403, "cannot_apply_template", t("error.templateRowsReadOnly"));
+      const ran = !fromAutomation(req) && (await app.automations.rowsChanged(changes.map((change) => ({ databaseId: database.id, ...change, ...changeOrigin(req) }))));
+      return { applied, skipped: rowIds.length - applied, ...(ran ? { automationsRan: true as const } : {}) };
+    };
+    const answer = await (several ? oneCallAtATime(app, `template:${user.id}`, apply) : apply());
+    if (!answer) throw new HttpError(429, "template_running", t("error.templateRunning"));
+    return answer;
+  });
+
   app.get<{ Params: { id: string; rowId: string }; Querystring: { includeFileProperties?: string; includeRowRevision?: string } }>("/:id/rows/:rowId", async (req) => {
     const user = requireUser(req);
     // Reading a row only needs access to the row (it may have been shared on its own).
@@ -1542,12 +1598,17 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     // Whether the reader may change the columns too (an editor of the database, which is not locked): the role above
     // may come from a share of the row alone.
     const database = getPageMeta(db, req.params.id);
-    const propertiesEditable = !!database && !database.locked && atLeast(getPageRole(db, user.id, req.params.id), "editor");
+    const databaseRole = getPageRole(db, user.id, req.params.id);
+    const propertiesEditable = !!database && !database.locked && atLeast(databaseRole, "editor");
+    // What an empty row can be filled from, the one for new rows first.
+    const templates = !row.template && atLeast(databaseRole, "viewer") ? listRowTemplates(db, req.params.id) : [];
+    const first = templates.find((tpl) => tpl.id === database?.defaultTemplateId);
     return {
       properties,
       row: data,
       role,
       propertiesEditable,
+      templates: first ? [first, ...templates.filter((tpl) => tpl !== first)] : templates,
       ...(req.query.includeFileProperties === "true" ? { fileProperties: readFileProperties(db, properties, data) } : {}),
       ...(req.query.includeRowRevision === "true" && !row.template ? { revision: rowRevision(db, req.params.id, data.id, properties) } : {}),
       people: collectPeople(db, properties, [data], rollupTargets),

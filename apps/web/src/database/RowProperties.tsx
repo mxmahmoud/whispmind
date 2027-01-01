@@ -8,11 +8,8 @@ import {
   PROPERTY_VISIBILITIES,
   splitRowProperties,
   type DatabaseProperty,
-  type DatabaseRow,
-  type PageRole,
   type PropertiesDisplay,
   type PropertyVisibility,
-  type RelatedRow,
   type SelectOption,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
@@ -29,22 +26,8 @@ import { useSession } from "../lib/session";
 import { useColumnNote } from "./ColumnNote";
 import { visibilityLabel } from "./propertyVisibility";
 import { optionIds, startOrderSave, withOptionEdit, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
-import { columnMutationKey, columnPath, columnProblem, columnsSettled, useCellSave, withCellsUnderWay } from "./hooks";
+import { changeRow, columnMutationKey, columnPath, columnProblem, columnsSettled, rowQuery, useCellSave, type RowData } from "./hooks";
 import { dirFor } from "../lib/direction";
-
-interface RowData {
-  properties: DatabaseProperty[];
-  row: DatabaseRow;
-  /** The reader's role on the row (which may be shared on its own). */
-  role: PageRole;
-  /** Whether the reader may change the database's columns: an editor of the database, which is not locked. */
-  propertiesEditable?: boolean;
-  people: Record<string, string>;
-  related: Record<string, RelatedRow>;
-  rollupTargets: Record<string, DatabaseProperty | null>;
-}
-
-const changeRow = (d: RowData, change: (row: DatabaseRow) => DatabaseRow): RowData => ({ ...d, row: change(d.row) });
 
 /**
  * Name of a property in the list of an opened row. A long name goes on a second line, and past that the whole name
@@ -136,11 +119,11 @@ export function RowProperties({
   const [expanded, setExpanded] = useState(false);
   const [moreOpen, setMoreOpen] = useMoreOpen(databaseId);
   const [menu, setMenu] = useState<{ propId: string; anchor: HTMLElement } | null>(null);
-  const key = ["database-row", rowId] as const;
+  const read = rowQuery(qc, databaseId, rowId);
+  const key = read.queryKey;
   const { pending } = useOfflineQueue();
   const q = useQuery({
-    queryKey: key,
-    queryFn: async () => withCellsUnderWay(qc, databaseId, await api<RowData>(`/databases/${databaseId}/rows/${rowId}`), changeRow),
+    ...read,
     // Values changed offline show until the server has them.
     select: pending ? (d: RowData) => ({ ...d, row: withQueuedRow(databaseId, d.row) }) : undefined,
   });

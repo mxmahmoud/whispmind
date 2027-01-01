@@ -8,13 +8,14 @@ import { FakeDocument, FakeNode, press, propsOf } from "./fakeDom";
 import { settled } from "./settled";
 
 // "Edit" for the rows ticked in a table: a column, a value, a question, and the way back. Drawn for real over a server that does it.
+// And a template for them, which is asked about first when there are several.
 
 const { server, asked } = vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>;
   g.document = { querySelector: () => null, documentElement: { style: {} }, getElementById: () => null, createElement: () => ({}), head: { appendChild: () => {} } };
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   return {
-    server: { data: null as unknown, sent: [] as unknown[], online: true, mobile: false, refuses: null as null | (() => Error) },
+    server: { data: null as unknown, sent: [] as unknown[], templated: [] as unknown[], skips: 0, online: true, mobile: false, refuses: null as null | (() => Error) },
     asked: { questions: [] as { message: string; confirmLabel?: string }[], alerts: [] as string[], answer: true as boolean | Promise<boolean> },
   };
 });
@@ -34,6 +35,11 @@ vi.mock("../src/lib/api", async (original) => ({
   useOnline: () => server.online,
   api: async (path: string, init: { body?: EditRowsInput } = {}) => {
     if (path === "/users") return { users: [{ id: "u1", name: "Alex" }, { id: "u2", name: "Kim" }] };
+    if (path.endsWith("/rows/apply-template")) {
+      if (server.refuses) throw server.refuses();
+      server.templated.push(init.body);
+      return { applied: 1, skipped: server.skips };
+    }
     if (!path.endsWith("/rows/update")) return { pages: [] };
     if (server.refuses) throw server.refuses();
     const body = JSON.parse(JSON.stringify(init.body)) as EditRowsInput;
@@ -85,9 +91,9 @@ const row = (id: string, values: DatabaseRow["values"] = {}) =>
 let page: FakeDocument;
 let root: { render: (node: ReactNode) => void; unmount: () => void };
 
-async function draw(rows = [row("Milk", { p_tags: ["cold"], p_shop: "market" }), row("Bread"), row("Tea", { p_price: 3 })], config: object = {}) {
+async function draw(rows = [row("Milk", { p_tags: ["cold"], p_shop: "market" }), row("Bread"), row("Tea", { p_price: 3 })], config: object = {}, more: object = {}) {
   const view = { id: "v1", name: "All", type: "table", config, position: 0 };
-  server.data = { id: "db1", title: "List", icon: null, role: "editor", locked: false, properties, views: [view], rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null };
+  server.data = { id: "db1", title: "List", icon: null, role: "editor", locked: false, properties, views: [view], rows, people: {}, related: {}, rollupTargets: {}, templates: [], defaultTemplateId: null, ...more };
   const { createRoot } = await import("react-dom/client");
   root = createRoot(page.body.appendChild(page.createElement("div")) as unknown as Element) as typeof root;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, networkMode: "always" }, mutations: { networkMode: "always" } } });
@@ -124,7 +130,7 @@ beforeEach(() => {
   setLocaleResolver(() => "en");
   notePress({ type: "pointerdown", pointerType: "mouse" });
   forgetPlaces();
-  Object.assign(server, { sent: [], online: true, mobile: false, refuses: null });
+  Object.assign(server, { sent: [], templated: [], skips: 0, online: true, mobile: false, refuses: null });
   Object.assign(asked, { questions: [], alerts: [], answer: true });
   page = new FakeDocument();
   Object.assign(FakeNode.prototype, { getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }), getAnimations: () => [] });
@@ -335,5 +341,83 @@ describe("editing the rows ticked in a table", () => {
     expect(one("[data-card-selection]")).toBeUndefined();
     await click(one("[data-rows-undo]"));
     expect(values("p_shop")).toEqual(["market", null, null]);
+  });
+});
+
+describe("a template for the rows ticked in a table", () => {
+  const TEMPLATES = { templates: [{ id: "t1", title: "Plain", icon: null }, { id: "t2", title: "Weekly", icon: "W" }], defaultTemplateId: "t2" };
+  const offered = () => one("[data-apply-template]")?.querySelectorAll("button") ?? [];
+  const choose = (name: string) => click(offered().find((n) => n.textContent.endsWith(name)));
+  const ticked = () => labelled(t("table.selectRow")).filter((n) => propsOf(n).checked).length;
+  const fromMenu = async (id: string) => {
+    await click(labelled(t("rowMenu.label")).find((n) => n.closest("[data-row-id]")!.getAttribute("data-row-id") === id));
+    await click(one("[data-row-menu]")!.querySelectorAll("[role='menuitem']").find((n) => n.textContent.startsWith(t("template.apply"))));
+  };
+
+  it("is asked about first, the one for new rows on top, and says how many stayed as they were", async () => {
+    await draw(undefined, {}, TEMPLATES);
+    expect(one("[data-rows-template-open]")).toBeUndefined();
+    tick("Milk", "Bread");
+    await click(one("[data-rows-template-open]"));
+    expect(offered().map((n) => n.textContent)).toEqual(["WWeekly", "📄Plain"]);
+    asked.answer = false;
+    await choose("Weekly");
+    expect(asked.questions.map(({ message }) => message)).toEqual([t("template.confirmApply", { name: "Weekly", count: 2 })]);
+    expect([server.templated, ticked()]).toEqual([[], 2]);
+    Object.assign(asked, { answer: true });
+    server.skips = 1;
+    await choose("Weekly");
+    expect(server.templated).toEqual([{ templateId: "t2", rowIds: ["Milk", "Bread"] }]);
+    expect(asked.alerts).toEqual([t("template.skippedRows", { count: 1 })]);
+    // Once more would add it once more: they are let go.
+    expect([one("[data-apply-template]"), ticked()]).toEqual([undefined, 0]);
+  });
+
+  it("is in the menu of a row, without a question for that one alone", async () => {
+    await draw(undefined, {}, TEMPLATES);
+    tick("Milk");
+    await fromMenu("Bread");
+    await choose("Plain");
+    expect([asked.questions, server.templated]).toEqual([[], [{ templateId: "t1", rowIds: ["Bread"] }]]);
+    // Of several ticked ones it is for all of them.
+    tick("Milk", "Bread");
+    await fromMenu("Bread");
+    await choose("Plain");
+    expect([asked.questions.length, server.templated[1]]).toEqual([1, { templateId: "t1", rowIds: ["Milk", "Bread"] }]);
+  });
+
+  it("says why when it can't be done, and keeps them ticked", async () => {
+    await draw(undefined, {}, TEMPLATES);
+    tick("Milk");
+    await click(one("[data-rows-template-open]"));
+    server.refuses = () => new ApiError(403, "cannot_apply_template", "It is locked.");
+    await choose("Weekly");
+    expect([asked.alerts, ticked()]).toEqual([["It is locked."], 1]);
+  });
+
+  it("is for a hundred rows at most, and not without a connection or a template", async () => {
+    await draw(Array.from({ length: 101 }, (_, i) => row(`r${i}`)), {}, TEMPLATES);
+    act(() => propsOf(labelled(t("table.selectAll"))[0]).onChange());
+    await click(one("[data-rows-template-open]"));
+    expect(one("[data-apply-template]")!.textContent).toBe(t("selection.tooMany", { max: "100" }));
+    await act(async () => root.unmount());
+    server.online = false;
+    await draw(undefined, {}, TEMPLATES);
+    tick("Milk");
+    expect(propsOf(one("[data-rows-template-open]")).disabled).toBe(true);
+    await act(async () => root.unmount());
+    server.online = true;
+    await draw();
+    tick("Milk");
+    expect([one("[data-rows-edit-open]") !== undefined, one("[data-rows-template-open]")]).toEqual([true, undefined]);
+  });
+
+  it("is in the bar above the cards on a phone", async () => {
+    server.mobile = true;
+    await draw(undefined, {}, TEMPLATES);
+    act(() => propsOf(all("[data-card-select]")[0]).onChange());
+    await click(one("[data-card-selection]")!.querySelector("[data-rows-template-open]") ?? undefined);
+    await choose("Weekly");
+    expect(server.templated).toEqual([{ templateId: "t2", rowIds: ["Milk"] }]);
   });
 });

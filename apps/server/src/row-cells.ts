@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
+  COMPUTED_TYPES,
   editedCell,
   isSingleOption,
   rowsEditModes,
@@ -8,15 +9,17 @@ import {
   valueSchema,
   type CellValue,
   type DatabaseProperty,
+  type FileValue,
   type RowsEdited,
   type RowsEditMode,
 } from "@whispmind/shared";
 import { byRoutine } from "./ai-made.js";
-import { getRowPage, listRowPages, syncTwin, toRow, validateValues } from "./databases.js";
+import { getRowPage, isFile, listOf, listRowPages, listUniqueConstraints, syncTwin, toRow, validateValues } from "./databases.js";
 import type { Db, DbLike } from "./db/index.js";
-import { pages, users } from "./db/schema.js";
+import { attachments, pages, users } from "./db/schema.js";
 import { HttpError } from "./http.js";
 import { rowOf } from "./pages.js";
+import { isHeld } from "./property-guard.js";
 import { checkRoleLinks, keepOneParent, linkedRows, shiftDependents } from "./subitems.js";
 import { assertRowsUnique } from "./unique-constraints.js";
 
@@ -138,6 +141,27 @@ export function formerCell(db: DbLike, prop: DatabaseProperty, value: unknown): 
   }
   const left = ids.filter(there);
   return left.length ? left : null;
+}
+
+/**
+ * What a row template puts into the cells of a row that is there: where the row has nothing in them. Left alone are columns that are worked
+ * out, those that must not repeat, and those with a meaning of their own, a parent say: given to several rows at once, it could be one of
+ * them. `cells`: those of the template, with the files that were copied for this row.
+ */
+export function cellsToFill(db: DbLike, databaseId: string, properties: DatabaseProperty[], rowId: string, cells: Record<string, unknown>): Cells {
+  const page = getRowPage(db, databaseId, rowId);
+  if (!page) return {};
+  const unique = new Set(listUniqueConstraints(db, databaseId).flatMap((c) => c.propertyIds));
+  const own = new Set(db.select({ id: attachments.id }).from(attachments).where(eq(attachments.pageId, rowId)).all().map(({ id }) => id));
+  const filled: Cells = {};
+  for (const prop of properties) {
+    if (prop.type === "title" || COMPUTED_TYPES.includes(prop.type) || prop.config.role || unique.has(prop.id)) continue;
+    if (isHeld(page.props?.[prop.id]) || !isHeld(cells[prop.id])) continue;
+    const files = prop.type === "file" ? ((listOf(cells[prop.id], isFile) as FileValue[] | null) ?? []).filter((file) => own.has(file.id)) : null;
+    const value = files ? (files.length ? files : null) : formerCell(db, prop, cells[prop.id]);
+    if (isHeld(value)) filled[prop.id] = value!;
+  }
+  return filled;
 }
 
 /** One row's change, as the database's automations are told of it. */
