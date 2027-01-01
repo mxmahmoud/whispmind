@@ -41,10 +41,18 @@ const idsOf = (props: Props | undefined, propId: string): string[] => {
   return Array.isArray(v) ? (v as unknown[]).filter((id): id is string => isText(id)) : [];
 };
 
+/** The columns of sub-items or dependencies there are. */
+const columnsOf = (properties: DatabaseProperty[], kind: Structure) => properties.filter((p) => p.type === "relation" && PAIRS[kind].roles.includes(p.config.role as never));
+/** The columns that go with all that is in them when one of the two is turned on or off: both, or half a pair that an older version left. */
+export function structureColumnsToGo(properties: DatabaseProperty[], kind: Structure, enabled: boolean): DatabaseProperty[] {
+  const existing = columnsOf(properties, kind);
+  return enabled && existing.length === 2 ? [] : existing;
+}
+
 /** Adds the two columns of sub-items or dependencies to a database (nothing when they are there), or removes them. */
 export function setStructure(db: DbLike, databaseId: string, kind: Structure, enabled: boolean) {
   const { roles, names } = PAIRS[kind];
-  const existing = listProperties(db, databaseId).filter((p) => p.type === "relation" && roles.includes(p.config.role as never));
+  const existing = columnsOf(listProperties(db, databaseId), kind);
   if (!enabled) {
     for (const p of existing) removeRoleColumn(db, databaseId, p);
     return;

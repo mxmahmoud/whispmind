@@ -28,6 +28,7 @@ import {
   valueSchema,
   defaultStatusOptions,
   hasOptions,
+  isCalendarDay,
   isSingleOption,
   isTick,
   normalizeOptions,
@@ -944,7 +945,7 @@ export function checkFormula(properties: DatabaseProperty[], propId: string | nu
  * A file cell may also be given as plain attachment IDs (or a mix): each ID takes the name the attachment was uploaded with.
  * IDs not attached to the row are left as they are, so that validation refuses them.
  */
-function fileEntries(db: DbLike, rowId: string | null, raw: unknown): unknown {
+export function fileEntries(db: DbLike, rowId: string | null, raw: unknown): unknown {
   // Oversized lists are left to the schema, which refuses them before any lookup.
   if (!Array.isArray(raw) || raw.length > 50 || !raw.some(item => typeof item === "string")) return raw;
   const ids = raw.filter((item): item is string => typeof item === "string");
@@ -1045,9 +1046,13 @@ export function parseNumber(s: string): number | null {
 
 export function parseDate(s: string): string | null {
   const t = s.trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+  const real = (day: string) => (isCalendarDay(day) ? day : null);
+  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return real(t.slice(0, 10));
   const fr = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t);
-  if (fr) return `${fr[3]}-${fr[2].padStart(2, "0")}-${fr[1].padStart(2, "0")}`;
+  if (fr) return real(`${fr[3]}-${fr[2].padStart(2, "0")}-${fr[1].padStart(2, "0")}`);
+  // As many banks write it, 31.12.26: of the century that is nearer, looking ten years ahead.
+  const short = /^(\d{2})[/.](\d{2})[/.](\d{2})$/.exec(t);
+  if (short) return real(`${Number(short[3]) <= (new Date().getFullYear() % 100) + 10 ? 20 : 19}${short[3]}-${short[2]}-${short[1]}`);
   return null;
 }
 

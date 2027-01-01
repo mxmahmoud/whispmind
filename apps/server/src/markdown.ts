@@ -1,4 +1,5 @@
 import type { ProseMirrorNode } from "./collab.js";
+import { dateWords, writtenDate } from "./markdown-in.js";
 import { calendarSources, calloutEmoji, drawingStrokes, drawingText, drawingToSvg, t as translate } from "@whispmind/shared";
 
 /** How links of an exported page point to the other files of the export. */
@@ -7,6 +8,8 @@ export interface MarkdownLinks {
   file: (attachmentId: string) => string | null;
   /** Relative path of another exported page (or database), or null when it isn't in the export. */
   page: (pageId: string) => string | null;
+  /** Dates as links that read back as dates, [2027-01-08 09:00](date:2027-01-08T09:00), and not as words alone. */
+  dates?: boolean;
 }
 
 const ATTACHMENT = /^\/api\/attachments\/([0-9a-f-]{36})/;
@@ -73,7 +76,11 @@ function inline(nodes: ProseMirrorNode[] | undefined, links: MarkdownLinks, cell
         const target = links.page(String(n.attrs?.pageId ?? ""));
         return target ? `[${escapeText(title, cell)}](${dest(target, cell)})` : escapeText(title, cell);
       }
-      if (n.type === "dateMention") return escapeText(String(n.attrs?.date ?? "").replace("T", " "), cell);
+      if (n.type === "dateMention") {
+        const date = String(n.attrs?.date ?? "");
+        const words = escapeText(dateWords(date), cell);
+        return links.dates && writtenDate(`date:${date}`) ? `[${words}](date:${date})` : words;
+      }
       if (n.type === "userMention") return escapeText(`@${String(n.attrs?.name ?? "")}`, cell);
       if (n.type === "mathInline") {
         if (!n.attrs?.latex) return "";

@@ -319,6 +319,8 @@ export function listenRequest(service, model, recording, data, { language, words
 
 /** Marks that a model writes into the text, such as who speaks: "<|speaker:0|> Good morning". */
 const MARKS = /<\|[^<>|]{0,80}\|>/g;
+/** What it writes of a recording in which nobody speaks: "[Music]", "(door slams)", "*coughs*", "♪ ♪". */
+const SOUNDS = /^(?:(?:\[[^[\]]{0,80}\]|\([^()]{0,80}\)|\*[^*]{1,80}\*|[♪♫])[\s.,…-]*)+$/u;
 
 /**
  * What a model understood, as { text, language } (`language`: see heardLanguage), or null when its answer isn't one. Of a recording
@@ -329,7 +331,7 @@ export function heardIn(raw, words = []) {
     const answer = JSON.parse(raw);
     if (typeof answer?.text !== "string") return null;
     const said = answer.text.replace(MARKS, " ").replace(/\s+/g, " ").trim();
-    const text = words.length > 1 && said.replace(/\.$/, "") === words.join(", ") ? "" : said;
+    const text = SOUNDS.test(said) || (words.length > 1 && said.replace(/\.$/, "") === words.join(", ")) ? "" : said;
     return { text, language: text ? heardLanguage(answer.language, text) : null };
   } catch {
     return null;
@@ -518,6 +520,31 @@ export async function wholeSound(stream, ms) {
     clearTimeout(timer);
   }
   return Buffer.concat(chunks);
+}
+
+/**
+ * That sound as it comes, once its beginning is there: one without any, or that breaks off before, can still be read by another model
+ * (null, or the error). Later it ends with an error where it breaks off, or isn't whole within `ms` (null: it has the time it takes), and
+ * `broke(error)` is told. Not when nobody reads on, as the person left.
+ */
+export async function flowingSound(stream, ms, broke) {
+  if (ms !== null) {
+    const timer = setTimeout(() => stream.destroy(new Error("timeout")), ms);
+    stream.once("close", () => clearTimeout(timer));
+  }
+  const sound = soundOf(stream);
+  const first = await sound.next();
+  if (first.done) return null;
+  return (async function* () {
+    try {
+      yield first.value;
+      yield* sound;
+    } catch (e) {
+      // Given up by whoever read it, it was closed without an error.
+      if (stream.errored) broke(e);
+      throw e;
+    }
+  })();
 }
 
 /**

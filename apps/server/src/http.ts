@@ -55,6 +55,9 @@ export function decodeComponent(raw: string): string {
   }
 }
 
+/** An address without the words in it that somebody looks for or that stand in a page, for logs: a search, and the heading of a section. */
+export const withoutWords = (url: string): string => url.replace(/([?&](?:q|section)=)[^&#]+/g, "$1[redacted]");
+
 /**
  * A request's path as the router matches it: cut at "?" or "#", with escapes of unreserved characters decoded
  * ("/api/pages/%73hared" is routed to "/api/pages/shared"). Reserved escapes such as %2F stay encoded, as they do

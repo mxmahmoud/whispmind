@@ -1,17 +1,37 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import { isTick, OPTION_COLORS, yesOrNo, type CellValue, type DatabaseProperty, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { isTick, OPTION_COLORS, t, yesOrNo, type CellValue, type DatabaseProperty, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
 import { parseDate, parseNumber } from "./databases.js";
 import type { DbLike } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
+import { withoutQuote } from "./export.js";
+import { HttpError } from "./http.js";
 import { rowOf } from "./pages.js";
 
 export const IMPORT_MAX_ROWS = 5000;
+/** The largest CSV file taken: as much as a request may hold. */
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 /** Columns that one import makes, at most: a line can name hundreds of thousands. */
 const IMPORT_MAX_COLUMNS = 5000;
 
+/**
+ * New choices that one import may give a column: one for each row. A file with lists of them can bring a million, which would fill the
+ * memory of a small server, and the column would be slow ever after.
+ */
+export const IMPORT_MAX_OPTIONS = IMPORT_MAX_ROWS;
+
 /** What a column of checkboxes is known by. A column of 1 or "x" may as well be one of numbers, or of texts. */
 const isYesOrNo = (text: string) => yesOrNo(text) !== null || text === "✓" || text === "✔";
+
+/** Between the two days of a period. The spaces around it are parseDate's matter: looked for here, a long row of them would take hours. */
+const ARROW = /→|->/;
+
+/** How many of the values that a column couldn't take are named. */
+const DROPPED_NAMED = 5;
+
+/** A number without the signs between its thousands, where nothing else can be meant: "1.234,56" and "1,234.56" are 1234.56. */
+const withoutGroups = (text: string): string =>
+  text.replace(/^(\D*)(\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:,\d{3})+\.\d+)(?=\D*$)/, (_, before: string, number: string) => before + number.replaceAll(number.includes(",") && number.indexOf(",") < number.indexOf(".") ? "," : ".", ""));
 
 /** Stands for a row that is only counted. */
 const COUNTED: string[] = [];
@@ -60,6 +80,26 @@ export function parseCsv(text: string, cut = false): string[][] {
   return rows;
 }
 
+/** How many lines of a file are looked through for its headers. */
+const HEADERS_WITHIN = 50;
+
+/**
+ * A CSV file from the line with its headers on, and how many lines stand above it: a bank often begins with some about the account. That
+ * line is the one with most of `headers`, those that whoever imports it has named; without any of them, it is the first.
+ */
+export function fromHeaders(text: string, headers: readonly string[]): { text: string; above: number } {
+  const wanted = new Set(headers.map((header) => header.trim().toLowerCase()));
+  let best = { at: 0, above: 0, found: 0 };
+  let at = 0;
+  for (let line = 0; wanted.size && line < HEADERS_WITHIN && at < text.length; line++) {
+    const end = text.slice(at).search(/\r\n?|\n|$/) + at;
+    const found = text.slice(at, end).split(/[,;\t]/).filter((field) => wanted.has(field.trim().replace(/^"|"$/g, "").trim().toLowerCase())).length;
+    if (found > best.found) best = { at, above: line, found };
+    at = end + (text.startsWith("\r\n", end) ? 2 : 1);
+  }
+  return { text: text.slice(best.at), above: best.above };
+}
+
 const IMPORTABLE = new Set([
   "title",
   "text",
@@ -79,12 +119,16 @@ const IMPORTABLE = new Set([
 ]);
 
 export interface ImportPlan {
-  /** Columns to create (as text), by header index. */
   /** Columns to create, by header index, typed after their values (number, amount, date, checkbox or text). */
   newColumns: { index: number; name: string; type: PropertyType; config: PropertyConfig }[];
   ignored: string[];
-  /** Options added to select columns, by property id. */
+  /** The headers that were taken for a column there is, each with the name of that. */
+  matched: { header: string; column: string }[];
+  /** The options of the select columns that got new ones, by property id, and the names of the new ones. */
   options: Map<string, SelectOption[]>;
+  newOptions: Map<string, string[]>;
+  /** What a column couldn't take, by its name: how many values, and some of them. The cells stay empty, or go without it. */
+  dropped: Map<string, { count: number; examples: string[] }>;
   rows: { title: string; values: Record<string, CellValue> }[];
 }
 
@@ -97,21 +141,40 @@ export function planImport(
   db: DbLike,
   properties: DatabaseProperty[],
   csv: string[][],
-  /** canLink: whether the user may fill a relation column (sees the other database, may edit it for two-way links). */
-  opts: { createColumns: boolean; canLink: (prop: DatabaseProperty) => boolean },
+  /**
+   * canLink: whether the user may fill a relation column (sees the other database, may edit it for two-way links). createOptions: false
+   * leaves out the choices a column doesn't have. columns: the name of the column that a header, in small letters, stands for. people: the accounts that are looked among for a name, all of them if left out.
+   */
+  opts: { createColumns: boolean; createOptions?: boolean; canLink: (prop: DatabaseProperty) => boolean; columns?: ReadonlyMap<string, string>; people?: ReadonlySet<string> | null },
 ): ImportPlan {
-  const [header = [], ...lines] = csv;
+  const [first = [], ...lines] = csv;
+  const header = first.map(withoutQuote);
   const byName = new Map(properties.map((p) => [p.name.trim().toLowerCase(), p]));
   const title = properties.find((p) => p.type === "title")!;
-  const titleIndex = header.findIndex((h) => h.trim().toLowerCase() === title.name.trim().toLowerCase());
-  const plan: ImportPlan = { newColumns: [], ignored: [], options: new Map(), rows: [] };
+  /** The column that a header names, in small letters. */
+  const meant = (h: string) => (opts.columns?.get(h.trim().toLowerCase()) ?? h).trim().toLowerCase();
+  const titleIndex = header.findIndex((h) => meant(h) === title.name.trim().toLowerCase());
+  const plan: ImportPlan = { newColumns: [], ignored: [], matched: [], options: new Map(), newOptions: new Map(), dropped: new Map(), rows: [] };
+  const drop = (prop: DatabaseProperty, value: string): null => {
+    const known = plan.dropped.get(prop.name) ?? { count: 0, examples: [] };
+    plan.dropped.set(prop.name, known);
+    known.count++;
+    if (known.examples.length < DROPPED_NAMED && !known.examples.includes(value.slice(0, 100))) known.examples.push(value.slice(0, 100));
+    return null;
+  };
 
   const targets: (DatabaseProperty | "new" | null)[] = header.map((h, i) => {
-    if (i === (titleIndex >= 0 ? titleIndex : 0)) return title;
     const name = h.trim();
-    const prop = byName.get(name.toLowerCase());
+    if (i === (titleIndex >= 0 ? titleIndex : 0)) {
+      plan.matched.push({ header: name, column: title.name });
+      return title;
+    }
+    const prop = byName.get(meant(h));
     if (prop && prop.type !== "title") {
-      if (IMPORTABLE.has(prop.type)) return prop;
+      if (IMPORTABLE.has(prop.type)) {
+        plan.matched.push({ header: name, column: prop.name });
+        return prop;
+      }
       plan.ignored.push(prop.name);
       return null;
     }
@@ -132,6 +195,7 @@ export function planImport(
         .select({ id: users.id, name: users.name, email: users.email })
         .from(users)
         .all()
+        .filter(({ id }) => opts.people?.has(id) ?? true)
         .flatMap((u) => [
           [u.name.toLowerCase(), u.id],
           [u.email.toLowerCase(), u.id],
@@ -156,20 +220,25 @@ export function planImport(
   };
   // The choices of a column, by name: a file can bring a hundred thousand, too many to be looked through for each value.
   const choices = new Map<string, { list: SelectOption[]; idOf: Map<string, string>; ids: Set<string> }>();
-  const option = (prop: DatabaseProperty, name: string) => {
+  const option = (prop: DatabaseProperty, name: string): string | null => {
     let known = choices.get(prop.id);
     if (!known) {
       const list = [...(prop.config.options ?? [])];
       // Of two with the same name, the first one is taken.
       known = { list, idOf: new Map(list.map((o) => [o.name.toLowerCase(), o.id] as const).reverse()), ids: new Set(list.map((o) => o.id)) };
       choices.set(prop.id, known);
-      plan.options.set(prop.id, list);
     }
     const { list, idOf, ids } = known;
     const kept = name.slice(0, 100);
     const key = kept.toLowerCase();
     let id = idOf.get(key);
     if (id === undefined) {
+      if (opts.createOptions === false) return drop(prop, name);
+      plan.options.set(prop.id, list);
+      const added = plan.newOptions.get(prop.name) ?? [];
+      plan.newOptions.set(prop.name, added);
+      if (added.length >= IMPORT_MAX_OPTIONS) throw new HttpError(400, "too_many_options", t("error.tooManyOptions", { name: prop.name, max: IMPORT_MAX_OPTIONS }));
+      added.push(kept);
       // Of so many short ids, two would be the same now and then.
       do id = randomUUID().slice(0, 8);
       while (ids.has(id));
@@ -195,7 +264,7 @@ export function planImport(
     const values: Record<string, CellValue> = {};
     let rowTitle = "";
     for (const { index, target } of taken) {
-      const raw = (line[index] ?? "").trim();
+      const raw = withoutQuote((line[index] ?? "").trim());
       if (!raw) continue;
       if (target === "new") {
         values[`new:${index}`] = raw.slice(0, 20000);
@@ -212,7 +281,7 @@ export function planImport(
     const key = `new:${c.index}`;
     const raws = plan.rows.map((r) => r.values[key] as string | undefined).filter((v): v is string => !!v);
     const every = (test: (v: string) => boolean) => raws.length > 0 && raws.every(test);
-    if (every((v) => parseNumber(v) !== null)) {
+    if (every((v) => parseNumber(withoutGroups(v)) !== null)) {
       Object.assign(
         c,
         raws.some((v) => /[€$£]/.test(v))
@@ -223,7 +292,7 @@ export function planImport(
           : { type: "number" },
       );
     } else if (every(isYesOrNo)) c.type = "checkbox";
-    else if (every((v) => !!parseDate(v.split(/\s*(?:→|->)\s*/)[0]!))) c.type = "date";
+    else if (every((v) => !!parseDate(v.split(ARROW)[0]!))) c.type = "date";
     if (c.type === "text") continue;
     const prop = { id: key, name: c.name, type: c.type, config: c.config, position: 0 } as DatabaseProperty;
     for (const row of plan.rows) {
@@ -245,28 +314,28 @@ export function planImport(
       case "number":
       case "currency":
       case "percent":
-        return parseNumber(raw);
+        return parseNumber(withoutGroups(raw)) ?? drop(prop, raw);
       case "checkbox":
         return isTick(raw);
       case "date": {
-        const [start, end] = raw.split(/\s*(?:→|->)\s*/).map(parseDate);
-        return start ? { start, end: end ?? null } : null;
+        const [start, end] = raw.split(ARROW).map(parseDate);
+        return start ? { start, end: end ?? null } : drop(prop, raw);
       }
       case "select":
       case "status":
         return option(prop, raw);
       case "multi_select":
         // "Red, red" is one choice.
-        return [...new Set(split(raw).map((n) => option(prop, n)))];
+        return [...new Set(split(raw).map((n) => option(prop, n)))].filter((x) => x !== null);
       case "person": {
         const ids = split(raw)
-          .map(personId)
+          .map((n) => personId(n) ?? drop(prop, n))
           .filter((x): x is string => !!x);
         return ids.length ? ids : null;
       }
       case "relation": {
         const ids = split(raw)
-          .map((n) => relatedId(prop, n))
+          .map((n) => relatedId(prop, n) ?? drop(prop, n))
           .filter((x): x is string => !!x);
         return ids.length ? ids : null;
       }

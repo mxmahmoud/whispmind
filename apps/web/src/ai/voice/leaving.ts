@@ -18,6 +18,8 @@ export function endVoice() {
 export function watchLeaving(stop: () => void, { busy, within, hides = stop }: { busy: () => boolean; within: () => Element | null; hides?: () => void }): () => void {
   const key = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || forInputMethod(e)) return;
+    // An explanation that is open is closed by it, and nothing else (components/HelpSign.tsx).
+    if (document.querySelector('[data-help-sign][aria-expanded="true"]')) return;
     const at = e.target as Node | null;
     if (!at || at === document.body || within()?.contains(at)) {
       e.preventDefault();

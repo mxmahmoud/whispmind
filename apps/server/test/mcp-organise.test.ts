@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { AgentActivity, DatabaseProperty, DatabaseViewInfo } from "@whispmind/shared";
+import { dayIn, timeIn, type AgentActivity, type DatabaseProperty, type DatabaseViewInfo } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
 import { databaseProperties, pages } from "../src/db/schema.js";
@@ -277,5 +277,113 @@ describe("the order of columns and views", () => {
     ok(await boris.patch(`/api/pages/${base.id}`, { locked: true }));
     await expect(tool("reorder_database_views", { databaseId: base.id, viewIds: [base.views[0]!.id, board.id] })).rejects.toThrow("locked");
     await expect(tool("reorder_database_properties", { databaseId: base.id, propertyIds: wanted })).rejects.toThrow("locked");
+  });
+});
+
+describe("templates that repeat", () => {
+  it("are set, shown with their next run, and ended, as you and within the connection's spaces", async () => {
+    const tool = await agent();
+    const reader = await agent([near], true);
+    const { id: templateId } = await tool("create_page", { spaceId: near, title: "Weekly review", markdown: "What went well?" });
+    await tool("update_page", { pageId: templateId, template: true });
+    const { id: parentId } = await tool("create_page", { spaceId: near, title: "Reviews" });
+    const rule = { frequency: "weekly", weekdays: ["monday"], time: "08:00", timeZone: "Europe/Berlin", parentId };
+    const { schedule } = await tool("set_template_schedule", { templateId, rule });
+    expect(schedule).toEqual({ ...rule, interval: 1, startDate: dayIn(new Date(), "Europe/Berlin"), enabled: true, nextRunAt: expect.any(String), lastRunAt: null, lastError: null });
+    const next = new Date(schedule.nextRunAt);
+    expect([next.getUTCDay(), timeIn(next, "Europe/Berlin"), next > new Date()]).toEqual([1, "08:00", true]);
+    expect((await activity())[0]).toEqual(["recurrence.set", templateId]);
+    // Shown wherever a template is, for a connection that only reads too.
+    expect((await reader("read_page", { pageId: templateId })).schedule).toEqual(schedule);
+    const { templates } = await reader("list_templates");
+    expect(templates.find((one: { id: string }) => one.id === templateId)).toMatchObject({ source: "space", schedule });
+    expect(templates.filter((one: { schedule?: object }) => one.schedule)).toHaveLength(1);
+    expect((await (await agent([far]))("list_templates")).templates.filter((one: { schedule?: object }) => one.schedule)).toEqual([]);
+
+    await app.recurrences.tick(new Date(next.getTime() + 1000));
+    const [made] = (ok(await boris.get(`/api/workspaces/${near}/pages`)).pages as { id: string; title: string; parentId: string | null }[]).filter((page) => page.parentId === parentId);
+    expect(made!.title).toContain("Weekly review");
+    // Moved out of what the connection reaches, nothing is made there, and the schedule says so.
+    ok(await boris.post(`/api/pages/${parentId}/move`, { parentId: null, workspaceId: far }));
+    await app.recurrences.tick(new Date(next.getTime() + 8 * 86_400_000));
+    expect((await tool("read_page", { pageId: templateId })).schedule.lastError).toBeTruthy();
+    expect(await kids(far, parentId)).toHaveLength(1);
+    // That page isn't named any more, as the connection doesn't reach it. The person does.
+    expect((await reader("read_page", { pageId: templateId })).schedule).not.toHaveProperty("parentId");
+    expect(JSON.stringify(await reader("list_templates"))).not.toContain(parentId);
+    expect(ok(await boris.get(`/api/pages/${templateId}/recurrence`)).recurrence.parentId).toBe(parentId);
+
+    // What there was is in the answer, in the form that sets it again: nobody was asked.
+    expect(await tool("set_template_schedule", { templateId, rule: null })).toEqual({ templateId, schedule: null, previous: expect.objectContaining({ frequency: "weekly", weekdays: ["monday"], time: "08:00", timeZone: "Europe/Berlin" }) });
+    expect((await activity())[0]).toEqual(["recurrence.remove", templateId]);
+    expect(await tool("read_page", { pageId: templateId })).not.toHaveProperty("schedule");
+  });
+
+  it("give a row the day of its run, and refuse what can't be", async () => {
+    const tool = await agent();
+    const base = await database("Checks");
+    const on = await column(base.id, "On", "date");
+    const { id: templateId } = await tool("create_row_template", { databaseId: base.id, title: "Check the pool" });
+    const daily = { frequency: "daily", timeZone: "Europe/Berlin" };
+    const { schedule } = await tool("set_template_schedule", { templateId, rule: { ...daily, dateProperty: "on" } });
+    expect(schedule).toMatchObject({ frequency: "daily", time: "08:00", dateProperty: on.id });
+    expect(schedule).not.toHaveProperty("weekdays");
+    expect((await tool("list_row_templates", { databaseId: base.id })).templates).toEqual([{ id: templateId, title: "Check the pool", icon: null, schedule }]);
+    await app.recurrences.tick(new Date(new Date(schedule.nextRunAt).getTime() + 1000));
+    expect((await schema(base.id)).rows[0]!.values[on.id]).toMatchObject({ start: dayIn(new Date(schedule.nextRunAt), "Europe/Berlin") });
+    const paused = await tool("set_template_schedule", { templateId, rule: { ...daily, enabled: false } });
+    expect(paused.schedule).toMatchObject({ enabled: false, nextRunAt: null });
+    expect(paused.previous).toMatchObject({ enabled: true, dateProperty: on.id });
+
+    const no = (rule: object, id = templateId) => tool("set_template_schedule", { templateId: id, rule }).then(() => "not refused", (err: Error) => err.message);
+    expect(await no({ ...daily, frequency: "weekly" })).toContain("weekdays");
+    expect(await no({ ...daily, weekdays: ["monday"] })).toContain("weekdays");
+    expect(await no({ ...daily, frequency: "weekly", weekdays: ["montag"] })).toContain("monday");
+    expect(await no({ ...daily, timeZone: "Berlin" })).toContain("IANA");
+    expect(await no({ ...daily, dateProperty: "Nom" })).not.toBe("not refused");
+    const page = await boris.createPage(near, "No template");
+    // In English, as all that an agent is told, whatever the language of the person, and with what would be right.
+    expect(await no(daily, page)).toMatch(/^Only a template can repeat\. update_page with template: true/);
+    // A page template needs a place for its pages.
+    ok(await boris.patch(`/api/pages/${page}`, { template: true }));
+    expect(await no(daily, page)).toMatch(/^Pick a page you can edit .*parentId/);
+    expect(await no({ ...daily, dateProperty: "Nom" })).toBe("Pick a date column of this database.");
+    expect(await no(daily, await boris.createPage(far, "Elsewhere"))).toContain("Not found");
+  });
+});
+
+describe("sub-items and dependencies", () => {
+  it("are turned on, filled, and turned off only when it is confirmed that their links go", async () => {
+    const tool = await agent();
+    const base = await database("Project");
+    const [build, paint, sell] = [await row(base.id), await row(base.id), await row(base.id)];
+    const on = await tool("set_database_structure", { databaseId: base.id, subItems: true });
+    expect(on).toEqual({ subItems: { parent: { id: expect.any(String), name: expect.any(String) }, children: { id: expect.any(String), name: expect.any(String) } }, dependencies: null });
+    expect((await activity())[0]).toEqual(["database.update", base.id]);
+    await tool("update_database_row", { databaseId: base.id, rowId: paint, values: { [on.subItems.parent.name]: [build] } });
+    expect((await schema(base.id)).rows.find(({ id }) => id === build)!.values[on.subItems.children.id]).toEqual([paint]);
+    const both = await tool("set_database_structure", { databaseId: base.id, dependencies: true });
+    expect(both.subItems).toEqual(on.subItems);
+    await tool("update_database_row", { databaseId: base.id, rowId: sell, values: { [both.dependencies.blockedBy.id]: [build, paint] } });
+    // Turned on again, nothing happens.
+    expect(await tool("set_database_structure", { databaseId: base.id, subItems: true, dependencies: true })).toEqual(both);
+
+    const off = (args: object) => tool("set_database_structure", { databaseId: base.id, ...args });
+    await expect(off({ subItems: false })).rejects.toThrow(/^2 rows hold links.*confirm: true/);
+    await expect(off({ dependencies: false })).rejects.toThrow(/^3 rows/);
+    await expect(off({})).rejects.toThrow("subItems");
+    await expect(tool("delete_database_property", { databaseId: base.id, propertyId: on.subItems.parent.id, confirm: true })).rejects.toThrow("set_database_structure");
+    expect((await schema(base.id)).rows.find(({ id }) => id === paint)!.values[on.subItems.parent.id]).toEqual([build]);
+    // A calculation reads one of them: it has to go first.
+    const count = await column(base.id, "Parts", "rollup", { relationPropertyId: on.subItems.children.id, targetPropertyId: base.properties.find((p) => p.type === "title")!.id, rollupFunction: "count_all" });
+    await expect(off({ subItems: false, confirm: true })).rejects.toThrow("Parts");
+    ok(await boris.delete(`/api/databases/${base.id}/properties/${count.id}`));
+    ok(await boris.patch(`/api/pages/${base.id}`, { locked: true }));
+    await expect(off({ subItems: false, confirm: true })).rejects.toThrow("locked");
+    ok(await boris.patch(`/api/pages/${base.id}`, { locked: false }));
+    expect(await off({ subItems: false, confirm: true })).toEqual({ subItems: null, dependencies: both.dependencies });
+    await expect((await agent([far]))("set_database_structure", { databaseId: base.id, subItems: true })).rejects.toThrow("Not found");
+    // In the app, where a dialog asks, nothing else is needed.
+    expect((await boris.put(`/api/databases/${base.id}/structure`, { dependencies: false })).statusCode).toBe(200);
   });
 });

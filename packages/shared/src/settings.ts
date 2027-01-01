@@ -33,6 +33,11 @@ export const instanceSettingsInput = z.object({
     .max(50)
     .default([]),
   /**
+   * Apps and agents that connect may identify themselves by an address (app-documents.ts): the server loads the document there when
+   * somebody is asked to allow one. Off: it loads none, and apps register instead.
+   */
+  appDocuments: z.boolean().default(true),
+  /**
    * Attached files that nothing has shown for 7 days (deleted blocks, emptied cells, images dropped before they were
    * placed) are deleted on their own (attachment-uses.ts). Off: files stay until someone deletes them.
    */

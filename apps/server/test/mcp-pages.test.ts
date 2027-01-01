@@ -49,7 +49,7 @@ describe("whoami", () => {
     expect(me).toEqual({ id: borisId, name: "Boris", role: "admin", places: {}, connection: { name: "Agent", readOnly: true, spaces: [{ id: personal, name: "Personal space", role: "viewer" }] } });
     expect(JSON.stringify(me)).not.toContain("@");
     const page = await boris.createPage(personal, "Mine");
-    expect((await tool("search", { author_id: me.id })).map((found: { id: string }) => found.id)).toEqual([page]);
+    expect((await tool("search", { author_id: me.id })).results.map((found: { id: string }) => found.id)).toEqual([page]);
   });
 
   it("doesn't name a space that the person has left", async () => {

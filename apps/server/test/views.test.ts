@@ -385,8 +385,8 @@ describe("nested filter groups", () => {
     const check = (filterGroup: unknown) => viewSettingsError(ctx, viewSettings.parse({ filterGroup }));
     const nested = (condition: unknown) => ({ mode: "and", children: [{ mode: "or", children: [condition] }] });
     expect(check(nested(leaf.todo))).toBeNull();
-    expect(check(nested({ propertyId: "nope", operator: "is_empty" }))).toBe("A view setting refers to an unknown property.");
-    expect(check(nested({ propertyId: "status", operator: "is" }))).toBe("Invalid or incomplete view filter.");
+    expect(check(nested({ propertyId: "nope", operator: "is_empty" }))).toBe('A view setting refers to an unknown property. filterGroup: "nope".');
+    expect(check(nested({ propertyId: "status", operator: "is" }))).toBe('Invalid or incomplete view filter. is on "status" (select).');
     expect(viewSettings.safeParse({ filterGroup: null }).success).toBe(true);
     expect(titles(applyView(ctx, { filters: [leaf.todo], filterGroup: null }))).toEqual(["Free", "Assurance"]);
   });

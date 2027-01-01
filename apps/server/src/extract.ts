@@ -180,6 +180,8 @@ export function createExtractor(db: Db, dataDir: string, log: { warn: (o: unknow
   return {
     /** Looks for files to read now (after an upload). */
     wake: start,
+    /** Whether files are being read right now: one that waits has its text soon. */
+    isReading: () => running,
     /** Resolves once every waiting file has been read (tests). */
     async drain() {
       do {

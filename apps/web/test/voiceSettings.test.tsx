@@ -268,7 +268,7 @@ describe("a try of the speech services", () => {
     expect(page.attempt()!.textContent).toContain(sentence);
     await page.press("Try the speech service");
     expect(sent).toEqual([
-      { path: "/api/plugins/assistant/voice/speech", type: "application/json", body: JSON.stringify({ text: sentence }) },
+      { path: "/api/plugins/assistant/voice/speech", type: "application/json", body: JSON.stringify({ text: sentence, stream: true }) },
       { path: "/api/plugins/assistant/voice/text", type: "audio/wav", body: "8044 bytes" },
     ]);
     expect(page.lines()).toEqual(["Reading aloud · 0.00 s · tts-1, nova, reads.exampleUnderstanding · 0.00 s · whisper-1, hears.example“On Tuesday the meeting begins.”"]);
@@ -288,6 +288,33 @@ describe("a try of the speech services", () => {
     // Stopped, it is silent at once.
     await page.press("Stop");
     expect([playing[1]!.stopped, page.attempt()!.getAttribute("data-voice-try")]).toEqual([true, "off"]);
+  });
+
+  it("says when the first words were there as well, where they are played before all of it is", async () => {
+    answers["/api/plugins/assistant/voice/speech"] = () =>
+      new Response(
+        new ReadableStream({
+          async start(to) {
+            to.enqueue(new Uint8Array([0xff, 0xfb, 0x90, 0]));
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            to.enqueue(new Uint8Array(100));
+            to.close();
+          },
+        }),
+      );
+    const page = await draw();
+    const pass = (ms: number) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
+    await page.press("Try the speech service");
+    await pass(300);
+    expect(playing).toHaveLength(1);
+    const [, first, whole] = /first words after (\d\.\d\d) s, all after (\d\.\d\d) s · tts-1/.exec(page.attempt()!.textContent)!;
+    expect(Number(whole) - Number(first)).toBeGreaterThan(0.1);
+    // Broken off on its way, it is no sound that could be compared.
+    answers["/api/plugins/assistant/voice/speech"] = () => new Response(new ReadableStream({ pull: (to) => (to.enqueue(new Uint8Array([0xff, 0xfb, 0x90, 0])), setTimeout(() => to.error(new TypeError("network error")), 10), new Promise(() => {})) }));
+    await does(() => playing[0]!.onended!());
+    await page.press("Try the speech service");
+    await pass(100);
+    expect(page.lines()[0]).toContain("The answer of the speech service can't be used.");
   });
 
   it("leaves the language to the service where \"Automatic\" is chosen, and says which one it found", async () => {

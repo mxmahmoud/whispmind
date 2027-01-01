@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Mic, MicOff, Send, VolumeX, X, type LucideIcon } from "lucide-react";
-import { consentWords, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
+import { consentWords, currentLocale, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
 import { forInputMethod } from "../../lib/focus";
 import { aiRunsApi } from "../api";
 import { applyByWord, useOnScreen, type OnScreen } from "../byWord";
@@ -14,6 +14,8 @@ import { languagesToAsk, onVoiceLanguage, spoken, useVoiceLanguage, voiceLanguag
 import { LanguageChoice, LanguageQuestion } from "./LanguageChoice";
 import { onScreen, watchLeaving } from "./leaving";
 import { findsLanguage, hearer, hearsHow, makeEar, makeMouth, onlyThis, standsIn, whereTo, type SameVoice, type VoiceInfo, type VoiceRequest } from "./means";
+import { onTalksOver, talksOver } from "./over";
+import { OverChoice } from "./OverChoice";
 import { sleepSound } from "./sound";
 import { SpeedChoice } from "./SpeedChoice";
 
@@ -96,9 +98,12 @@ export function ofChanges({ content, changes = [], note }: VoiceMessage, languag
  */
 export const sayable = ({ content, pending, changing, unsure }: VoiceMessage): string => (pending && changing && unsure ? "" : content);
 
-/** What to say once an answer is over, after its text. Its text may say that something is done, and nothing was: what failed is said too. */
+/**
+ * What to say once an answer is over, after its text. Its text may say that something is done, and nothing was: what failed is said too. An
+ * error is worded in the language of the interface: where another one is spoken, it is in the chat.
+ */
 export const afterwards = ({ way, broke, error }: VoiceMessage, language: Locale = voiceLanguage()): string[] =>
-  (way === "quick" || broke) && error ? [error.length > LONG_ERROR ? spoken("ai.voice.failedAnswer", undefined, language) : error] : [];
+  (way === "quick" || broke) && error ? [error.length > LONG_ERROR || language !== currentLocale() ? spoken("ai.voice.failedAnswer", undefined, language) : error] : [];
 
 /** The lookups that go through the person's own pages. */
 const OWN_LOOKS = new Set(["find", "read", "table", "days"]);
@@ -114,9 +119,9 @@ export interface VoiceChatProps {
   /**
    * Hands what was said to the conversation, as if it had been typed: a question, or the yes or no to an answer that waits
    * to be allowed to look something up. Anything but true: it was refused, and why. `early`: it was said before the newest answer was
-   * there, and is a question whatever its words are.
+   * there, and is a question whatever its words are. `language`: the one it was said in, as far as that is known.
    */
-  onAsk: (question: string, early: boolean) => Promise<boolean | Refusal>;
+  onAsk: (question: string, early: boolean, language: Locale) => Promise<boolean | Refusal>;
   onStop: () => void;
   /** Gets what was said and never sent, when the voice chat ends. */
   onLeft?: (words: string) => void;
@@ -179,6 +184,8 @@ const AT_FIRST: Omit<VoiceShown, "language"> & { language?: Locale } = {
   muted: false,
   held: "",
   offers: false,
+  overheard: false,
+  tries: false,
   unsent: false,
 };
 const nothing = () => () => {};
@@ -205,11 +212,13 @@ function pressOf({ state, aside, muted }: Pick<VoiceShown, "state" | "aside" | "
 }
 
 /** What can be done or said now, below what was heard. */
-function hintOf({ state, muted, since, offers }: Pick<VoiceShown, "state" | "muted" | "since" | "offers">, waits: boolean): string {
+function hintOf({ state, muted, since, offers, overheard, tries }: Pick<VoiceShown, "state" | "muted" | "since" | "offers" | "overheard" | "tries">, waits: boolean): string {
+  // It has just asked them to be silent, or to say something: a tap is for nothing but the end of that.
+  if (tries) return t("ai.voice.overTryHint");
   if (state === "listening") return t(since !== null ? "ai.voice.meanwhile" : waits || offers ? "ai.voice.yesOrNo" : "ai.voice.hint");
   if (muted) return t("ai.voice.mutedHint");
   // Not while what was said is being understood: a press beside the buttons doesn't take that back.
-  return state === "speaking" || (state === "thinking" && since !== null) ? t("ai.voice.tap") : "";
+  return state === "speaking" || (state === "thinking" && since !== null) ? t(overheard ? "ai.voice.tapOrTalk" : "ai.voice.tap") : "";
 }
 
 /** That an answer is worked on, for how long by now, and the way to end it. */
@@ -361,10 +370,11 @@ export function VoiceChat(props: VoiceChatProps) {
           had.current = false;
           same = {};
           setAsked((n) => n + 1);
-          return now.current.onAsk(question, early);
+          return now.current.onAsk(question, early, mine.shown().language);
         },
         onlyThis,
         saysAgain: !!(instead && kept?.lost),
+        talksOver,
         stopAnswer: () => now.current.onStop(),
         describe: (e) => now.current.describe(e),
         onLevel: (level) => button.current?.style.setProperty("--voice-level", level.toFixed(2)),
@@ -415,8 +425,10 @@ export function VoiceChat(props: VoiceChatProps) {
       // An answer that is awaited or read goes on to its end: the conversation takes no other question before.
       if (!open.chat.answering()) change();
     });
+    const unwatchOver = onTalksOver(() => open.chat.overChanged());
     return () => {
       unwatch();
+      unwatchOver();
       open.end();
       sleep();
     };
@@ -458,7 +470,7 @@ export function VoiceChat(props: VoiceChatProps) {
   const still = off || (muted && state !== "speaking");
   const tapped = (e: MouseEvent) => {
     // Not a press on something of its own, nor the end of marking the words.
-    if ((e.target as Element).closest("button, select, label, a") || window.getSelection?.()?.toString()) return;
+    if ((e.target as Element).closest("button, select, label, input, a, [data-help-text]") || window.getSelection?.()?.toString()) return;
     chat?.tap();
   };
   const typed = (e: KeyboardEvent) => {
@@ -525,7 +537,10 @@ export function VoiceChat(props: VoiceChatProps) {
           {problem}
         </p>
       )}
-      {note && <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
+      {/* Always there, also empty: a screen reader tells what comes into a line it knows. */}
+      <p role="status" data-voice-note className={note ? "text-center text-xs text-neutral-500 dark:text-neutral-400" : "sr-only"}>
+        {note}
+      </p>
       <p data-voice-hint className="min-h-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
         {hintOf(shown, waits)}
       </p>
@@ -588,6 +603,7 @@ export function VoiceChat(props: VoiceChatProps) {
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         <LanguageChoice auto={finds} />
         <SpeedChoice />
+        {by === "service" && <OverChoice onTry={!muted && since === null && (state === "listening" || (state === "paused" && !choose)) ? () => void chat?.tryOver() : undefined} />}
       </div>
       {(sent || props.effort) && (
         <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">

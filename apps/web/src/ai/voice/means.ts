@@ -4,8 +4,9 @@ import { askConfirm } from "../../lib/confirm";
 import { keptFor } from "../../lib/offline";
 import { browserCanHear, canAskMicrophone, canRecord, EarError, recognitionEar, recorderEar, type Ear, type TurnEnd } from "./ear";
 import { AUTO, chosenLanguage, choseAuto, goOnIn, heardAs, voiceLanguage, type VoiceChoice } from "./language";
-import { createMouth, readable, type Mouth, type MouthOptions } from "./mouth";
+import { createMouth, type Mouth, type MouthOptions } from "./mouth";
 import { phoneAnswers, phoneRecognizer, phoneSpeech } from "./phone";
+import { readable, soundFrom, type Coming } from "./play";
 import { sound } from "./sound";
 
 /** What the assistant's plugin says of the voice (GET /info, `voice`). */
@@ -120,6 +121,19 @@ export function whereTo(voice: VoiceInfo, by = hearer(voice)): string {
   return heard ? t("ai.voice.sentTo", { host: heard }) : "";
 }
 
+/**
+ * When this page asked a speech service for something, for hearing and for reading together, and when that was of no use. A service may take
+ * only so many requests a minute, twenty of its free ones, for example. Understood while it is waited for whether the person goes on, a
+ * recording costs one more only if they do. When that happened within the last minute, it is done only while twelve of the twenty are left. And
+ * it isn't any more when they are nearly used up.
+ */
+let asks: number[] = [];
+let vain: number[] = [];
+const MINUTE_MS = 60_000;
+const lately = (times: number[]) => times.filter((at) => Date.now() - at < MINUTE_MS);
+const asked = () => void (asks = [...lately(asks), Date.now()]);
+const spares = () => lately(asks).length < (lately(vain).length ? 8 : 16);
+
 /** A recording that the service can't take now is sent again after the time it names, when that is no longer than this (seconds): a limit of a minute. */
 const PATIENCE_S = 60;
 const passed = (seconds: number, signal: AbortSignal) =>
@@ -165,6 +179,7 @@ export function makeEar(voice: VoiceInfo, request: VoiceRequest, { onLanguage, o
   }
   const listens = listensIn(voice);
   const understand = async (recording: Blob, signal: AbortSignal): Promise<string> => {
+    asked();
     try {
       // The service is told the language spoken, which may not be the account's, or finds it out.
       const res = await request(`/voice/text?lang=${listens}`, { method: "POST", body: recording, signal });
@@ -185,6 +200,13 @@ export function makeEar(voice: VoiceInfo, request: VoiceRequest, { onLanguage, o
     ...end,
     context: sound,
     seconds: voice.seconds,
+    sooner: () => {
+      if (!spares()) return null;
+      return (recording, signal) => {
+        signal.addEventListener("abort", () => void (vain = [...lately(vain), Date.now()]), { once: true });
+        return understand(recording, signal);
+      };
+    },
     transcribe: async (recording, signal) => {
       try {
         return await understand(recording, signal);
@@ -207,6 +229,16 @@ export interface SameVoice {
 }
 
 /**
+ * The sounds of short pieces that were read lately, for the person signed in, in the memory of this page alone. "Done. Say “undo” to take it
+ * back." comes after every note: it is asked of the service once in a while, and not each time, as that may take few requests.
+ */
+const readLately = new Map<string, { sound: Coming; model: string | undefined; at: number }>();
+const SHORT = 120;
+const MOST_KEPT = 12;
+/** An administrator may have chosen another voice since (ms). */
+const KEPT_MS = 10 * MINUTE_MS;
+
+/**
  * What reads, with a voice of the device in this language; absent: the one listened in as it is now. `same`: the model that read what came
  * before goes on, as long as it answers.
  */
@@ -218,12 +250,25 @@ export function makeMouth(
   same: SameVoice = {},
 ): Mouth {
   const read = async (text: string, signal: AbortSignal) => {
+    const key = [keptFor(), readerHost(voice), text].join("\n");
+    const before = readLately.get(key);
+    // Whole, and by the voice that reads what stands around it.
+    if (before?.sound.over && !before.sound.broke && Date.now() - before.at < KEPT_MS && (!same.model || same.model === before.model)) {
+      same.model = before.model;
+      return before.sound;
+    }
     try {
-      const res = await request("/voice/speech", { method: "POST", body: { text, ...(same.model ? { model: same.model } : {}) }, signal });
+      asked();
+      const res = await request("/voice/speech", { method: "POST", body: { text, stream: true, ...(same.model ? { model: same.model } : {}) }, signal });
       const model = res.headers.get("x-voice-model");
       if (model) same.model = decodeURIComponent(model);
-      const sound = await readable(res.arrayBuffer());
+      const sound = await soundFrom(res);
       came(voice, "speak");
+      if (text.length <= SHORT && "more" in sound) {
+        readLately.delete(key);
+        readLately.set(key, { sound, model: same.model, at: Date.now() });
+        if (readLately.size > MOST_KEPT) readLately.delete(readLately.keys().next().value!);
+      }
       return sound;
     } catch (e) {
       if (!signal.aborted) came(voice, "speak", e);

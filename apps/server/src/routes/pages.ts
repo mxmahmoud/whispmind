@@ -34,6 +34,7 @@ import { siteInfo } from "../sites.js";
 import { getInstanceSettings } from "../settings.js";
 import { attachments, effectivePagePermissions, groups, invitations, pageGroupPermissions, pagePermissions, pages, publicLinks, users } from "../db/schema.js";
 import { findGroup, groupMemberIds, memberCounts, requireGroup } from "../groups.js";
+import { assertConfirmed, removalGuard } from "../property-guard.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import {
   CAN_CREATE_ROOT_PAGES,
@@ -54,7 +55,7 @@ import { COVER_IMAGE_TYPES, READ_AGAIN_HEADER, t } from "@whispmind/shared";
 import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree, copyTreeCounted } from "../templates.js";
 import { oneCallAtATime } from "../image-import.js";
-import { isSyncedSpace, moveSubtreeToSpace, subtreeIds } from "../spaces-move.js";
+import { isSyncedSpace, moveSubtreeToSpace, pagesMoving, subtreeIds } from "../spaces-move.js";
 import { deleteForGood, restoreFromTrash, unlinkDeleted } from "../trash.js";
 import { limitRemindersIn, syncReminders } from "../reminders.js";
 import { listBacklinks } from "../backlinks.js";
@@ -66,8 +67,10 @@ import { CONTENT_FIELD, editContent, hasLinkLine, yDocToProsemirrorJSON, linkChi
 import { fromAutomation, removedRows, rowSnapshot } from "../automations.js";
 import { changeOrigin } from "../origin.js";
 import { parseSentMarkdown, readSentContent } from "../markdown-in.js";
-import { contentMarkdown, rewriteBlocks, rewriteFromJson, spliced, withOwnButtonIds, type Rewrite, type Splice } from "../markdown-keep.js";
+import { blocksMarkdown, contentMarkdown, rewriteBlocks, rewriteFromJson, spliced, withOwnButtonIds, type Rewrite, type Splice } from "../markdown-keep.js";
 import { conflict, contentRevision } from "../dashboard-blocks.js";
+import { linksToTrash } from "../dead-lines.js";
+import { headingsOf, sectionOf } from "./page-sections.js";
 import { buttonsIn, checkButtons } from "../step-targets.js";
 import { assertUnlocked, lockedError } from "../locks.js";
 import { appendDocToPage } from "../attachments.js";
@@ -175,14 +178,23 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
   };
 
   // A page's content, as Markdown and as the editor's JSON (what people are typing included).
-  app.get<{ Params: { id: string } }>("/:id/content", async (req) => {
+  app.get<{ Params: { id: string }; Querystring: { section?: string; headings?: string; trash?: string } }>("/:id/content", async (req) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
     if (page.kind === "database") throw new HttpError(400, "not_a_page", t("error.notAPage"));
-    const content = readContent(app.collab, db, page.id);
+    const all = readContent(app.collab, db, page.id);
+    // Only what stands under one heading, as PUT …/section takes it: with the place of its first block, and a revision of its own.
+    const part = typeof req.query.section === "string" ? sectionOf(all, req.query.section.trim()) : undefined;
+    const content = part?.section ?? all;
     // Synced blocks are written out in the Markdown; the JSON keeps them as they are.
-    const markdown = contentMarkdown({ db, userId: user.id, appUrl: app.config.appUrl }, content);
-    return { id: page.id, title: page.title, markdown, content };
+    const ctx = { db, userId: user.id, appUrl: app.config.appUrl };
+    const markdown = contentMarkdown(ctx, content);
+    return {
+      id: page.id, title: page.title, markdown, content,
+      ...(part ? { from: part.from, revision: contentRevision(content) } : {}),
+      ...(req.query.headings === "true" ? { headings: headingsOf(content, markdown, (blocks) => blocksMarkdown(ctx, blocks)) } : {}),
+      ...(req.query.trash === "true" ? { inTrash: linksToTrash(db, user.id, content) } : {}),
+    };
   });
 
   // Replaces the content (PUT) or adds to its end (POST).
@@ -537,6 +549,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       requireWorkspaceRole(db, user.id, page.workspaceId, CAN_CREATE_ROOT_PAGES);
     }
     const ids = crossing ? subtreeIds(db, page) : [];
+    const guard = crossing ? removalGuard(req.query) : null;
+    if (guard) {
+      // Under a page with a public link it gets public itself.
+      const getsPublic = !!input.parentId && isPublic(db, getChain(db, input.parentId)) && !isPublic(db, oldChain);
+      assertConfirmed(guard, { name: page.title, pages: pagesMoving(db, page.id), from, to, ...(getsPublic ? { public: true } : {}) });
+    }
     const home = homePageOf(db, user.id);
     db.transaction((tx) => {
       if (crossing) {

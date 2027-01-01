@@ -96,7 +96,8 @@ describe("a page's text when the person who wrote last has deleted their account
   it("is stored with what everybody typed, and names nobody as the last editor", async () => {
     const [a, b] = [await edit(boris), await edit(alice)];
     write(a.doc, "Word of Boris");
-    await expect.poll(() => inMemory(), LONG).toContain("Word of Boris");
+    // In her editor too: written at the same moment, either of them may come first.
+    await expect.poll(() => b.doc.getXmlFragment("default").toString(), LONG).toContain("Word of Boris");
     write(b.doc, "Word of Alice");
     await expect.poll(() => inMemory(), LONG).toContain("Word of Alice");
     await wait(300);

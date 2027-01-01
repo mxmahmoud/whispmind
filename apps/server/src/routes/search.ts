@@ -41,6 +41,8 @@ export function ftsQuery(input: string, turkish = currentLocale() === "tr"): str
 }
 
 const MAX_SAVED = 100;
+/** How many results may be passed over, to go on behind them: each time they are all looked for again. */
+const MAX_OFFSET = 1000;
 const MARK = /\u0001/;
 
 /** Reads the filters from the query string; unknown values are refused (400). */
@@ -161,6 +163,7 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
     if (filters.authorId) filters.authorId = personFinder(db, user.id)(filters.authorId);
     if (!query && !hasSearchFilters(filters)) return { results: [] };
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const offset = Math.min(MAX_OFFSET, Math.max(0, Math.floor(Number(req.query.offset)) || 0));
     // Rows changed a moment ago are found at once, without waiting for the background indexer.
     refreshCellsText(db, 2000);
     const reader = pageReader(db, user.id);
@@ -186,8 +189,9 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
       const path = parents.map((c) => c.title || t("common.untitled")).reverse();
       const database = kind === "row" && parentId && atLeast(roles[1], "viewer") ? { databaseId: parentId } : {};
       found.push({ match, page: { id, title, icon, kind: kind as SearchResult["kind"], path, workspaceId, ...database } });
-      if (found.length >= limit) break;
+      if (found.length >= offset + limit) break;
     }
+    found.splice(0, offset);
     const chosen = found.map((f) => f.match);
     const texts = [extracts(db, query, chosen, 0), extracts(db, query, chosen, 1)] as const;
     const writers = new Map(

@@ -2,16 +2,16 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { formatMoment, intlLocale, listText, t, type AgentActivity, type ApiToken } from "@whispmind/shared";
+import { formatMoment, intlLocale, listText, t, type AgentActivity, type ApiToken, type ToolGroup } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { Button, ErrorText, Field, Select } from "./ui";
 import { copyText } from "../lib/browser";
 import { askConfirm } from "../lib/confirm";
+import { FIRST_TOOLS, TokenTools, ToolGroupChoice } from "./ToolGroups";
 
 const DOCS_URL = "https://github.com/mxmahmoud/whispmind/blob/main/docs/API.md";
-const MCP_DOCS_URL = "https://github.com/mxmahmoud/whispmind/blob/main/docs/MCP.md";
 const EXPIRY_DAYS = [30, 90, 365] as const;
 const day = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { dateStyle: "medium" });
 
@@ -55,6 +55,11 @@ export function ApiTokens() {
                     ) : (
                       <code className="ms-1 text-xs text-neutral-500">{tk.prefix}…</code>
                     )}
+                    {tk.appHost && (
+                      <span className="ms-1 text-xs font-normal text-neutral-500 [overflow-wrap:anywhere]" data-token-host>
+                        {tk.appHost}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-neutral-500">
                     {tk.readOnly ? t("tokens.readOnly") : t("tokens.readWrite")} · {listText(tk.workspaceIds.map((id) => names.get(id) ?? "?"))}
@@ -63,6 +68,7 @@ export function ApiTokens() {
                     {tk.lastUsedAt ? t("tokens.lastUsed", { date: day(tk.lastUsedAt) }) : t("tokens.neverUsed")}
                     {tk.expiresAt && !tk.app && ` · ${expired ? t("tokens.expired") : t("tokens.expiresOn", { date: day(tk.expiresAt) })}`}
                   </div>
+                  {!tk.readOnly && <TokenTools token={tk} />}
                 </div>
                 <Button variant="danger" onClick={() => revoke(tk)} title={t("tokens.revoke")} aria-label={t("tokens.revoke")}>
                   <Trash2 size={14} />
@@ -96,17 +102,19 @@ function CreateToken({ onCancel, onCreated }: { onCancel: () => void; onCreated:
   const [name, setName] = useState("");
   const [spaces, setSpaces] = useState<string[]>([]);
   const [readOnly, setReadOnly] = useState(true);
+  const [tools, setTools] = useState<ToolGroup[]>(FIRST_TOOLS);
   const [expires, setExpires] = useState<string>("90");
   const [error, setError] = useState<unknown>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!spaces.length) return setError(new Error(t("tokens.pickSpace")));
+    if (!readOnly && !tools.length) return setError(new Error(t("tokens.pickTools")));
     setError(null);
     try {
       const res = await api<{ token: string }>("/tokens", {
         method: "POST",
-        body: { name, workspaceIds: spaces, readOnly, expiresInDays: expires === "never" ? null : Number(expires) },
+        body: { name, workspaceIds: spaces, readOnly, ...(readOnly ? {} : { toolGroups: tools }), expiresInDays: expires === "never" ? null : Number(expires) },
       });
       onCreated(res.token);
     } catch (err) {
@@ -147,6 +155,7 @@ function CreateToken({ onCancel, onCreated }: { onCancel: () => void; onCreated:
           </label>
         ))}
       </fieldset>
+      {!readOnly && <ToolGroupChoice value={tools} onChange={setTools} />}
       <label className="block text-sm">
         <span className="mb-1 block font-medium">{t("tokens.expires")}</span>
         <Select value={expires} onChange={(e) => setExpires(e.target.value)}>
@@ -196,50 +205,6 @@ function NewToken({ token, onDone }: { token: string; onDone: () => void }) {
       <Button type="button" variant="ghost" onClick={onDone}>
         {t("common.close")}
       </Button>
-    </div>
-  );
-}
-
-/** How to connect an AI agent to Whispmind's MCP server. */
-export function McpConnect() {
-  const url = `${window.location.origin}/mcp`;
-  const [copied, setCopied] = useState(false);
-  const command = `claude mcp add --transport http whispmind ${url} --header "Authorization: Bearer nt_…"`;
-  return (
-    <div className="space-y-3 text-sm" data-mcp>
-      <p className="text-neutral-600 dark:text-neutral-400">
-        {t("mcp.intro")}{" "}
-        <a href={MCP_DOCS_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline dark:text-blue-400">
-          {t("mcp.docs")}
-        </a>
-      </p>
-      <div>
-        <span className="mb-1 block font-medium">{t("mcp.address")}</span>
-        <div className="flex items-center gap-2">
-          <input
-            readOnly
-            value={url}
-            onFocus={(e) => e.target.select()}
-            className="min-w-0 flex-1 rounded border border-neutral-300 bg-white px-2 py-1 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-900"
-            data-mcp-url
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() =>
-              void copyText(url).then(setCopied)
-            }
-          >
-            {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("tokens.copied") : t("tokens.copy")}
-          </Button>
-        </div>
-      </div>
-      <p>{t("mcp.claudeAi")}</p>
-      <p className={window.location.protocol === "https:" ? "text-xs text-neutral-500" : "text-xs text-amber-700 dark:text-amber-400"}>
-        {window.location.protocol === "https:" ? t("mcp.public") : t("mcp.notHttps")}
-      </p>
-      <p>{t("mcp.claudeCode")}</p>
-      <pre className="rounded bg-neutral-100 px-2 py-1.5 font-mono text-xs break-all whitespace-pre-wrap dark:bg-neutral-800">{command}</pre>
     </div>
   );
 }

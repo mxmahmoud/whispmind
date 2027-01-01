@@ -1,6 +1,7 @@
 import { describeImportedViews, markImportedViewReviewed } from "../notion/view-diagnostics.js";
 import { parseSliceRequest, sliceLinkedView } from "../view-slice.js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -27,7 +28,6 @@ import {
   type DatabaseSummary,
   type PropertyConfig,
   type PropertyType,
-  allViewFilters,
   mergeViewConfig,
   isRelationIdentityOperator,
   filterGroupLeaves,
@@ -40,8 +40,6 @@ import {
   LIST_ROLLUP_FUNCTIONS,
   type RollupFunction,
   hasRelationIdentityFilters,
-  assertRelationIdentityFilters,
-  RelationIdentityFilterError,
   viewFilterSchema,
   uniqueConstraintsInputSchema,
   viewSortSchema,
@@ -74,7 +72,7 @@ import {
   type RowsEdited,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
-import { databaseProperties, databaseViews, pages } from "../db/schema.js";
+import { attachments, databaseProperties, databaseViews, pages } from "../db/schema.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
@@ -103,6 +101,7 @@ import {
   listProperties,
   listRowPages,
   getRowPage,
+  fileEntries,
   findView,
   viewScope,
   listRowTemplates,
@@ -118,8 +117,9 @@ import {
 } from "../databases.js";
 import type { PageRole } from "@whispmind/shared";
 import type { Db, DbLike } from "../db/index.js";
-import { databaseCsv, databaseJson, safeName } from "../export.js";
-import { IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
+import { decode } from "../ai-web.js";
+import { fileStore } from "../files.js";
+import { fromHeaders, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
 import { noteOrigin, noteOutside } from "../ai-outside.js";
 import { cellsChanged, expectedCells } from "../ai-undo.js";
@@ -130,17 +130,17 @@ import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
 import { afterRoleLinks, editRows, formerCell, givenCell, writeCells, type NextCell } from "../row-cells.js";
-import { checkRoleLinks, roleTwin, setStructure } from "../subitems.js";
+import { checkRoleLinks, roleTwin, setStructure, structureColumnsToGo } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
-import { assertRemovable, removalGuard } from "../property-guard.js";
+import { assertConfirmed, assertRemovable, assertStructureRemovable, removalGuard } from "../property-guard.js";
 import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
-import { personFinder } from "../users.js";
-import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
-import { sendDatabaseExport } from "../database-transfer.js";
+import { knownUserIds, peopleInReach, personFinder } from "../users.js";
+import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, revision, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
+import { sendDatabaseExport, sendDatabaseRows } from "../database-transfer.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
 import { getInstanceSettings } from "../settings.js";
 import { callerSignal, isInternal, writeCheck } from "../internal.js";
@@ -148,7 +148,6 @@ import { audit } from "../audit.js";
 import { completeReceipt, digest, findReceipt, markConflict, markCore, priorResult, reserveReceipt, rowRevision, type ReceiptKey } from "../bulk-row-receipts.js";
 
 export { attachmentHeader } from "../http.js";
-import { attachmentHeader } from "../http.js";
 
 function requireDatabase(db: Db, userId: string, id: string, min: PageRole, opts: { structure?: boolean; shownTo?: FastifyRequest } = {}) {
   const access = requirePageRole(db, userId, id, min, { shownTo: opts.shownTo });
@@ -238,14 +237,14 @@ function checkRollupConfig(db: Db, properties: DatabaseProperty[], config: Prope
 }
 
 /** What cells are expected to hold (expectedCells), with columns and options by id. Only of columns that hold a value of their own. */
-function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>, person: (named: string) => string): typeof expected {
+function expectedByIds(properties: DatabaseProperty[], expected: NonNullable<z.infer<typeof expectedCells>>, person: (named: string) => string, files: (value: unknown) => unknown): typeof expected {
   return Object.fromEntries(
     Object.entries(expected).map(([key, was]) => {
       const [[id, value]] = Object.entries(valuesByIds(properties, Object.fromEntries([[key, was.value]]), person)) as [[string, unknown]];
       const prop = properties.find((p) => p.id === id);
       if (!prop) throw new HttpError(400, "unknown_property", t("error.unknownProperty"));
       if (COMPUTED_TYPES.includes(prop.type)) throw new HttpError(400, "computed_property", t("error.computedProperty", { name: prop.name }));
-      return [id, { ...was, value }];
+      return [id, { ...was, value: prop.type === "file" ? files(value) : value }];
     }),
   );
 }
@@ -264,6 +263,33 @@ function valuesByIds(properties: DatabaseProperty[], values: Record<string, unkn
       const option = (v: unknown) =>
         typeof v === "string" ? (prop.config.options?.find((o) => o.id === v) ?? prop.config.options?.find((o) => o.name.toLowerCase() === v.toLowerCase()))?.id ?? v : v;
       return [prop.id, isSingleOption(prop.type) ? option(value) : prop.type === "multi_select" && Array.isArray(value) ? value.map(option) : value];
+    }),
+  );
+}
+
+/**
+ * What the cells that a request names held before it changed them, in the form that `values` takes and under the names it used: sent back,
+ * they go back to that. Those that hold what they held are left out. People, rows and files by id, as a name may be somebody else's too.
+ * A linked row that is in the trash isn't named, and no cell would take it back.
+ */
+function previousCells(db: Db, properties: DatabaseProperty[], named: readonly string[], before: Record<string, unknown>, after: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    named.flatMap((key): [string, unknown][] => {
+      const prop = findProperty(properties, key);
+      if (!prop || sameCell(before[prop.id], after[prop.id])) return [];
+      let was = before[prop.id] ?? null;
+      if (prop.type === "relation" && Array.isArray(was)) {
+        const there = new Set(listRowPages(db, prop.config.databaseId ?? "", inArray(pages.id, was as string[])).map(({ id }) => id));
+        was = (was as string[]).filter((id) => there.has(id));
+      }
+      const options = prop.config.options ?? [];
+      const option = (id: string) => {
+        const name = options.find((o) => o.id === id)?.name;
+        return name && options.filter((o) => o.name.toLowerCase() === name.toLowerCase()).length === 1 ? name : id;
+      };
+      if (was === null || (Array.isArray(was) && !was.length)) return [[key, null]];
+      const written = isSingleOption(prop.type) ? option(String(was)) : prop.type === "multi_select" ? (was as string[]).map(option) : prop.type === "file" ? (was as { id: string }[]).map((f) => f.id) : was;
+      return [[key, written]];
     }),
   );
 }
@@ -295,6 +321,9 @@ function rowDay(hint: string | undefined, now = new Date()): string {
   if (hint && Math.abs(daysBetween(now.toISOString().slice(0, 10), hint)) <= 1) return hint;
   return dayIn(now, serverTimeZone());
 }
+
+/** Takes back what an import wrote that was only to be tried. */
+class OnlyTried extends Error {}
 
 /** The largest change of several rows: to go back, it names what a thousand cells held, and long texts may be among it. */
 const ROWS_EDIT_BYTES = 32 * 1024 * 1024;
@@ -1071,7 +1100,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const pair = roleTwin(properties, prop);
     const guard = removalGuard(req.query);
     if (guard) {
-      if (pair || prop.config.role) throw new HttpError(400, "structure_property", "Turn sub-items or dependencies off in the database structure instead.");
+      if (pair || prop.config.role) throw new HttpError(400, "structure_property", "Turn sub-items or dependencies off in the database structure instead (set_database_structure).");
       assertRemovable(db, user.id, req.params.id, prop, guard);
     }
     db.transaction((tx) => {
@@ -1148,14 +1177,21 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const input = parseBody(z.object({ from: z.array(z.string().min(1).max(64)).min(1).max(100), into: z.string().min(1).max(64) }), req.body);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
-    return mergeOptions(db, req.params.id, req.params.propId, input.from, input.into);
+    return mergeOptions(db, req.params.id, req.params.propId, input.from, input.into, removalGuard(req.query));
   });
 
-  // Turns sub-items (a parent and its sub-items) or dependencies (blocked by / blocking) on or off.
+  // Turns sub-items (a parent and its sub-items) or dependencies (blocked by / blocking) on or off. Off, their two columns go with all
+  // that is in them: with `guard=removal`, as for a column, only once that is confirmed.
   app.put<{ Params: { id: string } }>("/:id/structure", async (req) => {
     const user = requireUser(req);
     const input = parseBody(z.object({ subItems: z.boolean().optional(), dependencies: z.boolean().optional() }), req.body);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    const guard = removalGuard(req.query);
+    if (guard) {
+      const properties = listProperties(db, req.params.id);
+      // Both at once: whoever confirms, confirms all that goes.
+      assertStructureRemovable(db, user.id, req.params.id, (["subItems", "dependencies"] as const).flatMap((kind) => (input[kind] === undefined ? [] : structureColumnsToGo(properties, kind, input[kind]))), guard);
+    }
     db.transaction((tx) => {
       if (input.subItems !== undefined) setStructure(tx, req.params.id, "subItems", input.subItems);
       if (input.dependencies !== undefined) setStructure(tx, req.params.id, "dependencies", input.dependencies);
@@ -1266,8 +1302,9 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       return { match: "not_editable" };
     }
     // The key's cells already match under the constraint's rules: they stay as stored (another case or spacing is no change).
-    const patch = Object.fromEntries(Object.entries(named).filter(([id]) => !keyed(id)));
-    const { values, title } = validateValues(db, properties, rowId, patch);
+    const { values, title } = validateValues(db, properties, rowId, Object.fromEntries(Object.entries(named).filter(([id]) => !keyed(id))));
+    // Under the names it came with, which the answer to the change uses too.
+    const patch = Object.fromEntries(Object.entries(input.values).filter(([name]) => !keyed(findProperty(properties, name)?.id ?? name)));
     const stored = (db.select({ props: pages.props }).from(pages).where(eq(pages.id, rowId)).get()?.props ?? {}) as Record<string, unknown>;
     const same =
       Object.entries(values).every(([k, v]) => isDeepStrictEqual(v === null ? undefined : v, stored[k] ?? undefined)) &&
@@ -1477,9 +1514,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     };
   });
 
-  app.patch<{ Params: { id: string; rowId: string } }>("/:id/rows/:rowId", async (req) => {
+  // `?previous=true`: also what the changed cells held, and the row's revision now, for a way back.
+  app.patch<{ Params: { id: string; rowId: string }; Querystring: { previous?: string } }>("/:id/rows/:rowId", async (req) => {
     const user = requireUser(req);
     const input = parseBody(rowInput, req.body);
+    const named = Object.keys(input.values);
     const bulk = bulkRequest(req, "update");
     const { page: row } = requireRow(db, user.id, req.params.id, req.params.rowId, "editor");
     const properties = listProperties(db, req.params.id);
@@ -1501,9 +1540,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     checkRoleLinks(db, req.params.id, properties, req.params.rowId, values);
     // What the cells must still hold: how the server gives them back what they held before (ai-undo.ts), and how a widget of the
     // Android app changes a status that it showed a while ago (device-lists.ts).
-    const { expected: said } = parseBody(z.object({ expected: expectedCells }), req.body);
+    const { expected: said, expectedRevision } = parseBody(z.object({ expected: expectedCells, expectedRevision: revision.optional() }), req.body);
     if (said) assertUnambiguousValues(properties, said);
-    const expected = said && expectedByIds(properties, said, personFinder(db, user.id));
+    const expected = said && expectedByIds(properties, said, personFinder(db, user.id), (value) => fileEntries(db, req.params.rowId, value));
+    const cellsNow = () => toRow(db.select().from(pages).where(eq(pages.id, req.params.rowId)).get()!, properties).values;
+    const before = req.query.previous === "true" ? cellsNow() : null;
+    let previous: Record<string, unknown> | undefined;
     {
       // Values declared unique: checked with the row as it will be, before a receipt is reserved. Nothing awaits between
       // this check and the write, so no other writer can get in between.
@@ -1524,6 +1566,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         // Read as they are written, so that an edit of this very moment is never written over.
         const changed = expected ? cellsChanged(tx, req.params.id, req.params.rowId, expected) : [];
         if (changed.length) throw new HttpError(409, "cells_changed", t(isInternal(req.headers) ? "error.aiProposalChanged" : "error.cellsChanged"), { changed });
+        if (expectedRevision && (row.template || rowRevision(tx, req.params.id, req.params.rowId, listProperties(tx, req.params.id)) !== expectedRevision)) throw new HttpError(409, "stale_revision", t("error.cellsChanged"));
         if (key && bulk?.expectedRevision && rowRevision(tx, req.params.id, req.params.rowId, listProperties(tx, req.params.id)) !== bulk.expectedRevision) {
           markConflict(tx, key, lifecycle());
           return false;
@@ -1534,6 +1577,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         return true;
       });
       if (!applied) return bulkResponse({ status: "conflict", code: "stale_revision" });
+      if (before) previous = previousCells(db, properties, named, before, cellsNow());
       if (!fromAutomation(req)) noteOrigin(db, req.params.id, req.params.rowId, changeOrigin(req));
       const after = rowSnapshot(db, req.params.id, req.params.rowId);
       const ran =
@@ -1548,10 +1592,14 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           recordActivity(tx, { userId: user.id, agent: req.tokenScope!.name, action: "row.update", pageId: req.params.rowId });
           completeReceipt(tx, key, historicalRevision, lifecycle());
         });
-        return bulkResponse({ status: "committed", rowId: req.params.rowId, historicalRevision });
+        return { ...bulkResponse({ status: "committed", rowId: req.params.rowId, historicalRevision }), ...(previous ? { previous } : {}) };
       }
       // Steps that ran may have added or changed other rows: the app then reads the database again.
-      return { ...rowResponse(user.id, req.params.id, req.params.rowId), ...(ran ? { automationsRan: true } : {}) };
+      return {
+        ...rowResponse(user.id, req.params.id, req.params.rowId),
+        ...(ran ? { automationsRan: true } : {}),
+        ...(previous ? { previous, ...(row.template ? {} : { revision: rowRevision(db, req.params.id, req.params.rowId, listProperties(db, req.params.id)) }) } : {}),
+      };
     } catch (error) {
       if (!key) throw error;
       req.log.error({ err: error }, "Bulk update did not reach its completion boundary");
@@ -1758,6 +1806,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (!view) throw notFound();
     const views = db.select({ id: databaseViews.id }).from(databaseViews).where(viewScope(req.params.id, owner)).all();
     if (views.length === 1) throw new HttpError(400, "last_view", t("error.lastView"));
+    assertConfirmed(removalGuard(req.query), { name: view.name });
     db.delete(databaseViews).where(eq(databaseViews.id, req.params.viewId)).run();
     return { ok: true };
   });
@@ -1773,53 +1822,65 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       audit(db, req, { action: "export.database", target: { type: "page", id: page.id, label: page.title } });
       return sendDatabaseExport(app, reply, user.id, page.id);
     }
-    const canRead = canReadAs(db, user.id);
-    // A linked view's view is exported as well, with the same identity authorization.
-    const selected = req.query.viewId ? findView(db, page.id, req.query.viewId) : undefined;
-    if (selected && hasRelationIdentityFilters(selected.config)) {
-      const owner = ownerOf(db.select().from(databaseViews).where(eq(databaseViews.id, selected.id)).get());
-      if (owner) requirePageRole(db, user.id, owner.pageId, "viewer");
-      validateIdentityConfig(db, listProperties(db, page.id), selected.config, canRead);
-    }
-    const views = listViews(db, page.id);
-    if (selected && !views.some(v => v.id === selected.id)) views.push(selected);
-    const data = loadDatabase(db, page, role, canRead, undefined, views);
-    const effective = data.views.find(v => v.id === req.query.viewId);
-    if (effective && hasRelationIdentityFilters(effective.config)) {
-      try { assertRelationIdentityFilters(data, allViewFilters(effective.config)); }
-      catch (error) {
-        if (error instanceof RelationIdentityFilterError) throw new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
-        throw error;
-      }
-    }
-    const name = safeName(page.title);
-    if (req.query.format === "json") {
-      return reply
-        .header("content-type", "application/json; charset=utf-8")
-        .header("content-disposition", attachmentHeader(`${name}.json`))
-        .send(JSON.stringify(databaseJson(data, req.query.viewId), null, 2));
-    }
-    return reply
-      .header("content-type", "text/csv; charset=utf-8")
-      .header("content-disposition", attachmentHeader(`${name}.csv`))
-      .send(databaseCsv(data, req.query.viewId, req.query.sep === "semicolon" ? ";" : ","));
+    return sendDatabaseRows(db, reply, user.id, page, role, req.query.format === "json" ? "json" : req.query.sep === "semicolon" ? "csv_semicolon" : "csv", req.query.viewId);
   });
 
-  app.post<{ Params: { id: string } }>("/:id/import", async (req) => {
+  const csvInput = z.object({
+    csv: z.string().min(1).optional(),
+    /** Instead of `csv`: a file attached to a page that the person can read. */
+    attachmentId: z.string().min(1).max(64).optional(),
+    createColumns: z.boolean().default(true),
+    createOptions: z.boolean().default(true),
+    /** Which column a header stands for, where it has another name. */
+    columns: z.record(z.string().max(200), z.string().max(200)).optional(),
+    own: z.boolean().optional(),
+  });
+  /** The text of a CSV file that is attached to a page the person can read. */
+  const attachedText = async (userId: string, attachmentId: string): Promise<string> => {
+    const file = db.select().from(attachments).where(eq(attachments.id, attachmentId)).get();
+    if (!file) throw notFound();
+    requirePageRole(db, userId, file.pageId, "viewer");
+    if (file.size > IMPORT_MAX_BYTES) throw new HttpError(413, "too_large", t("error.fileTooLarge", { max: IMPORT_MAX_BYTES / 1024 / 1024 }));
+    const text = await fileStore(app.config.dataDir).withLocalFile(file.id, async (local) => decode(await readFile(local), null, false, false));
+    if (text === null) throw notFound();
+    // A spreadsheet or a picture, say: no text has such a sign.
+    if (text.includes("\0")) throw new HttpError(400, "not_csv", t("error.emptyCsv"));
+    return text;
+  };
+
+  // `?dryRun=true` only says what would come of it. A token is told more of it than the app, which shows the rows right away.
+  app.post<{ Params: { id: string }; Querystring: { dryRun?: string } }>("/:id/import", async (req) => {
     const user = requireUser(req);
-    const input = parseBody(z.object({ csv: z.string().min(1), createColumns: z.boolean().default(true), own: z.boolean().optional() }), req.body);
+    const input = parseBody(csvInput, req.body);
+    if ((input.csv === undefined) === (input.attachmentId === undefined)) throw new HttpError(400, "invalid_input", "Give `csv` or `attachmentId`.");
+    const dryRun = req.query.dryRun === "true";
     const own = saysOwn(req, input.own);
     // An import may add columns and options: not into a locked database.
+    requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
+    const { text, above } = fromHeaders(input.csv ?? (await attachedText(user.id, input.attachmentId!)), Object.keys(input.columns ?? {}));
+    const csv = parseCsv(text);
+    // Once more: reading the file took its time.
     const { page: database } = requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
-    const csv = parseCsv(input.csv);
     if (csv.length < 2) throw new HttpError(400, "empty_csv", t("error.emptyCsv"));
     if (csv.length - 1 > IMPORT_MAX_ROWS) throw new HttpError(400, "too_many_rows", t("error.tooManyRows", { max: IMPORT_MAX_ROWS }));
     const properties = listProperties(db, database.id);
+    const columns = new Map(
+      Object.entries(input.columns ?? {}).map(([header, named]) => {
+        const prop = findProperty(properties, named);
+        if (!prop) throw unknownColumn(properties, named);
+        return [header.trim().toLowerCase(), prop.name];
+      }),
+    );
     const plan = planImport(db, properties, csv, {
+      columns,
       createColumns: input.createColumns,
+      createOptions: input.createOptions,
+      // For an app or agent only those that it is told of, as where it names somebody in a row (personFinder).
+      people: req.tokenScope ? new Set(peopleInReach(db, user.id).map(({ id }) => id)) : knownUserIds(db, user),
       canLink: (p) => atLeast(getPageRole(db, user.id, p.config.databaseId!), p.config.twinPropertyId ? "editor" : "viewer"),
     });
-    db.transaction((tx) => {
+    const added = new Set<string>();
+    const write = () => db.transaction((tx) => {
       let position = (tx.select({ max: max(databaseProperties.position) }).from(databaseProperties).where(eq(databaseProperties.databaseId, database.id)).get()?.max ?? -1) + 1;
       const newIds = new Map<string, string>();
       for (const c of plan.newColumns) {
@@ -1832,7 +1893,6 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         tx.update(databaseProperties).set({ config: { ...prop.config, options } }).where(eq(databaseProperties.id, propId)).run();
       }
       let rowPosition = nextPosition(db, database.workspaceId, database.id);
-      const added = new Set<string>();
       // One statement for all rows: what each of them takes in memory is given back only after the request.
       const addRow = tx
         .insert(pages)
@@ -1859,9 +1919,32 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       assertUniqueAfterImport(db, database.id, added, visibleRow(user.id, database.id));
       // The file may be anybody's, unless the person says it is theirs; so are the names of its columns and options.
       if (!own) noteOutside(db, plan.newColumns.length || plan.options.size ? [database.id] : added, "import");
+      // Written and taken back: so it is known whether a value would be there twice.
+      if (dryRun) throw new OnlyTried();
     });
-    assignUniqueIds(db, database.id);
-    if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });
-    return { imported: plan.rows.length, createdColumns: plan.newColumns.map((c) => c.name), ignoredColumns: plan.ignored };
+    try {
+      write();
+    } catch (err) {
+      if (!(err instanceof OnlyTried)) throw err;
+    }
+    if (!dryRun) {
+      assignUniqueIds(db, database.id);
+      if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });
+    }
+    return {
+      ...(dryRun ? { dryRun } : {}),
+      imported: plan.rows.length,
+      createdColumns: plan.newColumns.map((c) => c.name),
+      ignoredColumns: plan.ignored,
+      ...(dryRun || req.tokenScope
+        ? {
+            ...(above ? { linesAbove: above } : {}),
+            matchedColumns: Object.fromEntries(plan.matched.map(({ header, column }) => [header, column])),
+            createdOptions: Object.fromEntries(plan.newOptions),
+            droppedValues: Object.fromEntries(plan.dropped),
+            ...(dryRun ? {} : { rowIds: [...added] }),
+          }
+        : {}),
+    };
   });
 };

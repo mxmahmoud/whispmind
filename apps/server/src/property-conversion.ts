@@ -4,8 +4,8 @@ import { columnDefault, FILTER_OPERATORS_BY_KIND, normalizeOptions, renameTempla
 import { automationRuns, automations, databaseForms, databaseProperties, databaseViews, formerColumnNames, pages, propertySnapshots } from "./db/schema.js";
 import type { Db, DbLike } from "./db/index.js";
 import { HttpError } from "./http.js";
-import { listProperties, listRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
-import { propertyDependents, type PropertyDependent } from "./property-guard.js";
+import { listProperties, listRowPages, listTrashedRowPages, listUniqueConstraints, parseNumber, valueToText } from "./databases.js";
+import { assertConfirmed, isHeld, propertyDependents, type PropertyDependent, type RemovalGuard } from "./property-guard.js";
 import { withMergedCells, withMergedChoices, withMergedTrigger } from "./routine-steps.js";
 import { assertNotConstrained, assertStillUnique } from "./unique-constraints.js";
 
@@ -441,6 +441,8 @@ export interface FormQuestionReference {
  * after, by question (its column). No view id starts with "@".
  */
 const FORM_ENTRY = "@form";
+/** There too: the cells as the conversion left them, by row, to tell which were changed since. Not in snapshots of before version 6.7.0. */
+const CELLS_ENTRY = "@cells";
 
 type ConditionalQuestion = FormQuestion & { condition: FormCondition };
 
@@ -608,8 +610,13 @@ export function applyConversion(db: Db, databaseId: string, propertyId: string, 
   const snapshotId = randomUUID();
   db.transaction((tx) => {
     const cells: Json = {};
-    for (const r of rows) if (r.value !== null && r.value !== undefined) cells[r.id] = r.value;
-    const views: Record<string, { before: Json; after: Json }> = {};
+    const left: Json = {};
+    for (const r of rows)
+      if (r.value !== null && r.value !== undefined) {
+        cells[r.id] = r.value;
+        left[r.id] = plan.values.get(r.id) ?? null;
+      }
+    const views: Record<string, { before: Json; after: Json }> = { [CELLS_ENTRY]: { before: {}, after: left } };
     for (const ref of report.views) {
       const view = tx.select().from(databaseViews).where(eq(databaseViews.id, ref.viewId)).get();
       if (!view) continue;
@@ -680,8 +687,16 @@ export function restoreSnapshot(db: Db, databaseId: string, propertyId: string, 
   const known = new Set(Object.keys(snap.cells));
   // Rows added since hold values of the converted type: they have nothing to go back to.
   const added = rows.filter((r) => !known.has(r.id) && r.props && r.props[prop.id] !== undefined && r.props[prop.id] !== null);
-  if (added.length && !confirm) {
-    throw new HttpError(409, "rows_added", `${added.length} row(s) were filled in after the conversion and cannot be restored. Repeat with confirm: true to clear them.`);
+  // And those that held one may have got another since, which goes when the old one comes back. Where the snapshot doesn't say what the
+  // conversion left, each row that was changed since counts.
+  const left = snap.views[CELLS_ENTRY]?.after;
+  const changed = rows.filter((r) => {
+    const now = r.props?.[prop.id];
+    return known.has(r.id) && isHeld(now) && (left ? JSON.stringify(now) !== JSON.stringify(left[r.id] ?? null) : r.updatedAt > snap.createdAt);
+  });
+  const lost = added.length + changed.length;
+  if (lost && !confirm) {
+    throw new HttpError(409, "rows_added", `${lost} row(s) were filled in after the conversion, or changed, and what they got since would be lost. Repeat with confirm: true if that is meant.`, { rows: lost });
   }
   let restoredViews = 0;
   let restoredForms = 0;
@@ -695,7 +710,7 @@ export function restoreSnapshot(db: Db, databaseId: string, propertyId: string, 
     tx.update(databaseProperties).set({ type: snap.fromType, config: withVisibility(snap.fromConfig as PropertyConfig, prop.config) }).where(eq(databaseProperties.id, prop.id)).run();
     // A view goes back only if nobody has changed it since the conversion.
     for (const [viewId, { before, after }] of Object.entries(snap.views)) {
-      if (viewId === FORM_ENTRY) continue;
+      if (viewId === FORM_ENTRY || viewId === CELLS_ENTRY) continue;
       const view = tx.select().from(databaseViews).where(eq(databaseViews.id, viewId)).get();
       if (view && JSON.stringify(view.config) === JSON.stringify(after)) {
         tx.update(databaseViews).set({ config: before }).where(eq(databaseViews.id, viewId)).run();
@@ -741,7 +756,7 @@ export function findOption(options: SelectOption[], key: string): { option?: Sel
   return matches.length > 1 ? { ambiguous: matches } : { option: matches[0] };
 }
 
-export function mergeOptions(db: Db, databaseId: string, propertyId: string, from: string[], into: string): MergeReport {
+export function mergeOptions(db: Db, databaseId: string, propertyId: string, from: string[], into: string, guard: RemovalGuard | null = null): MergeReport {
   const properties = listProperties(db, databaseId);
   const prop = properties.find((p) => p.id === propertyId);
   if (!prop) throw new HttpError(404, "not_found", t("error.notFound"));
@@ -760,11 +775,13 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
   if (sources.includes(target)) throw new HttpError(400, "merge_into_itself", "The target option cannot be one of the options merged into it.");
   into = target;
   const gone = new Set(sources);
-  const rows = listRowPages(db, databaseId);
-  const touched = rows.filter((r) => {
+  const names = (r: { props: Record<string, unknown> | null }) => {
     const v = r.props?.[prop.id];
     return prop.type === "select" ? typeof v === "string" && gone.has(v) : Array.isArray(v) && v.some((x) => gone.has(x as string));
-  });
+  };
+  const touched = listRowPages(db, databaseId).filter(names);
+  // A row in the trash can come back, and a choice that is gone by then would be an empty cell.
+  const trashed = listTrashedRowPages(db, databaseId).filter(names);
   if (touched.length) {
     const moved = new Map<string, CellValue>(touched.map((r) => {
       const v = r.props![prop.id];
@@ -774,10 +791,14 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
     const dependents = propertyDependents(db, databaseId, prop);
     if (dependents.length) throw new HttpError(409, "property_in_use", `Property is used by: ${dependents.map((d) => `${d.type} "${d.name}"`).join("; ")}. Update or remove them first.`);
   }
+  if (touched.length || trashed.length) {
+    // Which of them a row had can't be told afterwards.
+    assertConfirmed(guard, { rows: touched.length + trashed.length, from: options.filter((o) => gone.has(o.id)).map((o) => o.name), into: options.find((o) => o.id === into)!.name });
+  }
   let viewCount = 0;
   let formCount = 0;
   db.transaction((tx) => {
-    for (const r of touched) {
+    for (const r of [...touched, ...trashed]) {
       const props = { ...(r.props ?? {}) } as Record<string, unknown>;
       const v = props[prop.id];
       props[prop.id] = prop.type === "select" ? into : [...new Set((v as string[]).map((x) => (gone.has(x) ? into : x)))];
@@ -825,5 +846,5 @@ export function mergeOptions(db: Db, databaseId: string, propertyId: string, fro
     const waiting = tx.select({ id: automationRuns.id, held: automationRuns.held }).from(automationRuns).where(and(eq(automationRuns.status, "held"), sql`instr(${automationRuns.held}, ${prop.id}) > 0`)).all();
     for (const { id, held } of waiting) if (held) tx.update(automationRuns).set({ held: { ...held, ai: withMergedCells(held.ai, prop.id, gone, into) } }).where(eq(automationRuns.id, id)).run();
   });
-  return { propertyId, into, merged: sources, rows: touched.length, views: viewCount, forms: formCount };
+  return { propertyId, into, merged: sources, rows: touched.length + trashed.length, views: viewCount, forms: formCount };
 }

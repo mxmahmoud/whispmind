@@ -27,7 +27,7 @@ import { configureFileStore, fileStore } from "./files.js";
 import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
-import { HttpError, notFound, routedPath, unauthorized } from "./http.js";
+import { HttpError, notFound, routedPath, unauthorized, withoutWords } from "./http.js";
 import { guestForbidden, guestPluginForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
 import { RELEASES_URL, t } from "@whispmind/shared";
@@ -98,6 +98,7 @@ import { auditRoutes } from "./routes/audit.js";
 import { aiAdminRoutes, aiRoutes } from "./routes/ai.js";
 import { aiProposalRoutes } from "./routes/ai-proposals.js";
 import { oauthDiscoveryRoutes, oauthRoutes } from "./routes/oauth.js";
+import { appDocuments } from "./app-documents.js";
 import { mcpRoutes } from "./mcp.js";
 import { rateLimiter } from "./rate-limiter.js";
 import { pageSectionRoutes } from "./routes/page-sections.js";
@@ -224,7 +225,7 @@ export async function buildApp(opts: {
 }): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger
-      ? { serializers: { req: (req) => ({ method: req.method, url: redactDownloadUrl(redactRequestUrl(req.url)), host: req.host, remoteAddress: req.ip, remotePort: req.socket?.remotePort }) } }
+      ? { serializers: { req: (req) => ({ method: req.method, url: withoutWords(redactDownloadUrl(redactRequestUrl(req.url))), host: req.host, remoteAddress: req.ip, remotePort: req.socket?.remotePort }) } }
       : false,
     trustProxy: opts.config.trustProxy ?? DEFAULT_TRUST_PROXY,
     bodyLimit: 5 * 1024 * 1024,
@@ -489,7 +490,9 @@ export async function buildApp(opts: {
       } catch { /* ordinary native response */ }
     }
     const action = agentAction(req.method, req.routeOptions.url);
-    if (!action) return payload;
+    // An import that was only tried changed nothing. By route: on any other one, the word would keep a change out of the list.
+    const isTried = (req.query as { dryRun?: string } | undefined)?.dryRun === "true" && (req.routeOptions.url === "/api/databases/import" || req.routeOptions.url === "/api/databases/:id/import");
+    if (!action || isTried) return payload;
     const params = req.params as { id?: string; rowId?: string; pageId?: string };
     // The page changed, or the one made (named in the answer).
     let pageId = req.changedPage ?? params.rowId ?? params.pageId ?? params.id ?? null;
@@ -649,8 +652,9 @@ export async function buildApp(opts: {
   await app.register(fontRoutes, { prefix: "/api" });
   await app.register(themeRoutes, { prefix: "/api" });
   await app.register(galleryRoutes, { prefix: "/api" });
-  await app.register(oauthRoutes, { prefix: "/api/oauth" });
-  await app.register(oauthDiscoveryRoutes);
+  const documents = appDocuments();
+  await app.register(oauthRoutes, { prefix: "/api/oauth", documents });
+  await app.register(oauthDiscoveryRoutes, { documents });
   await app.register(mcpRoutes, { limiter: rateLimiter(TOKEN_REQUESTS_PER_MINUTE) });
   await app.register(userRoutes, { prefix: "/api/users" });
   await app.register(publicRoutes, { prefix: "/api/public" });

@@ -467,17 +467,20 @@ const mustWait = (atOnce: AtOnce) => (written: readonly string[]) => {
   if (waits.why.length) throw new HttpError(409, "change_waits", waitText(waits));
 };
 
-/** Makes a change for its owner, whose rights the routes check. Stops at the first refusal; what was made stays. */
-export const applyChange = (app: FastifyInstance, userId: string, change: Change, atOnce?: AtOnce): Promise<AppliedChange> =>
-  withWriteCheck(atOnce && mustWait(atOnce), (headers) => makeCalls(app, userId, change, proposalTools(app, userId, headers).get(change.tool)!));
+/**
+ * Makes a change for its owner, whose rights the routes check. Stops at the first refusal; what was made stays. `today`: the day where the
+ * person is, from which the columns of a new row count that begin with today; without it, the server's.
+ */
+export const applyChange = (app: FastifyInstance, userId: string, change: Change, atOnce?: AtOnce, today?: string): Promise<AppliedChange> =>
+  withWriteCheck(atOnce && mustWait(atOnce), (headers) => makeCalls(app, userId, change, proposalTools(app, userId, headers).get(change.tool)!, today));
 
 /** Told to stop, the server takes no request any more, not even its own. */
 const isStopping = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === "FST_ERR_REOPENED_CLOSE_SERVER";
 /** The app takes this for a server that is away: once there is one again, it asks what became of the press. */
 const stopping = () => new HttpError(503, "stopping", t("offline.unavailable"));
 
-async function makeCalls(app: FastifyInstance, userId: string, change: Change, tool: CollectedTool): Promise<AppliedChange> {
-  const calls = callsOf(change);
+async function makeCalls(app: FastifyInstance, userId: string, change: Change, tool: CollectedTool, today?: string): Promise<AppliedChange> {
+  const calls = callsOf(change).map((args) => (change.tool === "add_database_row" && today ? { ...args, today } : args));
   const made: (string | null)[] = [];
   let error: string | null = null;
   let waits: true | undefined;
@@ -544,7 +547,8 @@ const decided = () => new HttpError(409, "proposal_decided", t("error.aiProposal
 /**
  * Applies an open suggestion for its owner, `now` being what it comes to at this moment, and gives it as it is afterwards, also
  * when it was refused: its status is then "failed", and its error says why. `req`: for the log. `atOnce`: for one that nobody has looked at.
- * It is open again, and nothing is changed, when it has to wait after all, and when the server stops before anything was made.
+ * `today`: as for applyChange. It is open again, and nothing is changed, when it has to wait after all, and when the server stops before
+ * anything was made.
  */
 export async function applyProposal(
   app: FastifyInstance,
@@ -553,13 +557,14 @@ export async function applyProposal(
   now: CurrentChange,
   req: FastifyRequest | null = null,
   atOnce?: AtOnce,
+  today?: string,
 ): Promise<typeof aiRunProposals.$inferSelect> {
   const { db } = app;
   const mine = and(eq(aiRunProposals.id, proposal.id), eq(aiRunProposals.status, "open"));
   if (!db.update(aiRunProposals).set({ status: "applying" }).where(mine).run().changes) throw decided();
   // A change that is known not to work isn't tried; for any other, the route it goes through has the last word.
   const applied: AppliedChange = now.change
-    ? await applyChange(app, user.id, now.change, atOnce)
+    ? await applyChange(app, user.id, now.change, atOnce, today)
     : { done: 0, total: 1, ref: null, error: now.problem, undo: null, wrote: [] };
   if (applied.waits || applied.stopped) {
     db.update(aiRunProposals).set({ status: "open" }).where(eq(aiRunProposals.id, proposal.id)).run();
@@ -656,6 +661,7 @@ export async function applyAnswer(
   asked: readonly { id: string; revision: string }[],
   req: FastifyRequest | null = null,
   byWords = false,
+  today?: string,
 ): Promise<{ changes: AiProposalPreview[]; left: AiChangeLeft[]; above?: SpokenOf[] }> {
   const { db } = app;
   const left: AiChangeLeft[] = [];
@@ -683,7 +689,7 @@ export async function applyAnswer(
     // Asked once more as it is written, with all that it writes to.
     const atOnce: AtOnce = (written) => ({ why: (press = pressReasons(db, user.id, run.result, proposal, now, written)).filter((one) => one !== "replaces"), places: [] });
     try {
-      const { status } = press.length ? proposal : await applyProposal(app, user, proposal, now, req, byWords ? atOnce : undefined);
+      const { status } = press.length ? proposal : await applyProposal(app, user, proposal, now, req, byWords ? atOnce : undefined, today);
       if (press.length && status === "open") left.push({ id: proposal.id, reason: pressText(press[0]!, now), press });
     } catch (err) {
       // Decided in another tab at this very moment.

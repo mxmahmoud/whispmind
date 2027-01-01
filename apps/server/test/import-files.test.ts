@@ -197,6 +197,14 @@ describe("import from files", () => {
     expect(find(contentOf(projets.id), "pageLink")[0]!.attrs!.pageId).toBe(db.id);
   });
 
+  it("takes the quote off that keeps a text of an exported table from being a formula", async () => {
+    await runImport([{ name: "Answers.csv", data: "'=Name,'@Who\n'=1+1,'-2+A1\n" }]);
+    const db = byTitle("Answers");
+    const columns = app.db.select().from(databaseProperties).where(eq(databaseProperties.databaseId, db.id)).all();
+    expect(columns.map((c) => c.name)).toEqual(["=Name", "@Who"]);
+    expect((byTitle("=1+1").props as Record<string, unknown>)[columns[1]!.id]).toBe("-2+A1");
+  });
+
   it("imports HTML pages and loose Markdown files at the place chosen", async () => {
     const parent = await boris.createPage(ws, "Archives");
     const html = `<html><head><title>x</title></head><body><article><header><div class="page-header-icon"><span class="icon">🎯</span></div><h1 class="page-title">Objectifs</h1></header>

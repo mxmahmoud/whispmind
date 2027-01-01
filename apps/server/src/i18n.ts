@@ -6,7 +6,8 @@ import { DEFAULT_LOCALE, isLocale, matchLocale, setLocaleResolver, type Locale }
 // Messages built while handling a request (errors, exports, default names) use the language of the
 // signed-in user, or the browser's language for visitors.
 const storage = new AsyncLocalStorage<{ locale: Locale; englishErrors: boolean }>();
-const isError = (key: string) => /(^|\.)error\.|^validation\./.test(key);
+/** The texts of refusals, those of a schedule and of an import that aren't called so included. */
+const isError = (key: string) => /(^|\.)error\.|^validation\.|^databaseImport\.|^recurrence\.(bad|noW|notT|templateE)/.test(key);
 setLocaleResolver((key) => {
   const store = storage.getStore();
   return store?.englishErrors && key && isError(key) ? "en" : (store?.locale ?? DEFAULT_LOCALE);

@@ -16,6 +16,15 @@ export function pickCsv(): Promise<File | null> {
   });
 }
 
+/** The text of a CSV file. Spreadsheets on Windows and many banks write windows-1252, in which an "ü" is no UTF-8 (on the server: decode in ai-web.ts). */
+export function csvText(bytes: ArrayBuffer): string {
+  const [first, second] = new Uint8Array(bytes);
+  const utf16 = first === 0xff && second === 0xfe ? "utf-16le" : first === 0xfe && second === 0xff ? "utf-16be" : null;
+  const text = new TextDecoder(utf16 ?? "utf-8").decode(bytes);
+  // Where other letters beyond ASCII could be read, it is UTF-8 with a byte gone wrong.
+  return !utf16 && text.includes("\uFFFD") && !/[^\u0000-\u007F\uFFFD]/.test(text) ? new TextDecoder("windows-1252").decode(bytes) : text;
+}
+
 /** Adds the rows of a CSV file to the database, once the person has said whether they wrote them: the file doesn't tell. */
 export function CsvImportDialog({ databaseId, file, onImported, onClose }: { databaseId: string; file: File; onImported: () => void; onClose: () => void }) {
   const [own, setOwn] = useState(false);
@@ -27,7 +36,7 @@ export function CsvImportDialog({ databaseId, file, onImported, onClose }: { dat
     try {
       const res = await api<{ imported: number; createdColumns: string[]; ignoredColumns: string[] }>(`/databases/${databaseId}/import`, {
         method: "POST",
-        body: { csv: await file.text(), ...(own ? { own } : {}) },
+        body: { csv: csvText(await file.arrayBuffer()), ...(own ? { own } : {}) },
       });
       const lines = [t("import.done", { count: res.imported })];
       if (res.createdColumns.length) lines.push(t("import.created", { names: listText(res.createdColumns) }));

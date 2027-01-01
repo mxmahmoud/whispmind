@@ -13,6 +13,19 @@ const REPLY_LEAD =
   "va bene|certo|d['’]accordo|capito|ricevuto|tamam|tabii|peki|anladim|حسنا|طيب|تمام|بالتاكيد|بالطبع|فهمت";
 /** With one of these words further on: "trage es … ein". */
 const WITH = (words: string) => `(?= .*(?<!\\p{L})(?:${words})(?!\\p{L}))`;
+/** What is put on another day, and that day or time. */
+const TIMES = {
+  en: "appointments?|meetings?|dates?|times?|tasks?|reminders?|entry|entries|rows?|\\p{L}+day|tomorrow",
+  de: "termine?|aufgaben?|eintrage?|erinnerung(?:en)?|datum|uhrzeit|zeilen?|\\p{L}+tag|mittwoch|sonnabend|morgen|uhr",
+  fr: "rendez-vous|taches?|rappels?|entrees?|lignes?|dates?|heures?|\\p{L}+di|dimanche|demain",
+  es: "citas?|tareas?|recordatorios?|entradas?|filas?|fechas?|horas?|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana",
+  it: "appuntament[oi]|attivita|promemoria|voc[ei]|righ[ae]|dat[ae]|or[ae]|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|domani",
+};
+/** What notes, lists and pages are called in Arabic, whatever hangs on the word. */
+const PLACES_AR = "(?:ال)?(?:ملاحظ|قايم|قوايم|صفح|مهام|تقويم|مواعيد|جدول|قاعد)\\p{L}*";
+/** What was written there may stand between the verb and the place: "كتبت السياج في ملاحظاتك". */
+const IN_A_PLACE_AR = `(?=(?:ها|ه|هما|هم)? (?:[^,;:،؛]* )?(?:في|علي|الي) ${PLACES_AR})`;
+const TO_A_TIME_AR = "(?=(?:ها|ه|هما|هم)? (?:[^,;:،؛]* )?(?:الي|علي) )";
 /**
  * A reply that begins by saying that it writes something into their pages now, or takes something out of them: "Ich trage es ein", "I'll add it
  * to your notes". Not what it says that it has done, which may be so since an answer before this one. Nor a verb that may mean another thing
@@ -21,17 +34,17 @@ const WITH = (words: string) => `(?= .*(?<!\\p{L})(?:${words})(?!\\p{L}))`;
 const WRITES_NOW = new RegExp(
   `^(?:(?:${REPLY_LEAD})[ ,.!:;،-]+)*(?:` +
     [
-      `i(?:['’]ll| will|['’]m| am)(?: (?:now|just|also|going to))* (?:add|adding|note|noting|jot|jotting|save|saving|delete|deleting|remove|removing|move|moving|rename|renaming|create|creating|put(?:ting)?${WITH("on|in|into|under|down")}|writ(?:e|ing)${WITH("down")})`,
-      `ich (?:notiere|vermerke|erganze|losche|entferne|verschiebe|speichere|streiche|hake|trage${WITH("ein")}|fuge${WITH("hinzu|ein|an")}|lege${WITH("an|ab")}|nehme${WITH("auf")}|halte${WITH("fest")}|setze${WITH("auf")}|` +
+      `i(?:['’]ll| will|['’]m| am)(?: (?:now|just|also|going to))* (?:add|adding|note|noting|jot|jotting|save|saving|delete|deleting|remove|removing|move|moving|rename|renaming|create|creating|put(?:ting)?${WITH("on|in|into|under|down")}|writ(?:e|ing)${WITH("down")}|reschedul(?:e|ing)|postpon(?:e|ing)|chang(?:e|ing)${WITH(TIMES.en)})`,
+      `ich (?:notiere|vermerke|erganze|losche|entferne|verschiebe|speichere|streiche|hake|trage${WITH("ein")}|fuge${WITH("hinzu|ein|an")}|lege${WITH("an|ab")}|nehme${WITH("auf")}|halte${WITH("fest")}|setze${WITH("auf")}|verlege|andere${WITH(TIMES.de)}|` +
         `schreibe?${WITH("auf|dazu|ins|(?:in|auf) (?:die|das|den|deinen?|ihren?)")}|erstelle${WITH("seiten?|eintrage?|aufgaben?|listen?")})`,
-      `j(?:e |['’])(?:vais )?(?:l['’]|les? |la |vous l['’]|te l['’])?(?:(?:ajoute|note|enregistre|supprime|deplace)r?|inscri(?:s|re)|mets${WITH("dans|sur|a|au")}|cree${WITH("pages?|entrees?|taches?|listes?")}|ecris${WITH("dans|sur")})`,
-      `(?:(?:te |se )?l[oa]s? |voy a )*(?:anoto|apunto|anado|agrego|guardo|elimino|borro|muevo|(?:anot|apunt|agreg|guard|elimin|borr)ar(?:l[oa]s?)?|anadir(?:l[oa]s?)?|pongo${WITH("en|a")})`,
-      `(?:(?:te |ve |glie)?l[oaie] |l['’]|sto )*(?:aggiungo|annoto|segno|inserisco|salvo|elimino|cancello|sposto|aggiungendo|annotando|inserendo|metto${WITH("in|ne\\p{L}+|su\\p{L}+")}|scrivo${WITH("ne\\p{L}+|su\\p{L}+")})`,
+      `j(?:e |['’])(?:vais )?(?:l['’]|les? |la |vous l['’]|te l['’])?(?:(?:ajoute|note|enregistre|supprime|deplace|reporte|decale)r?|(?:change|modifie)r?${WITH(TIMES.fr)}|inscri(?:s|re)|mets${WITH("dans|sur|a|au")}|cree${WITH("pages?|entrees?|taches?|listes?")}|ecris${WITH("dans|sur")})`,
+      `(?:(?:te |se )?l[oa]s? |voy a )*(?:anoto|apunto|anado|agrego|guardo|elimino|borro|muevo|aplazo|(?:anot|apunt|agreg|guard|elimin|borr|aplaz)ar(?:l[oa]s?)?|cambi(?:o|ar(?:l[oa]s?)?)${WITH(TIMES.es)}|anadir(?:l[oa]s?)?|pongo${WITH("en|a")})`,
+      `(?:(?:te |ve |glie)?l[oaie] |l['’]|sto )*(?:aggiungo|annoto|segno|inserisco|salvo|elimino|cancello|sposto|rimando|cambio${WITH(TIMES.it)}|aggiungendo|annotando|inserendo|metto${WITH("in|ne\\p{L}+|su\\p{L}+")}|scrivo${WITH("ne\\p{L}+|su\\p{L}+")})`,
       // "Creo" is Spanish and Italian.
       "creo(?= (?:l[aoe]s?|i|gli|un[ao]?|diez|dieci) )",
       // In Turkish the verb ends the sentence.
-      "[^.!?]*(?<!\\p{L})(?:ekliyorum|not (?:aliyorum|ediyorum)|kaydediyorum|olusturuyorum|siliyorum|tasiyorum|cikariyorum|isaretliyorum)(?= *(?:[.!…]|$))",
-      "(?:سوف |س)?(?:اضيف|ادون|اسجل|احفظ|احذف|انقل|انشي|اكتب(?=(?:ها|ه)?(?: ذلك| هذا)? (?:في|علي) ))(?:ها|ه|هم)?",
+      "[^.!?]*(?<!\\p{L})(?:ekliyorum|not (?:aliyorum|ediyorum)|kaydediyorum|olusturuyorum|siliyorum|tasiyorum|cikariyorum|isaretliyorum|degistiriyorum|erteliyorum)(?= *(?:[.!…]|$))",
+      `(?:سوف |س)?(?:اضيف|ادون|اسجل|احفظ|احذف|انقل|انشي|اكتب(?=(?:ها|ه)?(?: ذلك| هذا)? (?:في|علي) )|(?:اكتب|اضع)${IN_A_PLACE_AR}|(?:اغير|اعدل|اوجل)${TO_A_TIME_AR})(?:ها|ه|هم)?`,
     ].join("|") +
     ")(?!\\p{L})",
   "u",
@@ -71,17 +84,18 @@ const THINGS = {
 const HAS_DONE = new RegExp(
   "(?<!\\p{L})(?:" +
     [
-      `i(?:['’]ve| have)(?: (?:now|just|already|also|all))* (?:added|noted|saved|deleted|moved|renamed|entered|recorded|scheduled|jotted|ticked|created${WITH(THINGS.en)}|put${WITH("on|in|into|onto|down")}|written${WITH("down|in|into|on")}|removed${WITH("from")}|set${WITH("reminders?")})`,
-      `i (?:(?:now|just|already|also) )*(?:added|saved|deleted|moved|renamed|entered|recorded|scheduled|jotted|noted (?:it|them|this|that)(?= *(?:[.!,;]|$| down| in| on)))`,
+      `i(?:['’]ve| have)(?: (?:now|just|already|also|all))* (?:added|noted|saved|deleted|moved|renamed|entered|recorded|scheduled|jotted|ticked|created${WITH(THINGS.en)}|put${WITH("on|in|into|onto|down")}|written${WITH("down|in|into|on")}|removed${WITH("from")}|set${WITH("reminders?")}|rescheduled|postponed|(?:changed|updated|corrected)${WITH(TIMES.en)})`,
+      `i (?:(?:now|just|already|also) )*(?:added|saved|deleted|moved|renamed|entered|recorded|scheduled|jotted|rescheduled|postponed|changed${WITH(TIMES.en)}|noted (?:it|them|this|that)(?= *(?:[.!,;]|$| down| in| on)))`,
       // A comma ends the clause: "ich habe drei Termine, die du eingetragen hast".
-      "(?:ich habe?|habe? ich|(?:ich )?hab['’]s)[^,;:]* (?:notiert|vermerkt|erganzt|geloscht|verschoben|gespeichert|abgehakt|eingetragen|hinzugefugt|angelegt|festgehalten|(?:auf|dazu|rein)geschrieben|eingefugt|umbenannt|gestrichen|nachgetragen|aufgenommen|ubernommen|erledigt|" +
-        `(?:${THINGS.de})[^,;:]* (?:erstellt|gesetzt)|(?:aus|von|vom) [^,;:]*entfernt|(?:in|auf|unter|zu) (?:die|das|de[nmr]|deine?[mnr]?|ihre?[mnr]?) [^,;:]*(?:geschrieben|gesetzt|gelegt|gestellt))`,
-      `(?:j['’]ai|je (?:vous |te )?(?:l['’]|les )ai|je vous ai|je t['’]ai)(?: (?:bien|deja|tout|aussi))* (?:ajoute|note|enregistre|supprime|deplace|inscrit|coche|renomme|consigne|programme|(?:mis|ecrit)${WITH("dans|sur|a|au")}|cree${WITH(THINGS.fr)}|retire${WITH("de|des|du")})e?s?`,
-      `(?:(?:te |se )?l[oa]s? )?he (?:(?:ya|tambien) )?(?:anadido|apuntado|anotado|agregado|guardado|eliminado|borrado|movido|registrado|programado|renombrado|marcado|(?:puesto|escrito)${WITH("en|a")}|creado${WITH(THINGS.es)}|quitado${WITH("de")})`,
-      `(?:(?:te |ve )?(?:l['’]|l[oaie] |li ))?ho (?:(?:gia|appena|anche|tutto) )*(?:aggiunt|annotat|segnat|inserit|salvat|eliminat|cancellat|spostat|registrat|rinominat|programmat|(?:mess|scritt)(?=[oaie] .*(?<!\\p{L})(?:in|ne\\p{L}+|su\\p{L}*)(?!\\p{L}))|creat(?=[oaie] .*(?<!\\p{L})(?:${THINGS.it})(?!\\p{L}))|tolt(?=[oaie] .*(?<!\\p{L})da\\p{L}*))[oaie]`,
-      "(?:ekledim|not (?:aldim|ettim|dustum)|kaydettim|sildim|tasidim|isaretledim|olusturdum|(?:liste|not|sayfa)\\p{L}* yazdim)",
+      "(?:ich habe?|habe? ich|(?:ich )?hab['’]s)[^,;:]* (?:notiert|vermerkt|erganzt|geloscht|verschoben|gespeichert|abgehakt|eingetragen|hinzugefugt|angelegt|festgehalten|(?:auf|dazu|rein)geschrieben|eingefugt|umbenannt|gestrichen|nachgetragen|aufgenommen|ubernommen|erledigt|verlegt|" +
+        `(?:${THINGS.de})[^,;:]* (?:erstellt|gesetzt)|(?:${TIMES.de}) (?:[^,;:]* )?(?:geandert|korrigiert|aktualisiert|angepasst|gesetzt|gestellt|gelegt)|(?:aus|von|vom) [^,;:]*entfernt|(?:in|auf|unter|zu) (?:die|das|de[nmr]|deine?[mnr]?|ihre?[mnr]?) [^,;:]*(?:geschrieben|gesetzt|gelegt|gestellt))`,
+      `(?:j['’]ai|je (?:vous |te )?(?:l['’]|les )ai|je vous ai|je t['’]ai)(?: (?:bien|deja|tout|aussi))* (?:ajoute|note|enregistre|supprime|deplace|inscrit|coche|renomme|consigne|programme|reporte|decale|(?:change|modifie|corrige|avance)${WITH(TIMES.fr)}|(?:mis|ecrit)${WITH("dans|sur|a|au")}|cree${WITH(THINGS.fr)}|retire${WITH("de|des|du")})e?s?`,
+      `(?:(?:te |se )?l[oa]s? )?he (?:(?:ya|tambien) )?(?:anadido|apuntado|anotado|agregado|guardado|eliminado|borrado|movido|registrado|programado|renombrado|marcado|aplazado|pospuesto|reprogramado|(?:cambiado|actualizado|corregido|modificado|adelantado|pasado)${WITH(TIMES.es)}|(?:puesto|escrito)${WITH("en|a")}|creado${WITH(THINGS.es)}|quitado${WITH("de")})`,
+      `(?:(?:te |ve )?(?:l['’]|l[oaie] |li ))?ho (?:(?:gia|appena|anche|tutto) )*(?:aggiunt|annotat|segnat|inserit|salvat|eliminat|cancellat|spostat|registrat|rinominat|programmat|rimandat|posticipat|(?:cambiat|modificat|aggiornat|corrett|anticipat)(?=[oaie] .*(?<!\\p{L})(?:${TIMES.it})(?!\\p{L}))|(?:mess|scritt)(?=[oaie] .*(?<!\\p{L})(?:in|ne\\p{L}+|su\\p{L}*)(?!\\p{L}))|creat(?=[oaie] .*(?<!\\p{L})(?:${THINGS.it})(?!\\p{L}))|tolt(?=[oaie] .*(?<!\\p{L})da\\p{L}*))[oaie]`,
+      "(?:ekledim|not (?:aldim|ettim|dustum)|kaydettim|sildim|tasidim|isaretledim|olusturdum|degistirdim|guncelledim|erteledim|(?:liste|not|sayfa)\\p{L}* yazdim)",
       // The same form is "you have added": not where that is told of something ("the tasks that you added").
-      "(?<!(?:التي|الذي|اللي|ما|عندما) )و?(?:اضفت|دونت|سجلت|حفظت|حذفت|نقلت|انشات|كتبت(?=(?:ها|ه|هما|هم)? (?:في|علي) )|وضعت(?=(?:ها|ه|هما|هم)? (?:في|علي) ))(?:ها|ه|هما|هم)?",
+      `(?<!(?:التي|الذي|اللي|ما|عندما) )و?(?:اضفت|دونت|سجلت|حفظت|حذفت|نقلت|انشات|كتبت(?=(?:ها|ه|هما|هم)? (?:في|علي) )|وضعت(?=(?:ها|ه|هما|هم)? (?:في|علي) )|(?:كتبت|وضعت|ادرجت|ادخلت)${IN_A_PLACE_AR}|(?:غيرت|عدلت|اجلت|ضبطت)${TO_A_TIME_AR}|` +
+        "قمت (?:الان |بالفعل )?ب(?:ال)?(?:اضاف|تدوين|تسجيل|حفظ|حذف|نقل|كتاب|ادراج|انشاء|تعديل|تغيير|تاجيل)\\p{L}*)(?:ها|ه|هما|هم)?",
     ].join("|") +
     ")(?!\\p{L})",
   "u",
@@ -98,7 +112,7 @@ const IS_DONE = new RegExp(
       "(?:ya esta(?: (?:hecho|anotado|apuntado|anadido|guardado|listo))?|hecho|listo|anotado|apuntado|anadido|agregado|guardado)(?= *(?:[.!]|$))",
       "(?:e )?(?:fatto|annotato|aggiunto|segnato|salvato|inserito)(?= *(?:[.!]|$))",
       "(?:tamamlandi|yapildi|oldu)(?= *(?:[.!]|$))|[^.!]*(?<!\\p{L})(?:eklendi|kaydedildi|not (?:alindi|edildi)|silindi|tasindi)(?= *(?:[.!]|$))",
-      "تمت? (?:ال)?(?:اضاف|تسجيل|تدوين|حفظ|حذف|نقل|انشاء)\\p{L}*|تم(?: ذلك)?(?= *(?:[.!]|$))",
+      "تمت? (?:ال)?(?:اضاف|تسجيل|تدوين|حفظ|حذف|نقل|انشاء|تعديل|تغيير|تاجيل)\\p{L}*|تم(?: ذلك)?(?= *(?:[.!]|$))",
     ].join("|") +
     ")",
   "u",
@@ -112,6 +126,7 @@ const NOW_THERE = new RegExp(
       "(?:est|sont) maintenant (?:dans|sur) \\p{L}+",
       "(?:esta|estan) ahora en \\p{L}+|ahora (?:esta|estan) en \\p{L}+",
       "(?:e|sono) (?:ora|adesso) (?:nell[ae]|nel|sulla|sull['’]|in) ?\\p{L}+",
+      `(?:الان|اصبحت?|صارت?) (?:[^,;:،؛]* )?(?:في|علي) ${PLACES_AR}`,
     ].join("|") +
     ")(?!\\p{L})",
   "u",
@@ -120,12 +135,12 @@ const NOW_THERE = new RegExp(
 const WAS_DONE = new RegExp(
   "(?<!\\p{L})(?:" +
     [
-      "(?:is|are|(?:it|that)['’]s|they['’]re|has been|have been) (?:(?:now|already|all) )*(?:added|noted|saved|deleted|moved|recorded|entered|(?:jotted|written) down)",
-      "(?:ist|sind|wurden?) (?:[^.!?,;:]* )?(?:notiert|vermerkt|eingetragen|hinzugefugt|erganzt|gespeichert|aufgeschrieben|festgehalten|geloscht|verschoben)",
-      "(?:est|sont|a ete|ont ete) (?:(?:bien|deja|maintenant) )*(?:ajoute|note|enregistre|inscrit|supprime|deplace)e?s?",
-      "(?:esta|estan|ha sido|han sido|se ha|se han) (?:(?:ya|ahora) )*(?:anadid|anotad|apuntad|agregad|guardad|registrad|eliminad|movid)[oa]s?",
-      "(?:e|sono)(?: stat[oaie])? (?:(?:gia|ora|adesso) )*(?:aggiunt|annotat|segnat|inserit|salvat|registrat|eliminat|spostat)[oaie]",
-      "تمت? (?:ال)?(?:اضاف|تسجيل|تدوين|حفظ|حذف|نقل)\\p{L}*",
+      "(?:is|are|(?:it|that)['’]s|they['’]re|has been|have been) (?:(?:now|already|all) )*(?:added|noted|saved|deleted|moved|changed|rescheduled|recorded|entered|(?:jotted|written) down)",
+      "(?:ist|sind|wurden?) (?:[^.!?,;:]* )?(?:notiert|vermerkt|eingetragen|hinzugefugt|erganzt|gespeichert|aufgeschrieben|festgehalten|geloscht|verschoben|geandert|verlegt|angelegt)",
+      "(?:est|sont|a ete|ont ete) (?:(?:bien|deja|maintenant) )*(?:ajoute|note|enregistre|inscrit|supprime|deplace|modifie|reporte)e?s?",
+      "(?:esta|estan|ha sido|han sido|se ha|se han) (?:(?:ya|ahora) )*(?:anadid|anotad|apuntad|agregad|guardad|registrad|eliminad|movid|cambiad|aplazad)[oa]s?",
+      "(?:e|sono)(?: stat[oaie])? (?:(?:gia|ora|adesso) )*(?:aggiunt|annotat|segnat|inserit|salvat|registrat|eliminat|spostat|modificat|rimandat)[oaie]",
+      "تمت? (?:ال)?(?:اضاف|تسجيل|تدوين|حفظ|حذف|نقل|تعديل|تغيير|تاجيل)\\p{L}*",
     ].join("|") +
     ")(?!\\p{L})",
   "u",

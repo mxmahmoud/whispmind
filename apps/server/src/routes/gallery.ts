@@ -247,6 +247,7 @@ export const galleryRoutes: FastifyPluginAsync = async (app) => {
       icon: p.icon,
       category: null,
       contents: [],
+      workspaceId: p.workspaceId,
     }));
     if (!s.templateGallery) return { enabled: false, templates: spaces };
     const server = db

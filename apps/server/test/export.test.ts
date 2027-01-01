@@ -84,6 +84,12 @@ describe("export", () => {
     const semi = (await boris.get(`/api/databases/${d.id}/export?sep=semicolon`)).body;
     expect(semi.split("\r\n")[0]).toBe("﻿Nom;Étiquettes;Montant;Payée;Échéance;TTC");
     expect(semi.split("\r\n")[2]).toBe('"Free ""box""";;29,99;Non;;35,988');
+    // Only numbers: a version or an account stays as somebody wrote it.
+    const { property } = (await boris.post(`/api/databases/${d.id}/properties`, { name: "Version", type: "text" })).json();
+    await boris.post(`/api/databases/${d.id}/rows`, { values: { [d.properties[0].id]: "1.10", [property.id]: "2.50" } });
+    expect((await boris.get(`/api/databases/${d.id}/export?sep=semicolon`)).body.split("\r\n")[3]).toBe("1.10;;;Non;;0;2.50");
+    await boris.delete(`/api/databases/${d.id}/properties/${property.id}`);
+    await boris.post(`/api/databases/${d.id}/rows/delete`, { rowIds: [(await boris.get(`/api/databases/${d.id}`)).json().database.rows.at(-1).id] });
 
     const json = (await boris.get(`/api/databases/${d.id}/export?format=json`)).json();
     expect(json.rows[0].values).toEqual({

@@ -686,6 +686,30 @@ and what you say meanwhile isn't lost: the voice says "Okay, right after this.",
 said as one question. An answer whose reading you stopped is written to its end and can be read above; only what it
 changed is still said.
 
+**Interrupt by speaking** at the foot of the window lets you start talking while the assistant reads aloud: it falls silent
+within a quarter of a second, and hears what you say from the first word on. What becomes of it is the same as after a press. It is
+a choice for each device, and off at first, as some devices hear their own voice and would interrupt themselves.
+
+- **Try it** beside it says a sentence during which you stay silent, and one that you interrupt with "stop". Then the window says
+  whether you were heard over the voice, or whether this device hears itself, and what to do; a try turns nothing on or off. It also
+  finds out how loud somebody has to be here. Headphones help where a device hears itself. A try sends no recording anywhere.
+- After a noise, a cough, a "mhm", an "okay" or a "thank you", the voice reads on from the beginning of the sentence, about two
+  seconds later, and nothing of the answer is lost. Music or a machine that goes on holds it for about six seconds: after five,
+  the speech service is asked whether anybody speaks, which is one request more. After three of them it reads the rest of that
+  answer without listening, and says so; a press still interrupts it.
+- It can't tell who speaks: a radio, or somebody else in the room, interrupts it as well.
+- A "yes" isn't taken for the answer to a question that the voice hasn't asked to its end, also not "yes, look it up": it reads on
+  from the sentence it was in. A "no" counts at once.
+- Where a device hears the voice after all, its own words are no question, also when they were cut off or understood wrongly: they
+  are compared with what is being read. If you say the very words that are being read, it reads on as well, unless it is a question:
+  "undo" counts only once "Say “undo” to take it back" is over, and "undo that" at once.
+- While it reads, your device only looks at how loud it is. Nothing is recorded or sent before it has noticed somebody. From then on,
+  what is said goes to the speech service as in any turn, the last half second before it included; so does a noise that is long
+  and loud enough.
+- With the microphone turned off, nothing interrupts it.
+- It is there only where a speech service listens. The recognition of a browser or of the phone can't be open only for how loud it
+  is: it hears all there is, the voice that reads as well, and its maker may get that. There, a press interrupts.
+
 **Cancel** beside the time ends the work, and so does "Cancel" said as the whole message, in any language of the app
 ("Abbrechen", "Annuler", "Cancelar", "Annulla", "İptal", "إلغاء" and a few more). Nothing else ends it: "Cancel the
 appointment on Monday" is a task. "Stop" said right after you stopped the reading is about the reading alone. What was
@@ -700,17 +724,20 @@ chance word. It is let go of at once, so that the sign of the browser or of the 
 **Microphone off**. The assistant goes on reading and working, and what waits is still dealt with; a press while it reads
 makes it silent. Nothing but this button turns the microphone on again. Half a sentence that was heard isn't sent: it
 stays in the window until you press **Send** or **Discard** beside it. (A speech service only understands whole turns: there, it is
-forgotten, and the window says so.) What you had said to its end is sent as usual. **M** on the keyboard does the same while the voice window has
+forgotten, and the window says so. After a silence of 0.7 seconds, the service may have got the recording by then, see below.) What you had said to its end is sent as usual. **M** on the keyboard does the same while the voice window has
 the focus. Each voice chat begins with the microphone on.
 
-With the browser's or the device's recognition, your words appear as you say them; with a speech service, once you
-pause. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails, the voice chat is
-paused, and the large button goes on; while an answer is worked on, that time doesn't count. When the connection breaks,
-the voice says so in a sentence, and later what came of your question. When an answer fails, that is said too, and you are
-listened to again. A question that was refused, as the conversation is full, say, is in the field when the voice chat
-ends, to be sent again, and so is what you said and never sent. The screen stays on during a voice chat, where the browser
-can keep it on, unless it is paused: a phone that turns its screen off hides the page, which ends the voice chat. The
-answer that was being worked on stands in the conversation afterwards, and isn't read aloud.
+With the browser's or the device's recognition, your words appear as you say them, and the pause is half a second longer, as
+each word is known only once it was said; with a speech service, they appear once you pause. That one gets what you said after 0.7 seconds of silence already, so that it is understood by the time your pause
+is long enough. Go on talking before that, and it is dropped: the whole turn is sent again once you are done. That is
+one request more, so the browser does it once in a turn, and not at all after 16 requests within a minute, or 8 when one
+of them was of no use. One turn lasts a minute at most. After two minutes without a word, or when the microphone fails,
+the voice chat is paused, and the large button goes on; while an answer is worked on, that time doesn't count. When the
+connection breaks, the voice says so in a sentence, and later what came of your question. When an answer fails, that is
+said too, and you are listened to again. A question that was refused, as the conversation is full, say, is in the field
+when the voice chat ends, to be sent again, and so is what you said and never sent. The screen stays on during a voice
+chat, where the browser can keep it on, unless it is paused: a phone that turns its screen off hides the page, which
+ends the voice chat. The answer that was being worked on stands in the conversation afterwards, and isn't read aloud.
 
 Escape, **End voice chat** (the cross), closing the chat, opening the history, hiding the tab and signing out all stop
 the microphone and the voice at once. So does going to another page while you ask about **This page**, as the chat closes
@@ -779,8 +806,9 @@ Egypt; the phone does the same, and a speech service is only told that it is Ara
 Turkish by turns. It is there only where a speech service listens: a browser and a phone hear in one language only. It is a
 choice like the others, and nobody gets it unasked.
 
-- The voice's own sentences, and a voice of the device, go on in the language you have just spoken. An answer goes to its end in
-  the one it was asked in, also after a "yes" in another one.
+- The voice's own sentences, a voice of the device, and what the app adds to an answer ("Nothing was changed.", "Undone.") go on in
+  the language you have just spoken. An answer goes to its end in the one it was asked in, also after a "yes" in another one. An
+  error is worded in the language of the interface: in another one, the voice only says that it is in the chat.
 - "Yes", "no", "apply it" and "cancel" count in the language that was heard, and "okay", "stop" and "undo" in each. A word of another
   language that only looks like one of them does nothing: "süre" is Turkish for a while, and no "sure". When you speak a language that
   the app doesn't, all of it is a question, but for an "undo".
@@ -851,7 +879,8 @@ aloud, can be changed apart from each other. A change holds from the moment it i
   try fails too, check the address, which often ends in `/v1`.
 - **Try the speech service** has a sentence read aloud, gives that very sound to the service that understands speech,
   and shows what was understood of it. Beside each step stand the model that answered, its voice, the service and the
-  time in seconds, from the browser's question to the whole answer. When it wasn't the first one, that is said. Where no
+  time in seconds, from the browser's question to the whole answer. For reading aloud, the time until the first words are there
+  stands before it: that is how long one waits in the voice chat. When it wasn't the first one, that is said. Where no
   service reads aloud, say a sentence yourself; the browser gives the microphone for that only over HTTPS or on the very
   computer. Where none understands speech, the sentence is only read. With **Automatic** chosen under it, the language that was
   found stands below the text, or that it isn't sure. That choice is your own, for speaking on this device, and no setting for
@@ -888,12 +917,17 @@ answer: nothing was said. A second try is no second request of the person.
   models refuse as such: then it is the recording, and no other one is sent it.
 - **An answer keeps its voice** as long as it can: once another model has read a piece of it, that one is asked first for the
   rest.
+- **A sound is played while it still comes**, a third of a second of it after its first byte, where it is MP3 or bare samples.
+  Any other kind is waited for to its end, and so is one that comes more slowly than it is spoken, and what follows that
+  within five minutes. When a sound breaks off, or nothing of it comes for eight seconds in the middle of a word, what is
+  missing is asked for once more, from the sentence on that was being read: of the next model, where there is one. After a
+  second time, the device reads on.
 - **An answer is read in few pieces**, as each one is a request: a short one at first, so that the reading begins soon, then
   longer ones of up to 1,000 characters, as long as there is something to play. An answer of 100 characters takes one or two, of 400
   two or three and of 1,000 two to four: more where it is still being written while it is read.
 
-Sound is asked for as MP3. A model that makes only bare samples (PCM) is asked for those, and the browser gets them as a WAV
-file, which is larger: about 5 MB for a minute at 44,100 samples a second. A service that refuses to be told a format, or
+Sound is asked for as MP3. A model that makes only bare samples (PCM) is asked for those, which are larger: about 5 MB for a
+minute at 44,100 samples a second. A service that refuses to be told a format, or
 breaks on it, is told none. What a model takes is remembered until the settings change.
 
 #### When no model answers
@@ -926,11 +960,16 @@ needed all the same.
 | Reading aloud: model | `heygen/heygen-voice-1-turbo:free, fish-audio/s2.1-pro-free:free, fish-audio/s3-pro:free` |
 | Reading aloud: voice | `nadine, <ID of a voice>, <ID of a voice>` |
 
+- The first model for reading aloud decides how soon you hear something. Measured on January 1, 2027 for a short sentence, until
+  the first sound is there: `fish-audio/s3-pro:free` 0.4 seconds, now and then up to 3.5, `fish-audio/s2.1-pro-free:free` 0.6 and
+  `heygen/heygen-voice-1-turbo:free` 1.3. For a voice that answers quickly, put a Fish model with the ID of a voice first.
 - HeyGen's voices are `nadine`, `tabitha`, `bram`, `gareth`, `noelle`, `meredith`, `sabrina`, `lucian`, `weston` and `vincent`.
   Fish Audio's models take the ID of a voice from [fish.audio](https://fish.audio), 32 digits and letters. Without one (`-`),
   they read each piece in another voice.
 - The free models share one limit, whatever they are used for, the chat's model included: 20 requests a minute, and a number a
-  day that depends on the account. An answer read aloud takes [one to four](#several-models-in-turn), each recording one. When the
+  day that depends on the account. An answer read aloud takes [one to four](#several-models-in-turn), each recording one. Short
+  sentences that come again and again, such as "Done. Say “undo” to take it back.", take one in ten minutes: the page keeps the
+  sound of the last twelve in its memory until it is left, and nowhere else. When the
   limit is reached, [the device takes over](#when-no-model-answers). A model that costs a little at the end of the row goes on instead, such as
   `openai/whisper-large-v3-turbo` for understanding.
 - What is said goes to OpenRouter, and from there to the provider of the model; so does the text of the answers that are read
@@ -1453,10 +1492,13 @@ the limits above; without the service for it each answers 404 `not_enabled`:
   asks the service's `POST {address}/audio/transcriptions`, with the names and words of the settings as `prompt`. When a
   model answers that with 400 or 422, it is asked once more without what it names, else first without `verbose_json`, then
   without the names and words; what it took the recording without is left out for it until the plugin restarts.
-- `POST /voice/speech { text, model? }` (1,000 characters at most) → the sound, as `application/octet-stream`, always of
+- `POST /voice/speech { text, model?, stream? }` (1,000 characters at most) → the sound, as `application/octet-stream`, always of
   a kind that browsers decode, with the model that read in the header `x-voice-model` (through `encodeURIComponent`).
   Given back as `model` with the next piece of the same answer, that model is asked first. It asks `POST
-  {address}/audio/speech` of the service that reads aloud.
+  {address}/audio/speech` of the service that reads aloud. With `stream: true`, the sound is passed on as it comes, once its first
+  bytes are there. Bare samples stay so then: `x-voice-samples: 44100 1` says how many a second, and how many channels, of 16 bits
+  each, the lower byte first. A connection that ends with an error is a sound that broke off: the model is left out for a while,
+  and the caller asks for what is missing.
 
 When no model answers, the error (502) has `details.device: true`: the service can't do it now, and the browser goes on
 with what the device has. `details.retryAfter` (seconds) says when one of them may be asked again. Without `device`, it
@@ -2419,9 +2461,9 @@ the chat are kept like those of a run, under the `answer` of its message: its id
 | `POST /api/ai/runs/:id/cancel` | the owner | Stops a run that isn't over. |
 | `DELETE /api/ai/runs/:id`, `DELETE /api/ai/runs` | the owner | Deletes a run, or all of them (`origin` and `originId` narrow it), with their answers. A run at work is stopped first. |
 | `GET /api/ai/runs/:id/proposals/:pid/preview` | the owner | What a suggested change would write, beside what is there now: `place` (null when it is gone), `changes`, `overwrites` (cells whose value would be lost), `web` (the run read web pages), `byWord` (`true` when a word in the chat is enough to apply it), `problem` (why it can't be applied as things are, or null) and `revision`. |
-| `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision }`, that of the preview looked at. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
+| `POST /api/ai/runs/:id/proposals/:pid/apply` | the owner, in the app | Applies it once. Body: `{ revision, today? }`: that of the preview looked at, and the day where the person is (`2027-01-08`), which a new row gets where a column begins with today; without it, the server's day counts. Answers 200 with the suggestion as it is afterwards; when it was refused, its status is `failed` and `error` says why. |
 | `POST /api/ai/runs/:id/proposals/:pid/dismiss` | the owner | Dismisses it. |
-| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }] }`, at most 200, each with the revision of what was looked at. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. With `byWords: true`, the person said or typed it and pressed nothing: only what [a word is enough for](#apply-by-a-word) is applied, of the newest answer of the conversation that has changes or of what an answer after it says waits, and `press` of the others in `left` says why they take a press: a reason as in `waits`, or `replaces`. `above` then holds what still waits under the answers before it, as `[{ answer, change }]`: it counts as named from then on. |
+| `POST /api/ai/runs/:id/apply` | the owner, in the app | Applies several of a run or of an answer of the chat, in their order. Body: `{ proposals: [{ id, revision }], today? }`, at most 200, each with the revision of what was looked at, and `today` as above. Answers `{ changes, left }`: all the changes as `GET …/changes` gives them, and those that stayed open with their `reason`, as they have changed since or can't be made. What was decided before is passed over. 404 when one of them isn't of this run; nothing is applied then. With `byWords: true`, the person said or typed it and pressed nothing: only what [a word is enough for](#apply-by-a-word) is applied, of the newest answer of the conversation that has changes or of what an answer after it says waits, and `press` of the others in `left` says why they take a press: a reason as in `waits`, or `replaces`. `above` then holds what still waits under the answers before it, as `[{ answer, change }]`: it counts as named from then on. |
 | `POST /api/ai/runs/:id/dismiss` | the owner, in the app | Dismisses several: `{ ids }`. Answers `{ changes }`. |
 | `POST /api/ai/runs/:id/proposals/:pid/undo`, `…/redo` | the owner, in the app | Takes an applied change back, or makes it again. Answers with the suggestion: `undo` is `ready`, `undone`, `redone`, `final` (taken back for good: nothing is left to make again, or its time is over) or null (nothing to undo), `left` names what stayed, and `stays` lists the pages and rows among it that others added to (`added`, `pages`, `more`, `mayTrash`, `revision`). |
 | `POST /api/ai/runs/:id/proposals/:pid/trash` | the owner, in the app | Moves pages or rows to the trash that an undo left, all the same. Body: `{ pages: [{ id, revision }] }`, as `stays` gave them. |

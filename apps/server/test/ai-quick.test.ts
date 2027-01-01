@@ -5466,6 +5466,19 @@ describe("an answer that says what is true", () => {
     expect((await talk("New lamp for room 7", ["I've noted it.", "Noted."], more)).end.text).toBe(say("ai.quick.nothingChanged"));
   });
 
+  it("says it in the language that was spoken, which may be another one than that of the interface", async () => {
+    const more = { ...chat, openPageId: notes, spokenIn: "ar" };
+    const claims = async (spoken: Partial<QuickQuestion>) => (await talk("The fence has to be painted", ["I've noted it.", "Noted."], { ...more, ...spoken })).end.text;
+    expect(await claims({})).toBe(tIn("ar", "ai.quick.nothingChanged"));
+    for (const other of [{ spokenIn: null }, { spokenIn: "xx" }, { spoken: false }]) expect(await claims(other), JSON.stringify(other)).toBe(say("ai.quick.nothingChanged"));
+    await talk("The fence has to be painted", [jot("Paint the fence", "I'm noting it.")], more);
+    // What stands there already is said among the sentences of the answer, and what stays away in the note under its changes.
+    const again = await talk("The fence, and the gate", [jot("Paint the fence\n- Oil the gate", "I'm noting it.")], more);
+    expect(again.end.text).toBe(tIn("ar", "ai.quick.stands", { count: 1, items: "Paint the fence" }));
+    expect((await quick("Undo that", more)).said!.text).toBe(tIn("ar", "ai.quick.undone"));
+    expect((await quick("Undo that", { ...more, chatId: "chat-empty" })).said!.text).toBe(tIn("ar", "ai.quick.nothingToUndo"));
+  });
+
   it("tells whoever asks whether something was done what the app knows of it: that it waits still, or that nothing was", async () => {
     await atOnce(false);
     const none = await talk("Did you note the milk?", ["Yes, I've added it to the list."], chat);
@@ -5484,6 +5497,16 @@ describe("an answer that says what is true", () => {
     expect([spoken.steps, spoken.end.text]).toEqual([["end"], say("ai.quick.stillWaits", { count: 2 })]);
     expect((await talk("Did you note the key", ["Yes, I've noted it."], chat)).end.text).toBe("");
     expect(say("ai.quick.stillWaits", { count: 2 })).toContain("2 changes from earlier answers still wait");
+    // It was made long ago: more came since than a model is told of.
+    await atOnce(true);
+    const long = { ...chat, chatId: "chat-long" };
+    await talk("The pump is broken", [jot("Pump is broken", "It goes into your notes.")], { ...long, openPageId: notes });
+    for (let i = 0; i < 31; i++) await talk(`Shelf ${i}`, [jot(`Shelf ${i} is loose`, "It goes into your notes.")], { ...long, openPageId: notes });
+    for (const [question, ...so] of [["Did you note the pump?", ["end"], ""], ["Did you note the attic window?", ["again", "end"], say("ai.quick.notAmong")]] as const) {
+      const got = await talk(question, ["Yes, I've noted it.", "Yes, it's noted."], long);
+      expect([got.steps, got.end.text], question).toEqual(so);
+    }
+    await atOnce(false);
     // Asked whether something was done that no change has a word of, the model has to look once more, whoever is said to have done it.
     const asked = await talk("Did you note the attic window?", ["Yes, it's noted.", "No, the window isn't noted yet. Shall I?"], chat);
     expect([asked.steps, asked.end.text]).toEqual([["again", "end"], ""]);

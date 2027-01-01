@@ -383,7 +383,7 @@ Keywords: import, export, backup, backups, markdown, csv, word, docx, html, zip,
 - Import Markdown, HTML, Word (.docx), text or CSV files, or a zip of them, from My account: folders become pages with
   subpages, CSV files databases, and an import can be undone as a whole. Other tools can be imported through their API.
 - Export a page or a space as Markdown (a .zip with its files, databases as CSV and JSON), a database as CSV or JSON,
-  and a page as PDF with Ctrl+P.
+  and a page as PDF with Ctrl+P. In CSV, a text like a formula gets a ' before it.
 - Administrators download full backups and set automatic backups, every day or week, to a folder of the server or a
   WebDAV folder.
 
@@ -433,12 +433,15 @@ Keywords: ai, assistant, model, claude, gpt, ollama, deepseek, chatbot, summaris
 ## Talking with the assistant
 
 Titles: Parler avec l'assistant | Mit dem Assistenten sprechen | Hablar con el asistente | Parlare con l'assistente | Asistanla konuşmak | التحدث مع المساعد
-Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictation, read aloud, microphone, mute, interrupt, loudspeaker | vocal, voix, chat vocal, commande vocale, parler, dicter, dictée, lire à voix haute, microphone, couper, interrompre | Sprachchat, Sprachbefehl, Stimme, sprechen, reden, vorlesen, diktieren, Mikrofon, stummschalten, unterbrechen | voz, chat de voz, comando de voz, hablar, dictar, dictado, leer en voz alta, micrófono, silenciar, interrumpir | vocale, voce, chat vocale, comando vocale, parlare, dettare, dettatura, leggere ad alta voce, microfono, silenziare, interrompere | sesli sohbet, sesli komut, ses, konuş, konuşmak, sesli oku, dikte, mikrofon, sustur | محادثة صوتية, أمر صوتي, صوت, أتحدث, قراءة بصوت عال, إملاء, ميكروفون, كتم, مقاطعة
+Keywords: voice, voice chat, voice command, talk, speak, speech, dictate, dictation, read aloud, microphone, mute, interrupt, barge in, loudspeaker | vocal, voix, chat vocal, commande vocale, parler, dicter, dictée, lire à voix haute, microphone, couper, interrompre | Sprachchat, Sprachbefehl, Stimme, sprechen, reden, vorlesen, diktieren, Mikrofon, stummschalten, unterbrechen | voz, chat de voz, comando de voz, hablar, dictar, dictado, leer en voz alta, micrófono, silenciar, interrumpir | vocale, voce, chat vocale, comando vocale, parlare, dettare, dettatura, leggere ad alta voce, microfono, silenziare, interrompere | sesli sohbet, sesli komut, ses, konuş, konuşmak, sesli oku, dikte, mikrofon, sustur | محادثة صوتية, أمر صوتي, صوت, أتحدث, قراءة بصوت عال, إملاء, ميكروفون, كتم, مقاطعة
 
 - "Voice chat" beside the question field listens, sends what you said when you pause, and reads the answer aloud. When a
   suggested change waits, it asks "Shall I do it like that?": say "yes", or "undo" afterwards.
 - Tap its window to interrupt: the voice is silent, you are listened to, and the work goes on. What you say then is dealt
   with right after. "Cancel", pressed or said, ends the work.
+- "Interrupt by speaking" at the foot of the window: just start talking, and the voice falls silent. After a noise it reads on
+  from the beginning of the sentence. It is off at first, and set for each device: "Try it" says whether the device hears you over
+  its own voice. Only where a speech service listens; with a browser's or phone's recognition, tap.
 - The microphone button beside the large one turns the microphone off until you press it again, or M on the keyboard.
 - "Listening in" sets the language, "Speed" how fast it speaks. Both are kept on the device. With "Automatic", where a speech
   service listens, you can speak the app's languages by turns; a browser or phone hears in one only. A speech service that
@@ -514,8 +517,7 @@ Titles: Ce que l'assistant consulte, recherche web et changements proposés | Na
 Keywords: assistant, AI, web search, internet, online, research, suggest, proposal, searxng, brave, deepseek | assistant, IA, recherche web, chercher sur le web, internet, en ligne, proposer, proposition, suggestion | Assistent, KI, Websuche, im Web suchen, Internet, Internetsuche, online, Recherche, vorschlagen, Änderungsvorschläge | asistente, IA, búsqueda web, buscar en la web, internet, en línea, investigar, sugerir, sugiere, sugerencia, propuesta | assistente, IA, ricerca web, cercare sul web, internet, online, suggerire, suggerisce, suggerimento, proposta | asistan, yapay zekâ, web araması, internet, internette, çevrimiçi, araştırma, araştır, öneri, öneriler, önerilen değişiklik | مساعد, ذكاء اصطناعي, بحث في الويب, إنترنت, أونلاين, بحث, اقتراح, اقتراحات, تغييرات مقترحة
 
 - The assistant decides itself what a question needs. It can search your pages and rows, read a page or row in full,
-  read a database, the rows of certain days, and this help, several at once and again after that. The answer shows each
-  lookup in a line while it works.
+  read a database, the rows of certain days, and this help, several at once. The answer shows each lookup.
 - It can search the web and read public pages when an administrator set up a search service and allowed the web. The
   first time, a card asks "Look this up on the web?": "Yes" counts for the conversation, "Always" for all, "No" for that
   answer. Typing or saying yes or no works too. No card when your question names the web or holds the address; with
@@ -535,11 +537,13 @@ Keywords: assistant, AI, web search, internet, online, research, suggest, propos
 Titles: API, MCP et plugins | API, MCP und Plugins | API, MCP y plugins | API, MCP e plugin | API, MCP ve eklentiler | API وMCP والمكوّنات الإضافية
 Keywords: api, token, tokens, mcp, agent, agents, integration, plugin, plugins, extension, script, zapier, n8n, integrations, extensions | jeton, jetons, intégration, extension, extensions | Token, Integration, Erweiterung, Integrationen, Erweiterungen, Schnittstelle | token, integración, extensión, extensiones, integraciones | token, integrazione, estensione, estensioni, integrazioni | api, jeton, jetonlar, entegrasyon, entegrasyonlar, eklenti, eklentiler, eklentisi, ajan | رمز api, رموز, تكامل, مكون إضافي, مكونات إضافية, إضافات, وكيل, سكربت
 
-- My account › API tokens: personal tokens, per space, read-only or read and write, for the REST API: pages as
-  Markdown, database queries, rows, files, search.
-- The built-in MCP server connects Claude or another AI agent to search, read and write your pages and databases, tick
-  off to-dos, read attached files, answer comments and remind you, within the spaces you choose; every change it makes
-  is logged. An app gets "Read only" unless you choose "Read and write" when you allow it.
+- My account › API tokens: personal tokens for the REST API, per space, read-only or read and write.
+- The built-in MCP server connects Claude, ChatGPT, Codex, VS Code or another AI agent to search, read and write your pages
+  and databases, also many rows at once and CSV files, tick off to-dos, read attached files, answer comments and remind you.
+  My account › "AI agents (MCP)" has the steps. You choose the spaces, "Read only" or "Read and write", and groups of tools
+  such as "Pages and rows"; "Change tools" in API tokens changes them later. Every change is logged.
+- Where the agent's app can show a question, you are asked before something that can't be undone. For runs that nobody
+  watches, turn on "Works without me" under "Change tools".
 - Plugins add blocks, column types, routes, scheduled tasks and formula functions. Administrators turn them on in
   Administration › Plugins and install new ones from a .zip. Built in: Embeds, Nextcloud, Google Calendar, CalDAV
   calendar, Ratings, Test management, Map, AI assistant.
@@ -573,7 +577,7 @@ Keywords: account, security, profile, password, 2fa, factor, authentication, aut
   the phone's home screen, choose "Widgets" and look for Whispmind. To change a list later, hold it and press the pencil
   (Android 12 and later).
 - Fonts of pages: Default, Sans, Serif, Mono, or fonts added by administrators.
-- The guided tour of the features opens again from My account or the command palette.
+- The guided tour opens again from My account or the command palette.
 
 ## Administration
 

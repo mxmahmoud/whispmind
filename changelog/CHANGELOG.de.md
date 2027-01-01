@@ -3,6 +3,258 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.7.0] - 2027-01-01
+
+In Whispmind 6.7.0 geht es um einen Sprachchat, der früher antwortet und den du durch Sprechen unterbrechen kannst, und
+um KI-Agenten, die du über MCP verbindest. Mit einem Sprachdienst hörst du die Antwort etwa eine Sekunde früher.
+Agenten bekommen eine Liste von Werkzeugen, die nicht einmal halb so lang ist wie bisher, und du wählst, welche Gruppen
+von Werkzeugen es sind. Sie ändern viele Zeilen in einem Schritt und können das zurücknehmen, importieren und
+exportieren CSV-Dateien, wiederholen Vorlagen nach einem Zeitplan und schalten Unterelemente ein. Wo dein Client es
+kann, wählst du eine Seite selbst aus, und bevor etwas geschieht, das nicht rückgängig gemacht werden kann, fragt
+Whispmind dich und nicht das Modell. Der Server spricht die aktuelle Version des Protokolls, 2026-07-28, und die
+älteren wie bisher. Drei Fehler, die auch 6.6.0 hat, sind behoben und ein Grund, bald zu aktualisieren: Sie stehen
+unter „Behoben“ ganz oben. Die Nummer 6.7.0 ist Whispminds eigene, für eine Version mit größeren neuen Funktionen: Die
+neueste Nootion-Version darin ist weiterhin 6.4.0.
+
+Was vor dem Update zu wissen ist: Sichere den Datenordner, wie vor jedem Update. Drei kleine Migrationen, 0097 bis
+0099, dauern einen Moment. Sie ergänzen Spalten bei den API-Tokens und den Download-Adressen und ändern an vorhandenen
+Tokens nichts. Niemand muss sich neu anmelden, und verbundene Apps bleiben verbunden, behalten alle ihre Werkzeuge und
+bekommen die neuen dazu. Lade nach dem Update alle offenen Tabs neu. Die Apps von 6.6.0 funktionieren mit dem neuen
+Server weiter. Im Sprachchat mit einem Sprachdienst wird schon nach 0,7 Sekunden Stille gesendet, was du gesagt hast.
+Sprichst du dann weiter, wird am Ende alles noch einmal gesendet, und das ist eine Anfrage mehr. Wie bald du etwas
+hörst, hängt vom ersten Modell zum Vorlesen ab: Die Zeiten stehen in docs/AI_ASSISTANT.md. Eine App, die du neu
+verbindest, und ein neues API-Token, das schreiben darf, beginnen mit den Werkzeugen für **Seiten und Zeilen**: Hake
+an, was der Agent sonst noch braucht. Während jemand eine App verbindet, die sich mit einer Adresse ausweist, lädt der
+Server von dort eine kleine Datei; Administratoren können das unter **Administration › Sicherheit** ausschalten.
+
+Wenn du Skripte oder KI-Agenten verwendest: Über MCP antwortet `search` mit `{ "results": [...] }` statt mit einer
+bloßen Liste, und alle Antworten sind JSON in einer Zeile. `read_page` gibt höchstens 100.000 Zeichen auf einmal, wenn
+`maxChars` nicht mehr verlangt, und `list_pages` antwortet bei einem Bereich mit mehr als 1.000 Seiten in Teilen.
+`search` ohne Wörter und ohne Filter gibt, was zuletzt geändert wurde; bisher fand es nichts. Eine Ablehnung beginnt
+nicht mehr mit „MCP error -32602“, und eine fehlerhafte Nachricht bekommt andere Fehlercodes. Große Einstellungen nennt
+die Liste der Werkzeuge nur noch beim Namen, ganz stehen sie in `describe_format`. Im Markdown einer Seite steht ein
+Datum als `[2027-01-08 09:00](date:2027-01-08T09:00)`, auch über die API. Was du in dieser Form schreibst, wird ein
+Datum, und früher gelesene Texte werden weiter erkannt. Bevor etwas geschieht, das nicht rückgängig gemacht werden
+kann, fragt ein Client mit der Protokollversion 2026-07-28, der Fragen zeigen kann, jetzt den Menschen, wo bisher
+`confirm` genügte. Ein Lauf, dem niemand zusieht, wird dort abgelehnt: Schalte für seine Verbindung **Arbeitet ohne
+mich** ein, unter **Mein Konto › API-Tokens › Werkzeuge ändern**. Drei Dinge brauchen `confirm: true`, die bisher ohne
+gingen: eine umgewandelte Spalte zurückzuholen, wenn seitdem Zeilen geändert wurden (auch über die API), eine Spalte zu
+löschen, die beim Umwandeln geleert wurde, und eine Spalte oder Option zu löschen, die nur noch Zeilen im Papierkorb
+haben. Clients mit einer Liste von Seiten zum Auswählen laden beim Verbinden gleich die Titel der zuletzt geänderten
+(docs/MCP.md).
+
+Auch für Skripte: In der CSV-Datei einer Datenbank steht vor einem Text, der wie eine Formel aussieht, ein `'`, das ein
+Skript wieder wegnehmen muss; in JSON steht keines. Mit einem Token findet der Import einer CSV-Datei Personen nur in
+den Bereichen, die das Token erreicht. Einen Tag, den es nicht gibt, lässt er weg, und er antwortet mit
+`400 too_many_options`, wenn eine Spalte mehr als 5.000 neue Optionen bekäme. `POST /api/databases/:id/rows/match` gibt
+die Werte von `patch` unter den Namen zurück, unter denen sie geschickt wurden (docs/API.md).
+
+Zurück zu 6.6.0 geht, und du brauchst diese Sicherung dafür nicht. Agenten haben dort die neuen Werkzeuge nicht mehr,
+und eine Verbindung mit nur einigen Gruppen von Werkzeugen hat wieder alle. Niemand wird gefragt, bevor etwas endgültig
+ist, ein Datum ist im Markdown wieder bloßer Text, und auch die drei Fehler, die unter „Behoben“ ganz oben stehen, sind
+wieder da. Lade nach der Rückkehr alle offenen Tabs neu.
+
+### Added
+
+- Sprachchat: Unterbrich den Assistenten, indem du sprichst. Schalte unten im Sprachfenster **Durch Sprechen
+  unterbrechen** ein und sprich einfach los: Er verstummt und hört dir zu. Nach einem Geräusch, einem Husten oder einem
+  „Okay“ liest er ab dem Anfang des Satzes weiter. **Ausprobieren** sagt dir, ob dein Gerät dich hört, während es
+  selbst spricht, und was du sonst tun kannst. Anfangs ist es aus, und du stellst es für jedes Gerät einzeln ein. Es
+  braucht einen Sprachdienst, der zuhört; mit der Spracherkennung eines Browsers oder Telefons unterbrichst du mit
+  einem Tippen (docs/AI_ASSISTANT.md, [#81](https://github.com/mxmahmoud/whispmind/issues/81)).
+- Administration › Plugins › KI-Assistent: **Sprachdienst testen** sagt auch, wann die ersten Worte da waren, und nicht
+  nur, wann alles da war. So siehst du, welches Modell schneller ist, und kannst es an die erste Stelle setzen
+  (docs/AI_ASSISTANT.md).
+- MCP: Bevor etwas geschieht, das nicht rückgängig gemacht werden kann, fragt Whispmind dich und nicht das Modell, wo
+  dein Client eine Frage zeigen kann: „Die Spalte ‚Telefon‘ von ‚Gäste‘ mit 312 Werten löschen? Das kann nicht
+  rückgängig gemacht werden.“ So ist es auch bei Optionen, die Zeilen verwenden, bei den Verknüpfungen von
+  Unterelementen, bei Ansichten, Routinen und angehängten Dateien, bei einer Seite, die in einen anderen Bereich kommt,
+  und wenn beim Neuschreiben Diagramme oder Dateien verloren gingen. Nur dein Ja löst es aus. Für Läufe, denen niemand
+  zusieht, gibt es **Arbeitet ohne mich**, unter **Mein Konto › API-Tokens › Werkzeuge ändern**. Das ist eine Hilfe und
+  keine Sperre: Was dich schützt, sind die Bereiche, die du wählst, und **Nur lesen** (docs/MCP.md,
+  [#109](https://github.com/mxmahmoud/whispmind/issues/109)).
+- MCP: Du wählst, welche Gruppen von Werkzeugen ein Agent bekommt, wenn du eine App erlaubst und bei einem neuen
+  API-Token: **Seiten und Zeilen**, **Datenbanken aufbauen**, **Dashboards**, **Routinen**, **Viele Zeilen und
+  Austausch**. Mit weniger Werkzeugen ist ein Agent schneller und macht weniger Fehler. Neue Verbindungen, die
+  schreiben dürfen, beginnen mit der ersten Gruppe, und bestehende behalten alle. Ändern kannst du das jederzeit unter
+  **Mein Konto › API-Tokens**. Auch das ist keine Sperre: Über die API kann ein Token alles, was seine Bereiche und
+  sein Zugriff erlauben (docs/MCP.md, [#101](https://github.com/mxmahmoud/whispmind/issues/101)).
+- MCP: „Entferne die 60 stornierten Bestellungen“ und „Setz diese 40 auf erledigt“ sind jeweils ein Schritt.
+  `trash_page` und `restore_from_trash` nehmen bis zu 100 Seiten oder Zeilen, `add_database_rows` und
+  `update_database_rows` bis zu 100 Zeilen ohne weitere Vorbereitung. Mehr als zehn kommen erst in den Papierkorb, wenn
+  das bestätigt ist, und die Antwort nennt sie (docs/MCP.md,
+  [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
+- MCP: Werden Zellen geändert, sagt die Antwort, was vorher darin stand. So geht auch „Mach das rückgängig“. Was
+  seitdem jemand geändert hat, bleibt, wie es ist (docs/MCP.md,
+  [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
+- MCP: `import_database` fügt auch die Zeilen einer CSV-Datei, etwa eines Kontoauszugs, in eine vorhandene Datenbank
+  ein. Das lässt sich vorher ausprobieren. Zeilen über den Überschriften werden übergangen, die Antwort sagt, was
+  weggelassen wurde, und Spalten und Optionen kommen nur auf Wunsch dazu. `create_database_export` gibt eine Datenbank
+  oder eine ihrer Ansichten auch als CSV oder JSON, mit ausgerechneten Formeln: zum Beispiel die offenen Rechnungen für
+  eine Tabellenkalkulation (docs/MCP.md, [#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- MCP: Ein Datum lässt sich in Markdown schreiben, `[Fr 8. Jan.](date:2027-01-08)`. Eine Aufgabe damit ist für diesen
+  Tag geplant und steht unter **Aufgaben**. Personen, die in Markdown genannt werden, bleiben einfacher Text und
+  erfahren nichts davon (docs/MCP.md, [#103](https://github.com/mxmahmoud/whispmind/issues/103)).
+- MCP: `set_template_schedule` macht aus einer Vorlage immer wieder eine Seite oder Zeile, etwa jeden Montag um 8 Uhr,
+  und sagt, wann es das nächste Mal so weit ist. Ersetzt oder beendet es einen Zeitplan, steht der bisherige als
+  `previous` in der Antwort. Wer ein Token widerruft, erfährt, dass damit eingerichtete Routinen und sich wiederholende
+  Vorlagen weiterlaufen (docs/MCP.md, [#105](https://github.com/mxmahmoud/whispmind/issues/105)).
+- MCP: `set_database_structure` schaltet Unterelemente und Abhängigkeiten einer Datenbank ein und aus. Beim Ausschalten
+  werden ihre Verknüpfungen gelöscht, und das muss bestätigt werden (docs/MCP.md,
+  [#106](https://github.com/mxmahmoud/whispmind/issues/106)).
+- MCP: Du wählst eine Seite selbst aus, in Claude Code mit `@`: eine der zuletzt geänderten oder jede andere über die
+  Wörter ihres Titels. Dazu gibt es vier Befehle für das, was oft gefragt wird: meinen Tag planen, auf meine Woche
+  zurückblicken, meinen Eingang einsortieren, daraus eine Tabelle machen. Sie ändern nichts, bevor du zustimmst, und
+  der Agent antwortet in der Sprache deines Kontos (docs/MCP.md,
+  [#107](https://github.com/mxmahmoud/whispmind/issues/107)).
+- MCP: Agenten lesen lange Seiten in Teilen: nur die Überschriften, das, was unter einer davon steht, oder eine
+  bestimmte Zahl von Zeichen. Sie listen auf, was unter einer Seite liegt, zum Beispiel die Notizen in deinem Eingang,
+  und suchen über 50 Treffer hinaus weiter (docs/MCP.md, [#94](https://github.com/mxmahmoud/whispmind/issues/94)).
+- MCP: `describe_format` sagt einem Agenten alles, was sich bei Ansichten, Widgets, Spalten und Routinen einstellen
+  lässt, und wie er Blöcke schreibt, für die Markdown keine Form hat: Spalten, einen Countdown, einen
+  Gewohnheitstracker, einen Button mit Formular (docs/MCP.md, [#93](https://github.com/mxmahmoud/whispmind/issues/93)).
+- MCP: „Deep Research“ und das Unternehmenswissen von ChatGPT finden die beiden Werkzeuge, die sie verlangen, `search`
+  und `fetch`. Zwölf Werkzeuge geben ihre Antworten auch als Objekt und sagen, was darin steht, für Programme und
+  eigene Agenten (docs/MCP.md, [#108](https://github.com/mxmahmoud/whispmind/issues/108)).
+- MCP: Der Server spricht die aktuelle Version des Protokolls, 2026-07-28. Clients mit älteren Versionen erreichen ihn
+  unter derselben Adresse wie bisher (docs/MCP.md, [#100](https://github.com/mxmahmoud/whispmind/issues/100)).
+- MCP: Eine App kann sich mit einer Adresse ausweisen, statt sich zu registrieren. Eine solche Verbindung kann nicht
+  vergessen werden: Nach einer langen Pause fragt die App neu, und du musst sie nicht entfernen und wieder hinzufügen.
+  Die Seite, auf der du sie erlaubst, zeigt, von welchem Host die Adresse ist, und warnt dich, wenn der Zugang an ein
+  Programm auf deinem eigenen Computer geht. Der Host steht auch unter **Mein Konto › API-Tokens** neben dem Namen der
+  App. Der Server lädt die kleine Datei an dieser Adresse nur für angemeldete Personen, nie von einer privaten Adresse,
+  und sendet dabei nichts über dich oder deine Seiten. Der Schalter steht unter Administration › Sicherheit und ist
+  anfangs an: **Apps und Agenten dürfen sich mit einer Adresse ausweisen**. Ist er aus, registrieren sich Apps wie
+  bisher (docs/MCP.md, [#110](https://github.com/mxmahmoud/whispmind/issues/110)).
+- Unter **Mein Konto › KI-Agenten (MCP)** stehen die Schritte für Claude, ChatGPT, Gemini, Claude Code, Codex, Gemini
+  CLI, VS Code und Cursor, und was einzugeben ist, lässt sich kopieren. Die Anleitung sagt, was jeder Agent braucht und
+  was nicht geht, und auch, was ein Agent nicht kann und warum (docs/MCP.md,
+  [#99](https://github.com/mxmahmoud/whispmind/issues/99)).
+- API: `section` und `headings` für `GET /api/pages/:id/content`, `dates=true` für `GET /api/workspaces/:id/pages`,
+  `offset` für `GET /api/search`, `previous=true` und `expectedRevision` beim Ändern einer Zeile, die Zeitpläne aller
+  Vorlagen unter `GET /api/pages/recurrences` und mehr für den Import und Export von CSV-Dateien (docs/API.md,
+  [#94](https://github.com/mxmahmoud/whispmind/issues/94), [#102](https://github.com/mxmahmoud/whispmind/issues/102),
+  [#104](https://github.com/mxmahmoud/whispmind/issues/104),
+  [#105](https://github.com/mxmahmoud/whispmind/issues/105)).
+- API: Mit `?guard=removal` antworten das Löschen einer Ansicht, einer Routine oder einer angehängten Datei, das
+  Zusammenführen von Optionen und das Verschieben einer Seite in einen anderen Bereich mit `409`, mit Namen und Zahlen,
+  bis `&confirm=true` dabei ist (docs/API.md, [#109](https://github.com/mxmahmoud/whispmind/issues/109)).
+- Für Plugins: `reuse` bei `net.request` hält die Verbindung eine Minute lang für die nächste Anfrage an dieselbe
+  Stelle offen (docs/PLUGINS.md).
+
+### Changed
+
+- Sprachchat: Mit einem Sprachdienst hörst du die Antwort etwa eine Sekunde früher. Was du gesagt hast, wird schon
+  während deiner Pause verstanden, und der Ton wird abgespielt, während er noch kommt (docs/AI_ASSISTANT.md).
+- Sprachchat: Mit der Spracherkennung des Browsers kommt die Antwort bis zu eine halbe Sekunde früher: Die Pause zählt
+  ab deinem letzten Wort.
+- Sprachchat: Kurze Sätze, die immer wiederkommen, etwa „Erledigt. Sag ‚rückgängig‘, um es zurückzunehmen.“, holt die
+  App nur noch alle zehn Minuten einmal vom Sprachdienst, und du hörst sie schneller (docs/AI_ASSISTANT.md).
+- Sprachchat: Erreicht der Sprachdienst sein Limit für eine Minute, sagt das Fenster in wenigen Worten, dass solange
+  eine Stimme des Geräts vorliest.
+- KI-Assistent: Der Server hält seine Verbindungen zum KI-Dienst und zu den Sprachdiensten eine Minute lang offen. So
+  wird eine Frage, die auf eine andere folgt, etwas früher beantwortet.
+- MCP: Was ein Agent vor deinem ersten Wort bekommt, ist weniger als halb so lang wie bisher, bei einer neuen
+  Verbindung etwa ein Fünftel. Das hilft vor allem dort, wo ein Client die ganze Liste der Werkzeuge lädt, wie in
+  Editoren und bei lokalen Modellen (docs/MCP.md, [#93](https://github.com/mxmahmoud/whispmind/issues/93),
+  [#101](https://github.com/mxmahmoud/whispmind/issues/101)).
+- MCP: In Claude Code sind neun Werkzeuge für jeden Tag sofort geladen. Wenn du das nicht willst, setze in der
+  Konfiguration für diesen Server `"alwaysLoad": false` (docs/MCP.md,
+  [#93](https://github.com/mxmahmoud/whispmind/issues/93)).
+- MCP: `search` antwortet mit `{ "results": [...] }` statt mit einer bloßen Liste, und mit `nextOffset`, solange es
+  mehr geben kann. Alle Antworten sind JSON in einer Zeile (docs/MCP.md,
+  [#94](https://github.com/mxmahmoud/whispmind/issues/94), [#108](https://github.com/mxmahmoud/whispmind/issues/108)).
+- MCP: `search` ohne Wörter und ohne Filter gibt, was zuletzt geändert wurde. Bisher fand es nichts.
+- MCP: `read_page` gibt höchstens 100.000 Zeichen auf einmal, wenn `maxChars` nicht mehr verlangt, und sagt, wo es
+  weitergeht. `list_pages` antwortet bei einem Bereich mit mehr als 1.000 Seiten in Teilen (docs/MCP.md,
+  [#94](https://github.com/mxmahmoud/whispmind/issues/94)).
+- MCP: `read_page` nennt die verlinkten Seiten, die im Papierkorb liegen, als `inTrash`. So sieht ein einsortierter
+  Eingang nicht mehr so aus, als wäre alles noch da. Über die API geht das mit `trash=true` bei
+  `GET /api/pages/:id/content` (docs/API.md).
+- MCP: „Häng diese PDF an und sag mir, was darin steht“ geht in einem Zug. `read_attachment` wartet bis zu 8 Sekunden
+  auf eine Datei, die der Server gerade liest.
+- MCP und API: Ein Datum steht im Markdown einer Seite als `[2027-01-08 09:00](date:2027-01-08T09:00)`, wo bisher nur
+  bloßer Text stand. In Dateien, die du exportierst, bleibt es dabei (docs/MCP.md, docs/API.md,
+  [#103](https://github.com/mxmahmoud/whispmind/issues/103)).
+- MCP: Ein Client mit der neuen Version des Protokolls darf die Liste der Werkzeuge fünf Minuten behalten. Eine
+  fehlerhafte Nachricht bekommt andere Fehlercodes als bisher, und der Text einer Ablehnung beginnt nicht mehr mit „MCP
+  error -32602“. Der Eintrag `execution` ist aus der Liste der Werkzeuge verschwunden, denn er sagte nur, was sich von
+  selbst versteht (docs/MCP.md, [#100](https://github.com/mxmahmoud/whispmind/issues/100)).
+- Datenbanken: Der Import einer CSV-Datei findet Personen nur unter denen, die du kennst. Beträge dürfen als 1.234,56
+  geschrieben sein und Tage als 31.12.26 ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Für Skripte: `POST /api/databases/:id/rows/match` gibt die Werte von `patch` unter den Namen zurück, unter denen sie
+  geschickt wurden (docs/API.md, [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
+
+### Fixed
+
+- Datenbanken: Ein Text, der wie eine Formel beginnt, stand in einer exportierten CSV-Datei so, wie er war, auch beim
+  Export einer Seite oder eines Bereichs. Eine Tabellenkalkulation rechnet einen solchen Text beim Öffnen der Datei
+  aus, selbst wenn ihn ein Fremder als Antwort in ein öffentliches Formular geschrieben hat, und er könnte den Inhalt
+  der Datei an jemand anderen schicken. Jetzt steht ein `'` davor, das ein Import wieder wegnimmt; Zahlen und
+  Telefonnummern bleiben, wie sie sind. 6.6.0 und die Versionen davor haben diesen Fehler: Sieh dir eine solche Datei
+  bis zum Update als Text an, bevor du sie in einer Tabellenkalkulation öffnest
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Import: Eine eigens dafür gemachte CSV-Datei mit sehr vielen Leerzeichen hintereinander in einer Datumsspalte konnte
+  den Server stundenlang beschäftigen, sodass niemand mehr damit arbeiten konnte. Das konnte jeder, der eine Datei
+  importieren darf. 6.6.0 und die Versionen davor haben diesen Fehler auch
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Import: Eine CSV-Datei mit Hunderttausenden verschiedener Optionen konnte einen kleinen Server zum Absturz bringen.
+  Das konnte jeder, der eine Datei importieren darf. Jetzt bekommt eine Spalte aus einer Datei höchstens 5.000 neue
+  Optionen, und eine Datei mit mehr wird abgelehnt. 6.6.0 und die Versionen davor haben diesen Fehler auch
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Assistent: Gibt eine Spalte neuen Zeilen den Tag, an dem sie hinzukommen, bekommen Zeilen des Assistenten den Tag
+  dort, wo du bist, und nicht den des Servers. Agenten können den Tag nennen
+  ([#116](https://github.com/mxmahmoud/whispmind/issues/116)).
+- Assistent: Sagte er auf Arabisch, er habe etwas notiert, oder in irgendeiner Sprache, er habe ein Datum geändert, und
+  es war nichts geändert, bemerkte die App das nicht. Jetzt wird er noch einmal um die Änderung gebeten, oder die App
+  sagt, was stimmt ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Assistent: Fragtest du in einem langen Chat, ob etwas von viel weiter oben notiert ist, zweifelte die App ein
+  richtiges „Ja“ an. Jetzt sieht sie alle Änderungen des Chats durch
+  ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Sprachchat: Ein Druck verwirft nicht mehr, was du gerade sagst, während die Unterhaltung in einem anderen Fenster
+  beschäftigt ist.
+- Sprachchat und Sprachbefehl: „[Musik]“ und Ähnliches, das ein Sprachdienst bei einem Lied oder einem Geräusch
+  schreiben kann, gilt nicht mehr als etwas, das du gesagt hast.
+- Sprachchat: Steht die Sprache auf **Automatisch**, kommen auch Sätze der App wie „Es wurde nichts geändert“ in der
+  Sprache, die du sprichst ([#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Sprachchat und Sprachbefehl: Nach einer Stille fehlt nicht mehr ab und zu der Anfang des ersten Wortes.
+- Datenbanken: Einen Tag, den es nicht gibt, wie den 31.02.2027, übernahmen der Import einer CSV-Datei und die
+  Umwandlung einer Textspalte in eine Datumsspalte als Datum. Jetzt wird er weggelassen
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Datenbanken: Eine CSV-Datei aus Excel unter Windows oder von einer Bank behält ihre Umlaute und Akzente, wenn du sie
+  in der App importierst. Bisher wurde aus jedem davon für immer ein �
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Datenbanken: In einer CSV-Datei mit Semikolons bekommen nur Zahlen ein Komma. Aus einem Text wie der Versionsnummer
+  1.10 wurde bisher 1,10 ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Datenbanken: Zeilen im Papierkorb behielten eine Option, die mit einer anderen zusammengeführt worden war, und kamen
+  mit einer leeren Zelle zurück. Jetzt bekommen sie die andere Option.
+- MCP: Wurde eine umgewandelte Spalte zurückgeholt, ging verloren, was seitdem jemand darin geändert hatte, auch über
+  die API. Wurde eine gelöscht, die beim Umwandeln geleert worden war, ging verloren, was sich noch zurückholen ließ.
+  Beides geschah ohne ein Wort. Jetzt erfährt ein Agent, wie viele Zeilen etwas verlieren, und muss es bestätigen
+  (docs/MCP.md, [#109](https://github.com/mxmahmoud/whispmind/issues/109)).
+- MCP: Bevor eine Spalte oder ihre Optionen endgültig gelöscht werden, zählen auch die Werte von Zeilen im Papierkorb,
+  denn diese Zeilen können zurückkommen. Bisher gingen sie ohne ein Wort verloren (docs/MCP.md,
+  [#109](https://github.com/mxmahmoud/whispmind/issues/109)).
+- MCP: Macht ein Agent bei einer Einstellung einen Fehler, nennt die Ablehnung sie. Auch Attribute, die ein Block nicht
+  hat, werden genannt; bisher wurden sie wortlos angenommen ([#93](https://github.com/mxmahmoud/whispmind/issues/93)).
+- MCP: Eine Überschrift, in der ein Datum steht, lässt sich mit ihrem Text lesen und neu schreiben
+  ([#94](https://github.com/mxmahmoud/whispmind/issues/94)).
+- MCP: Ablehnungen zu Zeitplänen, Zeitzonen und Importen sind auf Englisch wie alle anderen und nicht in der Sprache
+  der Person ([#105](https://github.com/mxmahmoud/whispmind/issues/105)).
+- MCP: Eine Download-Adresse, die ein Agent angefordert hat, erreicht nicht mehr als seine Verbindung und endet mit ihr
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- MCP: Ein Import, der nur ausprobiert wurde, steht nicht mehr in der Liste dessen, was Apps und Agenten geändert haben
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Vorlagen: Der Zeitplan einer Vorlage nennt die Seite, unter der die neuen entstehen, nur noch Personen und
+  Verbindungen, die diese Seite lesen können ([#105](https://github.com/mxmahmoud/whispmind/issues/105)).
+- Apps, die sich anmelden: Der Name, den sich eine App selbst gibt, wird ohne unsichtbare Zeichen angezeigt und ohne
+  solche, die den Text umdrehen ([#110](https://github.com/mxmahmoud/whispmind/issues/110)).
+- Apps, die sich anmelden: Lässt sich eine App nicht erlauben, sagt die Seite, warum, wenn es mehr zu sagen gibt, als
+  dass die Anfrage ungültig ist ([#110](https://github.com/mxmahmoud/whispmind/issues/110)).
+- Im Log des Servers stehen die Wörter nicht mehr, nach denen jemand sucht.
+- Abhängigkeiten: zbus 6.12.0 und 5.19.3 in der Desktop-App für Linux, wegen RUSTSEC-2026-0752. Was dieser Fehler
+  voraussetzt, tut der Code der App selbst nicht.
+
 ## [6.6.0] - 2027-01-01
 
 In Whispmind 6.6.0 geht es um einen Assistenten, der sich merkt, wohin deine Notizen gehören, und nur sagt, was stimmt.

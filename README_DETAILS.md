@@ -266,7 +266,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   with a private iCal link to follow them in a phone or desktop calendar (Google, Apple, Outlook, Thunderbird).
 - Templates: row templates (content and default values, one used for every new row if chosen) and page templates
   offered on any empty page, copied with their subpages, databases and files. A template can repeat: a new page or
-  row every N days, on some days of the week or on a day of the month.
+  row every N days, on some days of the week or on a day of the month; an AI agent can set that up, too.
 
 ### Home page and widgets
 
@@ -317,9 +317,11 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 - REST API with personal tokens (per space, read-only or read and write): pages as Markdown, database queries,
   rows, files, search. See [docs/API.md](docs/API.md).
-- Built-in MCP server: connect Claude (as a custom connector) or another AI agent to search, read and write your
-  pages and databases, tick off to-dos, read attached files, answer comments and set reminders for you, within the
-  spaces you choose, with every change it makes logged. See [docs/MCP.md](docs/MCP.md).
+- Built-in MCP server: connect Claude, ChatGPT, Codex, VS Code, Cursor or another AI agent to search, read and write
+  your pages and databases, change up to 100 rows in one step, bring CSV files in and out, tick off to-dos, read
+  attached files, answer comments and set reminders for you. You choose the spaces it reaches, whether it may write and
+  which groups of tools it gets; every change it makes is logged. Where the agent's app can show a question, Whispmind
+  asks you before something that can't be undone. See [docs/MCP.md](docs/MCP.md).
 - Plugins: editor blocks, database column types, API routes, scheduled tasks and formula functions, turned on and
   set up in the administration. Install one by sending its .zip in Administration › Plugins, with no restart, or copy
   its folder into the plugins folder and click "Look for new plugins" (the desktop app opens that folder from its
@@ -344,8 +346,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
     chat also sets reminders and makes the changes one asks for, which wait for Apply (several at one press, and said or
     typed for what only adds something) or are made at once with Undo, as each person chooses; notes go to the page that
     the earlier ones of the conversation went to; it looks things up on the web, once the person has said yes; and
-    routines can give the AI a task. One can also talk with it, interrupt it while it works, and dictate into the field of
-    the chat. Two clips show it: [asking and deleting](README.md#ask-your-own-pages) and
+    routines can give the AI a task. One can also talk with it, interrupt it by a tap or, with a speech service, by
+    speaking, and dictate into the field of the chat. Two clips show it: [asking and deleting](README.md#ask-your-own-pages) and
     [talking](README.md#or-just-say-it). Under "About me" each person can write once what they like, for the assistant to go by. Nothing is sent
     without a click, except by routines that someone set up with the AI and by the search by meaning, which indexes the
     pages, once an administrator allows them. Administrators see how many tokens each person uses, and about what they
@@ -361,7 +363,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   differently. Imported pages can then be moved to other spaces; importing again keeps updating them there.
   See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - Export a page or a space as Markdown (.zip: subpages, attached files, databases as CSV and JSON),
-  export a database as CSV (or CSV for Excel) and JSON with computed formulas, import a CSV into a database
+  export a database as CSV (or CSV for Excel) and JSON with computed formulas (in CSV, a text that looks like a
+  formula gets a `'` before it, so that no spreadsheet runs it), import a CSV into a database
   (columns and choices created as needed), a lossless export of one database (schema, views, rows and relations by
   id) that imports again as a new database, with a dry run and a report, full backup downloadable by the admin, and automatic backups every
   day or week to a folder of the server or a WebDAV folder (Nextcloud), keeping the last copies.

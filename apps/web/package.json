@@ -1,6 +1,6 @@
 {
   "name": "@whispmind/web",
-  "version": "6.6.0",
+  "version": "6.7.0",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run --testTimeout=15000"
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.1",

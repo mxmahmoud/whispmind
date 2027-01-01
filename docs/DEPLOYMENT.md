@@ -64,8 +64,9 @@ Coming from Nootion? Whispmind starts on its data folder as it is: see [Upgradin
 
 If Whispmind sits behind an HTTPS reverse proxy, put the `https://…` URL in `APP_URL`: the session cookie then becomes `Secure`
 (examples for Caddy and Nginx in [Securing your instance](#securing-your-instance)).
-To connect Claude's connectors to Whispmind, that address must be reachable from the internet (see [MCP.md](MCP.md)).
-Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `create_upload_url`) hold their secret in the path, so a proxy or tunnel access log records it. It works once and expires within minutes; turn off path logging for `/api/uploads/` if that is not enough for you. Whispmind's own log hides it.
+To connect Claude, ChatGPT or the Gemini app to Whispmind, that address must be reachable from the internet over HTTPS (see
+[MCP.md](MCP.md#which-agents-work)); agents on your own computer, such as Claude Code or Codex, only have to reach it themselves.
+Single-use upload addresses (`/api/uploads/<secret>`, issued by the MCP tool `create_upload_url`) hold their secret in the path, so a proxy or tunnel access log records it. It works once and expires within minutes; turn off path logging for `/api/uploads/` if that is not enough for you. Whispmind's own log hides it, and also what was searched for and the headings that stand in an address; a proxy's log has the words of searches made in the app.
 
 The proxy must let **WebSockets** through on `/collab` (real-time collaborative editing): in Nginx Proxy Manager, tick *Websockets Support*.
 `/api/events` is a long-lived stream (server-sent events) that keeps the sidebar, and the title and icon of an open page, up to date when others change them: Whispmind asks Nginx not to buffer it; other proxies may need buffering turned off for it.
@@ -265,7 +266,9 @@ turn them on:
 Plugins that work with outside services (maps, calendars, the AI assistant, link previews) contact them only when
 someone uses them; administrators turn plugins on and off in Administration › Plugins. Webhooks and covers copied from a
 link reach the addresses people give them (never the local network, unless allowed for webhooks). Webhooks of buttons
-and routines are on by default; turn them off in Administration › Security to have the server call none.
+and routines are on by default; turn them off in Administration › Security to have the server call none. When somebody
+connects an app or agent that identifies itself by an address (see [MCP.md](MCP.md#connecting-claude)), the server loads
+the small file at that address, never in the local network; this can be turned off there, too.
 [Routines](ROUTINES.md) contact outside services on their own, at the times people set: the AI service and the web once
 you allow AI in routines, the forecast once you turn the weather on, and the addresses of their webhooks (see [What
 routines may do](#what-routines-may-do)).
@@ -320,10 +323,11 @@ Have the proxy *replace* `X-Forwarded-For` (as above) rather than add to what th
 | Image imports from addresses | Administration › Security | Agents or scripts attach many images that already have a public address to database rows, or set them as the rows' covers. Anyone who can edit a database can then make the server download public addresses; list the hosts images may come from to limit them. |
 
 And what is on by default and may be turned off: **Let buttons and routines call webhooks** in Administration › Security
-(off, a webhook step fails with an error and the server calls no address), **Delete attached files nothing uses any
-more** in Administration › Security (off, files that no page, version, template or trash shows stay on the disk or in
-the bucket until someone deletes them; see [EDITOR.md](EDITOR.md#deleting-a-file)), and **Link existing accounts by
-their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
+(off, a webhook step fails with an error and the server calls no address), **Let apps and agents identify themselves by
+an address** in Administration › Security (off, apps register with the server instead), **Delete attached files nothing
+uses any more** in Administration › Security (off, files that no page, version, template or trash shows stay on the disk
+or in the bucket until someone deletes them; see [EDITOR.md](EDITOR.md#deleting-a-file)), and **Link existing accounts
+by their e-mail address** in the SSO settings (see [SSO.md](SSO.md#linking-existing-accounts)).
 
 **Who can do what.** Keep these in mind when you invite people:
 

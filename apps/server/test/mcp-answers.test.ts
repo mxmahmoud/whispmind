@@ -133,7 +133,7 @@ describe("arguments", () => {
     await tool("create_page", { spaceId: personal, title: "Boiler elsewhere" });
     const { id: databaseId } = await tasks(tool);
     const row = (await tool("add_database_row", { databaseId, values: { Kind: "Boiler" } })).id;
-    const ids = async (args: object) => (await tool("search", { query: "boiler", ...args })).map((found: { id: string }) => found.id).sort();
+    const ids = async (args: object) => (await tool("search", { query: "boiler", ...args })).results.map((found: { id: string }) => found.id).sort();
     for (const space of [{ spaceId: hotel }, { space_id: hotel }, { spaceId: hotel, space_id: hotel }]) expect(await ids(space)).toEqual([here, row].sort());
     for (const database of [{ databaseId }, { database_id: databaseId }]) expect(await ids(database)).toEqual([row]);
     for (const since of [{ editedSince: "2099-01-01" }, { edited_since: "2099-01-01" }]) expect(await ids(since)).toEqual([]);
@@ -227,7 +227,7 @@ describe("refusals", () => {
     expect(await refused(tool("search", { databaseId: randomUUID() }))).toContain("Not found");
     expect(await refused(tool("list_todos", { pageId: randomUUID() }))).toContain("Not found");
     // In reach, and nothing there: that is the answer.
-    expect(await tool("search", { query: "diary", spaceId: hotel })).toEqual([]);
+    expect(await tool("search", { query: "diary", spaceId: hotel })).toEqual({ results: [] });
     expect(await tool("list_todos", { spaceId: hotel, pageId: await boris.createPage(hotel, "Work") })).toEqual({ total: 0, todos: [] });
   });
 
@@ -352,7 +352,7 @@ describe("answers", () => {
     const { id: databaseId } = await tasks(tool);
     const { id } = await tool("add_database_row", { databaseId, values: { Kind: "Boiler" }, markdown: "Bleed the radiator." });
     ok(await mia.patch(`/api/pages/${id}`, { title: "Heating" }));
-    const [found] = await tool("search", { query: "radiator" });
+    const [found] = (await tool("search", { query: "radiator" })).results;
     expect(found).toMatchObject({ id, spaceId: hotel, databaseId, url: urlOf(id), snippet: "Bleed the **radiator**.", updatedBy: { name: "Mia Berger" } });
     expect(found).not.toHaveProperty("workspaceId");
   });
@@ -417,7 +417,7 @@ describe("people", () => {
     await tool("update_database_row", { databaseId, rowId: id, values: { Who: ["Boris", await mia.id()] } });
     expect(await rows({ column: "Kind", operator: "is", value: "Roof" })).toEqual([[id, expect.objectContaining({ Who: ["Boris", "Mia Berger"] })]]);
     const page = await mia.createPage(hotel, "Cleaning");
-    expect((await tool("search", { authorId: "Mia Berger" })).map((found: { id: string }) => found.id)).toEqual([page]);
+    expect((await tool("search", { authorId: "Mia Berger" })).results.map((found: { id: string }) => found.id)).toEqual([page]);
     expect(await refused(tool("search", { authorId: "Mia Bergr" }))).toContain("list_spaces with includeMembers");
     expect(await refused(tool("query_database", { databaseId, filters: [{ column: "Who", operator: "contains", value: "Nobody" }] }))).toContain("Nobody");
   });

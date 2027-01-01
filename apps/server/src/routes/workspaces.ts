@@ -279,7 +279,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  app.get<{ Params: { id: string } }>("/:id/pages", async (req) => {
+  app.get<{ Params: { id: string }; Querystring: { dates?: string } }>("/:id/pages", async (req) => {
     const user = requireUser(req);
     requireWorkspaceRole(db, user.id, req.params.id, ANY_ROLE);
     // The home page is reached from "Home", not from the tree.
@@ -288,7 +288,7 @@ export const workspaceRoutes: FastifyPluginAsync = async (app) => {
     return {
       pages: listWorkspacePages(db, req.params.id)
         .filter((p) => p.id !== home)
-        .map((p) => ({ ...toSummary(p), fullWidth: p.fullWidth, compact: p.compact, locked: p.locked, font: p.font ?? null, description: p.description })),
+        .map((p) => ({ ...toSummary(p), fullWidth: p.fullWidth, compact: p.compact, locked: p.locked, font: p.font ?? null, description: p.description, ...(req.query.dates === "true" ? { updatedAt: p.updatedAt.toISOString() } : {}) })),
     };
   });
 

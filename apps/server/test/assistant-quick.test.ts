@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { AI_QUICK, tIn, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
+import { AI_QUICK, dayIn, tIn, type AiProposalPreview, type DatabaseProperty } from "@whispmind/shared";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { isOutside, noteOutside } from "../src/ai-outside.js";
 import { tellAnswer } from "../src/ai-run-log.js";
@@ -621,6 +621,20 @@ describe("AI assistant: quick answers", () => {
     const redone = await quick({ messages: [{ role: "user", content: "redo that" }], lastAnswer: added.events[1]!.answer });
     expect(redone.events).toMatchObject([{ type: "redone" }]);
     expect(await titles(list.id)).toEqual(["Milk"]);
+  });
+
+  it("gives a row it adds at once the day where the person is", async () => {
+    await enable();
+    await atOnce();
+    const list = await shopping();
+    const { property } = ok(await boris.post(`/api/databases/${list.id}/properties`, { name: "Since", type: "date", config: { default: { kind: "today", plusDays: 0 } } })).json();
+    reply = saying("Milk goes on the list.", adding(list, "Milk"));
+    // In one of the two it is another day than here, at any time.
+    const tz = new Date().getUTCHours() < 12 ? "Etc/GMT+12" : "Etc/GMT-14";
+    expect((await quick({ tz, messages: [{ role: "user", content: "Add milk to the shopping list" }] })).events[1]!.changes[0].proposal.status).toBe("applied");
+    const [row] = ok(await boris.get(`/api/databases/${list.id}`)).json().database.rows;
+    expect(row.values[property.id].start).toBe(dayIn(new Date(), tz));
+    expect(row.values[property.id].start).not.toBe(new Date().toISOString().slice(0, 10));
   });
 
   it("tells the model what waits as it is there already right after that answer, and not once another one came", async () => {

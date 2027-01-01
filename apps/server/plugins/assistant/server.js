@@ -13,6 +13,7 @@ import { createMeter, KEPT_DAYS, priceOf, today } from "./usage.js";
 import { createSearch } from "./web.js";
 import {
   heardIn,
+  flowingSound,
   isOpenRouter,
   isSound,
   languageOf,
@@ -1937,6 +1938,7 @@ export function activate(whispmind) {
     const more = {
       page,
       spoken,
+      spokenIn: short(b.spokenIn),
       tz: short(b.tz),
       openPageId: short(b.openPageId),
       lastAnswer: short(b.lastAnswer),
@@ -2276,27 +2278,28 @@ export function activate(whispmind) {
   const failing = (error, failure) => Object.assign(error, { failure });
   const badVoice = () => failing(typed(502, "provider_error", text("voiceBad"), "refused"), { why: "odd" });
   /**
-   * Asks a model of a speech service, for `use(answer)`; throws a readable error with `failure` when it can't be reached or refuses. Null when
+   * Asks a model of a speech service, for `use(answer, stopped)`, `stopped` being the signal of the plugin; throws a readable error with `failure` when it can't be reached or refuses. Null when
    * it answers with one of the `optional` states, as it doesn't have what is asked for. `signal` ends the request.
    */
   async function askSpeech(user, service, model, { url, optional, signal, ...sent }, use) {
     const { detailed } = wording(user);
     const call = new AbortController();
     calls.add(call);
+    let res;
     try {
-      let res;
       try {
         // As the model's, only the address the administrator typed may be on the local network. It is never left for
         // another one: a redirection counts as a refusal.
         const ends = signal ? AbortSignal.any([call.signal, signal]) : call.signal;
-        res = await whispmind.net.request(url, { method: "POST", timeoutMs: VOICE_MS, idleMs: VOICE_MS, ...sent, allowPrivate: true, signal: ends });
+        // Somebody waits for each of these: the connection is kept for the next one.
+        res = await whispmind.net.request(url, { method: "POST", timeoutMs: VOICE_MS, idleMs: VOICE_MS, ...sent, allowPrivate: true, reuse: true, signal: ends });
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         if (why === "timeout") throw failing(typed(502, "provider_slow", text("voiceSlow"), "timeout"), { why: "slow" });
         const failure = NOT_THERE.test(e?.code ?? "") ? { why: "away", stops: true } : { why: "down" };
         throw failing(typed(502, "unreachable", detailed(text("voiceAway"), why), "down"), failure);
       }
-      if (res.ok && !res.interrupted) return await use(res);
+      if (res.ok && !res.interrupted) return await use(res, call.signal);
       if (optional?.includes(res.status)) return null;
       const raw = res.stream ? await readAll(res.stream, 64 * 1024, sent.timeoutMs) : res.body.toString("utf8");
       const detail = errorDetail(raw, res.status, [service.key]);
@@ -2308,9 +2311,14 @@ export function activate(whispmind) {
       // The plugin stops: no other model is asked.
       throw call.signal.aborted ? call.signal.reason : e;
     } finally {
-      calls.delete(call);
+      // A sound that is passed on while it still comes is under way until its end.
+      const done = () => calls.delete(call);
+      if (res?.stream && !res.stream.closed) res.stream.once("close", done);
+      else done();
     }
   }
+  /** A failure that is news, for the log: names and codes, and no word of the service's. */
+  const toldOf = (model, { why, status }) => whispmind.log.warn(`speech service: ${model}: ${why}${status ? ` (HTTP ${status})` : ""}`);
   /**
    * Asks the models of a use in turn, with `ask(one, { signal, … })` for each, and gives { value, model } of the one that answered. None
    * did: the error says why, with `device: true` when the service can't do it now, whatever is said or read next: the browser then goes
@@ -2318,9 +2326,8 @@ export function activate(whispmind) {
    */
   async function askRow(user, service, row, { first, signal, ask }) {
     const several = row.length > 1;
-    const told = (model, { why, status }) => whispmind.log.warn(`speech service: ${model}: ${why}${status ? ` (HTTP ${status})` : ""}`);
     try {
-      return await whileHere(signal, (signal) => askInTurn({ rests, service, row, first, signal, told, ask: (one, { last }) => ask(one, { several, last, signal }) }));
+      return await whileHere(signal, (signal) => askInTurn({ rests, service, row, first, signal, told: toldOf, ask: (one, { last }) => ask(one, { several, last, signal }) }));
     } catch (e) {
       if (!(e instanceof NoneAnswered)) throw e;
       const { detailed } = wording(user);
@@ -2363,16 +2370,18 @@ export function activate(whispmind) {
   }
 
   /**
-   * A text read aloud by one model, as something to stream: asked again for another format, or without a voice, where it doesn't take what it
-   * was asked for. `whole`: the sound is waited for to its end, as another model can still read what this one breaks off.
+   * A text read aloud by one model, as { sound, samples }, the sound being something to stream: asked again for another format, or without a
+   * voice, where it doesn't take what it was asked for. `whole`: the sound is waited for to its end, as another model can still read what this
+   * one breaks off. `flows`: the browser plays it while it comes, and asks for what is missing where it breaks off. Then only its beginning is
+   * waited for, and bare samples stay so: `samples` says what they are. A model that broke off is noted, so that the next one is asked.
    */
-  async function readWith(user, { model, voice, shared }, said, { whole, ...sent }) {
+  async function readWith(user, { model, voice, shared }, said, { whole, flows, ...sent }) {
     const known = `speak ${model}`;
     const taken = ways.get(known);
     let way = taken ?? { voice, format: "mp3" };
     for (;;) {
       try {
-        const sound = await askSpeech(user, reading, model, { ...speakRequest(reading, said, { model, ...way }), ...sent }, async (res) => {
+        const sound = await askSpeech(user, reading, model, { ...speakRequest(reading, said, { model, ...way }), ...sent }, async (res, stopped) => {
           if (!isSound(res.headers)) {
             res.stream.destroy();
             throw badVoice();
@@ -2382,16 +2391,25 @@ export function activate(whispmind) {
             res.stream.destroy();
             throw badVoice();
           }
-          if (!samples && !whole) return closing(soundOf(res.stream), res.stream);
+          if (!samples && !whole && !flows) return { sound: closing(soundOf(res.stream), res.stream) };
+          const slow = (e) => e?.message === "timeout";
+          const most = soundMs(said.length, sent.timeoutMs);
           let data;
           try {
-            data = await wholeSound(res.stream, soundMs(said.length, sent.timeoutMs));
+            data = flows
+              ? await flowingSound(res.stream, whole ? most : null, (e) => {
+                  // That the plugin stops says nothing of the service.
+                  if (stopped.aborted) return;
+                  const failure = { why: slow(e) ? "slow" : "down" };
+                  if (rests.failed(reading, model, failure)) toldOf(model, failure);
+                })
+              : await wholeSound(res.stream, most);
           } catch (e) {
-            const slow = e?.message === "timeout";
-            throw failing(typed(502, slow ? "provider_slow" : "unreachable", text(slow ? "voiceSlow" : "voiceAway"), slow ? "timeout" : "down"), { why: slow ? "slow" : "down" });
+            throw failing(typed(502, slow(e) ? "provider_slow" : "unreachable", text(slow(e) ? "voiceSlow" : "voiceAway"), slow(e) ? "timeout" : "down"), { why: slow(e) ? "slow" : "down" });
           }
-          if (!data.length) throw badVoice();
-          return [samples ? wavOf(data, samples) : data];
+          if (flows && data) return { sound: closing(data, res.stream), samples };
+          if (!data?.length) throw badVoice();
+          return { sound: [samples ? wavOf(data, samples) : data] };
         });
         // One that broke on the format is asked for it once more.
         ways.set(known, way.broke && !taken?.broke ? { ...way, format: "mp3" } : { voice: way.voice, format: way.format });
@@ -2429,7 +2447,8 @@ export function activate(whispmind) {
 
   // A piece of an answer read aloud, as it is spoken. What it is called never comes from the service: a page it sent
   // instead would be one of this address. `model`: the one that read the piece before, as the header of its sound said, for
-  // the answer to go on in that voice.
+  // the answer to go on in that voice. `stream`: the browser plays the sound while it comes; bare samples are then sent as they are, and
+  // `x-voice-samples` says how many a second, and how many channels.
   whispmind.route("POST", "/voice/speech", async ({ user, body, signal }) => {
     checkVoice(user, canRead);
     const said = body && typeof body.text === "string" ? body.text.trim() : "";
@@ -2441,10 +2460,14 @@ export function activate(whispmind) {
         signal,
         ask: (one, { signal, ...place }) => {
           const timeoutMs = speakMs(said.length, place);
-          return readWith(user, one, said, { signal, timeoutMs, idleMs: timeoutMs, whole: place.several });
+          return readWith(user, one, said, { signal, timeoutMs, idleMs: timeoutMs, whole: place.several, flows: body.stream === true });
         },
       });
-      return whispmind.stream(value, "application/octet-stream", { "x-voice-model": encodeURIComponent(model.toWellFormed()) });
+      const { sound, samples } = value;
+      return whispmind.stream(sound, "application/octet-stream", {
+        "x-voice-model": encodeURIComponent(model.toWellFormed()),
+        ...(samples ? { "x-voice-samples": `${samples.rate} ${samples.channels}` } : {}),
+      });
     } catch (e) {
       if (!e?.counts) giveBack();
       throw e;
@@ -2725,6 +2748,7 @@ export function activate(whispmind) {
           timeoutMs: firstMs,
           idleMs,
           stream: true,
+          reuse: true,
           signal,
         });
       } catch (e) {

@@ -8,11 +8,15 @@ import { assertUnlocked } from "../locks.js";
 import { HttpError, parseBody, requireUser } from "../http.js";
 import { recordAgentVersion, recordSnapshot } from "../history.js";
 import { contentRevision, conflict, invalid } from "../dashboard-blocks.js";
-import { parseSentMarkdown } from "../markdown-in.js";
+import type { PageHeading } from "@whispmind/shared";
+import { dateWords, parseSentMarkdown } from "../markdown-in.js";
 import { rewriteBlocks, type Rewrite } from "../markdown-keep.js";
 
+/** The longest heading that a section is asked for by. */
+export const HEADING_MAX = 500;
+
 const sectionInput = z.object({
-  heading: z.string().trim().min(1).max(500),
+  heading: z.string().trim().min(1).max(HEADING_MAX),
   markdown: z.string().max(2_000_000),
   expectedRevision: z.string().min(1).max(64).optional(),
   // As for a whole page (routes/pages.ts).
@@ -20,19 +24,66 @@ const sectionInput = z.object({
   confirmLoss: z.boolean().optional(),
 }).strict();
 
-const plainText = (node: ProseMirrorNode): string => node.type === "text" ? node.text ?? "" : (node.content ?? []).map(plainText).join("");
+const plainText = (node: ProseMirrorNode, dates = true): string =>
+  node.type === "text" ? node.text ?? "" : node.type === "dateMention" ? (dates ? dateWords(String(node.attrs?.date ?? "")) : "") : (node.content ?? []).map((child) => plainText(child, dates)).join("");
+/** A heading as it is asked for, with its dates as words, also when they are sent as they stand in the Markdown. */
+const asWords = (heading: string) => heading.replace(/\[[^[\]]*\]\(date:([\dT:-]+)\)/g, (_, date: string) => dateWords(date));
+
+/** How many headings a refusal names. */
+const HEADINGS_TOLD = 50;
 
 /** The root blocks under a unique top-level heading, up to the next heading of the same or a higher level. */
 export function sectionRange(doc: ProseMirrorNode, heading: string): { from: number; to: number } {
   const blocks = doc.content ?? [];
-  const matches = blocks.flatMap((node, index) => node.type === "heading" && plainText(node).trim() === heading ? [index] : []);
-  if (!matches.length) throw new HttpError(404, "section_not_found", "No top-level heading has this exact text.");
+  const named = asWords(heading);
+  const found = (dates: boolean) => blocks.flatMap((node, index) => (node.type === "heading" && plainText(node, dates).trim() === named ? [index] : []));
+  let matches = found(true);
+  // Before 6.7.0 a date in a heading was passed over, and such a call goes on working.
+  if (!matches.length) matches = found(false);
+  if (!matches.length) {
+    const headings = blocks.filter((node) => node.type === "heading");
+    throw new HttpError(404, "section_not_found", "No top-level heading has this exact text.", { headings: headings.slice(0, HEADINGS_TOLD).map((node) => plainText(node).trim().slice(0, HEADING_MAX)), total: headings.length });
+  }
   if (matches.length > 1) throw invalid("Several top-level headings have this text; make it unique first.");
   const start = matches[0]!;
   const level = Number(blocks[start]!.attrs?.level ?? 1);
   let end = start + 1;
   while (end < blocks.length && !(blocks[end]!.type === "heading" && Number(blocks[end]!.attrs?.level ?? 1) <= level)) end++;
   return { from: start + 1, to: end };
+}
+
+/** What stands under such a heading, as a content of its own, and the place of its first block. */
+export function sectionOf(doc: ProseMirrorNode, heading: string): { section: ProseMirrorNode; from: number } {
+  const { from, to } = sectionRange(doc, heading);
+  return { section: { type: "doc", content: (doc.content ?? []).slice(from, to) }, from };
+}
+
+/** The revision of such a section alone, for who read no more than that; null when there isn't one such heading. */
+function sectionRevision(doc: ProseMirrorNode, heading: string): string | null {
+  try {
+    return contentRevision(sectionOf(doc, heading).section);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The top-level headings of a page with their places in its Markdown. `write` makes that of each of its blocks, of all at once: how much
+ * of the synced blocks is written out has an end for a page as a whole.
+ */
+export function headingsOf(doc: ProseMirrorNode, markdown: string, write: (blocks: readonly ProseMirrorNode[]) => string[]): PageHeading[] {
+  const found: PageHeading[] = [];
+  const blocks = doc.content ?? [];
+  const texts = write(blocks);
+  let at = 0;
+  for (const [i, block] of blocks.entries()) {
+    const written = texts[i];
+    // Each is looked for behind the one before it: what looks like a heading in some code isn't one.
+    const offset = written ? markdown.indexOf(written, at) : -1;
+    if (block.type === "heading") found.push({ level: Number(block.attrs?.level ?? 1), text: plainText(block).trim(), offset: Math.max(offset, at) });
+    if (offset >= 0) at = offset + written.length;
+  }
+  return found;
 }
 
 /** Rewrites one section of a page in place: the heading and every other block keep their identity. */
@@ -48,7 +99,8 @@ export const pageSectionRoutes: FastifyPluginAsync = async (app) => {
     let replaced = 0;
     let done: Rewrite = { splices: [], length: 0, hidden: [] };
     const decide = (doc: ProseMirrorNode) => {
-      if (input.expectedRevision && input.expectedRevision !== contentRevision(doc)) throw conflict("Page content changed; read it again.");
+      const { expectedRevision } = input;
+      if (expectedRevision && expectedRevision !== contentRevision(doc) && expectedRevision !== sectionRevision(doc, input.heading)) throw conflict("Page content changed; read it again.");
       const range = sectionRange(doc, input.heading);
       replaced = range.to - range.from;
       const nodes = text.content ?? [];

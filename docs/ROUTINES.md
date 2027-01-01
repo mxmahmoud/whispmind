@@ -761,4 +761,5 @@ what happens to it afterwards:
 - Send what the AI wrote to other people. They are told where the result is.
 - Operate other programs, beyond a webhook.
 
-A page that should be made again and again from a template doesn't need a routine: use **Repeat** on the template.
+A page that should be made again and again from a template doesn't need a routine: use **Repeat** on the template. An AI
+agent can set that up as well (see [MCP.md](MCP.md#daily-notes-templates-and-fonts)).

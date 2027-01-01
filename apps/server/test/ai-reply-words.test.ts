@@ -25,6 +25,23 @@ describe("what a reply says of its own work", () => {
     }
   });
 
+  it("is that it put something on another day, and what it wrote where, with the thing between", () => {
+    for (const reply of [
+      "I've changed the appointment to Friday.", "I've rescheduled it.", "I changed the date.", "I've updated the task.",
+      "Ich habe den Termin auf Freitag geändert.", "Ich habe den Maler auf Freitag verlegt.", "Dann habe ich die Erinnerung auf acht Uhr gestellt.",
+      "J'ai reporté le rendez-vous.", "J'ai changé la date.", "He cambiado la cita al viernes.", "La he aplazado.", "Ho cambiato la data.", "L'ho rimandato.", "Randevuyu cumaya erteledim.", "Tarihi değiştirdim.",
+      "كتبت السياج في ملاحظاتك.", "لقد كتبتُ دهان السياج في قائمتك.", "وضعت السياج في قائمة المهام.", "أدخلت الموعد في التقويم.", "غيّرت الموعد إلى يوم الجمعة.", "قمت بإضافة السياج إلى ملاحظاتك.",
+    ])
+      expect(saysItDid(reply, true), reply).toBe(true);
+    for (const reply of ["The appointment has been changed to Friday.", "Der Termin wurde auf Freitag geändert.", "Die zehn Seiten sind angelegt.", "Le rendez-vous a été reporté.", "La cita se ha cambiado.", "تم تغيير الموعد.", "السياج الآن في ملاحظاتك."]) expect([saysItDid(reply), saysItDid(reply, true)], reply).toEqual([true, false]);
+    for (const reply of ["I'll change the appointment to Friday.", "Ich ändere den Termin auf Freitag.", "Je reporte le rendez-vous.", "Cambio la cita al viernes.", "Rimando l'appuntamento.", "Tarihi değiştiriyorum.", "سأكتب السياج في قائمتك.", "سأغيّر الموعد إلى يوم الجمعة."]) expect(saysItWrites(reply), reply).toBe(true);
+    for (const reply of [
+      "I've changed my mind.", "Nothing has been changed.", "Ich habe meine Meinung geändert.", "Der Termin ist am Freitag.", "J'ai changé d'avis.", "He cambiado de opinión.", "Ho cambiato idea.",
+      "كتبت لك نصا قصيرا.", "ماذا كتبت في ملاحظاتك؟", "المهام التي كتبتها في ملاحظاتك هي ثلاث.", "لم أكتب السياج في ملاحظاتك.", "يوجد في ملاحظاتك دهان السياج.",
+    ])
+      expect(saysItDid(reply), reply).toBe(false);
+  });
+
   it("is less sure where nobody is named who did it: it may be a text that was asked for", () => {
     for (const reply of ["The meeting has been moved.", "Der Termin wurde verschoben.", "La clé est notée."]) expect([saysItDid(reply), saysItDid(reply, false, false)], reply).toEqual([true, false]);
     for (const reply of ["Your note has been saved.", "Die Notiz ist gespeichert.", "La note est bien enregistrée.", "The lamp is now in your notes.", "Die Lampe steht jetzt auf der Liste."]) expect(saysItDid(reply, false, false), reply).toBe(true);

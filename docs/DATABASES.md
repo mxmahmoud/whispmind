@@ -2,7 +2,7 @@
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
 moving, describing, wrapping and copying columns in a table, routines, searching a view, public forms that add rows,
-sub-items and dependencies, and hiding the properties of a row's page.
+sub-items and dependencies, hiding the properties of a row's page, default values, and CSV files.
 
 ## Opening a row in a side panel
 
@@ -378,8 +378,9 @@ Importing a CSV file or a Notion workspace, and the desktop sync, write their ro
 CSV file is imported, a dialog asks whether you wrote it yourself, for the
 [AI assistant](AI_ASSISTANT.md#texts-of-your-own-that-count-as-from-outside).
 
-"Today" is the day of whoever adds the row: the browser's in the app, the visitor's for a form, the routine's time zone
-for a routine, and the rule's time zone for a recurring template. When no day is given, or one more than a day away from
+"Today" is the day of whoever adds the row: the browser's in the app, also for rows that the assistant adds at once or when
+you apply a suggestion, the visitor's for a form, the routine's time zone for a routine, the rule's time zone for a recurring
+template, and the day an agent names as `today` with the tools that add rows. When no day is given, or one more than a day away from
 the date in UTC, the server's day counts.
 
 A column that must stay unique can't have a default value, and a column with one can't be made unique. Removing the
@@ -399,3 +400,20 @@ A column's default value follows changes to the column:
 - **Importing an export**: column settings are read as the app saves them. Unknown settings are left out, settings
   that can't be read block the import ("The settings of the property … are not valid."), and a default the column
   can't take, or one on a column in a unique constraint, is dropped.
+
+## CSV files
+
+**Export or import** in the bar above a database, on a phone in the list that **More** opens, writes the view you see as
+a CSV file (**CSV for Excel** has semicolons between the columns) and the whole database as JSON, and adds the rows of a
+CSV file.
+
+- **Out:** choices, people and linked rows stand there by name, and formulas and rollups are worked out. A text that a
+  spreadsheet would take for a formula, as it begins with `=`, `+`, `-` or `@`, has a `'` before it: anybody may have
+  written it, in a [public form](#public-forms) say, and it would run when the file is opened. An import takes that sign
+  away again. Numbers and phone numbers stay as they are. So it is in the CSV files of an exported page or space, too.
+- **In:** the first line names the columns. Columns and choices that aren't there are made. An amount may be written as
+  `1.234,56`, and a day as `2026-12-31`, `31/12/2026`, `31.12.2026` or `31.12.26`. What a column can't take is left out:
+  a day that doesn't exist, say, or a person that isn't among those you know. At most 5,000 rows at once.
+
+[AI agents](MCP.md#csv-files) can do both, try an import first, and pass over the lines that a bank writes above the
+headers.

@@ -133,14 +133,19 @@ describe("MCP server", () => {
       for (const bearer of [null, "nt_nope"]) for (const body of ["{", JSON.stringify("a".repeat(MCP_MAX_BYTES))]) expect((await post(bearer, body)).statusCode).toBe(401);
     });
 
-    it("takes one tool call in a list, among a few messages", async () => {
+    it("takes one message in a list that calls a tool or reads pages, among a few others", async () => {
       const bearer = await token([personal], true);
       const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
       const read = toolCall("read_page", { pageId: "none" });
       const some = await overHttp(bearer, [list, read]);
       expect(some.status).toBe(200);
       expect(some.json).toHaveLength(2);
-      for (const messages of [[read, { ...read, id: 8 }], Array.from({ length: MCP_MAX_MESSAGES + 1 }, (_, id) => ({ ...list, id }))]) {
+      // Pages to pick are read beside the tools: ten long ones at once would fill the memory of a small server.
+      const page = { jsonrpc: "2.0", id: 9, method: "resources/read", params: { uri: "whispmind://page/none" } };
+      const pages = { jsonrpc: "2.0", id: 10, method: "resources/list" };
+      const typed = { jsonrpc: "2.0", id: 11, method: "completion/complete", params: { ref: { type: "ref/resource", uri: "whispmind://page/{id}" }, argument: { name: "id", value: "a" } } };
+      for (const one of [page, pages, typed]) expect((await overHttp(bearer, [list, one])).status).toBe(200);
+      for (const messages of [[read, { ...read, id: 8 }], [page, { ...page, id: 8 }], [read, page], [pages, typed], Array.from({ length: MCP_MAX_MESSAGES + 1 }, (_, id) => ({ ...list, id }))]) {
         const res = await overHttp(bearer, messages);
         expect(res.status).toBe(400);
         expect(res.json).toMatchObject({ id: null, error: { code: -32600, data: { error: "too_many_messages", maxMessages: MCP_MAX_MESSAGES, maxToolCalls: 1 } } });
@@ -223,8 +228,10 @@ describe("MCP server", () => {
       "convert_database_property",
       "restore_database_property_snapshot",
       "merge_select_options",
+      "set_database_structure",
       "set_database_unique_constraints",
       "create_database_automation",
+      "set_template_schedule",
       "import_database",
       "update_database_automation",
       "delete_database_automation",
@@ -264,6 +271,7 @@ describe("MCP server", () => {
       "check_todo",
       "add_comment",
       "resolve_comment",
+      "describe_format",
     ];
     expect(names.sort()).toEqual([...readTools].sort());
     const full = await connect(await token([personal], false));
@@ -519,7 +527,7 @@ describe("MCP server", () => {
       const client = await connect(await token([personal], readOnly));
       try {
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(readOnly ? 27 : imageImports ? 88 : 87);
+        expect(tools).toHaveLength(readOnly ? 27 : imageImports ? 91 : 90);
         for (const tool of tools) checkPatterns(tool.inputSchema, tool.name);
         for (const name of ["read_page", "query_database"]) {
           const schema = tools.find(t => t.name === name)!.inputSchema;
@@ -547,19 +555,9 @@ describe("MCP server", () => {
           }
         }
         if (!readOnly) {
-          for (const name of ["create_database_property", "update_database_property"]) {
-            const tool = tools.find((t) => t.name === name)!;
-            const config = tool.inputSchema.properties?.config as { properties?: Record<string, unknown> };
-            expect(config.properties?.prefix).toMatchObject({ type: "string", description: expect.stringContaining("20") });
-            expect(config.properties?.prefix).not.toHaveProperty("pattern");
-          }
-          for (const name of ["create_database_view", "update_database_view", "create_linked_database_view", "add_linked_database_view", "update_linked_database_view"]) {
-            const config = tools.find((t) => t.name === name)!.inputSchema.properties?.config as { properties?: Record<string, unknown> };
-            expect(config.properties?.rowLimit, name).toMatchObject({
-              anyOf: [{ type: "integer", minimum: 1, maximum: 500 }, { type: "null" }],
-              description: expect.stringContaining("Show more"),
-            });
-          }
+          // The settings themselves are said by describe_format (mcp-size.test.ts).
+          expect((await call(client, "describe_format", { kind: "property" })).text).toMatch(/prefix\?: string {2}\/\/ Unique ID prefix: 0–20/);
+          expect((await call(client, "describe_format", { kind: "view" })).text).toMatch(/rowLimit\?: integer \(1 to 500\) \| null {2}\/\/ .*Show more/);
         }
       } finally {
         await client.close();
@@ -617,7 +615,7 @@ describe("MCP server", () => {
     const created = (await call(client, "create_page", { spaceId: personal, title: "Courses", markdown: "- [ ] Pain\n- [ ] Lait" })).json();
     await call(client, "append_to_page", { pageId: created.id, markdown: "Penser au **fromage**." });
     const read = await call(client, "read_page", { pageId: created.id });
-    expect(read.text).toContain('"title": "Courses"');
+    expect(read.text).toContain('"title":"Courses"');
     expect(read.text).toContain("- [ ] Pain");
     expect(read.text).toContain("Penser au **fromage**.");
     expect((await call(client, "list_pages", { spaceId: personal })).json().map((p: { title: string }) => p.title)).toContain("Courses");
@@ -655,7 +653,7 @@ describe("MCP server", () => {
     expect(open.rows[0]).toMatchObject({ id: row.id, title: "Filtre", values: { Nom: "Filtre", Statut: "À faire", Échéance: { start: "2026-11-15" } } });
 
     const page = await call(client, "read_page", { pageId: row.id });
-    expect(page.text).toContain('"Statut": "À faire"');
+    expect(page.text).toContain('"Statut":"À faire"');
     expect(page.text).toContain("Réf. F-12");
     expect((await call(client, "get_database", { databaseId: db.id })).json()).toMatchObject({ rowCount: 2 });
   });
@@ -3177,10 +3175,10 @@ describe("MCP server", () => {
     expect((await invoke("update_database_automation", { ...target, enabled: false })).automation).toMatchObject({ enabled: false, conditions, timeZone: "Europe/Paris" });
     expect((await invoke("update_database_automation", { ...target, conditions: [], timeZone: null })).automation).toMatchObject({ name: "Renamed", conditions: [], timeZone: null });
 
-    // A time zone that doesn't exist, and a condition on a row where there is none, are refused as in the app, in the
-    // person's language (only the texts of error.* are given to agents in English).
+    // A time zone that doesn't exist, and a condition on a row where there is none, are refused as in the app, but
+    // in English, as all that agents are told.
     const zone = await call(client, "update_database_automation", { ...target, timeZone: "Nowhere/City" });
-    expect([zone.error, zone.text]).toEqual([true, expect.stringContaining(tIn("fr", "recurrence.badTimeZone"))]);
+    expect([zone.error, zone.text]).toEqual([true, expect.stringContaining(tIn("en", "recurrence.badTimeZone"))]);
     const daily = { type: "schedule", frequency: "daily", timeZone: "Europe/Paris", startDate: "2030-01-01" };
     const scheduled = (more: object) => call(client, "create_database_automation", { databaseId: tasks.id, trigger: daily, steps: [{ type: "add_row", databaseId: tasks.id, values: {} }], ...more });
     const noRow = await scheduled({ conditions });

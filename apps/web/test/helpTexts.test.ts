@@ -57,6 +57,7 @@ const BEHIND = [
   "account.importBackup",
   "account.importCsv",
   "account.nameNewPagesMore",
+  "admin.appDocumentsMore",
   "admin.backupMore",
   "admin.deleteUnusedFilesMore",
   "admin.imageImportsMore",
@@ -73,6 +74,7 @@ const BEHIND = [
   "ai.admin.webMore",
   "ai.atOnce.helpMore",
   "ai.usage.helpMore",
+  "ai.voice.overHelp", // that what is said goes to the service, and to which one, is in sight in the same window
   "automation.aiCostMore",
   "automation.aiInstructionsMore",
   "automation.aiRowsMore",
@@ -99,12 +101,12 @@ const BEHIND = [
 
 /** What has to stay in sight, and why. */
 const IN_SIGHT = {
-  "goes to another service, or counts there": ["admin.weatherHelp", "admin.updateCheckHelp", "ai.about.sent", "ai.admin.callsHelp", "ai.admin.runsPerDayHelp", "ai.admin.usageHelp", "ai.admin.webHelp", "ai.voice.consent", "ai.voice.consentPhone", "automation.aiCost", "coverAdmin.help", "coverAdmin.openverseHelp", "sync.intro"],
+  "goes to another service, or counts there": ["admin.appDocumentsHelp", "admin.weatherHelp", "admin.updateCheckHelp", "ai.about.sent", "ai.admin.callsHelp", "ai.admin.runsPerDayHelp", "ai.admin.usageHelp", "ai.admin.webHelp", "ai.voice.consent", "ai.voice.consentPhone", "automation.aiCost", "coverAdmin.help", "coverAdmin.openverseHelp", "sync.intro"],
   "lets people make the server do something, or takes trust": ["admin.imageImportsHelp", "admin.webhookPrivateHelp", "ai.admin.automationsHelp", "ai.atOnce.help", "ai.trust.plain", "ownWords.tickHelp", "plugins.help", "sso.linkByEmailHelp"],
-  "who can see or do it": ["ai.about.private", "ai.admin.guestsHelp", "ai.usage.help", "button.notifyHint", "button.publicLinkHint", "button.publicRunsAs", "dbForm.adminEnableHelp", "devices.intro", "group.adminHelp", "guest.adminHelp", "guest.inviteHelp", "share.publicHelp", "site.adminEnableHelp", "site.enableHelp", "tokens.intro"],
+  "who can see or do it": ["ai.about.private", "ai.admin.guestsHelp", "ai.usage.help", "button.notifyHint", "button.publicLinkHint", "button.publicRunsAs", "dbForm.adminEnableHelp", "devices.intro", "group.adminHelp", "guest.adminHelp", "guest.inviteHelp", "share.publicHelp", "site.adminEnableHelp", "site.enableHelp", "tokens.intro", "tokens.toolsHelp"],
   "can't be undone": ["account.deleteAccountHelp", "account.emptySpaceHelp", "admin.deleteUnusedFilesHelp", "ai.activity.deleteConfirm", "ai.admin.enableHelp", "ai.admin.keepDaysHelp", "backup.help", "ownWords.means", "plugins.passwordDropped", "twoFactor.recoveryHelp"],
   "an error or a state": ["admin.backupFilesInBucket", "button.publicClosed", "button.webhookPolicyOff", "dbForm.stopped", "plugins.installOff", "reminders.notifyAppExpect", "reminders.notifyAppHeld", "routine.step.webhooksOff", "share.leftOutAuthor", "share.leftOutEditors", "sync.held"],
-  "has to be typed or done exactly": ["admin.imageImportHostsHelp", "admin.importMaxHelp", "mcp.claudeAi", "notion.step1", "notion.step2", "notion.step3", "site.domainHelp"],
+  "has to be typed or done exactly": ["admin.imageImportHostsHelp", "admin.importMaxHelp", "mcp.steps.chatgpt", "mcp.steps.claude", "mcp.steps.gemini", "mcp.steps.vscode", "notion.step1", "notion.step2", "notion.step3", "site.domainHelp"],
 } as const satisfies Record<string, MessageKey[]>;
 
 /** The part in sight of a text that was put in two. */

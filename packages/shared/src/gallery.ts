@@ -355,6 +355,8 @@ export interface GalleryTemplate {
   /** Server templates: the template page it was shared from, if it still exists and the reader can open it. */
   sourcePageId?: string | null;
   updatedAt?: number;
+  /** Template pages of a space: that space. */
+  workspaceId?: string;
 }
 
 export interface GalleryList {

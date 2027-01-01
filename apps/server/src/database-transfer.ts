@@ -7,30 +7,37 @@ import yauzl from "yauzl";
 import yazl from "yazl";
 import { z } from "zod";
 import {
+  allViewFilters,
+  assertRelationIdentityFilters,
   columnDefault,
+  currentLocale,
   hasRelationIdentityFilters,
+  isLocale,
   PROPERTY_TYPES,
   propertyConfigSchema,
+  RelationIdentityFilterError,
   t,
   uniqueConstraintsInputSchema,
   VIEW_TYPES,
   viewConfigSchema,
   type CellValue,
   type DatabaseProperty,
+  type PageRole,
   type PropertyConfig,
 } from "@whispmind/shared";
 import { attachments, databaseProperties, databaseUniqueConstraints, databaseViews, downloadTickets, pages, users } from "./db/schema.js";
 import type { Db } from "./db/index.js";
-import { currentTokenScope } from "./api-tokens.js";
+import { currentTokenScope, tokenScopeById, withTokenScope } from "./api-tokens.js";
 import { audit } from "./audit.js";
-import { canReadAs, type CanRead, isFile, isText, listOf, listProperties, listRowPages, listUniqueConstraints, listViews } from "./databases.js";
+import { canReadAs, type CanRead, findView, isFile, isText, listOf, listProperties, listRowPages, listUniqueConstraints, listViews, loadDatabase, validateIdentityConfig } from "./databases.js";
 import { fileStore, isFileId } from "./files.js";
 import { mayStillEnter } from "./guests.js";
 import { attachmentHeader, HttpError, notFound, parseBody, requireUser } from "./http.js";
-import { nextPosition, rowOf } from "./pages.js";
+import { withLocale } from "./i18n.js";
+import { nextPosition, rowOf, type PageMeta } from "./pages.js";
 import { noteOutside } from "./ai-outside.js";
 import { CAN_CREATE_ROOT_PAGES, requirePageRole, requireWorkspaceRole } from "./permissions.js";
-import { safeName } from "./export.js";
+import { databaseCsv, databaseJson, safeName } from "./export.js";
 import { withoutSources } from "./button-choices.js";
 import { sourceInReach, stepsInReach } from "./step-targets.js";
 import { keepsNotifySteps, withoutNotifySteps } from "./templates.js";
@@ -667,6 +674,39 @@ const importInput = z.object({
   title: z.string().trim().min(1).max(500).optional(),
 });
 
+/** The files a database can be had as: the lossless zip, or its rows as a table or a list, with computed columns worked out. */
+export const EXPORT_FILES = ["whispmind", "csv", "csv_semicolon", "json"] as const;
+type ExportFile = (typeof EXPORT_FILES)[number];
+const extension = (format: ExportFile) => (format === "whispmind" ? "zip" : format === "json" ? "json" : "csv");
+
+/** Sends the rows of a database as CSV or JSON, as `userId` can read them: all of them, or those of a view with its columns, in its order. */
+export function sendDatabaseRows(db: Db, reply: FastifyReply, userId: string, page: PageMeta, role: PageRole, format: Exclude<ExportFile, "whispmind">, viewId?: string | null) {
+  const canRead = canReadAs(db, userId);
+  // A linked view's view is exported as well, with the same identity authorization.
+  const selected = viewId ? findView(db, page.id, viewId) : undefined;
+  if (selected && hasRelationIdentityFilters(selected.config)) {
+    const owner = db.select({ pageId: databaseViews.ownerPageId }).from(databaseViews).where(eq(databaseViews.id, selected.id)).get()?.pageId;
+    if (owner) requirePageRole(db, userId, owner, "viewer");
+    validateIdentityConfig(db, listProperties(db, page.id), selected.config, canRead);
+  }
+  const views = listViews(db, page.id);
+  if (selected && !views.some((v) => v.id === selected.id)) views.push(selected);
+  const data = loadDatabase(db, page, role, canRead, undefined, views);
+  const effective = data.views.find((v) => v.id === viewId);
+  if (effective && hasRelationIdentityFilters(effective.config)) {
+    try {
+      assertRelationIdentityFilters(data, allViewFilters(effective.config));
+    } catch (error) {
+      if (error instanceof RelationIdentityFilterError) throw new HttpError(400, "unavailable_relation_reference", "Relation filter reference unavailable.");
+      throw error;
+    }
+  }
+  reply.header("content-disposition", attachmentHeader(`${safeName(page.title)}.${extension(format)}`));
+  return format === "json"
+    ? reply.header("content-type", "application/json; charset=utf-8").send(JSON.stringify(databaseJson(data, viewId ?? undefined), null, 2))
+    : reply.header("content-type", "text/csv; charset=utf-8").send(databaseCsv(data, viewId ?? undefined, format === "csv_semicolon" ? ";" : ","));
+}
+
 /** Sends the export zip of a database, as `userId` can read it. */
 export async function sendDatabaseExport(app: FastifyInstance, reply: FastifyReply, userId: string, databaseId: string) {
   const out = await exportDatabase(app, userId, databaseId);
@@ -684,10 +724,12 @@ export const databaseTransferRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     const { page } = requirePageRole(db, user.id, req.params.id, "viewer");
     if (page.kind !== "database") throw notFound();
-    const { expiresInSeconds = DEFAULT_TTL_SECONDS } = parseBody(
-      z.object({ expiresInSeconds: z.number().int().min(30).max(MAX_TTL_SECONDS).optional() }),
+    const { expiresInSeconds = DEFAULT_TTL_SECONDS, format, viewId } = parseBody(
+      z.object({ expiresInSeconds: z.number().int().min(30).max(MAX_TTL_SECONDS).optional(), format: z.enum(EXPORT_FILES).default("whispmind"), viewId: z.string().min(1).max(64).optional() }),
       req.body ?? {},
     );
+    if (viewId && format === "whispmind") throw new HttpError(400, "invalid_input", "The zip holds the whole database: a view comes as csv, csv_semicolon or json.");
+    if (viewId && !findView(db, page.id, viewId)) throw notFound();
     const now = new Date();
     db.delete(downloadTickets)
       .where(and(eq(downloadTickets.userId, user.id), lte(downloadTickets.expiresAt, now)))
@@ -701,12 +743,12 @@ export const databaseTransferRoutes: FastifyPluginAsync = async (app) => {
     const secret = randomBytes(24).toString("base64url");
     const expiresAt = new Date(now.getTime() + expiresInSeconds * 1000);
     db.insert(downloadTickets)
-      .values({ id: randomUUID(), secretHash: hashSecret(secret), userId: user.id, databaseId: page.id, expiresAt })
+      .values({ id: randomUUID(), secretHash: hashSecret(secret), userId: user.id, databaseId: page.id, expiresAt, tokenId: currentTokenScope()?.tokenId, format, viewId })
       .run();
     return {
       url: `${app.config.appUrl}/api/downloads/${secret}`,
       method: "GET",
-      filename: `${safeName(page.title || "database")} ${today()}.zip`,
+      filename: format === "whispmind" ? `${safeName(page.title || "database")} ${today()}.zip` : `${safeName(page.title)}.${extension(format)}`,
       expiresAt: expiresAt.toISOString(),
     };
   });
@@ -722,15 +764,25 @@ export const databaseTransferRoutes: FastifyPluginAsync = async (app) => {
     if (!ticket) throw notFound();
     const issuer = db.select().from(users).where(eq(users.id, ticket.userId)).get();
     if (!mayStillEnter(db, issuer)) throw notFound();
-    // The issuer's rights now, not when the address was made.
-    requirePageRole(db, ticket.userId, ticket.databaseId, "viewer");
-    audit(db, null, {
-      actor: { id: issuer.id, name: issuer.name, email: issuer.email },
-      action: "export.database",
-      target: { type: "page", id: ticket.databaseId, label: null },
-      details: { via: "download address" },
+    const format = EXPORT_FILES.find((one) => one === ticket.format) ?? "whispmind";
+    // Asked for with a token, it gives no more than that reaches: the names of linked rows come from other databases.
+    const scope = ticket.tokenId ? tokenScopeById(db, ticket.tokenId) : null;
+    if (ticket.tokenId && !scope) throw notFound();
+    return withTokenScope(scope, async () => {
+      // The issuer's rights now, not when the address was made.
+      const { page, role } = requirePageRole(db, ticket.userId, ticket.databaseId, "viewer");
+      // A view that is gone by now isn't the whole database.
+      if (ticket.viewId && !findView(db, page.id, ticket.viewId)) throw notFound();
+      audit(db, null, {
+        actor: { id: issuer.id, name: issuer.name, email: issuer.email },
+        action: "export.database",
+        target: { type: "page", id: ticket.databaseId, label: null },
+        details: { via: "download address", ...(format === "whispmind" ? {} : { format }) },
+      });
+      if (format === "whispmind") return sendDatabaseExport(app, reply, ticket.userId, ticket.databaseId);
+      // Nobody is signed in here: "Yes" and "No" in the language of whoever asked for it.
+      return withLocale(isLocale(issuer.locale) ? issuer.locale : currentLocale(), () => sendDatabaseRows(db, reply, ticket.userId, page, role, format, ticket.viewId));
     });
-    return sendDatabaseExport(app, reply, ticket.userId, ticket.databaseId);
   });
 
   // Import an export as a NEW database. `?dryRun=true` only reports.

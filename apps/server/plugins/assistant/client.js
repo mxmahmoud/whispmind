@@ -2522,7 +2522,8 @@ export function createEngine({ api, stream, info, refresh = () => {}, onEnd = ()
       way: "quick",
       ...(loops() ? { v: 2, stays: true } : {}),
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...(spoken ? { spoken: true } : {}),
+      // What the app itself says in the answer is read aloud as well: in the language spoken last.
+      ...(spoken ? { spoken: true, ...(S.spokenIn ? { spokenIn: S.spokenIn } : {}) } : {}),
       ...(S.scope === "all" && openPageId ? { openPageId } : {}),
       ...(last ? { lastAnswer: last.answer } : {}),
       ...(newest?.answer ? { newestAnswer: newest.answer } : {}),
@@ -4616,7 +4617,8 @@ export async function activate(whispmind) {
             asks: false,
             effort: info.thinking ? fill(T.effortNote, { level: spokenLevel }) : undefined,
             free: () => !S.running && !S.loading && !S.busy,
-            onAsk: async (question, early) => {
+            onAsk: async (question, early, language) => {
+              S.spokenIn = language;
               if (await submit(question, true, early)) return true;
               // Something is still written in this conversation, here or in another window: the voice chat has the words wait.
               if (S.running || S.loading || S.busy || S.notice?.kind === "busy") return { busy: true };

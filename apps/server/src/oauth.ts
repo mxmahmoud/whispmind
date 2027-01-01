@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, lt, notExists, or } from "drizzle-orm";
-import { API_TOKEN_PREFIX, type OauthAuthorizeInput } from "@whispmind/shared";
+import { API_TOKEN_PREFIX, type OauthAuthorizeInput, withoutUnsafe } from "@whispmind/shared";
+import { INVISIBLE } from "./ai-web.js";
 import type { Db } from "./db/index.js";
+import { groupsKept } from "./api-tokens.js";
 import { apiTokens, oauthClients, oauthCodes, users } from "./db/schema.js";
 import { hashToken, newToken } from "./auth/tokens.js";
 
@@ -22,6 +24,9 @@ export class OauthError extends Error {
   }
 }
 
+/** The name that an app gives itself, as people are shown it: without signs that nobody sees or that turn the text around. */
+export const plainAppName = (name: string) => withoutUnsafe(name.replace(INVISIBLE, ""));
+
 /** Where an app may be sent back to: an https address, or the user's own computer (apps such as Claude Code). */
 export function allowedRedirect(uri: string): boolean {
   try {
@@ -34,7 +39,8 @@ export function allowedRedirect(uri: string): boolean {
   }
 }
 
-const onOwnComputer = (url: URL) => url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+/** The user's own computer, where any program may wait for what is sent there. */
+export const onOwnComputer = (url: URL) => url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
 
 /**
  * Whether an app may be sent back to this address: exactly one that it registered. On the user's own computer, where an app listens
@@ -70,6 +76,11 @@ export function registerClient(db: Db, input: { name: string; redirectUris: stri
 
 export const getClient = (db: Db, id: string) => db.select().from(oauthClients).where(eq(oauthClients.id, id)).get();
 
+/** Keeps what an app's own address says of it (app-documents.ts), once the user allows the app: its code and its tokens belong to it. */
+export function keepClient(db: Db, { id, name, redirectUris }: { id: string; name: string; redirectUris: string[] }) {
+  db.insert(oauthClients).values({ id, name, redirectUris }).onConflictDoUpdate({ target: oauthClients.id, set: { name, redirectUris } }).run();
+}
+
 /** The user allowed the app: a code, valid for a few minutes, that the app exchanges for its token. */
 export function createCode(db: Db, userId: string, input: OauthAuthorizeInput): string {
   const code = newToken();
@@ -83,6 +94,7 @@ export function createCode(db: Db, userId: string, input: OauthAuthorizeInput): 
       codeChallenge: input.codeChallenge,
       workspaceIds: [...new Set(input.workspaceIds)],
       readOnly: input.readOnly,
+      toolGroups: groupsKept(input.toolGroups, input.readOnly),
       expiresAt: new Date(Date.now() + CODE_MS),
     })
     .run();
@@ -137,7 +149,7 @@ export function exchangeCode(db: Db, input: { code: string; clientId: string; re
   if (!client) throw new OauthError("invalid_client", "Unknown client.", 401);
   const t = issue(row.readOnly);
   db.insert(apiTokens)
-    .values({ id: randomUUID(), userId: row.userId, name: client.name, workspaceIds: row.workspaceIds, readOnly: row.readOnly, clientId: client.id, ...t.set })
+    .values({ id: randomUUID(), userId: row.userId, name: client.name, workspaceIds: row.workspaceIds, readOnly: row.readOnly, toolGroups: row.toolGroups, clientId: client.id, ...t.set })
     .run();
   return t.response();
 }

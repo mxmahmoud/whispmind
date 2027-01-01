@@ -3,6 +3,251 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
+## [6.7.0] - 2027-01-01
+
+Whispmind 6.7.0'ın konusu, daha erken yanıt veren ve konuşarak sözünü kesebildiğiniz bir sesli sohbet ile MCP üzerinden
+bağladığınız yapay zekâ ajanları. Bir konuşma hizmetiyle yanıtı yaklaşık bir saniye daha erken duyuyorsunuz. Ajanlara
+verilen araç listesi eskisinin yarısından kısa ve hangi araç gruplarının verileceğini siz seçiyorsunuz. Ajanlar çok
+sayıda satırı tek adımda değiştirip bunu geri alabiliyor, CSV dosyalarını içe ve dışa aktarıyor, şablonları bir takvime
+göre tekrarlıyor ve alt öğeleri açıyor. İstemciniz buna izin veriyorsa bir sayfayı kendiniz seçiyorsunuz; geri
+alınamayan bir işlemden önce de Whispmind modele değil size soruyor. Sunucu, protokolün güncel sürümü olan 2026-07-28'i
+konuşuyor, öncekileri de eskisi gibi. 6.6.0'da da bulunan üç hata düzeltildi; bunlar bir an önce güncellemek için bir
+neden ve “Düzeltilen” başlığının en üstünde duruyor. 6.7.0 numarası Whispmind'ın kendisine ait, daha büyük yenilikler
+getiren bir sürüm için: İçindeki en yeni Nootion sürümü hâlâ 6.4.0.
+
+Güncellemeden önce bilinmesi gerekenler: Her güncellemeden önce olduğu gibi veri klasörünü yedekleyin. 0097'den 0099'a
+kadar üç küçük veritabanı geçişi kısa sürüyor. API jetonlarına ve indirme adreslerine sütun ekliyorlar, var olan
+jetonlarda hiçbir şeyi değiştirmiyorlar. Kimsenin yeniden oturum açması gerekmiyor; bağlı uygulamalar bağlı kalıyor,
+tüm araçlarını koruyor ve yenilerini alıyor. Güncellemeden sonra açık olan tüm sekmeleri yenileyin. 6.6.0'ın
+uygulamaları yeni sunucuyla çalışmaya devam ediyor. Konuşma hizmetiyle yapılan sesli sohbette söyledikleriniz artık 0,7
+saniyelik sessizlikten sonra, yani eskisinden erken gönderiliyor; konuşmayı sürdürürseniz sonunda hepsi bir kez daha
+gönderiliyor, bu da bir istek fazla demek. Ne zaman bir şey duyacağınızı sesli okuma için ilk sıradaki model
+belirliyor: Süreler docs/AI_ASSISTANT.md içinde. Yeni bağladığınız bir uygulama ve yazabilen yeni bir API jetonu
+**Sayfalar ve satırlar** araçlarıyla başlıyor: Ajanın başka neye ihtiyacı varsa işaretleyin. Biri kendini bir adresle
+tanıtan bir uygulamayı bağlarken sunucu oradan küçük bir dosya yüklüyor; yöneticiler bunu **Yönetim › Güvenlik**
+bölümünde kapatabiliyor.
+
+Betik veya yapay zekâ ajanı kullanıyorsanız: MCP üzerinden `search` artık düz bir liste yerine `{ "results": [...] }`
+döndürüyor ve bütün yanıtlar tek satırlık JSON. `read_page`, `maxChars` daha fazlasını istemedikçe bir seferde en çok
+100.000 karakter veriyor; `list_pages` de 1.000'den fazla sayfası olan bir alan için parça parça yanıt veriyor. Sözcük
+ve filtre verilmeden çağrılan `search` en son değişenleri veriyor; önceden hiçbir şey bulmuyordu. Ret metinleri artık
+“MCP error -32602” ile başlamıyor, bozuk bir iletiye de başka hata kodlarıyla yanıt veriliyor. Araç listesi büyük
+ayarların yalnızca adını veriyor; bütününü `describe_format` anlatıyor. Bir sayfanın Markdown'ında tarih artık
+`[2027-01-08 09:00](date:2027-01-08T09:00)` olarak görünüyor, API üzerinden de öyle. Bu biçimde yazdığınız şey tarih
+oluyor, daha önce okunmuş metinler de yine tanınıyor. Geri alınamayan bir işlemden önce, protokolün 2026-07-28 sürümünü
+kullanan ve soru gösterebilen bir istemci artık kişiye soruyor; eskiden `confirm` yetiyordu. Kimsenin izlemediği bir
+çalıştırma orada reddediliyor: Bağlantısı için **Hesabım › API jetonları › Araçları değiştir** altında **Bensiz
+çalışır** seçeneğini açın. Önceden `confirm: true` olmadan geçen üç şey artık bunu istiyor: o zamandan beri satırları
+değişmiş, dönüştürülmüş bir sütunu eski hâline getirmek (API üzerinden de), dönüştürme sırasında boşalan bir sütunu
+silmek ve yalnızca çöp kutusundaki satırlarda kalmış bir sütunu veya seçeneği silmek. Seçilecek sayfaların listesini
+gösteren istemciler, bağlanır bağlanmaz son değiştirilenlerin başlıklarını yüklüyor (docs/MCP.md).
+
+Betikler için bir de şunlar var: Bir veritabanının CSV dosyasında, formüle benzeyen bir metnin önünde `'` duruyor;
+betiğin bunu kaldırması gerekiyor. JSON'da bu işaret yok. Bir jetonla yapılan CSV içe aktarması kişileri yalnızca
+jetonun ulaştığı alanlarda buluyor. Var olmayan bir günü dışarıda bırakıyor ve bir sütun 5.000'den fazla yeni seçenek
+alacaksa `400 too_many_options` yanıtını veriyor. `POST /api/databases/:id/rows/match`, `patch` değerlerini
+gönderildikleri adlarla veriyor (docs/API.md).
+
+6.6.0'a dönmek mümkün, bunun için o yedek gerekmez. Orada ajanlar yeni araçları yitirir, yalnızca bazı araç gruplarına
+sahip bir bağlantı ise hepsine sahip olur. Geri alınamayan işlemlerden önce kimseye sorulmaz, Markdown'daki tarihler
+yeniden düz metin olur ve “Düzeltilen” başlığının en üstündeki üç hata da geri gelir. Geri döndükten sonra açık olan
+tüm sekmeleri yenileyin.
+
+### Added
+
+- Sesli sohbet: Konuşarak asistanın sözünü kesin. Ses penceresinin altında **Konuşarak araya girme** seçeneğini açın ve
+  konuşmaya başlayın: Susuyor ve sizi dinliyor. Bir gürültüden, öksürükten veya “tamam” sözünden sonra cümlenin
+  başından okumayı sürdürüyor. **Dene**, cihazınızın kendisi konuşurken sizi duyup duymadığını, duymuyorsa ne
+  yapabileceğinizi söylüyor. Başta kapalı, her cihaz için ayrı ayarlanıyor ve dinleyen bir konuşma hizmeti
+  gerektiriyor; tarayıcının veya telefonun konuşma tanımasıyla ise dokunarak araya giriliyor (docs/AI_ASSISTANT.md,
+  [#81](https://github.com/mxmahmoud/whispmind/issues/81)).
+- Yönetim › Eklentiler › Yapay zekâ asistanı: **Konuşma hizmetini dene**, yalnızca her şeyin ne zaman geldiğini değil,
+  ilk sözlerin ne zaman geldiğini de söylüyor; böylece daha hızlı modeli ilk sıraya koyabilirsiniz
+  (docs/AI_ASSISTANT.md).
+- MCP: Geri alınamayan bir işlemden önce Whispmind modele değil size soruyor, istemciniz soru gösterebiliyorsa:
+  “‘Misafirler’ içindeki ‘Telefon’ sütunu, 312 değeriyle birlikte silinsin mi? Bu işlem geri alınamaz.” Satırların
+  kullandığı seçenekler, alt öğelerin bağlantıları, görünümler, rutinler, ekli dosyalar, başka bir alana taşınan bir
+  sayfa ve grafiklerin ya da dosyaların kaybolacağı bir yeniden yazma için de böyle. İşlem yalnızca evet derseniz
+  yapılıyor. Kimsenin izlemediği çalıştırmalar için **Hesabım › API jetonları › Araçları değiştir** altında **Bensiz
+  çalışır** seçeneği var. Bu bir yardım, kilit değil: Sizi koruyan, seçtiğiniz alanlar ve **Salt okunur** (docs/MCP.md,
+  [#109](https://github.com/mxmahmoud/whispmind/issues/109)).
+- MCP: Bir ajanın hangi araç gruplarını alacağını, bir uygulamaya izin verirken ve yeni bir API jetonunda siz
+  seçiyorsunuz: **Sayfalar ve satırlar**, **Veritabanı kurma**, **Panolar**, **Rutinler**, **Toplu işlem ve aktarım**.
+  Daha az araçla bir ajan daha hızlı çalışıyor ve daha az hata yapıyor. Yazabilen yeni bağlantılar ilk grupla başlıyor,
+  var olanlar hepsini koruyor. Bunu **Hesabım › API jetonları** altında istediğiniz zaman değiştirebilirsiniz. Bu da
+  bir kilit değil: Bir jeton, API üzerinden alanlarının ve erişiminin izin verdiği her şeyi yapabiliyor (docs/MCP.md,
+  [#101](https://github.com/mxmahmoud/whispmind/issues/101)).
+- MCP: “İptal edilen 60 siparişi kaldır” ve “bu 40 tanesini bitti yap” artık birer adım. `trash_page` ve
+  `restore_from_trash` en çok 100 sayfa veya satır alıyor; `add_database_rows` ve `update_database_rows` da başka
+  hazırlık gerekmeden en çok 100 satır. Ondan fazlası ancak onaylandıktan sonra çöp kutusuna gidiyor ve yanıt bunları
+  adlarıyla sayıyor (docs/MCP.md, [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
+- MCP: Hücreler değiştiğinde yanıt, önceden ne içerdiklerini söylüyor; böylece “bunu geri al” işe yarıyor. Bu arada
+  başkasının değiştirdiği şeylere dokunulmuyor (docs/MCP.md,
+  [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
+- MCP: `import_database`, banka ekstresi gibi bir CSV dosyasının satırlarını var olan bir veritabanına da
+  ekleyebiliyor. Önce denenebiliyor, başlıkların üstündeki satırları geçiyor, neyin dışarıda kaldığını söylüyor, sütun
+  ve seçenekleri yalnızca istenirse ekliyor. `create_database_export`, bir veritabanını ya da görünümlerinden birini
+  CSV veya JSON olarak da, formülleri hesaplanmış biçimde veriyor: örneğin açık faturaları bir hesap tablosu için
+  (docs/MCP.md, [#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- MCP: Tarihler Markdown ile yazılabiliyor: `[8 Oca Cum](date:2027-01-08)`. Böyle bir tarihi olan görev o güne
+  planlanıyor ve **Görevler** içinde görünüyor. Markdown'da adı geçen kişiler düz metin olarak kalıyor ve onlara bir
+  şey bildirilmiyor (docs/MCP.md, [#103](https://github.com/mxmahmoud/whispmind/issues/103)).
+- MCP: `set_template_schedule`, bir şablondan düzenli olarak sayfa veya satır oluşturuyor, örneğin her pazartesi saat
+  8'de, ve bir sonrakinin ne zaman olacağını söylüyor. Bir zamanlamanın yerine yenisini koyduğunda veya ona son
+  verdiğinde, önceki zamanlama yanıtta `previous` olarak yer alıyor. Bir jetonu geçersiz kılan kişiye, onunla kurulan
+  rutinlerin ve tekrarlanan şablonların çalışmayı sürdürdüğü söyleniyor (docs/MCP.md,
+  [#105](https://github.com/mxmahmoud/whispmind/issues/105)).
+- MCP: `set_database_structure`, bir veritabanının alt öğelerini ve bağımlılıklarını açıp kapatıyor. Kapatınca
+  bağlantıları siliniyor; bunun onaylanması gerekiyor (docs/MCP.md,
+  [#106](https://github.com/mxmahmoud/whispmind/issues/106)).
+- MCP: Bir sayfayı kendiniz seçiyorsunuz, Claude Code'da `@` ile: son değiştirilenlerden birini ya da başlığındaki
+  sözcüklerle herhangi bir başkasını. Sık istenenler için dört komut da var: günümü planla, haftamı gözden geçir, gelen
+  kutumu düzenle, bundan bir tablo yap. Siz onaylamadan hiçbir şeyi değiştirmiyorlar, ajan da hesabınızın dilinde yanıt
+  veriyor (docs/MCP.md, [#107](https://github.com/mxmahmoud/whispmind/issues/107)).
+- MCP: Ajanlar uzun sayfaları parça parça okuyor: yalnızca başlıkları, birinin altındakileri ya da her seferinde
+  belirli sayıda karakteri. Gelen kutunuzdaki notlar gibi bir sayfanın altındakileri listeliyor ve 50 arama sonucunun
+  ötesine geçiyorlar (docs/MCP.md, [#94](https://github.com/mxmahmoud/whispmind/issues/94)).
+- MCP: `describe_format`, görünümlerde, widget'larda, sütunlarda ve rutinlerde ayarlanabilen her şeyi ve Markdown'ın
+  ifade edemediği blokların nasıl yazılacağını ajana anlatıyor: sütunlar, geri sayım, alışkanlık takibi, formlu bir
+  düğme (docs/MCP.md, [#93](https://github.com/mxmahmoud/whispmind/issues/93)).
+- MCP: ChatGPT'nin derin araştırması ve şirket bilgisi, istedikleri iki aracı buluyor: `search` ve `fetch`. On iki
+  araç, programlar ve kendi ajanlarınız için yanıtlarını nesne olarak da veriyor ve içinde ne olduğunu söylüyor
+  (docs/MCP.md, [#108](https://github.com/mxmahmoud/whispmind/issues/108)).
+- MCP: Sunucu, protokolün güncel sürümü olan 2026-07-28'i konuşuyor. Önceki sürümlerin istemcilerine eskisi gibi aynı
+  adreste hizmet veriliyor (docs/MCP.md, [#100](https://github.com/mxmahmoud/whispmind/issues/100)).
+- MCP: Bir uygulama, kaydolmak yerine kendini bir adresle tanıtabiliyor. Böyle bir bağlantı unutulmuyor: Uzun bir
+  aradan sonra uygulama yeniden soruyor; onu kaldırıp yeniden eklemeniz gerekmiyor. İzin verdiğiniz sayfa, bu adresin
+  ana makinesini gösteriyor ve erişim kendi bilgisayarınızdaki bir programa gidiyorsa sizi uyarıyor. Ana makine,
+  **Hesabım › API jetonları** altında uygulamanın adının yanında da yazıyor. Sunucu o adresteki küçük dosyayı yalnızca
+  oturum açmış kişiler için yüklüyor, hiçbir zaman özel bir adresten yüklemiyor ve sizin ya da sayfalarınız hakkında
+  hiçbir şey göndermiyor. Anahtarı Yönetim › Güvenlik altında ve varsayılan olarak açık: **Uygulamalar ve ajanlar
+  kendilerini bir adresle tanıtabilsin**. Kapalıyken uygulamalar eskisi gibi kaydoluyor (docs/MCP.md,
+  [#110](https://github.com/mxmahmoud/whispmind/issues/110)).
+- **Hesabım › Yapay zekâ ajanları (MCP)** bölümünde Claude, ChatGPT, Gemini, Claude Code, Codex, Gemini CLI, VS Code ve
+  Cursor için adımlar var; yazılması gerekenler kopyalanmaya hazır. Kılavuz, her birinin neye ihtiyaç duyduğunu ve
+  neyin çalışmadığını, ayrıca bir ajanın neyi neden yapamadığını anlatıyor (docs/MCP.md,
+  [#99](https://github.com/mxmahmoud/whispmind/issues/99)).
+- API: `GET /api/pages/:id/content` için `section` ve `headings`, `GET /api/workspaces/:id/pages` için `dates=true`,
+  `GET /api/search` için `offset`, bir satırı değiştirirken `previous=true` ve `expectedRevision`, tüm şablonların
+  zamanlamaları için `GET /api/pages/recurrences` ve CSV dosyalarını içe ve dışa aktarmak için daha fazlası
+  (docs/API.md, [#94](https://github.com/mxmahmoud/whispmind/issues/94),
+  [#102](https://github.com/mxmahmoud/whispmind/issues/102), [#104](https://github.com/mxmahmoud/whispmind/issues/104),
+  [#105](https://github.com/mxmahmoud/whispmind/issues/105)).
+- API: `?guard=removal` ile bir görünümü, rutini ya da ekli dosyayı silmek, seçenekleri birleştirmek ve bir sayfayı
+  başka bir alana taşımak, `&confirm=true` eklenene kadar adlar ve sayılarla `409` yanıtını veriyor (docs/API.md,
+  [#109](https://github.com/mxmahmoud/whispmind/issues/109)).
+- Eklentiler için: `net.request` içindeki `reuse`, bağlantıyı aynı yere gidecek bir sonraki istek için bir dakika açık
+  tutuyor (docs/PLUGINS.md).
+
+### Changed
+
+- Sesli sohbet: Bir konuşma hizmetiyle yanıt yaklaşık bir saniye daha erken duyuluyor. Söyledikleriniz daha siz
+  dururken anlaşılıyor ve ses gelirken çalınıyor (docs/AI_ASSISTANT.md).
+- Sesli sohbet: Tarayıcının konuşma tanımasıyla yanıt yarım saniyeye kadar daha erken geliyor: Duraklama son sözünüzden
+  itibaren sayılıyor.
+- Sesli sohbet: “Tamam, yapıldı. Geri almak için ‘geri al’ deyin.” gibi sürekli tekrarlanan kısa cümleler konuşma
+  hizmetinden on dakikada yalnızca bir kez isteniyor ve daha çabuk duyuluyor (docs/AI_ASSISTANT.md).
+- Sesli sohbet: Konuşma hizmeti dakikalık sınırına ulaştığında pencere, o zamana kadar cihazın bir sesinin okuduğunu
+  kısaca söylüyor.
+- Yapay zekâ asistanı: Sunucu, yapay zekâ hizmetine ve konuşma hizmetlerine olan bağlantılarını bir dakika açık
+  tutuyor; böylece bir başkasının ardından gelen soru biraz daha erken yanıtlanıyor.
+- MCP: Bir ajanın ilk sözünüzden önce aldıkları eskisinin yarısından az, yeni bir bağlantıda ise yaklaşık beşte biri
+  kadar. Bu en çok, düzenleyiciler ve yerel modeller gibi istemcinin tüm araç listesini yüklediği yerlerde işe yarıyor
+  (docs/MCP.md, [#93](https://github.com/mxmahmoud/whispmind/issues/93),
+  [#101](https://github.com/mxmahmoud/whispmind/issues/101)).
+- MCP: Claude Code'da her gün kullanılan dokuz araç hemen yükleniyor. Bunu istemiyorsanız yapılandırmasında bu sunucu
+  için `"alwaysLoad": false` yazın (docs/MCP.md, [#93](https://github.com/mxmahmoud/whispmind/issues/93)).
+- MCP: `search` düz bir liste yerine `{ "results": [...] }` döndürüyor; başka sonuç olabileceği sürece `nextOffset` da
+  veriyor. Bütün yanıtlar tek satırlık JSON (docs/MCP.md, [#94](https://github.com/mxmahmoud/whispmind/issues/94),
+  [#108](https://github.com/mxmahmoud/whispmind/issues/108)).
+- MCP: Sözcük ve filtre verilmeden çağrılan `search` en son değişenleri veriyor. Şimdiye kadar hiçbir şey bulmuyordu.
+- MCP: `read_page`, `maxChars` daha fazlasını istemedikçe bir seferde en çok 100.000 karakter veriyor ve nereden devam
+  edileceğini söylüyor. `list_pages`, 1.000'den fazla sayfası olan bir alan için parça parça yanıt veriyor
+  (docs/MCP.md, [#94](https://github.com/mxmahmoud/whispmind/issues/94)).
+- MCP: `read_page`, bağlantı verilen sayfalardan çöp kutusunda olanları `inTrash` içinde belirtiyor; böylece
+  düzenlenmiş bir gelen kutusu artık hâlâ doluymuş gibi görünmüyor. API üzerinden bunu `GET /api/pages/:id/content`
+  için `trash=true` yapıyor (docs/API.md).
+- MCP: “Bu PDF'i ekle ve içinde ne yazdığını söyle” tek seferde oluyor. `read_attachment`, sunucunun o anda okuduğu bir
+  dosyayı 8 saniyeye kadar bekliyor.
+- MCP ve API: Bir sayfanın Markdown'ında tarih artık `[2027-01-08 09:00](date:2027-01-08T09:00)` olarak görünüyor;
+  önceden düz metindi. Dışa aktardığınız dosyalarda düz metin olarak kalıyor (docs/MCP.md, docs/API.md,
+  [#103](https://github.com/mxmahmoud/whispmind/issues/103)).
+- MCP: Protokolün yeni sürümünü kullanan bir istemci araç listesini beş dakika saklayabiliyor. Bozuk bir iletiye
+  eskisinden farklı hata kodlarıyla yanıt veriliyor, bir ret metni artık “MCP error -32602” ile başlamıyor ve yalnızca
+  zaten belli olanı söyleyen `execution` girdisi araç listesinde yer almıyor (docs/MCP.md,
+  [#100](https://github.com/mxmahmoud/whispmind/issues/100)).
+- Veritabanları: CSV içe aktarması kişileri yalnızca tanıdıklarınız arasında buluyor. Tutarlar 1.234,56, günler
+  31.12.26 biçiminde yazılabiliyor ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Betikler için: `POST /api/databases/:id/rows/match`, `patch` değerlerini gönderildikleri adlarla veriyor
+  (docs/API.md, [#102](https://github.com/mxmahmoud/whispmind/issues/102)).
+
+### Fixed
+
+- Veritabanları: Formül gibi başlayan bir metin, dışa aktarılan CSV dosyasında olduğu gibi duruyordu; bir sayfa veya
+  alan dışa aktarılırken de öyle. Hesap tablosu programı, dosya açıldığında böyle bir metni hesaplıyor, onu herkese
+  açık bir forma yanıt olarak bir yabancı yazmış olsa bile; bu metin de dosyadakileri başka birine gönderebilirdi.
+  Artık önünde `'` var, içe aktarma bunu yeniden kaldırıyor; sayılar ve telefon numaraları olduğu gibi kalıyor. Bu hata
+  6.6.0'da ve önceki sürümlerde var: Güncelleyene kadar böyle bir dosyayı hesap tablosunda açmadan önce metin olarak
+  gözden geçirin ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- İçe aktarma: Bunun için hazırlanmış, tarih sütununda çok uzun bir boşluk dizisi olan bir CSV dosyası sunucuyu
+  saatlerce meşgul edebiliyor, kimse onunla çalışamıyordu. Dosya içe aktarabilen herkes bunu yapabilirdi. Bu hata
+  6.6.0'da ve önceki sürümlerde de var ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- İçe aktarma: İçinde yüz binlerce farklı seçenek bulunan bir CSV dosyası küçük bir sunucuyu çökertebiliyordu. Dosya
+  içe aktarabilen herkes bunu yapabilirdi. Artık bir sütun tek bir dosyadan en çok 5.000 yeni seçenek alıyor, daha
+  fazlasını içeren bir dosya reddediliyor. Bu hata 6.6.0'da ve önceki sürümlerde de var
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Asistan: Bir sütun yeni satırlara eklendikleri günü yazıyorsa, asistanın eklediği satırlar sunucunun değil,
+  bulunduğunuz yerin gününü alıyor. Ajanlar günü belirtebiliyor
+  ([#116](https://github.com/mxmahmoud/whispmind/issues/116)).
+- Asistan: Arapça olarak bir şeyi not ettiğini ya da herhangi bir dilde bir tarihi değiştirdiğini söylediğinde, hiçbir
+  şey değişmemişse uygulama bunu fark etmiyordu. Artık değişiklik ondan bir kez daha isteniyor veya uygulama doğru
+  olanı söylüyor ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Asistan: Uzun bir sohbette çok önceki bir şeyin not edilip edilmediğini sorduğunuzda uygulama, doğru olan bir “evet”
+  yanıtından kuşku duyuyordu. Artık sohbetin bütün değişikliklerine bakıyor
+  ([#75](https://github.com/mxmahmoud/whispmind/issues/75)).
+- Sesli sohbet: Sohbet başka bir pencerede meşgulken bir basış, o sırada söylediklerinizi artık silmiyor.
+- Sesli sohbet ve sesli komut: Bir konuşma hizmetinin bir şarkı veya gürültü için yazabildiği “[Müzik]” ve benzerleri
+  artık sizin sözünüz sayılmıyor.
+- Sesli sohbet: Dil **Otomatik** iken uygulamanın “Hiçbir şey değiştirilmedi” gibi cümleleri de konuştuğunuz dilde
+  söyleniyor ([#82](https://github.com/mxmahmoud/whispmind/issues/82)).
+- Sesli sohbet ve sesli komut: Bir sessizlikten sonra ilk sözün başı artık ara sıra kesilmiyor.
+- Veritabanları: 31.02.2027 gibi var olmayan bir gün, CSV dosyası içe aktarılırken veya bir metin sütunu tarih sütununa
+  dönüştürülürken tarih olarak kaydediliyordu. Artık dışarıda bırakılıyor
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Veritabanları: Windows'taki Excel'den veya bir bankadan gelen CSV dosyası, uygulamada içe aktarıldığında aksanlı ve
+  noktalı harflerini koruyor. Şimdiye kadar bu harflerin her biri kalıcı olarak � oluyordu
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Veritabanları: Noktalı virgüllü bir CSV dosyasında yalnızca sayılara virgül konuyor. 1.10 sürüm numarası gibi bir
+  metin önceden 1,10 olarak çıkıyordu ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Veritabanları: Çöp kutusundaki satırlar, başka bir seçenekle birleştirilmiş bir seçeneği tutuyor ve boş bir hücreyle
+  geri geliyordu. Artık öteki seçeneği alıyorlar.
+- MCP: Dönüştürülmüş bir sütun eski hâline getirildiğinde, o zamandan beri birinin onda değiştirdikleri kayboluyordu,
+  API üzerinden de; dönüştürme sırasında boşalan bir sütun silindiğinde ise hâlâ geri getirilebilecek olanlar
+  kayboluyordu. İkisi de söylenmiyordu. Artık bir ajana kaç satırın bir şey kaybedeceği söyleniyor ve bunu onaylaması
+  gerekiyor (docs/MCP.md, [#109](https://github.com/mxmahmoud/whispmind/issues/109)).
+- MCP: Bir sütun veya seçenekleri kalıcı olarak silinmeden önce çöp kutusundaki satırların değerleri de sayılıyor,
+  çünkü bu satırlar geri gelebilir. Şimdiye kadar uyarı olmadan kayboluyorlardı (docs/MCP.md,
+  [#109](https://github.com/mxmahmoud/whispmind/issues/109)).
+- MCP: Bir ajan bir ayarı yanlış yazdığında ret metni o ayarı belirtiyor. Bir blokta bulunmayan öznitelikler de
+  belirtiliyor; önceden bunlar sessizce kabul ediliyordu ([#93](https://github.com/mxmahmoud/whispmind/issues/93)).
+- MCP: İçinde tarih olan bir başlık, metniyle okunup yeniden yazılabiliyor
+  ([#94](https://github.com/mxmahmoud/whispmind/issues/94)).
+- MCP: Zamanlama, saat dilimi ve içe aktarmayla ilgili ret metinleri, kişinin dilinde değil, diğer hepsi gibi İngilizce
+  ([#105](https://github.com/mxmahmoud/whispmind/issues/105)).
+- MCP: Bir ajanın istediği indirme adresi, bağlantısının ulaştığından fazlasına ulaşmıyor ve onunla birlikte sona
+  eriyor ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- MCP: Yalnızca denenmiş bir içe aktarma, uygulamaların ve ajanların değiştirdikleri listesinde artık görünmüyor
+  ([#104](https://github.com/mxmahmoud/whispmind/issues/104)).
+- Şablonlar: Bir şablonun zamanlaması, yenilerinin altına ekleneceği sayfayı yalnızca o sayfayı okuyabilen kişilere ve
+  bağlantılara bildiriyor ([#105](https://github.com/mxmahmoud/whispmind/issues/105)).
+- Oturum açan uygulamalar: Bir uygulamanın kendine verdiği ad, görünmeyen işaretler ve metni ters çeviren işaretler
+  olmadan gösteriliyor ([#110](https://github.com/mxmahmoud/whispmind/issues/110)).
+- Oturum açan uygulamalar: Bir uygulamaya izin verilemediğinde sayfa, isteğin geçersiz olmasından fazlası
+  söylenebiliyorsa nedenini açıklıyor ([#110](https://github.com/mxmahmoud/whispmind/issues/110)).
+- Sunucunun günlüğünde artık birinin aradığı sözcükler yer almıyor.
+- Bağımlılıklar: Linux masaüstü uygulamasında zbus 6.12.0 ve 5.19.3, RUSTSEC-2026-0752 nedeniyle. Bu hatanın
+  gerektirdiği şeyi uygulamanın kendi kodu yapmıyor.
+
 ## [6.6.0] - 2027-01-01
 
 Whispmind 6.6.0'ın konusu, notlarınızın nereye gittiğini unutmayan ve yalnızca doğru olanı söyleyen bir asistan. Art

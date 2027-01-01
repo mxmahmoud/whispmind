@@ -7,7 +7,8 @@ import { LanguageChoice } from "./LanguageChoice";
 import { endVoice, onScreen, watchLeaving } from "./leaving";
 import { nowReading } from "./ListenButton";
 import { makeEar, readerHost, type VoiceRequest } from "./means";
-import { createMouth, readable } from "./mouth";
+import { createMouth } from "./mouth";
+import { BrokeOff, readable, soundFrom } from "./play";
 import { asRecording } from "./recording";
 import type { ModelState } from "./rows";
 import { sleepSound, sound, wakeSound } from "./sound";
@@ -23,6 +24,8 @@ interface Step {
   instead?: string;
   /** Not known of one that failed, or wasn't asked. */
   seconds?: number;
+  /** When the first of the sound was there, where it is played while it comes: that is how long one waits for it. */
+  first?: number;
   text?: string;
   /** With "Automatic": the language that was found, in words. */
   language?: string;
@@ -127,12 +130,17 @@ export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: V
       let data: ArrayBuffer;
       let recording: Blob;
       try {
-        const res = await request("/voice/speech", { method: "POST", body: { text: sentence }, signal });
-        data = await readable(res.arrayBuffer());
+        const res = await request("/voice/speech", { method: "POST", body: { text: sentence, stream: true }, signal });
+        const sound = await soundFrom(res);
+        const comes = "more" in sound;
+        const first = comes ? { first: took(from) } : {};
+        while (comes && !sound.over) await sound.more();
+        if (comes && sound.broke) throw new BrokeOff();
+        data = comes ? sound.file() : sound;
         const seconds = took(from);
         recording = await readable(asRecording(data));
         const model = res.headers.get("x-voice-model");
-        put({ read: { ...reader(model && decodeURIComponent(model)), seconds } });
+        put({ read: { ...reader(model && decodeURIComponent(model)), seconds, ...first } });
       } catch (e) {
         return put({ read: { ...reader(), problem: reason(e) }, ...(hears && { heard: { ...listener(), skipped: t("ai.admin.voiceTrySkipped") } }) });
       }
@@ -256,11 +264,14 @@ export function VoiceTry({ voice, request, unsaved, shown, onTried }: { voice: V
 }
 
 function StepLine({ label, step }: { label: string; step: Step }) {
+  const number = (seconds: number) => numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(seconds);
   return (
     <div>
       <p>
         <span className="font-medium">{label}</span>
-        {step.seconds !== undefined && <> · {t("ai.admin.voiceTrySeconds", { seconds: numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(step.seconds) })}</>}
+        {step.seconds !== undefined && (
+          <> · {step.first === undefined ? t("ai.admin.voiceTrySeconds", { seconds: number(step.seconds) }) : t("ai.admin.voiceTryFirst", { first: number(step.first), seconds: number(step.seconds) })}</>
+        )}
         <span className="text-neutral-500 [overflow-wrap:anywhere] dark:text-neutral-400"> · {step.by}</span>
       </p>
       {step.instead && <p className="text-amber-700 [overflow-wrap:anywhere] dark:text-amber-400">{t("ai.admin.voiceTryInstead", { model: step.instead })}</p>}

@@ -31,6 +31,7 @@ Create a token in **My account › API tokens**:
 The token (`nt_…`; the prefix comes from Nootion, the project Whispmind started from, and stays so that existing
 tokens keep working) is shown **once**: copy it then. The list shows when each token was last used, apps connected
 with OAuth (such as Claude), and what was changed with your tokens; revoke one there and apps using it stop at once.
+Routines and [schedules of templates](#recurring-templates) that were set up with it go on, within its spaces.
 Page versions written with a token are marked with its name in the page's history. A token stops working too when it expires or when your account is disabled.
 An app connected with OAuth is also disconnected once it has made no request and renewed nothing for 90 days, and then
 has to be allowed again (see [MCP.md](MCP.md#connecting-claude)); personal tokens are not.
@@ -104,9 +105,29 @@ most 30 names, and `total`) or its `type` (`invalid_value`):
 | 403 | `token_not_allowed` | Tokens can't make this request (see above). |
 | 403 | `token_read_only` | Writing with a read-only token. |
 | 404 | `not_found` | It doesn't exist, or the token can't reach it (they are not told apart). |
-| 409 | Conflict | Stale guard, conflicting identity or closed bulk admission (see route contract). |
+| 409 | Conflict | Stale guard, conflicting identity or closed bulk admission (see route contract), or something that has to be [confirmed](#confirming-what-cant-be-undone). |
 | 423 | Locked | Native structure/host lock prevents the write. |
 | 429 | `too_many_requests` | More than 300 requests in a minute with this token (`API_RATE_LIMIT` on the server changes it). `Retry-After` gives the seconds until the next request counts. |
+
+### Confirming what can't be undone
+
+These requests take `?guard=removal`, as the tools of the [MCP server](MCP.md#asked-before-what-cant-be-undone) send it. What
+would be lost, or shown to others, is then refused with `409` until `&confirm=true` is added, with names and numbers in
+`details`. That is looked at last, when nothing else speaks against it. `rows` counts those in the trash too, as they can come
+back. Without `guard` they do it at once, as the app does.
+
+| Request | `error` | `details` |
+| --- | --- | --- |
+| `DELETE /api/pages/:id/attachments/:attachmentId` | `not_confirmed` | `name`, `page` (its title) |
+| `DELETE /api/databases/:id/views/:viewId` | `not_confirmed` | `name` |
+| `DELETE /api/automations/:id` | `not_confirmed` | `name` |
+| `POST /api/databases/:id/properties/:propId/merge-options`, when rows use one of them | `not_confirmed` | `rows`, `from`, `into` (names) |
+| `POST /api/pages/:id/move`, to another space | `not_confirmed` | `name`, `pages` (with those below it), `from`, `to` (ids), `public: true` when it gets public |
+| `DELETE` and `PATCH /api/databases/:id/properties/:propId`, when values or used choices go | `values_present` | `rows` |
+| `PUT /api/databases/:id/structure`, when linked columns go | `values_present` | `rows`, `names` |
+
+Two others ask for it in their body: `POST …/properties/:propId/restore` (`409 rows_added` with `rows`, until `confirm: true`)
+and the rewriting of a page with `keep` (`409 content_loss` with `blocks` and, in all, `total`, until `confirmLoss: true`).
 
 Ids are UUIDs except opaque server-issued bulk operation identities. Dates are ISO 8601. The native [token allowlist](../apps/server/src/api-tokens.ts) and route schemas are authoritative for access and parameters; not every internal browser route is exposed to API tokens.
 
@@ -117,7 +138,7 @@ Ids are UUIDs except opaque server-issued bulk operation identities. Dates are I
 | `GET /api/auth/me` | The token's user. With `?places=true`, also `places`: the ids of their `home` page, the page the app opens with (`start`, if they chose one), their `inbox` and their `journal`, each only if there is one that the token reaches. Asking makes none of them. |
 | `GET /api/users` | The people you work with (`id`, `name`, `email`), for person columns and mentions: those who share a space or a page with you. Administrators get everyone. |
 | `GET /api/workspaces` | The token's spaces, with your role in each (`viewer` with a read-only token). With `?members=true`, each also has `members`: who is in it, by `id` and `name`, those of its groups included. |
-| `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…), with its settings: `fullWidth`, `compact`, `locked`, `font` (null for the server's default) and `description` (a database's, otherwise empty). `parentId` is null at the top of the space, also for a page that an earlier version left below a page of another space. Database rows are not listed: query their database. |
+| `GET /api/workspaces/:id/pages` | Every page and database of a space (`id`, `parentId`, `kind`, `title`, `icon`, `position`…), with its settings: `fullWidth`, `compact`, `locked`, `font` (null for the server's default) and `description` (a database's, otherwise empty). `parentId` is null at the top of the space, also for a page that an earlier version left below a page of another space. Database rows are not listed: query their database. `dates=true` adds `updatedAt`. |
 | `GET /api/pages/:id` | A page's details: title, icon, cover, `kind` (`page`, `database` or `row`), its space and parent, your role, breadcrumb. `"public": true` when a public link leads to it, its own or one of a page above (which, and its address, isn't told). With `?backlinks=true`, also `backlinks`, as the request for them below gives them. With `?comments=true`, also `openComments`, how many comment threads on it aren't resolved. |
 | `POST /api/pages` | Creates a page: `{ "workspaceId", "parentId": null, "title", "icon"?, "fullWidth"?, "markdown"? }` (or `content`, see below). Without `fullWidth`, the token's user decides with their setting **Start new pages full width**, as for databases, rows and notes made with a token. A subpage gets a link at the end of its parent, unless `"linkInParent": false`. |
 | `PATCH /api/pages/:id` | Changes `title`, `icon`, `cover` (`https://…` image, `/api/attachments/:id` image of this page (PNG, JPEG, GIF, WebP or AVIF), or `gradient:<name>`) and its `coverCredit`, `coverPosition`, `fullWidth`, `compact` (icon and title in one line, less space, denser widgets), `description` (of a database: the few lines under its title, up to 2000 characters; another page answers `400`), `locked` (a token that may write sets the lock and takes it off, too). While a page is locked, changes to its content, title, icon or cover (and, for a database, to its description, columns, views and templates) answer `423 Locked`. `font` (`sans`, `serif`, `mono`, `null` for the server's default, or the id of a font listed by `GET /api/fonts`) is taken too, locked or not; a font id the server does not have answers `400 bad_font`. So is `propertiesDisplay`, for a database row: how its properties are listed for everyone who opens it (`shown`, `collapsed`, `hidden`, or `null` for each reader's own choice); another page answers `400 not_a_row`. |
@@ -151,9 +172,9 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/pages/:id/content` | `{ "id", "title", "markdown", "content" }`. Includes what people are typing right now. |
+| `GET /api/pages/:id/content` | `{ "id", "title", "markdown", "content" }`. Includes what people are typing right now. `section=<heading>` gives only what stands under one top-level heading, named as for `PUT …/section`, with `from` (the place of its first block in the page) and `revision` (of this section alone). `headings=true` adds `headings`: the `level`, `text` and `offset` in the Markdown of each top-level heading. `trash=true` adds `inTrash`: the ids of the pages that it links to and that are in the trash. |
 | `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. As JSON, only the blocks that differ are written; the same content sent back changes nothing, `updatedAt` included. With `"expectedRevision"`, it answers `409 conflict` and writes nothing when the page isn't what it was then. Answers `{ "ok": true, "revision", "hiddenBlocks"? }`: `revision` is that of the content as it is now. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). With `"keep": true`, see [Rewriting without losing blocks](#rewriting-without-losing-blocks). |
-| `PUT /api/pages/:id/section` | Replaces the blocks under one top-level heading, up to the next of the same or a higher level: `{ "heading", "markdown", "expectedRevision"?, "keep"?, "confirmLoss"? }`. Every other block stays. |
+| `PUT /api/pages/:id/section` | Replaces the blocks under one top-level heading, up to the next of the same or a higher level: `{ "heading", "markdown", "expectedRevision"?, "keep"?, "confirmLoss"? }`. Every other block stays. `expectedRevision` is that of the page, or that of this section (`GET …/content?section=`). |
 | `POST /api/pages/:id/content` | Adds at the end of the page, same body. With `"beforeBlankLine": true`, before the empty line kept at the end of the page (and in place of the only line of an empty page). |
 | `GET /api/pages/:id/linked-database-views` | Read authorized linked blocks, local views and content revision without initializing views. |
 | `POST /api/pages/:id/linked-database-views` | Insert a linked database block and initial tab: databaseId, linkId, optional name/type/config/placement. |
@@ -177,9 +198,13 @@ numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code
 list, indented under the item), tables,
 images (`![alt](https://…)`), dividers (`---`), highlighted blocks (`> 💡 text`, or `> [!note]` as GitHub and Obsidian
 write them), toggles (`<details><summary>Title</summary>`, the content, `</details>`), `<u>underlined</u>` and
-`==highlighted==` text, and `<br>` for a line break. `==` marks whole words only, so that `a==b` stays as it is; `\=` writes
+`==highlighted==` text, dates (`[Fri 8 Jan](date:2027-01-08)`, or with a time `(date:2027-01-08T09:00)`), and `<br>` for a line
+break. `==` marks whole words only, so that `a==b` stays as it is; `\=` writes
 the sign itself, and Markdown has no colour, so a highlight written this way is yellow. `[[Page]]` and `%%…%%` stay as they
-are written. Links and images must point to `http(s)://`, `mailto:` or the
+are written. A date written this way is the one that `@` inserts in the app: a to-do with one shows in **Tasks** on that day. It
+has no reminder, whatever words stand in the brackets are not kept, and a day there isn't (`2027-02-30`) stays text. Read, a
+date says `[2027-01-08 09:00](date:2027-01-08T09:00)`; up to 6.6.0 it was `2027-01-08 09:00` alone, and a text that was read
+then is still recognised. A person named in Markdown stays plain text and is told nothing. Links and images must point to `http(s)://`, `mailto:` or the
 server's files (`/api/attachments/…`). Quotes, lists and toggles are read up to 20 levels within each other, and bold,
 italic and other marks up to 10; what is nested deeper is kept as plain text. Pages, rows, sections and notes for the
 inbox are all read this way, and so is the text that buttons and routines write. Imported Markdown files are read the same
@@ -191,7 +216,7 @@ answers `413` with `too_many_blocks`, and nothing is written: send the text in p
 
 ### Rewriting without losing blocks
 
-Markdown can't say everything a page holds: colours, columns, charts, buttons, files, mentions. A script that reads the
+Markdown can't say everything a page holds: colours, columns, charts, buttons, files, mentions of people, reminders. A script that reads the
 Markdown, changes a sentence and sends it all back would lose them. With `"keep": true` beside `markdown`, both requests that
 replace content (`PUT …/content` and `PUT …/section`) look for each block of the page in the new text, by the Markdown it was
 read as:
@@ -199,6 +224,8 @@ read as:
 - A block whose Markdown comes back unchanged stays as it is stored, or moves as it is.
 - A block that Markdown can say in full can be changed or left out freely. A link to a page stays one, within a sentence that
   changes too, as long as it keeps its address and title.
+- A date goes along with a line that changes. One with a reminder holds more than Markdown says, and so does a date that comes
+  back as words alone in such a line.
 - A block that holds more answers `409 content_loss` when it is changed or left out, and nothing is written. The message names
   the blocks, and so does `details.blocks` (`type` and `preview`, at most 20). Send `"confirmLoss": true` to accept it.
 - A block without any Markdown (a chart, a button, a table of contents) at the root of the page stays between its neighbours,
@@ -265,8 +292,8 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `POST /api/databases/:id/query` | Rows filtered and sorted, a page at a time (below). |
 | `POST /api/databases` | Creates one: `{ "workspaceId", "parentId": null, "title" }`. |
 | `POST /api/databases/:id/rows` | Adds a row: `{ "values": { … }, "icon"?, "markdown"?, "after"?, "today"? }`. Instead of `markdown`, `content` takes the editor's JSON, checked as for a [page](#page-content) before the row is made (both together answer `400`; a bulk item takes `markdown` only). `icon` (an emoji, the `icon:<id>` of an icon uploaded in the app, or `null` for none; at most 64 characters) replaces the template's icon. With `after` (a row id, or `null` for first), the row is placed right after that row instead of last. Columns the row doesn't name take their default value (see below); `today` (YYYY-MM-DD, the caller's own day) is what default dates count from, taken only within a day of the date in UTC (otherwise the server's day counts). A bulk item may carry `today`; it is not part of the item's fingerprint, so the same item sent again another day is replayed. A row added with a token starts without the database's default template when somebody may edit that template who can't edit the database; the answer then holds `"templateLeftOut": true` (a bulk item in its `bulkReceipt`, once: a replayed one doesn't say it again). A template named in `templateId` is always used. |
-| `POST /api/databases/:id/rows/match` | The read half of an upsert: `{ "constraintId", "values": { … }, "icon"? }` answers which row holds the key that unique constraint reads from `values`: `{ "match": "none" }`, `"unchanged"` or `"changed"` (with `rowId`, and for `changed` the `patch` to send, key cells left out), `"empty_key"`, `"ambiguous"` (several rows hold the key) or `"not_editable"`. Trashed rows and templates never match. Writes nothing; needs the editor role (400 `unknown_constraint` for a constraint the database doesn't have). The MCP tool `upsert_database_rows` then creates the row with `POST …/rows` or patches it with `PATCH …/rows/:rowId`. |
-| `PATCH /api/databases/:id/rows/:rowId` | Changes cells: `{ "values": { … }, "icon"? }` (cells not named stay as they are; `null` empties one; an omitted `icon` keeps the row's icon, `null` clears it; a value is taken as on creation). With `expected` (`{ "<column id or name>": { "type": "status", "value": "<what you saw>" } }`) nothing is written unless these cells still hold that: `409 cells_changed` names the others in `details.changed`. Columns and options may be named here as in `values`; a column that isn't there is refused with `400 unknown_property`, one that is worked out (a formula, a rollup…) with `400 computed_property`, and one named twice with `400 ambiguous_property`. |
+| `POST /api/databases/:id/rows/match` | The read half of an upsert: `{ "constraintId", "values": { … }, "icon"? }` answers which row holds the key that unique constraint reads from `values`: `{ "match": "none" }`, `"unchanged"` or `"changed"` (with `rowId`, and for `changed` the `patch` to send: the `values` as they were given, key cells left out), `"empty_key"`, `"ambiguous"` (several rows hold the key) or `"not_editable"`. Trashed rows and templates never match. Writes nothing; needs the editor role (400 `unknown_constraint` for a constraint the database doesn't have). The MCP tool `upsert_database_rows` then creates the row with `POST …/rows` or patches it with `PATCH …/rows/:rowId`. |
+| `PATCH /api/databases/:id/rows/:rowId` | Changes cells: `{ "values": { … }, "icon"? }` (cells not named stay as they are; `null` empties one; an omitted `icon` keeps the row's icon, `null` clears it; a value is taken as on creation). With `expected` (`{ "<column id or name>": { "type": "status", "value": "<what you saw>" } }`) nothing is written unless these cells still hold that: `409 cells_changed` names the others in `details.changed`. Columns and options may be named here as in `values`; a column that isn't there is refused with `400 unknown_property`, one that is worked out (a formula, a rollup…) with `400 computed_property`, and one named twice with `400 ambiguous_property`. `type` may be left out. With `expectedRevision` (the `revision` of a row, below) nothing is written when the row was changed in any way since: `409 stale_revision`. `?previous=true` adds `previous`, what the cells that changed held before, in the form that `values` takes, and `revision`, that of the row now. |
 | `POST /api/databases/:id/rows/:rowId/duplicate` | Copies a row (cells, content, subpages, files) right after it, without the links of a two-way relation to a database you can't edit. What stayed out is in `leftOut`: `links` names the columns of those links, `steps` and `columns` are as for a page. The answer to adding, changing or copying a row also holds `"automationsRan": true` when steps of the database's automations ran for the change before it was sent: other rows may have changed too, so read the database again if you show them. |
 | `POST /api/databases/:id/rows/:rowId/move` | Changes the manual order of the rows: `{ "after": rowId \| null }` (`null`: first). Views without a sort show this order. |
 | `POST /api/databases/:id/rows/delete` | Moves up to 1,000 rows to the trash: `{ "ids": [ … ] }`. Automations that run when a row is removed run on each row, as it was; the answer comes once they are done, or after 2 seconds. |
@@ -287,7 +314,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `POST /api/databases/:id/properties/:propId/restore` | Puts back the latest snapshot (type, options, cells, and the view conditions the conversion adapted that nobody changed since). `409` when the type or options changed since (a new order of the same options does not count), or rows were filled in after the conversion (`{ "confirm": true }` clears them). |
 | `POST /api/databases/:id/properties/:propId/merge-options` | `{ "from": [option], "into": option }` on a select or multi-select, each option an id or a name (case and accents ignored; a name shared by several options is refused, an unknown one is refused with the available options): moves the cells, removes the merged options and rewrites the views' filters, conditions and collapsed groups that named them, the conditions of its form, and what automations say of them: the `to` of the trigger, the conditions, `each` and `marks`; rows that wait for an OK get the target too. `409` while a formula or rollup reads the property and rows use a merged option. |
 | `DELETE /api/databases/:id/properties/:propId` | Removes a property and its values in every row. The tool `delete_database_property` does it with checks before. |
-| `PUT /api/databases/:id/structure` | Enables/disables native subitems or dependencies. |
+| `PUT /api/databases/:id/structure` | Turns sub-items or dependencies on or off: `{ "subItems"?, "dependencies"? }`, each true or false. Off deletes their two columns with all links in them; with `?guard=removal`, as the tool `set_database_structure` asks for it, that is refused with `409 values_present` and the number of rows until `&confirm=true` is added, and with `409 property_in_use` while a calculation reads one of them. |
 | `POST /api/databases/:id/templates` | Creates an empty row template. |
 | `PUT /api/databases/:id/default-template` | Sets/clears the default row template. |
 | `POST /api/databases/:id/views` | Creates a native view. |
@@ -295,10 +322,10 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 | `GET /api/databases/:id/views/:viewId/rows/:rowId/preview?revision=…` | Streams the current selected original raster using fresh private session-scoped database evidence. Not available to API tokens or public pages. |
 | `GET /api/databases/:id/views/:viewId/bodies?rows=a,b` | Bodies of 1 to 10 rows for a list or gallery view whose `bodyPreview` is set: `{ "rows": { "<id>": { "content", "truncated" } \| null } }`, editor JSON read live, cut to `bodyPreviewBlocks` for excerpts, synced blocks inlined only when readable. Missing, trashed, unreadable and other databases' rows answer `null`. |
 | `DELETE /api/databases/:id/views/:viewId` | Removes a native view (the tool `delete_database_view`, which keeps the last one). |
-| `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). With `format=whispmind`, a lossless zip that can be imported again (below). |
-| `POST /api/databases/:id/export-urls` | A short-lived, single-use download address for the lossless zip (below). |
+| `GET /api/databases/:id/export` | Exports authorized database/view rows (CSV, or JSON with `format=json`). In CSV, a text that a spreadsheet would take for a formula has a `'` before it, which an import takes away again. With `format=whispmind`, a lossless zip that can be imported again (below). |
+| `POST /api/databases/:id/export-urls` | A short-lived, single-use download address for the lossless zip, or with `format` for the rows of the database or a view (below). |
 | `POST /api/databases/import` | Imports a lossless zip as a new database (below); `?dryRun=true` only reports. |
-| `POST /api/databases/:id/import` | Imports CSV (`{ "csv", "createColumns"? }`) under native editor/structure validation. What it brings counts as from outside for the AI assistant; `"own": true`, by which a person says in the app that they wrote it themselves, is refused with a token (403). A file that repeats a value a unique constraint forbids (against existing rows or within itself) is refused as a whole: `409 unique_violation` with `details: { groups, total }`. |
+| `POST /api/databases/:id/import` | Adds the rows of a CSV file: `{ "csv", "createColumns"?, "createOptions"?, "columns"? }`, or `attachmentId` instead of `csv` for a file attached to a page you can read (at most 5 MB, `413 too_large`). At most 5,000 rows. `createColumns` and `createOptions` (both true if left out) make the columns and choices that aren't there, at most 5,000 new choices for a column (`400 too_many_options`, and nothing is added); `columns` (`{ "<header>": "<column id or name>" }`) says which column a header of another name stands for, and lines above the one with these headers are passed over. The answer is `{ "imported", "createdColumns", "ignoredColumns" }`, with a token also `linesAbove` (if there were any), `matchedColumns` (by header), `createdOptions` and `droppedValues` (by column, the latter `{ "count", "examples" }`) and `rowIds`. `?dryRun=true` answers what would come of it, without `rowIds`, and writes nothing. People are found by name or e-mail address among those `GET /api/users` gives you, with a token only those of the spaces it reaches. Needs the right to change the database's columns. What it brings counts as from outside for the AI assistant; `"own": true`, by which a person says in the app that they wrote it themselves, is refused with a token (403). A file that repeats a value a unique constraint forbids (against existing rows or within itself) is refused as a whole: `409 unique_violation` with `details: { groups, total }`. |
 
 ### Lossless export and import
 
@@ -309,7 +336,7 @@ A database is a page of kind `database`; its rows are pages of kind `row`, with 
 
 Rows and relation targets the caller cannot read are left out, and so is what doesn't belong in a file or relation cell, as a desktop sync push can leave it: a cell that is no list is not in the file. Each export is audited as `export.database`.
 
-`POST /api/databases/:id/export-urls` (viewer role; `{ "expiresInSeconds"?: 30 to 900, default 300 }`) answers `{ "url", "method": "GET", "filename", "expiresAt" }`. The address is single-use, expires, needs no session (the secret in it is the only credential, stored hashed and hidden from logs), and serves the export with the issuer's rights at that moment. Read-only tokens may ask for one.
+`POST /api/databases/:id/export-urls` (viewer role; `{ "expiresInSeconds"?: 30 to 900, default 300, "format"?: "whispmind" \| "csv" \| "csv_semicolon" \| "json", "viewId"? }`) answers `{ "url", "method": "GET", "filename", "expiresAt" }`. Without `format` the file is the zip; the others are what `GET …/export` gives, for all rows or those of the view `viewId`. Asked for with a token, the address reaches no more than that token and ends with it. The address is single-use, expires, needs no session (the secret in it is the only credential, stored hashed and hidden from logs), and serves the export with the issuer's rights at that moment. Read-only tokens may ask for one.
 
 `POST /api/databases/import` (`?dryRun=true` to only report) takes `{ "attachmentId", "workspaceId", "parentId"?, "title"? }`: the zip must first be attached to a page the caller can read (an upload address from `POST /api/pages/:id/upload-urls`, or the page's attachments), and the caller needs the right to create a database where it goes. It always creates a **new** database, never merges into an existing one, and gives new ids to its properties, views and rows; relations inside the file follow the new row ids. The answer is `{ "report" }` with `databaseId` (null on a dry run), `counts`, `relations` (`inside`, `outside`, `missing`, `oneWay`, `missingSamples`), `dropped` (`files`, `people`, `invalid`, `badLines`, `steps`, `choices`, `stepColumns`, `samples`) and `blocking`:
 
@@ -842,6 +869,7 @@ template's title and the day ("Weekly review — 2 Nov 2026").
 
 | Request | What it does |
 | --- | --- |
+| `GET /api/pages/recurrences` | `{ "recurrences": [ … ] }`: the schedules of all templates you can read, each with its `templateId`. |
 | `GET /api/pages/:id/recurrence` | The template's schedule, with `nextRunAt`, `lastRunAt` and `lastError`; null if it doesn't repeat. |
 | `PUT /api/pages/:id/recurrence` | Sets it (see below). |
 | `DELETE /api/pages/:id/recurrence` | Stops it. |
@@ -852,7 +880,7 @@ The body: `{ "frequency": "daily" | "weekly" | "monthly", "interval": 1, "weekda
 The app's Quarterly and Yearly choices are monthly schedules with an `interval` of 3 or 12, counted from the month of
 `startDate`; Yearly takes the day of `startDate` as `monthDay`.
 A page template needs `parentId`, the page the new pages go in; a row template can give `dateProperty`, a date
-column that gets the day of each run. While `enabled`, it answers 400 `template_editors` when somebody may edit the
+column (id or name) that gets the day of each run. While `enabled`, it answers 400 `template_editors` when somebody may edit the
 template, a page above it or one below, who can't edit the place its copies go to. A schedule for which this becomes so
 later makes nothing, and says why in `lastError`. One saved with a token makes its pages only within the token's spaces, and
 the automations they bring keep to them too, until it is saved again in the app. Only the person who last saved the schedule reads there why a run
@@ -954,7 +982,7 @@ their names. With `?database=<id>` it answers the `views` of that database, its 
 
 ## Search
 
-`GET /api/search?q=words&limit=20` searches titles, content, the values of database rows and attached files (PDFs,
+`GET /api/search?q=words&limit=20` (at most 50; `offset`, up to 1,000, goes on behind those) searches titles, content, the values of database rows and attached files (PDFs,
 scans) of the token's spaces: `{ "results": [{ "id", "title", "kind", "path", "workspaceId", "databaseId"?, "snippet", "match"?,
 "updatedAt", "updatedBy"?, "file"? }] }`. `databaseId` is the database of a row, `updatedBy` (`id`, `name`) who changed the
 page last. In a `snippet`, the characters U+0001 and U+0002 stand before and after a word that was found.

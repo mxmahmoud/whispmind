@@ -286,3 +286,106 @@ export function actsOnAnswer(message: string, language?: SpokenIn): boolean {
   if (message.length > LONGEST) return false;
   return undoWords(message, language) !== null || (!asks(message) && said(message, ADD, language)) || applyWords(message, language);
 }
+
+/** Said by who listens, and wants to hear more. */
+const LISTENS = list({
+  en: "mhm, mm, hm, hmm, uh huh, aha, ah, oh, wow, i see, right, got it, understood, nice, interesting, really, exactly, true",
+  de: "mhm, mh, hm, hmm, aha, ah, oh, ach, ach so, achso, verstehe, ich verstehe, verstanden, richtig, stimmt, genau, schön, interessant, wirklich, echt",
+  fr: "mhm, hum, hmm, ah, oh, ah bon, je vois, je comprends, compris, exact, exactement, c'est vrai, bien, intéressant, vraiment",
+  es: "mhm, mm, hmm, ajá, ah, oh, ya veo, entiendo, entendido, exacto, es verdad, bien, qué bien, interesante, de verdad",
+  it: "mhm, mm, hmm, ah, oh, capisco, capito, ho capito, esatto, è vero, bene, interessante, davvero",
+  tr: "mhm, hm, hmm, hı hı, ah, oh, aa, anlıyorum, anladım, doğru, aynen, güzel, ilginç, gerçekten",
+  ar: "همم, هممم, آه, أه, أها, فهمت, مفهوم, صحيح, بالضبط, جميل, مثير للاهتمام, حقا",
+});
+
+/**
+ * What a model that understands speech makes of a cough or a door: it has learnt from films, and writes what stands under their last picture. A
+ * plain "thank you" is the most common one, and from a person it stops nothing either.
+ */
+const NOBODY = list({
+  en: "thank you, thanks, thank you very much, thank you so much, thanks for watching, thank you for watching, thanks for listening, please subscribe, you, bye, bye bye, subtitles by the amara org community",
+  de: [
+    "danke, danke schön, dankeschön, vielen dank, danke fürs zuschauen, vielen dank fürs zuschauen, danke fürs zuhören, vielen dank für die aufmerksamkeit, tschüss, bis zum nächsten mal",
+    "untertitel der amara org community, untertitel von der amara org community, untertitel im auftrag des zdf für funk 2017, untertitelung des zdf 2020, untertitelung im auftrag des zdf 2021",
+  ],
+  fr: "merci, merci beaucoup, merci d'avoir regardé, merci d'avoir regardé cette vidéo, au revoir, sous titres réalisés par la communauté d'amara org, sous titres réalisés para la communauté d'amara org, sous titrage société radio canada",
+  es: "gracias, muchas gracias, gracias por ver el video, gracias por ver el vídeo, adiós, suscríbete, subtítulos realizados por la comunidad de amara org, subtítulos por la comunidad de amara org",
+  it: "grazie, grazie mille, grazie per la visione, grazie per l'attenzione, ciao, sottotitoli creati dalla comunità amara org, sottotitoli e revisione a cura di qtss",
+  tr: "teşekkürler, teşekkür ederim, teşekkür ederiz, izlediğiniz için teşekkürler, izlediğiniz için teşekkür ederim, hoşça kalın, altyazı m k",
+  ar: "شكرا, شكرا لك, شكرا لكم, شكرا جزيلا, شكرا للمشاهدة, شكرا على المشاهدة, اشتركوا في القناة",
+});
+
+/** So much of what was read may be understood wrongly, and so much of one word of it (shares of the letters). */
+const WRONG = { all: 0.25, word: 0.4 };
+/** With fewer letters than these, one word is soon like another: these have to be the same. */
+const TELLING = 8;
+/** A first word of fewer letters may be a "no" that begins their own sentence. */
+const TELLING_FIRST = 5;
+
+/**
+ * Whether what was heard is a part of what was read (`reading`), as a microphone hears it that doesn't take the voice out: the first word and the
+ * last one cut in two, and some understood wrongly. A word more than was read is somebody's: "Delete the first task", over "The first task is due."
+ */
+function isRead(heard: string, reading: string): boolean {
+  const [said, read] = [plain(heard), plain(reading)];
+  if (` ${read} `.includes(` ${said} `)) return true;
+  if (said.length < TELLING || said.length > read.length * (1 + WRONG.all)) return false;
+  /** How many letters are wrong up to each of them, against the part of what was read that is most like it. */
+  const wide = read.length + 1;
+  const wrong = new Uint16Array((said.length + 1) * wide);
+  for (let i = 1; i <= said.length; i++)
+    for (let j = 0; j < wide; j++)
+      wrong[i * wide + j] = j ? Math.min(wrong[(i - 1) * wide + j - 1]! + Number(said[i - 1] !== read[j - 1]), wrong[(i - 1) * wide + j]! + 1, wrong[i * wide + j - 1]! + 1) : i;
+  const ends = wrong.subarray(said.length * wide);
+  let j = ends.indexOf(Math.min(...ends));
+  if (ends[j]! > said.length * WRONG.all) return false;
+  // Where they are: back along the way that was found.
+  const words = said.split(" ").map((word) => ({ long: word.length, wrong: 0, more: 0 }));
+  let n = words.length - 1;
+  for (let i = said.length; i > 0; ) {
+    const here = wrong[i * wide + j]!;
+    const word = said[i - 1] === " " ? null : words[n]!;
+    if (j && here === wrong[(i - 1) * wide + j - 1]! + Number(said[i - 1] !== read[j - 1])) {
+      if (word && said[i - 1] !== read[j - 1]) word.wrong++;
+      j--;
+    } else if (here === wrong[(i - 1) * wide + j]! + 1) {
+      if (word) [word.wrong, word.more] = [word.wrong + 1, word.more + 1];
+    } else {
+      if (word) word.wrong++;
+      j--;
+      continue;
+    }
+    if (said[--i] === " ") n--;
+  }
+  return words.every(({ long, wrong, more }, i) => more * 2 <= long && (!i && long < TELLING_FIRST ? !wrong : long < 4 || wrong <= long * WRONG.word));
+}
+/** What of it are questions. */
+const questionsIn = (reading: string) => (reading.match(/[^.!?؟]+[.!?؟]?|[.!?؟]/g) ?? []).filter((sentence) => /[?؟]$/.test(sentence)).join(" ");
+
+/**
+ * What of the words heard while the voice reads is for the assistant; "" when nothing is, and it reads on. Who listens may say "mhm", or a
+ * plain "yes", which is one to nothing yet: what is asked comes at the end. And the microphone may hear a part of what is being read
+ * (`reading`), alone or before a word that is for the app. A question is for the assistant, whatever its words are, if it isn't the one that is
+ * being read.
+ */
+export function heardOver(heard: string, reading: string, language?: SpokenIn): string {
+  const words = plain(heard);
+  if (!words) return "";
+  if (asks(heard)) return isRead(heard, questionsIn(reading)) ? "" : heard;
+  const read = plain(reading);
+  const isIn = (some: string) => ` ${read} `.includes(` ${plain(some)} `);
+  /** Theirs, and not made of pieces of longer words: "Apply these", of "applying these". */
+  const acts = (some: string) => actsOnAnswer(some, language) && !new RegExp(plain(some).replace(/[^ ]+/g, "\\S*$&\\S*")).test(read);
+  if (isIn(heard)) return "";
+  const each = heard.split(/\s+/);
+  for (let i = 1; i < each.length; i++) {
+    const rest = each.slice(i).join(" ");
+    const before = each.slice(0, i).join(" ");
+    if ((cancelWords(rest, language) || acts(rest) || consentWords(rest, language) === "no") && !isIn(rest) && plain(before) && isRead(before, reading)) return rest;
+  }
+  if (actsOnAnswer(heard, language)) return acts(heard) && !isRead(heard, reading) ? heard : "";
+  // What stops it is a short word, and soon like another one.
+  if (!cancelWords(heard, language) && isRead(heard, reading)) return "";
+  // These count in any language: a "mhm" is in none.
+  return said(heard, LISTENS) || said(heard, NOBODY) || (agreeWords(heard, language) && !applyWords(heard, language)) ? "" : heard;
+}

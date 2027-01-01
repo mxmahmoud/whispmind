@@ -12,25 +12,34 @@ export const viewSettings = viewConfigSchema.pick({
 
 export function viewSettingsError(database: { properties: DatabaseProperty[]; rows: DatabaseRow[] }, settings: z.infer<typeof viewSettings>) {
   const ids = new Set(database.properties.map(p => p.id));
-  const referenced = [
-    ...(settings.columns ?? []).map(c => c.propertyId),
-    ...Object.keys(settings.calculations ?? {}),
-    ...allViewFilters(settings).map(f => f.propertyId),
-    ...(settings.sorts ?? []).map(s => s.propertyId),
-    ...(settings.groupBy ? [settings.groupBy] : []),
-    ...(settings.dateProperty ? [settings.dateProperty] : []),
-    ...(settings.formatRules ?? []).flatMap(rule => formatRuleProperties(rule)),
-  ];
-  if (referenced.some(id => !ids.has(id))) return "A view setting refers to an unknown property.";
+  const referenced: Record<string, string[]> = {
+    columns: (settings.columns ?? []).map(c => c.propertyId),
+    calculations: Object.keys(settings.calculations ?? {}),
+    simpleFilters: (settings.simpleFilters ?? []).map(f => f.propertyId),
+    filters: (settings.filters ?? []).map(f => f.propertyId),
+    filterGroup: settings.filterGroup ? filterGroupLeaves(settings.filterGroup).map(f => f.propertyId) : [],
+    sorts: (settings.sorts ?? []).map(s => s.propertyId),
+    groupBy: settings.groupBy ? [settings.groupBy] : [],
+    dateProperty: settings.dateProperty ? [settings.dateProperty] : [],
+    formatRules: (settings.formatRules ?? []).flatMap(rule => formatRuleProperties(rule)),
+  };
+  for (const [setting, named] of Object.entries(referenced)) {
+    const unknown = named.find(id => !ids.has(id));
+    if (unknown === undefined) continue;
+    // Its name where its id belongs, as an agent often has it.
+    const meant = database.properties.find(p => p.name.toLowerCase() === unknown.toLowerCase());
+    return `A view setting refers to an unknown property. ${setting}: "${unknown.slice(0, 100)}"${meant ? `, whose id is ${meant.id}` : ""}.`;
+  }
   const ruleConditions = (settings.formatRules ?? []).flatMap(rule => filterGroupLeaves(formatRuleGroup(rule)));
   for (const filter of [...allViewFilters(settings), ...ruleConditions]) {
     const prop = database.properties.find(p => p.id === filter.propertyId)!;
     // A computed column without a value has no inferred filter kind yet.
     if (!isRelationIdentityOperator(filter.operator) && (prop.type === "formula" || prop.type === "rollup") && !database.rows.length) continue;
-    if (!isActiveFilter(filter, database)) return "Invalid or incomplete view filter.";
+    if (!isActiveFilter(filter, database)) return `Invalid or incomplete view filter. ${filter.operator} on "${prop.name}" (${prop.type}).`;
   }
-  if (settings.dateProperty && !database.properties.some(p => p.id === settings.dateProperty && ["date", "created_time", "last_edited_time"].includes(p.type))) {
-    return "The date property must contain dates.";
+  const dateProperty = database.properties.find(p => p.id === settings.dateProperty);
+  if (dateProperty && !["date", "created_time", "last_edited_time"].includes(dateProperty.type)) {
+    return `The date property must contain dates. dateProperty: "${dateProperty.name}" (${dateProperty.type}).`;
   }
   return null;
 }

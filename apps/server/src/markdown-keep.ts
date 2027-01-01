@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { t } from "@whispmind/shared";
 import { canonical } from "./canonical.js";
-import type { ProseMirrorNode } from "./collab.js";
+import { prosemirrorToText, type ProseMirrorNode } from "./collab.js";
 import type { Db } from "./db/index.js";
 import { HttpError } from "./http.js";
-import { readSentMarkdown } from "./markdown-in.js";
+import { dateWords, readSentMarkdown } from "./markdown-in.js";
 import { toMarkdown, type MarkdownLinks } from "./markdown.js";
 import { canReadSynced, inlineSyncedBlocks, SYNCED_NODE } from "./synced-blocks.js";
 
@@ -50,8 +50,8 @@ export interface Rewrite {
   hidden: HiddenBlock[];
 }
 
-/** The full addresses of files and pages, as they stand in the Markdown that people and agents are given. */
-export const addresses = (appUrl: string): MarkdownLinks => ({ file: (id) => `${appUrl}/api/attachments/${id}`, page: (id) => `${appUrl}/page/${id}` });
+/** The full addresses of files and pages, and dates as links, as they stand in the Markdown that people and agents are given. */
+export const addresses = (appUrl: string): MarkdownLinks => ({ file: (id) => `${appUrl}/api/attachments/${id}`, page: (id) => `${appUrl}/page/${id}`, dates: true });
 
 /**
  * The Markdown of a page's content as this person reads it, with the synced blocks written out. Some words in it ("Database",
@@ -60,12 +60,28 @@ export const addresses = (appUrl: string): MarkdownLinks => ({ file: (id) => `${
 export const contentMarkdown = ({ db, userId, appUrl }: KeepContext, content: ProseMirrorNode): string =>
   toMarkdown(inlineSyncedBlocks(db, content, canReadSynced(db, userId)), addresses(appUrl));
 
-/** The same for each of these blocks by itself. */
-function blocksMarkdown({ db, userId, appUrl }: KeepContext, blocks: readonly ProseMirrorNode[]): string[] {
+/** The same for each of these blocks by itself. `dates`: whether they are links, or words as before 6.7.0. */
+export function blocksMarkdown({ db, userId, appUrl }: KeepContext, blocks: readonly ProseMirrorNode[], dates = true): string[] {
   // Written out together: what of the synced blocks is shown depends on all that the page holds of them.
   const apart = { type: "doc", content: blocks.map((block) => ({ type: "doc", content: [block] })) };
-  return (inlineSyncedBlocks(db, apart, canReadSynced(db, userId)).content ?? []).map((one) => toMarkdown(one, addresses(appUrl)));
+  return (inlineSyncedBlocks(db, apart, canReadSynced(db, userId)).content ?? []).map((one) => toMarkdown(one, { ...addresses(appUrl), dates }));
 }
+
+/** How often each date stands in a text as words: counted in one go, as a page may have thousands. */
+function datesSaid(text: string): Map<string, number> {
+  const said = new Map<string, number>();
+  for (const [, day, time] of text.matchAll(/(?=(\d{4}-\d{2}-\d{2})( \d{2}:\d{2})?)/g))
+    for (const words of time ? [day!, day! + time] : [day!]) said.set(words, (said.get(words) ?? 0) + 1);
+  return said;
+}
+/** The dates in these blocks. */
+const datesIn = (nodes: readonly ProseMirrorNode[]): string[] =>
+  nodes.flatMap((node) => (node.type === "dateMention" ? [String(node.attrs?.date ?? "")] : datesIn(node.content ?? [])));
+const withoutDates = (node: ProseMirrorNode): ProseMirrorNode =>
+  node.content ? { ...node, content: node.content.filter(({ type }) => type !== "dateMention").map(withoutDates) } : node;
+/** A block whose dates are only what Markdown says of them: each time it is read, a date gets another id. */
+const withBareDates = (node: ProseMirrorNode): ProseMirrorNode =>
+  node.type === "dateMention" ? { type: node.type, attrs: { date: node.attrs?.date } } : node.content ? { ...node, content: node.content.map(withBareDates) } : node;
 
 /** A line with nothing in it, as people leave them between blocks and at the end of a page. */
 const isBlank = (node: ProseMirrorNode): boolean =>
@@ -151,7 +167,8 @@ function holds(nodes: readonly ProseMirrorNode[], appUrl: string): string[] {
       }
       return;
     }
-    const attrs = Object.entries(node.attrs ?? {}).flatMap(([key, value]) => (ABOUT.has(key) || isDefault(key, value) ? [] : [[key, own(value)]]));
+    const isId = (key: string) => key === "id" && node.type === "dateMention";
+    const attrs = Object.entries(node.attrs ?? {}).flatMap(([key, value]) => (ABOUT.has(key) || isId(key) || isDefault(key, value) ? [] : [[key, own(value)]]));
     if (attrs.length || !["paragraph", "hardBreak"].includes(node.type)) entries.push(canonical([node.type, Object.fromEntries(attrs) as unknown]));
     node.content?.forEach(visit);
   };
@@ -356,20 +373,36 @@ export function rewriteBlocks(ctx: KeepContext, current: readonly ProseMirrorNod
   const pageLinks = pageLinksIn(current);
   const next = asStored(text.content ?? [], ctx.appUrl, pageLinks);
   const number = numbering();
-  const numberOf = (node: ProseMirrorNode) => number(canonical(node));
+  const numberOf = (node: ProseMirrorNode) => number(canonical(withBareDates(node)));
 
   const markdown = blocksMarkdown(ctx, current);
+  // Whoever read the page before 6.7.0, or keeps such a text, has its dates as words.
+  const inWords = datesIn(current).length ? blocksMarkdown(ctx, current, false) : markdown;
   /** The places of the blocks that the Markdown shows, and what it makes of each. */
   const shown = current.flatMap((node, i) => (markdown[i] && !isBlank(node) ? [i] : []));
-  const makes = shown.map((i) => asStored(readSentMarkdown(markdown[i]!).content ?? [], ctx.appUrl, pageLinks));
-  const places = findPlaces(makes.map((nodes) => nodes.map(numberOf)), next.map(numberOf));
+  const numbers = next.map(numberOf);
+  const sent = new Set(numbers);
+  const read = (text: string) => asStored(readSentMarkdown(text).content ?? [], ctx.appUrl, pageLinks);
+  const makes = shown.map((i) => {
+    const nodes = read(markdown[i]!);
+    if (markdown[i] === inWords[i] || nodes.every((node) => sent.has(numberOf(node)))) return nodes;
+    const before = read(inWords[i]!);
+    return before.every((node) => sent.has(numberOf(node))) ? before : nodes;
+  });
+  const places = findPlaces(makes.map((nodes) => nodes.map(numberOf)), numbers);
 
-  const lost = shown.filter((i, k) => places[k] === null && loses(holds([current[i]!], ctx.appUrl), holds(makes[k]!, ctx.appUrl)));
+  // A date that comes back as words alone, in a text that was changed, would be no date any more. Words that were there before don't count.
+  const dates = new Set(datesIn(next));
+  const [had, has] = [current, next].map((nodes) => datesSaid(inWords === markdown ? "" : nodes.map((node) => prosemirrorToText(withoutDates(node))).join("\n"))) as [Map<string, number>, Map<string, number>];
+  const times = (text: Map<string, number>, date: string) => text.get(dateWords(date)) ?? 0;
+  const unsaid = (node: ProseMirrorNode) => datesIn([node]).some((date) => !dates.has(date) && times(has, date) > times(had, date));
+  const lost = shown.filter((i, k) => places[k] === null && (loses(holds([current[i]!], ctx.appUrl), holds(makes[k]!, ctx.appUrl)) || unsaid(current[i]!)));
   if (lost.length && !confirmLoss) {
     const blocks = lost.slice(0, NAMED).map((i) => lostBlock(current[i]!, markdown[i]!));
     const more = lost.length > NAMED ? `, and ${lost.length - NAMED} more` : "";
     const within = blocks.some((block) => block.hidden) ? " What they hold without any Markdown would be deleted with them." : "";
-    throw new HttpError(409, "content_loss", `Markdown can't write these blocks, and they would be lost or changed: ${blocks.map(lostName).join(", ")}${more}. Nothing was written.${within} Keep their Markdown exactly as it was read, or send confirmLoss: true.`, { blocks });
+    const asDates = lost.some((i) => unsaid(current[i]!)) ? " A date is written as a link, [2027-01-08 09:00](date:2027-01-08T09:00): as words it would be no date any more." : "";
+    throw new HttpError(409, "content_loss", `Markdown can't write these blocks, and they would be lost or changed: ${blocks.map(lostName).join(", ")}${more}. Nothing was written.${within}${asDates} Keep their Markdown exactly as it was read, or send confirmLoss: true.`, { blocks, total: lost.length });
   }
 
   /** What stands at each place of the new text, or right before it: a stored block by its place in `current`. */

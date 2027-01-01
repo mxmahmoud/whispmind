@@ -311,7 +311,7 @@ describe("listening with the phone", () => {
 
     const paused = ear.listen({});
     app.answer("listen", "heard", { text: "And bread" });
-    await vi.advanceTimersByTimeAsync(1600);
+    await vi.advanceTimersByTimeAsync(2100);
     expect(app.done().at(-1)).toBe("stop");
     // One that never says that it is over holds nobody up.
     await vi.advanceTimersByTimeAsync(5100);
@@ -433,7 +433,7 @@ describe("listening with the phone", () => {
     phoneSpeech();
     app.can("device");
     expect(asksFirst(browser)).toBe(false);
-    const mouth = () => ({ add: () => {}, end: () => {}, stop: () => {} });
+    const mouth = () => ({ add: () => {}, end: () => {}, stop: () => {}, hold: () => {}, go: () => {}, saying: () => ({ now: "", around: "" }) });
     const chat = createVoiceChat({ ear: makeEar(browser, nobody), mouth, ready: () => true, ask: async () => true, stopAnswer: () => {}, describe: (e) => (e as Error).message });
     void chat.start();
     app.opened("device");

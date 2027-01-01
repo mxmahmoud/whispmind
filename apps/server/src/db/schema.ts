@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, SignInDevice } from "@whispmind/shared";
+import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, SignInDevice, ToolGroup } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
@@ -494,8 +494,13 @@ export const downloadTickets = sqliteTable(
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
+    // The token the address was asked for with: it is held to what that may reach, and ends with it.
+    tokenId: text("token_id").references(() => apiTokens.id, { onDelete: "cascade" }),
+    // The file it gives (EXPORT_FILES), and for a table the view it is of, if it is of one.
+    format: text("format").notNull().default("whispmind"),
+    viewId: text("view_id"),
   },
-  (t) => [index("download_tickets_user_idx").on(t.userId), index("download_tickets_db_idx").on(t.databaseId)],
+  (t) => [index("download_tickets_user_idx").on(t.userId), index("download_tickets_db_idx").on(t.databaseId), index("download_tickets_token_idx").on(t.tokenId)],
 );
 
 export const databaseProperties = sqliteTable(
@@ -859,6 +864,10 @@ export const apiTokens = sqliteTable(
     prefix: text("prefix").notNull(),
     workspaceIds: text("workspace_ids", { mode: "json" }).$type<string[]>().notNull(),
     readOnly: integer("read_only", { mode: "boolean" }).notNull().default(true),
+    // The groups of tools an agent is offered (mcp-groups.ts). Empty for all of them, those of later versions too.
+    toolGroups: text("tool_groups", { mode: "json" }).$type<ToolGroup[]>(),
+    // Nobody is there to be asked before what can't be undone (mcp-ask.ts).
+    unattended: integer("unattended", { mode: "boolean" }).notNull().default(false),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
     lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
     // Tokens given to an app connected with OAuth: the app, and the token that renews the access when it expires.
@@ -895,6 +904,7 @@ export const oauthCodes = sqliteTable("oauth_codes", {
   codeChallenge: text("code_challenge").notNull(),
   workspaceIds: text("workspace_ids", { mode: "json" }).$type<string[]>().notNull(),
   readOnly: integer("read_only", { mode: "boolean" }).notNull(),
+  toolGroups: text("tool_groups", { mode: "json" }).$type<ToolGroup[]>(),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
 });
 

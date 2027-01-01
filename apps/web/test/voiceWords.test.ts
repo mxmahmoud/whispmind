@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actsOnAnswer, agreeWords, applyWords, cancelWords, CATALOGUES, consentWords, echoes, LOCALES, tIn, type Locale, type MessageKey } from "@whispmind/shared";
+import { actsOnAnswer, agreeWords, applyWords, cancelWords, CATALOGUES, consentWords, echoes, heardOver, LOCALES, tIn, type Locale, type MessageKey } from "@whispmind/shared";
 
 /** What is said to the voice chat itself while the assistant works or reads aloud: whole messages of a closed list. */
 
@@ -41,6 +41,62 @@ describe("words that end what the assistant does", () => {
       "", "   ", "?", "cancel ".repeat(30),
     ])
       expect([words, cancelWords(words)]).toEqual([words, null]);
+  });
+});
+
+describe("words heard while the voice reads", () => {
+  const reading = "Morgen um zehn kommt der Maler. Sag „abbrechen“, um mich zu stoppen.";
+  it("are for the assistant, but for those of somebody who only listens", () => {
+    for (const heard of ["Und wer gießt den Garten?", "Nein, erst am Freitag.", "Stopp!", "Abbrechen, bitte alles", "Übernehmen", "Rückgängig", "Ja, und schreib das auf."]) expect(heardOver(heard, "Die Handtücher sind da.")).toBe(heard);
+    for (const heard of ["", "...", "Mhm.", "Ja.", "Okay", "Genau!", "Ach so.", "I see.", "Right.", "D'accord.", "Ah bon", "Vale.", "Ya veo.", "Capito.", "Va bene", "Tamam.", "Hı hı", "فهمت", "نعم"]) expect([heard, heardOver(heard, "Die Handtücher sind da.")]).toEqual([heard, ""]);
+    // Asked, they want to know something.
+    for (const heard of ["Ja?", "Okay?", "حقا؟"]) expect(heardOver(heard, "Die Handtücher sind da.")).toBe(heard);
+  });
+
+  it("are none where they are a part of what is being read, and only what follows that where it is a word for the app", () => {
+    for (const heard of ["kommt der Maler", "zehn", "Maler. Sag abbrechen"]) expect([heard, heardOver(heard, reading)]).toEqual([heard, ""]);
+    expect(heardOver("kommt der Maler. Stopp!", reading)).toBe("Stopp!");
+    expect(heardOver("der Maler. Rückgängig!", reading)).toBe("Rückgängig!");
+    // What else they say with words of it stays whole.
+    for (const heard of ["Der Maler, nein, der Gärtner", "kommt der Maler auch am Freitag", "zehn Uhr passt mir nicht"]) expect(heardOver(heard, reading)).toBe(heard);
+    expect(heardOver("kommt der Maler?", reading)).toBe("kommt der Maler?");
+  });
+
+  it("are the voice's own also where the microphone heard it cut off in the middle of a word, or some of it wrongly", () => {
+    const tasks = "Two tasks are left. The first is due today. The second can wait.";
+    for (const heard of ["Asks are left. The fir", "Tasks our left.", "Is due tuday. The secand.", "tasks are leftt, the first"]) expect([heard, heardOver(heard, tasks)]).toEqual([heard, ""]);
+    for (const heard of ["orgen um zehn kommt", "kommt der Mahler. Sag ab", "zehn kommt der Mala"]) expect([heard, heardOver(heard, reading)]).toEqual([heard, ""]);
+    // With a word in it that wasn't read, it is theirs.
+    for (const heard of ["Delete the first.", "Move the first to Friday.", "The first is not due today.", "The first is done.", "Not the second.", "No, the second can't wait."]) expect([heard, heardOver(heard, tasks)]).toEqual([heard, heard]);
+    for (const heard of ["Morgen um elf.", "Nein, morgen um zehn nicht.", "Kommt der Maler nicht", "Nein."]) expect([heard, heardOver(heard, reading)]).toEqual([heard, heard]);
+    // And what stops it needs no second try, however much it is like a word that was read.
+    for (const heard of ["Stopp!", "Halt", "Cancel."]) expect([heard, heardOver(heard, "Die Stoppuhr läuft. Halte sie an. Cancelled.")]).toEqual([heard, heard]);
+  });
+
+  it("are no question of theirs where it is the one that is being read, and nothing that acts where it is a piece of a word", () => {
+    for (const language of LOCALES) {
+      const question = tIn(language, "ai.voice.shallI");
+      expect([question, heardOver(question, question)]).toEqual([question, ""]);
+    }
+    expect(heardOver("Do it like that?", "I can add that. Shall I do it like that?")).toBe("");
+    expect(heardOver("Which list?", "I can add that. Shall I do it like that?")).toBe("Which list?");
+    for (const heard of ["Apply.", "Apply these."]) expect([heard, heardOver(heard, "I am applying these changes.")]).toEqual([heard, ""]);
+    expect(actsOnAnswer(heardOver("I am. Apply these.", "I am applying these changes."))).toBe(false);
+    expect(heardOver("Apply.", "The towels are here.")).toBe("Apply.");
+    expect(heardOver("do it like that. No!", "Shall I do it like that?")).toBe("No!");
+  });
+
+  it("are none where a model makes them of a noise: thanks, or what stands under the last picture of a film", () => {
+    for (const heard of ["Thank you.", "Thanks for watching!", "Vielen Dank.", "Untertitel der Amara.org-Community", "Untertitelung des ZDF, 2020", "Merci.", "Sous-titres réalisés par la communauté d'Amara.org", "¡Gracias!", "Sottotitoli creati dalla comunità Amara.org", "Altyazı M.K.", "شكرا"])
+      expect([heard, heardOver(heard, "Die Handtücher sind da."), heardOver(heard, "Die Handtücher sind da.", "other")]).toEqual([heard, "", ""]);
+    // With anything beside them they are theirs.
+    for (const heard of ["Danke, das reicht.", "Thank you, and who waters the garden", "Untertitel zum Film hinzufügen"]) expect(heardOver(heard, "Die Handtücher sind da.")).toBe(heard);
+  });
+
+  it("count in the language that was heard, where that is found out", () => {
+    expect([heardOver("Süre.", "", "tr"), heardOver("Sure.", "", "en"), heardOver("Genau.", "", "de")]).toEqual(["Süre.", "", ""]);
+    // A "mhm" is in no language, and a model that has to name one names any.
+    for (const language of ["other", "en", "tr"] as const) expect([heardOver("Mhm.", "", language), heardOver("Aha", "", language)]).toEqual(["", ""]);
   });
 });
 

@@ -682,7 +682,7 @@ const NO_CHARACTER_BYTES = Buffer.from(NO_CHARACTER);
  * encoding and isn't UTF-8 is read as windows-1252, which browsers take for such a page: older sites write "Köln" in
  * one byte for the "ö" and declare nothing.
  */
-function decode(body: Buffer, charset: string | null, html: boolean, cut: boolean): string {
+export function decode(body: Buffer, charset: string | null, html: boolean, cut: boolean): string {
   let label: string | null;
   if (body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf) label = "utf-8";
   else if (body[0] === 0xff && body[1] === 0xfe) label = "utf-16le";

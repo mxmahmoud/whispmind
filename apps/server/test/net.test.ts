@@ -145,6 +145,54 @@ describe("outbound requests", () => {
     }
   });
 
+  it("keep a connection for the next one where they are told to, and get past one that was closed meanwhile", async () => {
+    let connections = 0;
+    const told: string[] = [];
+    const open = new Set<import("node:net").Socket>();
+    const server = http.createServer((req, res) => {
+      told.push(`${req.method} ${req.url}`);
+      req.resume().on("end", () => res.end("yes"));
+    });
+    server.on("connection", (socket) => {
+      connections++;
+      open.add(socket);
+      socket.on("close", () => open.delete(socket));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    const origin = `http://127.0.0.1:${port}`;
+    const warned: string[] = [];
+    const warn = (e: Error) => void warned.push(e.message);
+    process.on("warning", warn);
+    const ask = async (path: string, more: object = {}) => {
+      const res = await outboundRequest(`${origin}${path}`, { method: "POST", body: "said", allowPrivate: true, maxBytes: 100, reuse: true, ...more });
+      if (res.stream) for await (const _ of res.stream) void _;
+      // The connection is free once the answer is read.
+      await new Promise((r) => setTimeout(r));
+      return res.status;
+    };
+    try {
+      for (let i = 0; i < 2; i++) await ask("/new", { reuse: false });
+      expect(connections).toBe(2);
+      for (let i = 0; i < 15; i++) expect(await ask("/kept", { stream: i % 2 === 1 })).toBe(200);
+      expect([connections, warned]).toEqual([3, []]);
+      // Closed by the service without a word, just when the next request comes.
+      told.length = 0;
+      for (const socket of open) socket.pause();
+      for (const socket of open) socket.resetAndDestroy();
+      expect(await ask("/again")).toBe(200);
+      expect([connections, told]).toEqual([4, ["POST /again"]]);
+      // A connection to the local network is none for a request that may not go there, whatever the address is called.
+      await outboundRequest(`http://localhost:${port}/`, { allowPrivate: true, maxBytes: 100, reuse: true });
+      await new Promise((r) => setTimeout(r));
+      await expect(outboundRequest(`http://localhost:${port}/`, { maxBytes: 100, reuse: true })).rejects.toBeInstanceOf(PrivateAddressError);
+    } finally {
+      process.off("warning", warn);
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
   it("end when they are told to, before the answer, while it is read and as it is handed over", async () => {
     let reached = () => {};
     const closed: string[] = [];

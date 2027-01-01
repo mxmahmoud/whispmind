@@ -49,6 +49,13 @@ export interface PageSummary {
   position: number;
 }
 
+/** A heading at the top level of a page, and where it stands in the page's Markdown. */
+export interface PageHeading {
+  level: number;
+  text: string;
+  offset: number;
+}
+
 export interface PageDetail extends PageSummary {
   role: PageRole;
   /** Ancestors the user can see, from the root down to the parent. */

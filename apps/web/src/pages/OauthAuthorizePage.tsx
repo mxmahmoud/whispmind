@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { appName, t } from "@whispmind/shared";
-import { api } from "../lib/api";
+import { appName, t, type ToolGroup } from "@whispmind/shared";
+import { api, ApiError } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { AuthCard, Button, ErrorText } from "../components/ui";
+import { FIRST_TOOLS, ToolGroupChoice } from "../components/ToolGroups";
 
 /** Sends the user back to the app with an OAuth error, and says which server it is from, as the metadata promise. */
 function sendBack(redirectUri: string, error: string, state: string | null, issuer: string) {
@@ -18,7 +19,7 @@ function sendBack(redirectUri: string, error: string, state: string | null, issu
 
 /**
  * Where an app connecting with OAuth (such as a Claude connector) sends the user: they choose the spaces it may reach
- * and whether it may write, then go back to the app with a code.
+ * and whether it may write, and with which tools, then go back to the app with a code.
  */
 export function OauthAuthorizePage() {
   const [params] = useSearchParams();
@@ -30,13 +31,14 @@ export function OauthAuthorizePage() {
   const client = useQuery({
     queryKey: ["oauth-client", clientId, redirectUri],
     queryFn: () =>
-      api<{ name: string; redirectHost: string; issuer: string }>(`/oauth/clients/${encodeURIComponent(clientId)}?redirect_uri=${encodeURIComponent(redirectUri)}`),
+      api<{ name: string; redirectHost: string; issuer: string; appHost?: string; ownComputer?: boolean }>(`/oauth/clients?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri })}`),
     enabled: !!clientId && !!redirectUri,
     retry: false,
   });
   const workspaces = useWorkspaces();
   const [spaces, setSpaces] = useState<string[] | null>(null);
   const [readOnly, setReadOnly] = useState(!(params.get("scope") ?? "").split(" ").includes("write"));
+  const [tools, setTools] = useState<ToolGroup[]>(FIRST_TOOLS);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -55,7 +57,8 @@ export function OauthAuthorizePage() {
     return (
       <AuthCard title={appName()}>
         <p className="text-sm text-neutral-600 dark:text-neutral-400" data-oauth-invalid>
-          {t("oauth.invalid")}
+          {/* That an app isn't known says nothing by itself; anything else says what is wrong. */}
+          {client.error instanceof ApiError && client.error.code !== "not_found" ? client.error.message : t("oauth.invalid")}
         </p>
       </AuthCard>
     );
@@ -65,12 +68,13 @@ export function OauthAuthorizePage() {
   async function allow(e: FormEvent) {
     e.preventDefault();
     if (!spaces?.length) return setError(new Error(t("tokens.pickSpace")));
+    if (!readOnly && !tools.length) return setError(new Error(t("tokens.pickTools")));
     setBusy(true);
     setError(null);
     try {
       const res = await api<{ redirectUrl: string }>("/oauth/authorize", {
         method: "POST",
-        body: { clientId, redirectUri, codeChallenge: challenge, ...(state ? { state } : {}), workspaceIds: spaces, readOnly },
+        body: { clientId, redirectUri, codeChallenge: challenge, ...(state ? { state } : {}), workspaceIds: spaces, readOnly, ...(readOnly ? {} : { toolGroups: tools }) },
       });
       window.location.assign(res.redirectUrl);
     } catch (err) {
@@ -83,6 +87,16 @@ export function OauthAuthorizePage() {
   return (
     <AuthCard title={t("oauth.title", { name })} subtitle={t("oauth.subtitle", { name })}>
       <form onSubmit={allow} className="space-y-4" data-oauth-form>
+        {client.data.appHost && (
+          <div className="space-y-2 text-sm [overflow-wrap:anywhere]" data-oauth-host>
+            <p>{t("oauth.appHost", { host: client.data.appHost })}</p>
+            {client.data.ownComputer && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-oauth-own-computer>
+                {t("oauth.ownComputer")}
+              </p>
+            )}
+          </div>
+        )}
         <fieldset>
           <legend className="mb-1 text-sm font-medium">{t("tokens.spaces")}</legend>
           {(workspaces.data ?? []).map((w) => (
@@ -106,6 +120,7 @@ export function OauthAuthorizePage() {
             </label>
           ))}
         </fieldset>
+        {!readOnly && <ToolGroupChoice value={tools} onChange={setTools} />}
         <p className="text-xs text-neutral-500">{t("oauth.redirect", { host: client.data.redirectHost })}</p>
         <ErrorText error={error} />
         <div className="flex gap-2">

@@ -14,7 +14,8 @@ vi.hoisted(() => {
 // The other sections, each a screen of its own.
 vi.mock("../src/ai/AboutMe", async (original) => ({ ...(await original<object>()), useAboutMe: () => ({ shown: false }) }));
 vi.mock("../src/ai/AiActivity", async (original) => ({ ...(await original<object>()), useAiActivity: () => ({ shown: false }) }));
-vi.mock("../src/components/ApiTokens", () => ({ AgentActivityList: () => null, ApiTokens: () => null, McpConnect: () => null }));
+vi.mock("../src/components/ApiTokens", () => ({ AgentActivityList: () => null, ApiTokens: () => null }));
+vi.mock("../src/components/McpConnect", () => ({ McpConnect: () => null }));
 vi.mock("../src/components/ColorThemes", () => ({ ColorThemes: () => null }));
 vi.mock("../src/components/ConnectedServices", () => ({ useConnectedServices: () => ({}), ConnectedServices: () => null }));
 vi.mock("../src/components/FileImport", () => ({ FileImportSection: () => null }));
