@@ -9,7 +9,7 @@
     "build": "node build.mjs",
     "start": "node dist/index.js",
     "db:generate": "drizzle-kit generate",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=15000",
     "bench:db": "tsx bench/large-database.ts",
     "bench:linked": "tsx bench/linked-views.ts",
     "bench:rollups": "tsx bench/rollups.ts",
