@@ -2610,7 +2610,7 @@ function buildServer(
         databaseId: id("database").optional().describe("For a CSV file: the database its rows go into."),
         csv: z.string().min(1).optional().describe("The CSV as text, its first line the headers. Separated by commas, semicolons or tabs."),
         attachmentId: id("uploaded file").optional().describe("The file, a CSV or an export, once it is attached to a page (create_upload_url)."),
-        columns: z.record(z.string().max(200), z.string().max(200)).optional().describe('For a CSV file: the column a header stands for, {"Buchungstag": "Date"}.'),
+        columns: z.record(z.string().max(200), z.string().max(200)).optional().describe('For a CSV file: the column a header stands for, {"Buchungstag": "Date"}. Lines above these headers are passed over.'),
         createColumns: z.boolean().optional().describe("For a CSV file: make the columns that aren't there. Default false."),
         createOptions: z.boolean().optional().describe("For a CSV file: add the choices that aren't there. Default false."),
         spaceId: id("space").optional().describe("For an export: the space of the new database."),
@@ -2629,12 +2629,13 @@ function buildServer(
       }
       if (spaceId || parentId || title) throw new ApiError("spaceId, parentId and title are for an export, which becomes a new database. Leave them out with databaseId.");
       if ((csv === undefined) === (attachmentId === undefined)) throw new ApiError("Give the CSV either as csv or as attachmentId.");
-      interface Done { imported: number; createdColumns: string[]; ignoredColumns: string[]; matchedColumns: Record<string, string>; createdOptions: Record<string, string[]>; droppedValues: Record<string, { count: number; examples: string[] }>; rowIds?: string[] }
+      interface Done { imported: number; linesAbove?: number; createdColumns: string[]; ignoredColumns: string[]; matchedColumns: Record<string, string>; createdOptions: Record<string, string[]>; droppedValues: Record<string, { count: number; examples: string[] }>; rowIds?: string[] }
       const done = await call<Done>("POST", `/databases/${encodeURIComponent(databaseId)}/import${dry}`, { csv, attachmentId, columns, createColumns: !!createColumns, createOptions: !!createOptions });
       const few = <T>(list: T[], cut: string) => (list.length > IMPORTED_LISTED ? { [cut]: `Only the first ${IMPORTED_LISTED} of ${list.length} are listed.` } : {});
       const { rowIds } = done;
       return json({
         ...(dryRun ? { dryRun, wouldAdd: done.imported } : { added: done.imported }),
+        ...(done.linesAbove ? { linesAbove: done.linesAbove } : {}),
         matchedColumns: done.matchedColumns,
         leftOutColumns: done.ignoredColumns.slice(0, IMPORTED_LISTED),
         ...few(done.ignoredColumns, "leftOutColumnsCut"),
