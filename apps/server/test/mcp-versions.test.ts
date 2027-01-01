@@ -92,7 +92,7 @@ describe("clients of the older versions", () => {
 
   it("get the handshake also when they ask for a version that has none", async () => {
     const opening = old("initialize", { protocolVersion: NEW, capabilities: {}, clientInfo: { name: "x", version: "1" } });
-    for (const headers of [{}, { "mcp-protocol-version": NEW }]) {
+    for (const headers of [{}, { "mcp-protocol-version": NEW }] as Record<string, string>[]) {
       const res = await post(await token(true), opening, headers);
       expect(res.status).toBe(200);
       expect(res.json().result).toMatchObject({ protocolVersion: "2025-11-25", capabilities: { tools: {} } });
