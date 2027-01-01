@@ -73,8 +73,11 @@ export type AgentAction = (typeof AGENT_ACTIONS)[number];
 /** Read and read-write access asked by apps connecting with OAuth. */
 export const OAUTH_SCOPES = ["read", "write"] as const;
 
+/** The longest id of an app: some are an address (app-documents.ts). */
+export const OAUTH_CLIENT_ID_MAX = 2000;
+
 export const oauthAuthorizeInput = z.object({
-  clientId: z.string().min(1).max(200),
+  clientId: z.string().min(1).max(OAUTH_CLIENT_ID_MAX),
   redirectUri: z.string().min(1).max(2000),
   codeChallenge: z.string().min(43).max(128),
   state: z.string().max(2000).optional(),

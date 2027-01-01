@@ -179,6 +179,11 @@ export const de: Catalogue = {
   "admin.imageImportHosts": "Erlaubte Hosts für Bilder",
   "admin.imageImportHostsHelp":
     "Ein Hostname pro Zeile; ein Name erlaubt auch seine Subdomains (example.org erlaubt images.example.org). Leer: jeder öffentliche Host.",
+  "admin.appDocuments": "Apps und Agenten dürfen sich mit einer Adresse ausweisen",
+  "admin.appDocumentsHelp":
+    "Verbindet jemand eine solche App, lädt der Server eine kleine Datei von der Adresse der App. Über dich und deine Seiten wird dabei nichts gesendet.",
+  "admin.appDocumentsMore":
+    "Ein: Eine App, die lange nicht benutzt wurde, kann sich wieder verbinden, ohne dass du sie neu hinzufügen musst. Geladen werden nur öffentliche Adressen, nie welche aus deinem eigenen Netzwerk. Aus: Neue Apps registrieren sich stattdessen beim Server. Schon verbundene Apps bleiben verbunden.",
   "admin.importMax": "Größter Import aus Dateien, in MB",
   "admin.importMaxHelp": "So viel darf man auf einmal senden, wenn man Dateien importiert, zum Beispiel den Export aus einer anderen App. Leer: {max} MB.",
   "admin.importMaxMore":
@@ -2260,6 +2265,7 @@ export const de: Catalogue = {
     "„{entry}“ kann nicht als Webseite gelesen werden. Nötig ist eine öffentliche Adresse mit http:// oder https:// am Anfang und dem üblichen Port.",
   "error.aiWebAddressOutside": "„{entry}“ gehört nicht zu den Websites, die diese Routine lesen darf.",
   "error.alreadySetup": "Dieser Server ist bereits eingerichtet.",
+  "error.appDocument": "Whispmind konnte nicht laden, was {host} über diese App angibt. Starte die Verbindung in der App noch einmal.",
   "error.badContent": "Inhalt abgelehnt: {reason}.",
   "error.badCover": "Dieses Titelbild gehört nicht zu den Dateien dieser Seite.",
   "error.ambiguousPerson": "Mehrere Personen heißen „{name}“.",
@@ -3074,8 +3080,11 @@ export const de: Catalogue = {
   "notion.tokenHelp":
     "Das Secret wird für jeden Zielbereich verschlüsselt gespeichert. Wenn ein Import unabhängig von früheren sein soll, wähle einen Bereich, in den noch nichts importiert wurde.",
   "oauth.allow": "Erlauben",
+  "oauth.appHost": "Adresse dieser App: {host}. Den Namen oben hat sie selbst gewählt.",
   "oauth.deny": "Ablehnen",
   "oauth.invalid": "Diese Verbindungsanfrage ist ungültig. Starte die Verbindung in der App noch einmal.",
+  "oauth.ownComputer":
+    "Der Zugang geht an ein Programm auf deinem eigenen Computer. Dort kann sich jedes Programm als diese App ausgeben: Erlaube es nur, wenn du die Verbindung gerade selbst gestartet hast.",
   "oauth.redirect": "Danach geht es zurück zu {host}. Du kannst die Verbindung jederzeit unter „Mein Konto“ trennen.",
   "oauth.subtitle": "{name} möchte Whispmind in deinem Namen verwenden.",
   "oauth.title": "{name} verbinden",

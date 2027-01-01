@@ -179,6 +179,11 @@ export const tr: Catalogue = {
   "admin.imageImportHosts": "Görsel alınabilecek sunucular",
   "admin.imageImportHostsHelp":
     "Her satıra bir sunucu adı; bir ad alt alan adlarını da kapsar (example.org, images.example.org adresine de izin verir). Boşsa herkese açık her sunucu.",
+  "admin.appDocuments": "Uygulamalar ve ajanlar kendilerini bir adresle tanıtabilsin",
+  "admin.appDocumentsHelp":
+    "Biri böyle bir uygulamayı bağladığında sunucu, uygulamanın adresinden küçük bir dosya yükler. Sizinle veya sayfalarınızla ilgili hiçbir şey gönderilmez.",
+  "admin.appDocumentsMore":
+    "Açıkken, uzun süre kullanılmayan bir uygulama yeniden eklenmeden tekrar bağlanabilir. Yalnızca herkese açık adresler yüklenir, kendi ağınızdaki adresler asla yüklenmez. Kapalıyken yeni uygulamalar bunun yerine sunucuya kaydolur, bağlı olanlar bağlı kalır.",
   "admin.importMax": "Dosyalardan içe aktarma için en büyük boyut (MB)",
   "admin.importMaxHelp": "Dosya içe aktarırken (örneğin başka bir araçtan alınan dışa aktarımı) bir seferde ne kadar gönderilebileceği. Boş: {max} MB.",
   "admin.importMaxMore":
@@ -2261,6 +2266,7 @@ export const tr: Catalogue = {
     "“{entry}” web sayfası olarak okunamıyor: http:// veya https:// ile başlayan, herkese açık ve standart bağlantı noktasını kullanan bir adres gerekir.",
   "error.aiWebAddressOutside": "“{entry}” adresi bu rutinin sınırlı olduğu web sitelerinin dışında.",
   "error.alreadySetup": "Bu sunucu zaten kurulmuş.",
+  "error.appDocument": "Whispmind, {host} adresinin bu uygulama hakkında verdiği bilgileri yükleyemedi. Bağlantıyı uygulamadan yeniden başlatın.",
   "error.badContent": "İçerik reddedildi: {reason}.",
   "error.badCover": "Bu kapak görseli bu sayfanın dosyalarından biri değil.",
   "error.ambiguousPerson": "Adı “{name}” olan birden fazla kişi var.",
@@ -3070,8 +3076,11 @@ export const tr: Catalogue = {
   "notion.tokenHelp":
     "Gizli anahtar, her hedef alan için ayrı olarak şifrelenmiş biçimde saklanır. Bağımsız bir içe aktarma için daha önce kullanılmamış bir hedef alan seçin.",
   "oauth.allow": "İzin ver",
+  "oauth.appHost": "Bu uygulamanın adresi: {host}. Yukarıdaki adı uygulama kendisi seçti.",
   "oauth.deny": "Reddet",
   "oauth.invalid": "Bu bağlantı isteği geçerli değil. Uygulamadan yeniden başlayın.",
+  "oauth.ownComputer":
+    "Erişim, kendi bilgisayarınızdaki bir programa verilir. Oradaki her program kendini bu uygulama gibi gösterebilir: yalnızca bağlantıyı az önce siz başlattıysanız izin verin.",
   "oauth.redirect": "Ardından {host} adresine geri döneceksiniz. Bağlantıyı istediğiniz zaman Hesabım bölümünden kesebilirsiniz.",
   "oauth.subtitle": "{name}, Whispmind'ı sizin adınıza kullanmak istiyor.",
   "oauth.title": "{name} uygulamasını bağla",

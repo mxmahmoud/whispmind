@@ -105,6 +105,15 @@ export function SecurityAdmin() {
       </form>
       <CheckSetting
         className="mt-4"
+        label={t("admin.appDocuments")}
+        help={t("admin.appDocumentsHelp")}
+        more={t("admin.appDocumentsMore")}
+        checked={s.appDocuments}
+        onChange={(e) => void save({ appDocuments: e.target.checked })}
+        data-app-documents-setting
+      />
+      <CheckSetting
+        className="mt-4"
         label={t("admin.weather")}
         help={t("admin.weatherHelp")}
         checked={s.weather}

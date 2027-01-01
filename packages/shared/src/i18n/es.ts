@@ -179,6 +179,11 @@ export const es: Catalogue = {
   "admin.imageImportHosts": "Hosts de los que pueden venir las imágenes",
   "admin.imageImportHostsHelp":
     "Un nombre de host por línea; un nombre también permite sus subdominios (example.org permite images.example.org). Vacío: cualquier host público.",
+  "admin.appDocuments": "Permitir que las aplicaciones y los agentes se identifiquen con una dirección",
+  "admin.appDocumentsHelp":
+    "Cuando alguien conecta una aplicación así, el servidor carga un pequeño archivo desde la dirección de la aplicación. No se envía nada sobre ti ni sobre tus páginas.",
+  "admin.appDocumentsMore":
+    "Activado, una aplicación que lleva mucho tiempo sin usarse puede volver a conectarse sin que haya que añadirla de nuevo. Solo se cargan direcciones públicas, nunca las de tu propia red. Desactivado, las aplicaciones nuevas se registran en el servidor, y las ya conectadas siguen conectadas.",
   "admin.importMax": "Tamaño máximo de una importación de archivos, en MB",
   "admin.importMaxHelp": "Cuánto se puede enviar de una vez al importar archivos, por ejemplo la exportación de otra herramienta. Vacío: {max} MB.",
   "admin.importMaxMore":
@@ -2220,6 +2225,7 @@ export const es: Catalogue = {
   "error.aiWebAddress": "«{entry}» no se puede leer como página web: hace falta una dirección pública que empiece por http:// o https://, en el puerto habitual.",
   "error.aiWebAddressOutside": "«{entry}» queda fuera de los sitios web a los que está limitada esta rutina.",
   "error.alreadySetup": "Esta instancia ya está configurada.",
+  "error.appDocument": "Whispmind no ha podido cargar lo que {host} indica sobre esta aplicación. Inicia de nuevo la conexión desde la aplicación.",
   "error.badContent": "Contenido rechazado: {reason}.",
   "error.badCover": "Esta imagen de portada no es un archivo de esta página.",
   "error.ambiguousPerson": "Hay varias personas que se llaman «{name}».",
@@ -3022,8 +3028,11 @@ export const es: Catalogue = {
   "notion.tokenHelp":
     "El secreto se guarda cifrado para cada espacio de destino. Si quieres una importación independiente, elige un espacio en el que nunca se haya importado.",
   "oauth.allow": "Permitir",
+  "oauth.appHost": "Dirección de esta aplicación: {host}. El nombre de arriba lo ha elegido ella misma.",
   "oauth.deny": "Denegar",
   "oauth.invalid": "Esta solicitud de conexión no es válida. Empieza de nuevo desde la aplicación.",
+  "oauth.ownComputer":
+    "El acceso se da a un programa de tu propio ordenador. Allí cualquier programa puede hacerse pasar por esta aplicación: permítelo solo si acabas de iniciar tú la conexión.",
   "oauth.redirect": "Después volverás a {host}. Puedes desconectarlo en cualquier momento en Mi cuenta.",
   "oauth.subtitle": "{name} quiere usar Whispmind en tu nombre.",
   "oauth.title": "Conectar {name}",

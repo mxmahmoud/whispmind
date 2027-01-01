@@ -57,6 +57,7 @@ const BEHIND = [
   "account.importBackup",
   "account.importCsv",
   "account.nameNewPagesMore",
+  "admin.appDocumentsMore",
   "admin.backupMore",
   "admin.deleteUnusedFilesMore",
   "admin.imageImportsMore",
@@ -99,7 +100,7 @@ const BEHIND = [
 
 /** What has to stay in sight, and why. */
 const IN_SIGHT = {
-  "goes to another service, or counts there": ["admin.weatherHelp", "admin.updateCheckHelp", "ai.about.sent", "ai.admin.callsHelp", "ai.admin.runsPerDayHelp", "ai.admin.usageHelp", "ai.admin.webHelp", "ai.voice.consent", "ai.voice.consentPhone", "automation.aiCost", "coverAdmin.help", "coverAdmin.openverseHelp", "sync.intro"],
+  "goes to another service, or counts there": ["admin.appDocumentsHelp", "admin.weatherHelp", "admin.updateCheckHelp", "ai.about.sent", "ai.admin.callsHelp", "ai.admin.runsPerDayHelp", "ai.admin.usageHelp", "ai.admin.webHelp", "ai.voice.consent", "ai.voice.consentPhone", "automation.aiCost", "coverAdmin.help", "coverAdmin.openverseHelp", "sync.intro"],
   "lets people make the server do something, or takes trust": ["admin.imageImportsHelp", "admin.webhookPrivateHelp", "ai.admin.automationsHelp", "ai.atOnce.help", "ai.trust.plain", "ownWords.tickHelp", "plugins.help", "sso.linkByEmailHelp"],
   "who can see or do it": ["ai.about.private", "ai.admin.guestsHelp", "ai.usage.help", "button.notifyHint", "button.publicLinkHint", "button.publicRunsAs", "dbForm.adminEnableHelp", "devices.intro", "group.adminHelp", "guest.adminHelp", "guest.inviteHelp", "share.publicHelp", "site.adminEnableHelp", "site.enableHelp", "tokens.intro"],
   "can't be undone": ["account.deleteAccountHelp", "account.emptySpaceHelp", "admin.deleteUnusedFilesHelp", "ai.activity.deleteConfirm", "ai.admin.enableHelp", "ai.admin.keepDaysHelp", "backup.help", "ownWords.means", "plugins.passwordDropped", "twoFactor.recoveryHelp"],

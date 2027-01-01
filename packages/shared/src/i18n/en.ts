@@ -174,6 +174,10 @@ export const en = {
     "On, the server downloads the images whose address editors, their API tokens or agents connected over MCP give, and attaches them to database rows, in their files or as their covers (up to 100 at a time; public addresses on the usual ports only, as for a cover copied from a link). Off, the server refuses and downloads nothing.",
   "admin.imageImportHosts": "Hosts images may come from",
   "admin.imageImportHostsHelp": "One host name per line; a name also allows its subdomains (example.org allows images.example.org). Empty: any public host.",
+  "admin.appDocuments": "Let apps and agents identify themselves by an address",
+  "admin.appDocumentsHelp": "When somebody connects such an app, the server loads a small file from the app's address. Nothing about you or your pages is sent.",
+  "admin.appDocumentsMore":
+    "On, an app that wasn't used for a long time can connect again without being added anew. Only public addresses are loaded, never one in your own network. Off, new apps register with the server instead, and those connected stay connected.",
   "admin.importMax": "Largest import from files, in MB",
   "admin.importMaxHelp": "How much people may send at once when they import files, such as the export of another tool. Empty: {max} MB.",
   "admin.importMaxMore":
@@ -2163,6 +2167,7 @@ export const en = {
   "error.aiWebAddress": "“{entry}” can't be read as a web page: it takes a public address that starts with http:// or https://, on the usual port.",
   "error.aiWebAddressOutside": "“{entry}” is outside the websites this routine is limited to.",
   "error.alreadySetup": "This instance is already set up.",
+  "error.appDocument": "Whispmind couldn't load what {host} says about this app. Start the connection again from the app.",
   "error.badContent": "Content refused: {reason}.",
   "error.badCover": "This cover image is not a file of this page.",
   "error.ambiguousPerson": "Several people are called “{name}”.",
@@ -2944,8 +2949,11 @@ export const en = {
   "notion.token": "Integration secret",
   "notion.tokenHelp": "The secret is stored encrypted per destination space. For an independent import, use a previously unused destination space.",
   "oauth.allow": "Allow",
+  "oauth.appHost": "Address of this app: {host}. The name above is its own choice.",
   "oauth.deny": "Deny",
   "oauth.invalid": "This connection request is not valid. Start again from the app.",
+  "oauth.ownComputer":
+    "Access goes to a program on your own computer. Any program there can claim to be this app: only allow it if you have just started the connection yourself.",
   "oauth.redirect": "You will then go back to {host}. You can disconnect it at any time in My account.",
   "oauth.subtitle": "{name} asks to use Whispmind as you.",
   "oauth.title": "Connect {name}",

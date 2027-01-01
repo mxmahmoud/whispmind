@@ -34,7 +34,8 @@ export function allowedRedirect(uri: string): boolean {
   }
 }
 
-const onOwnComputer = (url: URL) => url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+/** The user's own computer, where any program may wait for what is sent there. */
+export const onOwnComputer = (url: URL) => url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
 
 /**
  * Whether an app may be sent back to this address: exactly one that it registered. On the user's own computer, where an app listens
@@ -69,6 +70,11 @@ export function registerClient(db: Db, input: { name: string; redirectUris: stri
 }
 
 export const getClient = (db: Db, id: string) => db.select().from(oauthClients).where(eq(oauthClients.id, id)).get();
+
+/** Keeps what an app's own address says of it (app-documents.ts), once the user allows the app: its code and its tokens belong to it. */
+export function keepClient(db: Db, { id, name, redirectUris }: { id: string; name: string; redirectUris: string[] }) {
+  db.insert(oauthClients).values({ id, name, redirectUris }).onConflictDoUpdate({ target: oauthClients.id, set: { name, redirectUris } }).run();
+}
 
 /** The user allowed the app: a code, valid for a few minutes, that the app exchanges for its token. */
 export function createCode(db: Db, userId: string, input: OauthAuthorizeInput): string {

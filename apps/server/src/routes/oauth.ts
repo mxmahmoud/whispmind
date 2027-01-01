@@ -1,9 +1,11 @@
-import type { FastifyPluginAsync, FastifyReply } from "fastify";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { appName, oauthAuthorizeInput, OAUTH_SCOPES, t } from "@whispmind/shared";
+import { appName, oauthAuthorizeInput, OAUTH_CLIENT_ID_MAX, OAUTH_SCOPES, t } from "@whispmind/shared";
+import { type AppDocuments, isAppAddress } from "../app-documents.js";
 import { HttpError, notFound, parseBody, requireUser } from "../http.js";
 import { getWorkspaceRole } from "../permissions.js";
-import { createCode, exchangeCode, getClient, OauthError, refreshToken, registerClient, registeredRedirect, revokeToken } from "../oauth.js";
+import { createCode, exchangeCode, getClient, keepClient, OauthError, onOwnComputer, refreshToken, registerClient, registeredRedirect, revokeToken } from "../oauth.js";
+import { getInstanceSettings } from "../settings.js";
 
 // Apps reach these from anywhere (a browser-based client included), without cookies.
 const cors = (reply: FastifyReply) =>
@@ -14,7 +16,7 @@ const cors = (reply: FastifyReply) =>
     .header("access-control-expose-headers", "www-authenticate, mcp-session-id");
 
 /** OAuth 2.1 discovery (RFC 9728 and RFC 8414), at the root of the server, for apps connecting to /mcp. */
-export const oauthDiscoveryRoutes: FastifyPluginAsync = async (app) => {
+export const oauthDiscoveryRoutes: FastifyPluginAsync<{ documents: AppDocuments }> = async (app, { documents }) => {
   const base = app.config.appUrl;
   const resource = () => ({
     resource: `${base}/mcp`,
@@ -28,6 +30,7 @@ export const oauthDiscoveryRoutes: FastifyPluginAsync = async (app) => {
     authorization_endpoint: `${base}/oauth/authorize`,
     token_endpoint: `${base}/api/oauth/token`,
     registration_endpoint: `${base}/api/oauth/register`,
+    client_id_metadata_document_supported: getInstanceSettings(app.db).appDocuments && documents.offered(),
     revocation_endpoint: `${base}/api/oauth/revoke`,
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
@@ -59,18 +62,18 @@ const tokenInput = z.discriminatedUnion("grant_type", [
     grant_type: z.literal("authorization_code"),
     code: z.string().min(1).max(200),
     redirect_uri: z.string().min(1).max(2000),
-    client_id: z.string().min(1).max(200),
+    client_id: z.string().min(1).max(OAUTH_CLIENT_ID_MAX),
     code_verifier: z.string().min(43).max(128),
   }),
   z.object({
     grant_type: z.literal("refresh_token"),
     refresh_token: z.string().min(1).max(200),
-    client_id: z.string().min(1).max(200),
+    client_id: z.string().min(1).max(OAUTH_CLIENT_ID_MAX),
   }),
 ]);
 
 /** The OAuth server: registration, the user's consent, and tokens. */
-export const oauthRoutes: FastifyPluginAsync = async (app) => {
+export const oauthRoutes: FastifyPluginAsync<{ documents: AppDocuments }> = async (app, { documents }) => {
   const { db } = app;
 
   // Token requests are sent as a form (RFC 6749).
@@ -128,21 +131,40 @@ export const oauthRoutes: FastifyPluginAsync = async (app) => {
     return reply.status(200).send({});
   });
 
-  // For the consent page: the app asking, if it is known and may be sent back to that address.
-  app.get<{ Params: { id: string }; Querystring: { redirect_uri?: string } }>("/clients/:id", async (req) => {
-    requireUser(req);
-    const client = getClient(db, req.params.id);
-    if (!client || !registeredRedirect(client.redirectUris, req.query.redirect_uri ?? "")) throw notFound();
-    return { name: client.name, redirectHost: new URL(req.query.redirect_uri!).host, issuer: app.config.appUrl };
-  });
+  /** The app that asks the person who is signed in, if it is known and may be sent back to that address: one that registered, or one at an address. */
+  const asking = async (req: FastifyRequest, id: string, redirectUri: string) => {
+    const user = requireUser(req);
+    const documented = id.startsWith("https://");
+    if (documented && !(isAppAddress(id) && getInstanceSettings(db).appDocuments)) throw notFound();
+    const client = documented ? await documents.read(id, user.id, req.log) : getClient(db, id);
+    if (!client || !registeredRedirect(client.redirectUris, redirectUri)) throw notFound();
+    return { user, client, documented };
+  };
+
+  // For the consent page. The id is in the query, as some proxies change an address that stands in a path. It may still be in the path
+  // for a page that was open before an update.
+  for (const path of ["/clients", "/clients/:id"]) {
+    app.get<{ Params: { id?: string }; Querystring: { client_id?: string; redirect_uri?: string } }>(path, async (req) => {
+      const { client, documented } = await asking(req, req.params.id ?? req.query.client_id ?? "", req.query.redirect_uri ?? "");
+      const redirect = new URL(req.query.redirect_uri!);
+      return {
+        name: client.name,
+        redirectHost: redirect.host,
+        issuer: app.config.appUrl,
+        // The name is the app's own word. Whose address it is can be relied on, unless the access goes to the person's own computer:
+        // there, any program can say that it is the app at that address.
+        ...(documented ? { appHost: new URL(client.id).host, ownComputer: onOwnComputer(redirect) } : {}),
+      };
+    });
+  }
 
   // The user allowed the app: where to send them back, with a code.
   app.post("/authorize", async (req) => {
-    const user = requireUser(req);
+    requireUser(req);
     const input = parseBody(oauthAuthorizeInput, req.body);
-    const client = getClient(db, input.clientId);
-    if (!client || !registeredRedirect(client.redirectUris, input.redirectUri)) throw notFound();
+    const { user, client, documented } = await asking(req, input.clientId, input.redirectUri);
     if (input.workspaceIds.some((id) => !getWorkspaceRole(db, user.id, id))) throw new HttpError(400, "bad_workspace", t("error.tokenWorkspace"));
+    if (documented) keepClient(db, client);
     const url = new URL(input.redirectUri);
     url.searchParams.set("code", createCode(db, user.id, input));
     if (input.state) url.searchParams.set("state", input.state);

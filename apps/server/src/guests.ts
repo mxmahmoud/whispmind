@@ -42,7 +42,7 @@ const GUEST_DENIED: { methods: string[] | "*"; path: RegExp }[] = [
   { methods: ["POST"], path: /^\/api\/workspaces\/?$/ },
   { methods: "*", path: /^\/api\/(home|inbox|demo)\/?$/ },
   { methods: "*", path: /^\/api\/tokens(\/|$)/ },
-  { methods: ["POST"], path: /^\/api\/oauth\/authorize\/?$/ },
+  { methods: "*", path: /^\/api\/oauth\/(authorize|clients)(\/|$)/ },
   { methods: ["POST"], path: /^\/api\/desktop\/sync\/link\/?$/ },
   { methods: "*", path: /^\/api\/users\/lookup\/?$/ },
   { methods: "*", path: /^\/api\/groups(\/|$)/ },

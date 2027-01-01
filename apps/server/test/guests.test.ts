@@ -159,6 +159,7 @@ describe("what a guest sees", () => {
       gina.put(`/api/pages/${page}/public-link`, { includeSubpages: true }),
       gina.post(`/api/pages/${page}/guests`, { email: "ami@dehors.fr" }),
       gina.post("/api/oauth/authorize", {}),
+      gina.get("/api/oauth/clients?client_id=https%3A%2F%2Fapp.example.org%2Fclient.json"),
       gina.post("/api/import/files", {}),
       // The same routes, spelled with escapes the router decodes.
       gina.get("/api/%74okens"),

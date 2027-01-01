@@ -31,6 +31,7 @@ function unreadable(stored: unknown): InstanceSettings {
   return {
     ...DEFAULT_INSTANCE_SETTINGS,
     imageImports: false,
+    appDocuments: false,
     deleteUnusedFiles: false,
     webhooks,
     aiRuns: false,

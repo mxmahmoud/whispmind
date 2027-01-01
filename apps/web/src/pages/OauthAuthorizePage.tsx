@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { appName, t } from "@whispmind/shared";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
 import { AuthCard, Button, ErrorText } from "../components/ui";
@@ -30,7 +30,7 @@ export function OauthAuthorizePage() {
   const client = useQuery({
     queryKey: ["oauth-client", clientId, redirectUri],
     queryFn: () =>
-      api<{ name: string; redirectHost: string; issuer: string }>(`/oauth/clients/${encodeURIComponent(clientId)}?redirect_uri=${encodeURIComponent(redirectUri)}`),
+      api<{ name: string; redirectHost: string; issuer: string; appHost?: string; ownComputer?: boolean }>(`/oauth/clients?${new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri })}`),
     enabled: !!clientId && !!redirectUri,
     retry: false,
   });
@@ -55,7 +55,8 @@ export function OauthAuthorizePage() {
     return (
       <AuthCard title={appName()}>
         <p className="text-sm text-neutral-600 dark:text-neutral-400" data-oauth-invalid>
-          {t("oauth.invalid")}
+          {/* That an app isn't known says nothing by itself; anything else says what is wrong. */}
+          {client.error instanceof ApiError && client.error.code !== "not_found" ? client.error.message : t("oauth.invalid")}
         </p>
       </AuthCard>
     );
@@ -83,6 +84,16 @@ export function OauthAuthorizePage() {
   return (
     <AuthCard title={t("oauth.title", { name })} subtitle={t("oauth.subtitle", { name })}>
       <form onSubmit={allow} className="space-y-4" data-oauth-form>
+        {client.data.appHost && (
+          <div className="space-y-2 text-sm [overflow-wrap:anywhere]" data-oauth-host>
+            <p>{t("oauth.appHost", { host: client.data.appHost })}</p>
+            {client.data.ownComputer && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-oauth-own-computer>
+                {t("oauth.ownComputer")}
+              </p>
+            )}
+          </div>
+        )}
         <fieldset>
           <legend className="mb-1 text-sm font-medium">{t("tokens.spaces")}</legend>
           {(workspaces.data ?? []).map((w) => (
