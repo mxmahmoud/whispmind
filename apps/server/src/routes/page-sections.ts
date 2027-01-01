@@ -27,7 +27,7 @@ const sectionInput = z.object({
 const plainText = (node: ProseMirrorNode, dates = true): string =>
   node.type === "text" ? node.text ?? "" : node.type === "dateMention" ? (dates ? dateWords(String(node.attrs?.date ?? "")) : "") : (node.content ?? []).map((child) => plainText(child, dates)).join("");
 /** A heading as it is asked for, with its dates as words, also when they are sent as they stand in the Markdown. */
-const asWords = (heading: string) => heading.replace(/\[[^\]]*\]\(date:([\dT:-]+)\)/g, (_, date: string) => dateWords(date));
+const asWords = (heading: string) => heading.replace(/\[[^[\]]*\]\(date:([\dT:-]+)\)/g, (_, date: string) => dateWords(date));
 
 /** How many headings a refusal names. */
 const HEADINGS_TOLD = 50;

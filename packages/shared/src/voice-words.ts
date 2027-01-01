@@ -360,7 +360,7 @@ function isRead(heard: string, reading: string): boolean {
   return words.every(({ long, wrong, more }, i) => more * 2 <= long && (!i && long < TELLING_FIRST ? !wrong : long < 4 || wrong <= long * WRONG.word));
 }
 /** What of it are questions. */
-const questionsIn = (reading: string) => (reading.match(/[^.!?؟]*[?؟]/g) ?? []).join(" ");
+const questionsIn = (reading: string) => (reading.match(/[^.!?؟]+[.!?؟]?|[.!?؟]/g) ?? []).filter((sentence) => /[?؟]$/.test(sentence)).join(" ");
 
 /**
  * What of the words heard while the voice reads is for the assistant; "" when nothing is, and it reads on. Who listens may say "mhm", or a

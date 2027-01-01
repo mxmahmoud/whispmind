@@ -23,7 +23,7 @@ vi.mock("../src/net.js", async (importOriginal) => {
     outboundRequest: async (target: string | URL, opts: OutboundOptions = {}) => {
       const url = new URL(target);
       web.asked.push({ url: String(target), opts });
-      if (!url.hostname.endsWith("example.org")) return actual.outboundRequest(target, opts);
+      if (!url.hostname.endsWith(".example.org")) return actual.outboundRequest(target, opts);
       const { status = 200, type = "application/json", cache, body } = web.answer(String(target));
       const headers = { "content-type": type, ...(cache ? { "cache-control": cache } : {}) };
       return { status, ok: status === 200, url, headers, body: Buffer.from(body).subarray(0, opts.maxBytes ?? 0) };
