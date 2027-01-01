@@ -257,6 +257,69 @@ describe("a sound that still comes", () => {
   });
 });
 
+it("is asked for once more when it stays away in the middle of a word, also where the connection says nothing of that", async () => {
+  const gone = vi.fn();
+  const samples = speech([ONE, TWO]);
+  /** So many seconds of it, and then nothing any more. */
+  const hangs = (seconds: number) =>
+    new Response(new ReadableStream<Uint8Array>({ start: (to) => to.enqueue(bytesOf(samples).slice(0, Math.round(seconds * RATE) * 2)), cancel: gone }), { headers: { "x-voice-samples": `${RATE} 1` } });
+  const { asked, mouth: m } = reads((samples, n) => (n ? coming(samples) : hangs(4)));
+  m.add([ONE, TWO]);
+  m.end();
+  await pass(7500);
+  expect([asked.length, log, gone.mock.calls.length]).toEqual([1, ["start"], 0]);
+  await pass(3000);
+  // The first sentence was heard by then; and the next one is heard while it comes, as the first was.
+  expect([asked, gone.mock.calls.length]).toEqual([[`${ONE} ${TWO}`, TWO], 1]);
+  await until("done");
+  expect([log, spoken, parts.length > 2]).toEqual([["start", "done"], [], true]);
+});
+
+it("says what was read until a moment ago, which may still be in the room", async () => {
+  const { mouth: m } = reads((samples) => coming(samples));
+  m.add([ONE]);
+  await until("quiet");
+  expect(m.saying()).toEqual({ now: "", around: ONE });
+  m.add([TWO]);
+  await pass(600);
+  expect(m.saying()).toEqual({ now: TWO, around: `${ONE} ${TWO}` });
+  await until("quiet");
+  await pass(1600);
+  expect(m.saying()).toEqual({ now: "", around: "" });
+});
+
+it("loses nothing of a long answer, wherever it is held, and asks for nothing twice", async () => {
+  const texts = [ONE, TWO, THREE, "On Friday the gardener brings the new plants for the yard.", "The first guests leave on Saturday after breakfast."];
+  // It is asked for in two pieces.
+  const all = Float32Array.from([texts.slice(0, 2), texts.slice(2)].flatMap((piece) => [...speech(piece)]));
+  const begins = texts.map((_, i) => texts.slice(0, i).reduce((sum, text) => sum + secondsOf(text), 0));
+  for (let at = 0.1; at < all.length / RATE; at += 0.37) {
+    parts = [];
+    log = [];
+    const { asked, mouth: m } = reads((samples) => coming(samples, { pace: 3 }));
+    m.add(texts.slice(0, 2));
+    await pass(300);
+    m.add(texts.slice(2));
+    m.end();
+    while (!parts.length || (now() - parts[0]!.at < at && log.at(-1) !== "done")) await pass(10);
+    if (log.at(-1) === "done") break;
+    m.hold();
+    const before = parts.length;
+    // For a noise, or for longer than all of it takes to come.
+    await pass(Math.round(at * 100) % 2 ? 1500 : 20_000);
+    m.go();
+    await until("done");
+    // What is heard after that is all that wasn't heard before, from the beginning of the sentence on, and without a gap.
+    const after = parts.slice(before);
+    const rest = Float32Array.from(after.flatMap(({ samples }) => [...samples]));
+    const from = (all.length - rest.length) / RATE;
+    const n = begins.filter((begin) => begin <= at + 0.05).length - 1;
+    expect([at, from <= at + 0.1, Math.abs(from - begins[n]!) < 0.1, asked.length]).toEqual([at, true, true, 2]);
+    expect(differ(rest, all.subarray(all.length - rest.length))).toBe(0);
+    expect(Math.max(0, ...after.slice(1).map((part, i) => part.at - after[i]!.until))).toBeLessThan(0.02);
+  }
+});
+
 describe("the sentence that is read", () => {
   const texts = [ONE, "Yes.", TWO, "Then it is quiet, as far as anybody knows, until the evening at least.", THREE];
   const begins = texts.map((_, i) => texts.slice(0, i).reduce((sum, text) => sum + secondsOf(text), 0));
@@ -317,7 +380,7 @@ describe("the sentence that is read", () => {
     await pass(1);
     over!();
     await pass(1);
-    expect([spoken, m.saying()]).toEqual([[ONE, TWO], { now: TWO, around: TWO }]);
+    expect([spoken, m.saying()]).toEqual([[ONE, TWO], { now: TWO, around: `${ONE} ${TWO}` }]);
     m.hold();
     m.add([THREE]);
     await pass(3000);

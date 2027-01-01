@@ -19,6 +19,8 @@ const MARGIN_S = 0.06;
 const LOOK_BYTES = 4096;
 /** Time for the page to hand over the first part, so that the next one follows it to the sample (seconds). */
 const LEAD_S = 0.02;
+/** It ran dry, and nothing of it has come for so long: it broke off, also where the connection doesn't say so (ms). */
+const STALLED_MS = 8000;
 
 /** Reads an answer of the speech service: cut off, or no sound, it fails with a text for people, and not with the browser's own. */
 export const readable = <T>(read: Promise<T>): Promise<T> =>
@@ -39,12 +41,16 @@ export interface Coming {
   size: number;
   over: boolean;
   broke: boolean;
+  /** When the latest of it came. */
+  at: number;
   /** How many bytes a second of it has, where that is known. */
   rate?: number;
   /** What is there, as a file that can be decoded. */
   file: () => ArrayBuffer;
   /** Settles when more is there, or nothing more comes. */
   more: () => Promise<void>;
+  /** Nobody waits for the rest: the connection is let go of. */
+  stop: () => void;
 }
 
 /** Bare samples of 16 bits as a WAV file. */
@@ -95,9 +101,11 @@ export async function soundFrom(res: Response): Promise<ArrayBuffer | Coming> {
     size: 0,
     over: false,
     broke: false,
+    at: Date.now(),
     ...(samples ? { rate: Number(samples[1]) * Number(samples[2]) * 2 } : {}),
     file: () => (samples ? wav(all(), Number(samples[1]), Number(samples[2])) : all().buffer),
     more: () => new Promise((resolve) => (coming.over ? resolve() : (tell = resolve))),
+    stop: () => void reader.cancel().catch(() => {}),
   };
   const read = async () => {
     try {
@@ -106,6 +114,7 @@ export async function soundFrom(res: Response): Promise<ArrayBuffer | Coming> {
       else {
         chunks.push(value);
         coming.size += value.length;
+        coming.at = Date.now();
       }
     } catch {
       coming.over = coming.broke = true;
@@ -132,6 +141,8 @@ export interface Track {
   broke: boolean;
   /** Called each time one of these changes. */
   onMore: () => void;
+  /** Where it comes from, while it does. */
+  from?: Coming;
 }
 
 /** When a sound came more slowly than it was played. Those after it are waited for to their end for so long (ms). */
@@ -184,6 +195,7 @@ export async function decoded(data: ArrayBuffer | Coming, context: AudioContext)
       track.onMore();
     }
   };
+  track.from = data;
   void goOn();
   return track;
 }
@@ -212,8 +224,9 @@ export function play(context: AudioContext, track: Track, { seconds, over, onSpe
   let given = 0;
   let held = false;
   let ended = false;
-  /** All that was there has been heard, and more is to come. */
+  /** All that was there has been heard, and more is to come; and the look at whether it does. */
   let dry = false;
+  let stalled: number | undefined;
 
   const at = () => {
     const now = context.currentTime;
@@ -221,6 +234,7 @@ export function play(context: AudioContext, track: Track, { seconds, over, onSpe
     return part ? from + (part.before + Math.max(0, Math.min(part.long, now - part.at))) * speed : from;
   };
   const silence = () => {
+    window.clearTimeout(stalled);
     for (const { node } of parts) {
       node.onended = null;
       try {
@@ -238,6 +252,15 @@ export function play(context: AudioContext, track: Track, { seconds, over, onSpe
     from = at();
     silence();
     over(broke);
+  };
+  const stalls = () => {
+    stalled = window.setTimeout(() => {
+      if (Date.now() - track.from!.at < STALLED_MS) return stalls();
+      track.from!.stop();
+      // It wasn't slow: what is asked for now may be heard while it comes.
+      dryAt = -Infinity;
+      finish(true);
+    }, 1000);
   };
   /** Gives the page what has come since. */
   const feed = () => {
@@ -268,11 +291,13 @@ export function play(context: AudioContext, track: Track, { seconds, over, onSpe
       if (track.whole) return finish();
       dry = true;
       dryAt = Date.now();
+      stalls();
     };
     const last = parts.at(-1);
     const soon = context.currentTime + LEAD_S;
     const when = last && !dry ? Math.max(last.at + last.long, context.currentTime) : whole ? context.currentTime : soon;
     dry = false;
+    window.clearTimeout(stalled);
     if (first && whole) node.start();
     else node.start(when);
     parts.push({ node, at: when, before: given, long: buffer.duration });

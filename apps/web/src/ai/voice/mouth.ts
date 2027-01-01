@@ -25,6 +25,8 @@ const END_SHARE = 1.25;
 const TELLING = 100;
 /** How long a piece is that isn't all there yet: about so much for each character, at the speed the voice has by itself (seconds). */
 const SAID_S = 0.065;
+/** What was read until a moment ago may still be in the room (ms). */
+const ROOM_MS = 1500;
 /** Some browsers know their voices, or play a sound, only a moment after they are asked (ms). */
 const MOMENT_MS = 1000;
 
@@ -38,7 +40,10 @@ export interface Mouth {
   /** Silent at once, until `go`: then it goes on from the beginning of the sentence that was being read. Nothing is told of it. */
   hold: () => void;
   go: () => void;
-  /** The sentence that is being read, "" while none is; `around`: with the one before it and the one after it, as it is found by guessing. */
+  /**
+   * The sentence that is being read, "" while none is; `around`: with the one before it and the one after it, as it is found by guessing, and
+   * with what was read until a moment ago.
+   */
   saying: () => { now: string; around: string };
 }
 
@@ -148,6 +153,9 @@ export function createMouth(options: MouthOptions): Mouth {
   /** The sentence that the device reads now; `cut`: it was made silent in the middle of it. */
   let own = "";
   let cut = false;
+  /** The last sentence of what was read before, and when it was over. */
+  let past = { text: "", at: 0 };
+  const isPast = (text: string) => void (past = { text, at: Date.now() });
   /** It is silent until it is told to go on. */
   let waits: { over: Promise<void>; end: () => void } | null = null;
   /** A sound broke off, and what is missing of it was asked for once more. */
@@ -242,7 +250,9 @@ export function createMouth(options: MouthOptions): Mouth {
           ahead = null;
           begin();
           const broke = await playing(piece.sentences, track);
-          const rest = broke ? piece.sentences.slice(place().n) : [];
+          const from = broke ? place().n : piece.sentences.length;
+          const rest = piece.sentences.slice(from);
+          if (from) isPast(piece.sentences[from - 1]!);
           player = heardNow = null;
           if (!broke) {
             again = false;
@@ -281,6 +291,7 @@ export function createMouth(options: MouthOptions): Mouth {
         own = "";
         // Made silent in the middle of it: it is read from its beginning.
         if (cut) queue.unshift(one);
+        else isPast(one.text);
         if (cut || read || stopped) {
           cut = false;
           continue;
@@ -343,9 +354,11 @@ export function createMouth(options: MouthOptions): Mouth {
       prepare();
     },
     saying() {
-      if (own || !heardNow || !player) return { now: own, around: own };
+      const before = Date.now() - past.at < ROOM_MS ? past.text : "";
+      const around = (...sentences: string[]) => [before, ...sentences].filter(Boolean).join(" ");
+      if (own || !heardNow || !player) return { now: own, around: around(own) };
       const { n } = place();
-      return { now: heardNow.sentences[n] ?? "", around: heardNow.sentences.slice(Math.max(0, n - 1), n + 2).join(" ") };
+      return { now: heardNow.sentences[n] ?? "", around: around(...heardNow.sentences.slice(Math.max(0, n - 1), n + 2)) };
     },
   };
 }
