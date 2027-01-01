@@ -171,6 +171,10 @@ export function createRecurrences(app: FastifyInstance) {
 
 export type Recurrences = ReturnType<typeof createRecurrences>;
 
+/** A schedule for who reads its template: the page that the new ones go under is named only to who can read that, too. */
+const shownTo = (db: Db, viewerId: string, recurrence: Recurrence): Recurrence =>
+  recurrence.parentId && !getPageRole(db, viewerId, recurrence.parentId) ? { ...recurrence, parentId: null } : recurrence;
+
 /** The schedules of all templates this person can read. */
 export function listRecurrences(db: Db, viewerId: string): Recurrence[] {
   const reader = pageReader(db, viewerId);
@@ -181,10 +185,10 @@ export function listRecurrences(db: Db, viewerId: string): Recurrence[] {
     .where(and(eq(pages.template, true), isNull(pages.deletedAt)))
     .all()
     .filter(({ recurrence }) => reader.role(recurrence.templateId))
-    .map(({ recurrence }) => toRecurrence(recurrence, viewerId));
+    .map(({ recurrence }) => shownTo(db, viewerId, toRecurrence(recurrence, viewerId)));
 }
 
 export function getRecurrence(db: Db, templateId: string, viewerId: string): Recurrence | null {
   const row = db.select().from(recurrences).where(eq(recurrences.templateId, templateId)).get();
-  return row ? toRecurrence(row, viewerId) : null;
+  return row ? shownTo(db, viewerId, toRecurrence(row, viewerId)) : null;
 }

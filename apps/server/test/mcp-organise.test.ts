@@ -308,6 +308,10 @@ describe("templates that repeat", () => {
     await app.recurrences.tick(new Date(next.getTime() + 8 * 86_400_000));
     expect((await tool("read_page", { pageId: templateId })).schedule.lastError).toBeTruthy();
     expect(await kids(far, parentId)).toHaveLength(1);
+    // That page isn't named any more, as the connection doesn't reach it. The person does.
+    expect((await reader("read_page", { pageId: templateId })).schedule).not.toHaveProperty("parentId");
+    expect(JSON.stringify(await reader("list_templates"))).not.toContain(parentId);
+    expect(ok(await boris.get(`/api/pages/${templateId}/recurrence`)).recurrence.parentId).toBe(parentId);
 
     expect(await tool("set_template_schedule", { templateId, rule: null })).toEqual({ templateId, schedule: null });
     expect((await activity())[0]).toEqual(["recurrence.remove", templateId]);
