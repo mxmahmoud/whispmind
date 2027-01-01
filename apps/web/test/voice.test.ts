@@ -2336,6 +2336,8 @@ describe("the voice chat", () => {
     // What was changed is said when the changes come; that the answer failed afterwards, at its end.
     const failed = message({ way: "quick", content: "Milk is on the list.", changes: [change("applied")], error: "The service stopped the answer." });
     expect([ofChanges(failed), afterwards(failed)]).toEqual([["Done."], ["The service stopped the answer."]]);
+    // Somebody speaks another language than that of the interface, which the error is in.
+    expect(afterwards(failed, "de")).toEqual(["Das hat nicht geklappt. Im Chat steht, warum."]);
     // A direct answer whose connection broke says so too; the error of any other stands in the chat alone.
     expect([said({ broke: true, error: "Nothing was changed." }), said({ error: "The service is down." })]).toEqual([["Nothing was changed."], []]);
     // What the server says under the changes is heard too: that some were left out, of which the answer's own text knows nothing.
@@ -3500,7 +3502,7 @@ describe("the microphone and the speech service", () => {
     const box = doc.body.appendChild(doc.createElement("div"));
     const root = createRoot(box as unknown as Element);
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-    const c = { messages: [] as VoiceMessage[], words: "", asked: [] as string[], stopped: 0, cancelled: 0, slow: false, read: () => {}, left: [] as string[], onAsk: (_question: string): boolean | Promise<boolean> => true };
+    const c = { messages: [] as VoiceMessage[], words: "", language: "", asked: [] as string[], stopped: 0, cancelled: 0, slow: false, read: () => {}, left: [] as string[], onAsk: (_question: string): boolean | Promise<boolean> => true };
     const draw = () =>
       act(async () => {
         const chat = React.createElement(VoiceChat, {
@@ -3508,7 +3510,7 @@ describe("the microphone and the speech service", () => {
           request: async () => Response.json({ text: c.words }),
           describe: (e) => (e as Error).message,
           messages: c.messages,
-          onAsk: async (question, early) => (c.asked.push(question + (early ? " (said before)" : "")), c.onAsk(question)),
+          onAsk: async (question, early, language) => (c.asked.push(question + (early ? " (said before)" : "")), (c.language = language), c.onAsk(question)),
           onLeft: (words) => void c.left.push(words),
           onStop: () => void c.stopped++,
           onEnd: () => {},
@@ -4087,7 +4089,7 @@ describe("the microphone and the speech service", () => {
     v.c.onAsk = (said) => ((v.c.messages = [{ role: "user", content: said }, { role: "assistant", askId: said, content: "", pending: true }]), true);
     heard = { text: "Yarın ne var?", language: "tr" };
     await v.say("Yarın ne var?");
-    expect([paths, v.c.asked, v.state()]).toEqual([["/voice/text?lang=auto"], ["Yarın ne var?"], "thinking"]);
+    expect([paths, v.c.asked, v.c.language, v.state()]).toEqual([["/voice/text?lang=auto"], ["Yarın ne var?"], "tr", "thinking"]);
     await v.pass(THINKS_MS);
     // Its own sentences are Turkish; the device has only an English voice here, so it is said that it has none.
     expect(v.box.textContent).toContain("This device has no voice for your language");

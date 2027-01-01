@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Mic, MicOff, Send, VolumeX, X, type LucideIcon } from "lucide-react";
-import { consentWords, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
+import { consentWords, currentLocale, t, type AiProposalPreview, type Locale } from "@whispmind/shared";
 import { forInputMethod } from "../../lib/focus";
 import { aiRunsApi } from "../api";
 import { applyByWord, useOnScreen, type OnScreen } from "../byWord";
@@ -100,7 +100,7 @@ export const sayable = ({ content, pending, changing, unsure }: VoiceMessage): s
 
 /** What to say once an answer is over, after its text. Its text may say that something is done, and nothing was: what failed is said too. */
 export const afterwards = ({ way, broke, error }: VoiceMessage, language: Locale = voiceLanguage()): string[] =>
-  (way === "quick" || broke) && error ? [error.length > LONG_ERROR ? spoken("ai.voice.failedAnswer", undefined, language) : error] : [];
+  (way === "quick" || broke) && error ? [error.length > LONG_ERROR || language !== currentLocale() ? spoken("ai.voice.failedAnswer", undefined, language) : error] : [];
 
 /** The lookups that go through the person's own pages. */
 const OWN_LOOKS = new Set(["find", "read", "table", "days"]);
@@ -116,9 +116,9 @@ export interface VoiceChatProps {
   /**
    * Hands what was said to the conversation, as if it had been typed: a question, or the yes or no to an answer that waits
    * to be allowed to look something up. Anything but true: it was refused, and why. `early`: it was said before the newest answer was
-   * there, and is a question whatever its words are.
+   * there, and is a question whatever its words are. `language`: the one it was said in, as far as that is known.
    */
-  onAsk: (question: string, early: boolean) => Promise<boolean | Refusal>;
+  onAsk: (question: string, early: boolean, language: Locale) => Promise<boolean | Refusal>;
   onStop: () => void;
   /** Gets what was said and never sent, when the voice chat ends. */
   onLeft?: (words: string) => void;
@@ -364,7 +364,7 @@ export function VoiceChat(props: VoiceChatProps) {
           had.current = false;
           same = {};
           setAsked((n) => n + 1);
-          return now.current.onAsk(question, early);
+          return now.current.onAsk(question, early, mine.shown().language);
         },
         onlyThis,
         saysAgain: !!(instead && kept?.lost),

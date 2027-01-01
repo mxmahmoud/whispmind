@@ -9,8 +9,10 @@ import {
   AI_QUICK,
   AI_QUICK_LIMITS,
   atLeast,
+  currentLocale,
   dayIn,
   intlLocale,
+  isLocale,
   isTimeZone,
   LOCALES,
   listText,
@@ -266,6 +268,8 @@ export interface QuickQuestion {
   everything?: boolean;
   /** Asked by voice: the answer is read aloud. */
   spoken?: boolean;
+  /** The language it was asked in by voice, where that isn't the one of the interface: the app's own sentences in the answer are in it as well. */
+  spokenIn?: string | null;
   /** The time zone of the person's device. */
   tz?: string | null;
   /** The conversation, when it is kept; else the last answer of it that had changes. */
@@ -1360,12 +1364,12 @@ export type Person = { id: string; name: string; email: string };
 /** Whether an answer has changes that can be undone, or that were undone and can be made again. */
 const canTurn = (db: Db, answer: string | null, way: "undo" | "redo"): answer is string =>
   !!answer && db.select().from(aiRunProposals).where(eq(aiRunProposals.runId, answer)).all().some((p) => undoView(p).undo === (way === "undo" ? "ready" : "undone"));
-const nothingTo = (way: "undo" | "redo") => t(way === "undo" ? "ai.quick.nothingToUndo" : "ai.quick.nothingToRedo");
+const nothingTo = (way: "undo" | "redo", locale = currentLocale()) => tIn(locale, way === "undo" ? "ai.quick.nothingToUndo" : "ai.quick.nothingToRedo");
 /** Rows, lines and reminders named in the note under the changes of an answer, and the characters of each name. */
 const NAMED_UNDER = { most: 5, characters: 80 };
-const namesSaid = (key: "ai.quick.waiting" | "ai.quick.stands" | "ai.quick.set", names: readonly string[]): string[] => {
+const namesSaid = (key: "ai.quick.waiting" | "ai.quick.stands" | "ai.quick.set", names: readonly string[], locale = currentLocale()): string[] => {
   const more = names.length - NAMED_UNDER.most;
-  return names.length ? [t(key, { count: names.length, items: `${listText(names.slice(0, NAMED_UNDER.most))}${more > 0 ? ` +${more}` : ""}` })] : [];
+  return names.length ? [tIn(locale, key, { count: names.length, items: `${listText(names.slice(0, NAMED_UNDER.most), locale)}${more > 0 ? ` +${more}` : ""}` })] : [];
 };
 const namesOf = (kept: unknown): string[] => (Array.isArray(kept) ? kept.filter((name): name is string => typeof name === "string") : []);
 /**
@@ -1375,13 +1379,13 @@ const namesOf = (kept: unknown): string[] => (Array.isArray(kept) ? kept.filter(
  * and nothing of what they were). What a card says itself isn't in it: that a row is there already, say. Nor is what the text of the answer
  * says, as it was spoken (`told`).
  */
-function noteUnder(result: unknown): { note?: string } {
+function noteUnder(result: unknown, locale = currentLocale()): { note?: string } {
   const { waiting, stands, told, set, leftOut, tooMany } = (result ?? {}) as { waiting?: unknown; stands?: unknown; told?: unknown; set?: unknown; leftOut?: unknown; tooMany?: unknown };
-  const counted = (key: "ai.quick.someLeft" | "ai.quick.tooMany", count: unknown) => (typeof count === "number" && count > 0 ? [t(key, { count, most: AI_QUICK_LIMITS.kept })] : []);
+  const counted = (key: "ai.quick.someLeft" | "ai.quick.tooMany", count: unknown) => (typeof count === "number" && count > 0 ? [tIn(locale, key, { count, most: AI_QUICK_LIMITS.kept })] : []);
   const said = [
-    ...(told === true ? [] : namesSaid("ai.quick.stands", namesOf(stands))),
-    ...namesSaid("ai.quick.waiting", namesOf(waiting)),
-    ...namesSaid("ai.quick.set", namesOf(set)),
+    ...(told === true ? [] : namesSaid("ai.quick.stands", namesOf(stands), locale)),
+    ...namesSaid("ai.quick.waiting", namesOf(waiting), locale),
+    ...namesSaid("ai.quick.set", namesOf(set), locale),
     ...counted("ai.quick.someLeft", leftOut),
     ...counted("ai.quick.tooMany", tooMany),
   ];
@@ -1459,6 +1463,8 @@ export interface ChangesWritten {
   earlier?: ReadonlyMap<string, string>;
   /** The answer is read aloud: which lines stand there already is said by it (`told`), as nobody hears a note. */
   spoken?: boolean;
+  /** The language of what the app says of them, where that isn't the one of the interface. */
+  says?: Locale;
   /** The reply broke off while it wrote them: these are the ones that came whole, and all of them wait for a press. */
   broke?: boolean;
 }
@@ -2017,7 +2023,7 @@ function withoutThere(db: Db, userId: string, zone: string, drafts: readonly Cha
  */
 export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): Promise<ChangesKept | null> {
   const { db } = app;
-  const { person, answer, written, targets, tools, sources, given, rules, chatId, last = null, question, current, zone = serverTimeZone(), earlier, spoken, broke = false } = opts;
+  const { person, answer, written, targets, tools, sources, given, rules, chatId, last = null, question, current, zone = serverTimeZone(), earlier, spoken, says, broke = false } = opts;
   const userId = person.id;
   const cited: AiRunSource[] = sources.map((s) => ({ ...s, cited: false }));
   const run = { sources: cited, web: cited.some((s) => s.type === "web") };
@@ -2028,7 +2034,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     const then = resultOf(db, userId, answer);
     // The same list written once more has the same ones that can't be used, or are too many: those were counted then.
     const fresh = Math.max(0, notAmong(db, answer, read).length - (then?.leftOut ?? 0) - (then?.tooMany ?? 0));
-    return { answer, changes: before, ...noteUnder(then), became: null, ...(fresh ? { fresh } : {}) };
+    return { answer, changes: before, ...noteUnder(then, says), became: null, ...(fresh ? { fresh } : {}) };
   }
   if (!read.drafts.length) return null;
   // What it wrote and isn't among them: a place that isn't listed or values that fit no column, and more changes than an answer may have.
@@ -2067,11 +2073,11 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
     ...(fresh?.set.length ? { set: fresh.set } : {}),
   };
   const countOf = (of: readonly number[] | undefined) => read.became.map((one) => (typeof one === "number" ? (of?.[one] ?? 0) : 0));
-  const leftOf = { waiting: countOf(fresh?.rows), stands: countOf(fresh?.lines), ...(spoken && fresh?.stands.length ? { told: namesSaid("ai.quick.stands", fresh.stands).join(" ") } : {}) };
+  const leftOf = { waiting: countOf(fresh?.rows), stands: countOf(fresh?.lines), ...(spoken && fresh?.stands.length ? { told: namesSaid("ai.quick.stands", fresh.stands, says).join(" ") } : {}) };
   // All of it waits or is set already: no card more, and nothing to keep.
   if (!drafts.length) {
     const names = read.drafts.flatMap((draft, i) => (fresh?.at[i] === "waits" && ["update_database_row", "trash_row"].includes(draft.tool) && draft.targetId ? [draft.targetId] : []));
-    return { answer, changes: [], ...noteUnder({ ...elsewhere, told: false, leftOut, tooMany }), became, ...leftOf, names, speaksOf: (fresh?.held ?? []).map(spokenOf) };
+    return { answer, changes: [], ...noteUnder({ ...elsewhere, told: false, leftOut, tooMany }, says), became, ...leftOf, names, speaksOf: (fresh?.held ?? []).map(spokenOf) };
   }
 
   const looks: CurrentChange[] = drafts.map((draft) => currentChange(app, userId, run, draft));
@@ -2181,7 +2187,7 @@ export async function keepChanges(app: FastifyInstance, opts: ChangesWritten): P
   });
   const newer = [...atOnce, ...drafts.filter((draft, i) => draft.tool === "update_database_row" && isKept(i))];
   if (newer.length) takeOut(app, userId, zone, mayGo.filter((old) => !goes.includes(old) && !made.includes(old)), newer);
-  return { answer, changes, ...noteUnder(result), became, ...leftOf };
+  return { answer, changes, ...noteUnder(result, says), became, ...leftOf };
 }
 
 /** Whether changes say no more than one that waits, although they cover it: the same rows, and maybe others beside them. */
@@ -2594,11 +2600,15 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   };
   // With the person's own rights and in their language: the answer is read after the request that asked for it.
   const as = <T>(fn: () => T): T => withLocale(locale, () => withoutTokenScope(fn));
+  /** What the app says itself is in the language that was spoken: it is read aloud, among the sentences of an answer in that one. */
+  const says = input.spoken === true && isLocale(input.spokenIn) ? input.spokenIn : locale;
+  const say = (key: Parameters<typeof tIn>[1], params?: Parameters<typeof tIn>[2]) => tIn(says, key, params);
+  const turnBack = (these: readonly Done[], way: "undo" | "redo") => withLocale(says, () => undoThese(app, person, these, way));
   const turnable = (way: "undo" | "redo") => lastDone(db, userId, { chatId, last }, way).filter((one) => canTurn(db, one.answer, way));
   const word = undoWords(question);
   // To make something again is asked in words that may mean another thing: only when there is something.
   if (word && acts && (word === "undo" || turnable("redo").length)) {
-    const { text, events, names } = await as(() => undoThese(app, person, turnable(word), word));
+    const { text, events, names } = await as(() => turnBack(turnable(word), word));
     const named = nothingGiven();
     if (names.length) giveNamed(named, names);
     return { ...nothingAsked, said: { text, events, kept: { outside: named.outside, others: [...named.others], ...(named.from?.size ? { outsideFrom: [...named.from] } : {}) } } };
@@ -2846,10 +2856,10 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
   const trueInstead = (): string => {
     const waits = earlierSays.open.some(mentions) || !earlierSays.made.length || namesNothing(question) ? earlierSays.waiting : [];
     if (waits.length) {
-      elsewhere = { said: t("ai.quick.stillWaits", { count: waits.length }), changes: waits };
+      elsewhere = { said: say("ai.quick.stillWaits", { count: waits.length }), changes: waits };
       return elsewhere.said;
     }
-    return t(earlierSays.ever || !asksToKnow(question) ? "ai.quick.nothingChanged" : "ai.quick.nothingYet");
+    return say(earlierSays.ever || !asksToKnow(question) ? "ai.quick.nothingChanged" : "ai.quick.nothingYet");
   };
 
   /** What became of the changes of an earlier answer that a model isn't given, in the app's own words and numbers: none of what they hold. */
@@ -3537,7 +3547,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const result = (run.result ?? {}) as Record<string, unknown>;
     const leftOut = (typeof result.leftOut === "number" ? result.leftOut : 0) + count;
     db.update(aiRuns).set({ result: { ...result, leftOut } }).where(eq(aiRuns.id, answer)).run();
-    under = noteUnder({ ...result, leftOut }).note;
+    under = noteUnder({ ...result, leftOut }, says).note;
     // Once more, with the note: the text may speak of what wasn't made.
     emit({ type: "changes", answer, changes: answerChanges(app, userId, answer), ...(under ? { note: under } : {}) });
   };
@@ -3577,6 +3587,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     current,
     earlier: earlierNamed,
     spoken: input.spoken === true && input.v === 2,
+    says,
   });
 
   async function carryOut(emit: (event: QuickEvent) => void): Promise<{ over: boolean; changed: string[]; tried?: boolean }> {
@@ -3590,16 +3601,16 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const way = told?.undo === true ? "undo" : told?.redo === true ? "redo" : null;
     if (way && acts) {
       // Changes written beside it aren't read: "no, make it oat milk" takes the milk back, and its text must not stand as if the rest were done.
-      const beside = changesIn(told).length ? ` ${t("ai.quick.newNotMade")}` : "";
-      if (!now.acts) closing = t("ai.quick.notHere");
+      const beside = changesIn(told).length ? ` ${say("ai.quick.newNotMade")}` : "";
+      if (!now.acts) closing = say("ai.quick.notHere");
       // "Undo that" is about the answer before this one: once this one has changes itself, or goes on with one that has, it would take
       // those back. And nothing that was looked up may bring it about. Its text sounds as if it were done, so it has to be said.
       else if (replies > 1 || answerChanges(app, userId, answerId).length)
-        closing = (canTurn(db, answerId, way) || turnable(way).length ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside;
+        closing = (canTurn(db, answerId, way) || turnable(way).length ? say(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way, says)) + beside;
       // It would be done without a press, whatever the setting says: the words of others must not bring that about.
-      else if (given.outside || untrusted(given.others, now.trusted).length) closing = (turnable(way).length ? t(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way)) + beside;
+      else if (given.outside || untrusted(given.others, now.trusted).length) closing = (turnable(way).length ? say(way === "undo" ? "ai.quick.pressUndo" : "ai.quick.pressRedo") : nothingTo(way, says)) + beside;
       else {
-        const done = await undoThese(app, person, turnable(way), way);
+        const done = await turnBack(turnable(way), way);
         turned.push(...done.events);
         giveNamed(given, done.names, places);
         closing = done.text + beside;
@@ -3613,7 +3624,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       const tried = acts && (reading?.unread() || reading?.changing() || !nothing);
       if (tried) answer ??= madeBefore;
       if (tried && answer) leaveOut(1, emit);
-      else if (tried) closing = t("ai.quick.unclear");
+      else if (tried) closing = say("ai.quick.unclear");
       return { over: false, changed: [], tried };
     }
     const line = (said: string) => written.map((_, i) => `Change ${i + 1}: ${said}.`);
@@ -3625,12 +3636,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       return { over: false, changed: written.map((_, i) => `Change ${i + 1}: ${others.includes(i) ? "left out (the changes of this answer were written before)" : "not made twice (this answer has it already)"}.`) };
     }
     if (!now.acts) {
-      closing = t("ai.quick.notHere");
+      closing = say("ai.quick.notHere");
       return { over: false, changed: line("could not be made (changes are turned off here)") };
     }
     const made = await keepChanges(app, { ...changesNow(), written });
     if (!made) {
-      closing = t("ai.quick.unclear");
+      closing = say("ai.quick.unclear");
       return { over: false, changed: line(`left out (${LEFT_OUT.unusable})`) };
     }
     // All of it waits under another answer, stands there or is set already: this one has no card, and says so.
@@ -3646,7 +3657,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     // All of it was so already: the cards say that of each.
     if (input.v === 2 && made.became && made.changes.length && made.changes.every((change) => change.proposal.status === "applied" && isSoAlready(change.changes) && change.proposal.undo === null)) {
       takeBack(emit);
-      closing = [closing, t("ai.quick.nothingChanged")].filter(Boolean).join(" ");
+      closing = [closing, say("ai.quick.nothingChanged")].filter(Boolean).join(" ");
     }
     answer = made.answer;
     under = made.note;
@@ -3730,12 +3741,12 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
       goOn(again, [looksFirst ? noLookup() : unsureOf ? NOT_FOUND : noChange(), ...(passing ? [] : ["What you wrote is shown to them already: don't write it again."])], passing);
       return went("again");
     }
-    if ((unwritten || claims) && !signal.aborted) closing = claims ? trueInstead() : t("ai.quick.nothingChanged");
+    if ((unwritten || claims) && !signal.aborted) closing = claims ? trueInstead() : say("ai.quick.nothingChanged");
     // It insists on what the app knows not to be so: aloud, nothing but the truth is left of a few such words, which the voice hasn't said yet. Typed, they
     // may be a text that was asked for in words nobody foresaw, and stay above it.
     if (claims && !signal.aborted && input.spoken === true && shown.length <= CLAIM_ALONE && !asksToKnow(question)) takeBack(emit);
     // Asked once more, it still says so: nobody but the person can tell whether it is there in other words.
-    else if (unsureOf && reminded && !signal.aborted) closing = t("ai.quick.notAmong");
+    else if (unsureOf && reminded && !signal.aborted) closing = say("ai.quick.notAmong");
     // Told to answer with what it has, it is given no more.
     if (!told || !asked.length || lastCall || replies >= callsMost || signal.aborted) {
       wanting = (asked.length > 0 || lost || announced) && !signal.aborted;
@@ -3918,7 +3929,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     if (shown) texts.push(shown);
     answer = made.answer;
     under = made.note;
-    closing = [made.told, t("ai.quick.brokeOff", { count: made.changes.length })].filter(Boolean).join(" ");
+    closing = [made.told, say("ai.quick.brokeOff", { count: made.changes.length })].filter(Boolean).join(" ");
     emit({ type: "changes", answer: made.answer, changes: made.changes, ...(made.note ? { note: made.note } : {}) });
     return true;
   }
@@ -3938,7 +3949,7 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const said = fold(text);
     const named = (day: string, locale: Locale, more: Intl.DateTimeFormatOptions = {}) => new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long", ...more, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
     const left = days.filter((day) => !LOCALES.some((one) => said.includes(fold(named(day, one)))));
-    return left.length ? t("ai.quick.forDay", { days: listText(left.slice(0, NAMED_UNDER.most).map((day) => named(day, locale, { day: "numeric", month: "long" }))) }) : "";
+    return left.length ? say("ai.quick.forDay", { days: listText(left.slice(0, NAMED_UNDER.most).map((day) => named(day, says, { day: "numeric", month: "long" })), says) }) : "";
   };
 
   /**
@@ -3967,14 +3978,14 @@ export async function quickTurn(app: FastifyInstance, userId: string, input: Qui
     const before = answer && !asks ? brokenOff.filter((one) => answerChanges(app, userId, one.answer).some(({ proposal }) => proposal.id === one.change && proposal.status === "open")) : [];
     const speaksOf = elsewhere && elsewhere.said === closing && !asks && !answer && !madeBefore ? elsewhere.changes : before;
     if (speaksOf.length) noteSpokenOf(db, speaksOf);
-    closing = [closing, daysMeant(changes, written), input.spoken === true && waits && saysItDid(written) ? t("ai.quick.notYet") : "", before.length && input.spoken !== true ? t("ai.quick.stillWaits", { count: before.length }) : ""]
+    closing = [closing, daysMeant(changes, written), input.spoken === true && waits && saysItDid(written) ? say("ai.quick.notYet") : "", before.length && input.spoken !== true ? say("ai.quick.stillWaits", { count: before.length }) : ""]
       .filter(Boolean)
       .join(" ");
     // It only went on asking for more, to the last, or wrote what the app can't read: there is no word of an answer, and nothing was
     // changed that would speak for it.
     const unanswered = (wanting || wordless || corrected) && !texts.filter((one) => !leads.has(one)).join("").trim() && !answer && !madeBefore;
     // Asked back without a word: that has to be said by somebody.
-    const text = asks ? (written.trim() ? "" : t("ai.quick.unclear")) : closing || (unanswered ? t("ai.quick.noAnswer") : "");
+    const text = asks ? (written.trim() ? "" : say("ai.quick.unclear")) : closing || (unanswered ? say("ai.quick.noAnswer") : "");
     const clean = cleaned(written);
     /** The whole answer as the person reads it: the model's text, then the app's own words. */
     const whole = (body: string) => [body, text].filter(Boolean).join("\n\n");

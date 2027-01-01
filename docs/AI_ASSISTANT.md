@@ -805,8 +805,9 @@ Egypt; the phone does the same, and a speech service is only told that it is Ara
 Turkish by turns. It is there only where a speech service listens: a browser and a phone hear in one language only. It is a
 choice like the others, and nobody gets it unasked.
 
-- The voice's own sentences, and a voice of the device, go on in the language you have just spoken. An answer goes to its end in
-  the one it was asked in, also after a "yes" in another one.
+- The voice's own sentences, a voice of the device, and what the app adds to an answer ("Nothing was changed.", "Undone.") go on in
+  the language you have just spoken. An answer goes to its end in the one it was asked in, also after a "yes" in another one. An
+  error is worded in the language of the interface: in another one, the voice only says that it is in the chat.
 - "Yes", "no", "apply it" and "cancel" count in the language that was heard, and "okay", "stop" and "undo" in each. A word of another
   language that only looks like one of them does nothing: "süre" is Turkish for a while, and no "sure". When you speak a language that
   the app doesn't, all of it is a question, but for an "undo".

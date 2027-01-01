@@ -688,6 +688,13 @@ describe("a quick question", () => {
     expect(S.messages.at(-1)).toMatchObject({ content: "Milk is on the list.", way: "quick", answer: "a1", changes, pending: false, error: null });
     // Asked by voice, it has no numbers to find its sources by: the message says how it was asked.
     expect(S.messages.at(-1).spoken).toBe(true);
+    // The language is known where something is said, and sent with it from then on.
+    expect(streams[0]!.init.body).not.toHaveProperty("spokenIn");
+    const T = engine.session("all", "all", null);
+    T.spokenIn = "ar";
+    await engine.send(T, "Add bread", { way: "quick", spoken: true });
+    await engine.send(T, "Add eggs", { way: "quick", spoken: false });
+    expect(streams.splice(1).map(({ init }) => init.body.spokenIn)).toEqual(["ar", undefined]);
 
     // About a page, that is the page that is open; typed, and answered directly, nothing of it is sent.
     const P = engine.session("page:p1", "page", "p1");

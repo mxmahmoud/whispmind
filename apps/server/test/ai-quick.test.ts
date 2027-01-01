@@ -5466,6 +5466,19 @@ describe("an answer that says what is true", () => {
     expect((await talk("New lamp for room 7", ["I've noted it.", "Noted."], more)).end.text).toBe(say("ai.quick.nothingChanged"));
   });
 
+  it("says it in the language that was spoken, which may be another one than that of the interface", async () => {
+    const more = { ...chat, openPageId: notes, spokenIn: "ar" };
+    const claims = async (spoken: Partial<QuickQuestion>) => (await talk("The fence has to be painted", ["I've noted it.", "Noted."], { ...more, ...spoken })).end.text;
+    expect(await claims({})).toBe(tIn("ar", "ai.quick.nothingChanged"));
+    for (const other of [{ spokenIn: null }, { spokenIn: "xx" }, { spoken: false }]) expect(await claims(other), JSON.stringify(other)).toBe(say("ai.quick.nothingChanged"));
+    await talk("The fence has to be painted", [jot("Paint the fence", "I'm noting it.")], more);
+    // What stands there already is said among the sentences of the answer, and what stays away in the note under its changes.
+    const again = await talk("The fence, and the gate", [jot("Paint the fence\n- Oil the gate", "I'm noting it.")], more);
+    expect(again.end.text).toBe(tIn("ar", "ai.quick.stands", { count: 1, items: "Paint the fence" }));
+    expect((await quick("Undo that", more)).said!.text).toBe(tIn("ar", "ai.quick.undone"));
+    expect((await quick("Undo that", { ...more, chatId: "chat-empty" })).said!.text).toBe(tIn("ar", "ai.quick.nothingToUndo"));
+  });
+
   it("tells whoever asks whether something was done what the app knows of it: that it waits still, or that nothing was", async () => {
     await atOnce(false);
     const none = await talk("Did you note the milk?", ["Yes, I've added it to the list."], chat);

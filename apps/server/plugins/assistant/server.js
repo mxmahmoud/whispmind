@@ -1938,6 +1938,7 @@ export function activate(whispmind) {
     const more = {
       page,
       spoken,
+      spokenIn: short(b.spokenIn),
       tz: short(b.tz),
       openPageId: short(b.openPageId),
       lastAnswer: short(b.lastAnswer),
