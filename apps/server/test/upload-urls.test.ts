@@ -10,6 +10,7 @@ import { attachments, uploadTickets } from "../src/db/schema.js";
 import { loadConfig } from "../src/config.js";
 import { redactDownloadUrl } from "../src/database-transfer.js";
 import { openDb } from "../src/db/index.js";
+import { withoutWords } from "../src/http.js";
 import { redactRequestUrl } from "../src/upload-urls.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -156,6 +157,14 @@ describe("single-use upload URLs", () => {
   it("keeps the secret out of request logs", () => {
     expect(redactRequestUrl("/api/uploads/abcDEF_123-xyz?x=1")).toBe("/api/uploads/[redacted]?x=1");
     expect(redactRequestUrl("/api/pages/abc/attachments")).toBe("/api/pages/abc/attachments");
+  });
+
+  it("keeps what was looked for, and the headings of pages, out of them as well", () => {
+    expect(withoutWords("/api/search?q=double%20room&limit=20")).toBe("/api/search?q=[redacted]&limit=20");
+    expect(withoutWords("/api/search?limit=20&q=double+room")).toBe("/api/search?limit=20&q=[redacted]");
+    expect(withoutWords("/api/pages/abc/content?section=Prices%20of%202027")).toBe("/api/pages/abc/content?section=[redacted]");
+    expect(withoutWords("/api/search?q=&kind=page")).toBe("/api/search?q=&kind=page");
+    expect(withoutWords("/api/pages/abc/content?headings=true&seq=1")).toBe("/api/pages/abc/content?headings=true&seq=1");
   });
 
   it("keeps it out with an address in front of the path too", () => {

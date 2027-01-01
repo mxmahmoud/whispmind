@@ -27,7 +27,7 @@ import { configureFileStore, fileStore } from "./files.js";
 import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
-import { HttpError, notFound, routedPath, unauthorized } from "./http.js";
+import { HttpError, notFound, routedPath, unauthorized, withoutWords } from "./http.js";
 import { guestForbidden, guestPluginForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
 import { RELEASES_URL, t } from "@whispmind/shared";
@@ -225,7 +225,7 @@ export async function buildApp(opts: {
 }): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger
-      ? { serializers: { req: (req) => ({ method: req.method, url: redactDownloadUrl(redactRequestUrl(req.url)), host: req.host, remoteAddress: req.ip, remotePort: req.socket?.remotePort }) } }
+      ? { serializers: { req: (req) => ({ method: req.method, url: withoutWords(redactDownloadUrl(redactRequestUrl(req.url))), host: req.host, remoteAddress: req.ip, remotePort: req.socket?.remotePort }) } }
       : false,
     trustProxy: opts.config.trustProxy ?? DEFAULT_TRUST_PROXY,
     bodyLimit: 5 * 1024 * 1024,
