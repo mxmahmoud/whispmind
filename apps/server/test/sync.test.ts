@@ -594,7 +594,7 @@ describe("blocks that moved to another page, in a sync", () => {
   });
 
   it("aren't led astray by a side that is behind, nor by what never moved", async () => {
-    const { server: there, computer } = sides();
+    const { server: there } = sides();
     await move(there, "keys", A, B);
     await sync();
     await move(there, "keys", B, C);
