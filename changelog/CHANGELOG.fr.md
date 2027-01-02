@@ -5,34 +5,34 @@ Whispmind » après une mise à jour. Une version absente de ce fichier s'affich
 
 ## [6.8.0] - 2027-01-02
 
-Whispmind 6.8.0 contient l'essentiel de la version 6.5.0 de Nootion et de ce qui l'a suivie, réécrit ; les onglets de
+Whispmind 6.8.0 contient l'essentiel de la version 6.5.0 de Nootion et de ce qui l'a suivie, réécrit ; les onglets de
 vue qui montrent une autre base de données n'y sont pas encore. Les réglages ont beaucoup moins de texte. La première
-entrée de « Corrections » est une raison de mettre à jour sans tarder. Le numéro est propre à Whispmind, pour de plus
+entrée de « Corrections » est une raison de mettre à jour sans tarder. Le numéro est propre à Whispmind, pour de plus
 grandes nouveautés. Les
 [notes de Nootion](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
 en disent plus sur sa version.
 
-À savoir avant la mise à jour : sauvegardez le dossier de données. Quatre petites migrations s'exécutent au premier
+À savoir avant la mise à jour : sauvegardez le dossier de données. Quatre petites migrations s'exécutent au premier
 démarrage, puis il faut recharger tous les onglets ouverts. Dès qu'un espace contient une référence à un bloc, les
 applications de bureau antérieures à la 6.8.0 ne synchronisent plus cet espace tant qu'elles ne sont pas mises à jour.
 Vous pouvez revenir à la 6.7.1 avec le même dossier de données, sans les nouveautés et avec les défauts corrigés ici.
 
 ### Added
 
-- Blocs : **Déplacer vers…**, dans leur menu, les envoie sur une autre page, et leurs liens suivent. Collé dans un
+- Blocs : **Déplacer vers…**, dans leur menu, les envoie sur une autre page, et leurs liens suivent. Collé dans un
   texte, un tel lien devient une référence qui montre le texte du bloc.
-- Éditeur : un quatrième niveau de titre, **Transformer en** pour plusieurs blocs à la fois et **Transformer en tableau
+- Éditeur : un quatrième niveau de titre, **Transformer en** pour plusieurs blocs à la fois et **Transformer en tableau
   simple** pour une base de données.
-- Bases de données : **Appliquer un modèle** donne un modèle à des lignes existantes, jusqu'à 100 à la fois, et ne
+- Bases de données : **Appliquer un modèle** donne un modèle à des lignes existantes, jusqu'à 100 à la fois, et ne
   remplit que les cellules vides. Une colonne de fichiers peut donner sa couverture à chaque ligne.
-- Bases de données : rangez les onglets des vues dans l'ordre voulu, donnez-leur une icône et masquez les filtres d'un
+- Bases de données : rangez les onglets des vues dans l'ordre voulu, donnez-leur une icône et masquez les filtres d'un
   clic sur **Filtrer**. Il y a 27 devises, et vous choisissez votre devise par défaut dans **Mon compte › Langue**.
 - Recherchez des mots exacts entre guillemets, et choisissez vos propres raccourcis dans **Mon compte › Raccourcis
   clavier**.
 
 ### Changed
 
-- Les réglages et les plugins montrent un nom et au plus une courte ligne ; le reste est derrière le **ⓘ** ou sous
+- Les réglages et les plugins montrent un nom et au plus une courte ligne ; le reste est derrière le **ⓘ** ou sous
   **Plus**. Ce qui quitte le serveur, coûte ou est irréversible reste visible (docs/PLUGINS.md,
   [#123](https://github.com/mxmahmoud/whispmind/issues/123)).
 - Sur téléphone, les choix, les dates et les fichiers s'ouvrent depuis le bas, et les lignes comme des pages. Les
@@ -45,12 +45,12 @@ Vous pouvez revenir à la 6.7.1 avec le même dossier de données, sans les nouv
 ### Fixed
 
 - Un lien vers une page web malveillante pouvait bloquer tout le serveur, de même qu'un agenda ou un fichier conçu pour
-  cela. La 6.7.1 a aussi ce défaut : mettez à jour sans tarder.
+  cela. La 6.7.1 a aussi ce défaut : mettez à jour sans tarder.
 - Déplacer des blocs vers une autre page ne fait plus perdre ce que d'autres y écrivent au même moment, ni les vues
   d'une base de données liée.
 - Les dates écrites en toutes lettres restent quand une colonne devient une colonne de dates, et dans les fichiers CSV.
   Avant un changement de type, vous voyez combien de valeurs il effacerait.
-- Agents IA : réécrire une section n'efface plus la suivante quand des blocs sont en retrait sous le titre de celle-ci.
+- Agents IA : réécrire une section n'efface plus la suivante quand des blocs sont en retrait sous le titre de celle-ci.
 
 ## [6.7.1] - 2027-01-02
 
