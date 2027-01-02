@@ -110,8 +110,11 @@ describe("a change of a column that is only tried", () => {
     const note = await addProp(db, "Note", "text");
     const [first] = await addRows(db, note.id, ["one", "two", null]);
     ok(await boris.post(`/api/databases/${db}/rows/delete`, { ids: [first] }));
-    for (const said of ["true", "1"]) expect(ok(await boris.delete(`/api/databases/${db}/properties/${note.id}?dryRun=${said}`)).json()).toEqual({ dryRun: true, rows: 3, cleared: 2 });
+    for (const said of ["true", "1", "True", ""]) expect(ok(await boris.delete(`/api/databases/${db}/properties/${note.id}?dryRun=${said}`)).json()).toEqual({ dryRun: true, rows: 3, cleared: 2 });
     expect(await cells(db, note.id)).toEqual(["two", null]);
+    const other = await addProp(db, "Other", "text");
+    ok(await boris.delete(`/api/databases/${db}/properties/${other.id}?dryRun=false`));
+    expect(await column(db, "Other")).toBeUndefined();
 
     const { properties } = ok(await boris.put(`/api/databases/${db}/structure`, { subItems: true })).json() as { properties: DatabaseProperty[] };
     const [parent, children] = ["parent", "children"].map((role) => properties.find((p) => p.config.role === role)!);

@@ -41,6 +41,9 @@ export function requireAdmin(req: FastifyRequest) {
 
 export type Reply = FastifyReply;
 
+/** Whether `?dryRun=` asks to delete nothing. Whatever it says but "false" and "0": "True", as some programs write it, must not delete for real. */
+export const isDryRun = (said: unknown): boolean => said !== undefined && !/^(?:false|0)$/i.test(String(said));
+
 /** Content-Disposition header of a download, with a non-ASCII-safe file name. */
 export function attachmentHeader(filename: string) {
   return `attachment; filename="${filename.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(filename)}`;

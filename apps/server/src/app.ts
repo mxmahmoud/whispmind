@@ -27,7 +27,7 @@ import { configureFileStore, fileStore } from "./files.js";
 import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
-import { HttpError, notFound, routedPath, unauthorized, withoutWords } from "./http.js";
+import { HttpError, isDryRun, notFound, routedPath, unauthorized, withoutWords } from "./http.js";
 import { guestForbidden, guestPluginForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
 import { RELEASES_URL, t } from "@whispmind/shared";
@@ -495,7 +495,7 @@ export async function buildApp(opts: {
     const dryRun = (req.query as { dryRun?: string } | undefined)?.dryRun;
     const isTried =
       route === "/api/databases/:id/properties/:propId"
-        ? req.method === "PATCH" ? (req.body as { dryRun?: boolean } | null)?.dryRun === true : dryRun === "true" || dryRun === "1"
+        ? req.method === "PATCH" ? (req.body as { dryRun?: boolean } | null)?.dryRun === true : isDryRun(dryRun)
         : dryRun === "true" && (route === "/api/databases/import" || route === "/api/databases/:id/import");
     if (!action || isTried) return payload;
     const params = req.params as { id?: string; rowId?: string; pageId?: string };

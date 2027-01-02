@@ -77,7 +77,7 @@ import {
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { attachments, databaseProperties, databaseViews, pages } from "../db/schema.js";
-import { HttpError, notFound, parseBody, requireUser } from "../http.js";
+import { HttpError, isDryRun, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
 import { copyTree, copyTreeCounted, keepsNotifySteps, tellMentioned, templateOutsiders, withoutNotifySteps } from "../templates.js";
@@ -948,6 +948,15 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     let rowCount = 0;
     // With `addOption`: the option to use, the new one or the one that was there already.
     const option = triedOr(!!input.dryRun, () => db.transaction((tx): SelectOption | undefined => {
+      rowCount = rows.length;
+      /** Puts a value into the cell of a row, or takes it out. What is only tried is counted: to write and take back every row takes long. */
+      const put = (r: (typeof rows)[number], value: CellValue) => {
+        const before = r.props?.[prop.id];
+        if (isHeld(before) && !sameCell(before, value)) tried[isHeld(value) ? "converted" : "cleared"]++;
+        if (input.dryRun) return;
+        const { [prop.id]: _before, ...others } = (r.props ?? {}) as Record<string, CellValue>;
+        tx.update(pages).set({ props: value === null ? others : { ...others, [prop.id]: value } }).where(eq(pages.id, r.id)).run();
+      };
       const rows = listRowPages(tx, req.params.id);
       const set: Partial<typeof databaseProperties.$inferInsert> = {};
       if (input.name && input.name !== prop.name) {
@@ -980,12 +989,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         if (fit !== null) config.default = fit;
         else if (noDefault(asked) || isDeepStrictEqual(asked, prop.config.default)) delete config.default;
         else throw new HttpError(400, "bad_default", t("error.badDefault", { name: prop.name }));
-        rows.forEach((r, i) => {
-          const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
-          if (values[i] === null || ["created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id"].includes(target)) delete props[prop.id];
-          else props[prop.id] = values[i];
-          tx.update(pages).set({ props }).where(eq(pages.id, r.id)).run();
-        });
+        const computed = ["created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id"].includes(target);
+        rows.forEach((r, i) => put(r, computed ? null : (values[i] ?? null)));
         set.type = target;
         set.config = config;
       } else if (input.config) {
@@ -996,14 +1001,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         if (hasOptions(prop.type) && input.config.options) {
           const kept = new Set(input.config.options.map((o) => o.id));
           for (const r of rows) {
-            const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
-            const v = props[prop.id];
+            const v = r.props?.[prop.id] as CellValue | undefined;
             if (v == null) continue;
             const next = isSingleOption(prop.type) ? (kept.has(v as string) ? v : null) : Array.isArray(v) ? (v as string[]).filter((x) => kept.has(x)) : null;
             if (JSON.stringify(next) === JSON.stringify(v)) continue;
-            if (next === null || (Array.isArray(next) && next.length === 0)) delete props[prop.id];
-            else props[prop.id] = next;
-            tx.update(pages).set({ props }).where(eq(pages.id, r.id)).run();
+            put(r, isHeld(next) ? next : null);
           }
         }
       }
@@ -1031,16 +1033,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (description !== undefined) set.config = withDescription(set.config ?? prop.config, description);
       if (Object.keys(set).length) tx.update(databaseProperties).set(set).where(eq(databaseProperties.id, prop.id)).run();
       if (set.config?.cover) onlyCoverColumn(tx, req.params.id, prop.id);
-      if (input.dryRun) {
-        const cells = new Map(listRowPages(tx, req.params.id).map((r) => [r.id, r.props?.[prop.id]]));
-        for (const r of rows) {
-          const before = r.props?.[prop.id];
-          if (!isHeld(before) || sameCell(before, cells.get(r.id))) continue;
-          tried[isHeld(cells.get(r.id)) ? "converted" : "cleared"]++;
-        }
-        rowCount = rows.length;
-        throw new OnlyTried();
-      }
+      if (input.dryRun) throw new OnlyTried();
       return added?.option;
     }));
     if (input.dryRun) return { dryRun: true, rows: rowCount, ...tried } satisfies PropertyTried;
@@ -1148,7 +1141,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (pair || prop.config.role) throw new HttpError(400, "structure_property", "Turn sub-items or dependencies off in the database structure instead (set_database_structure).");
       assertRemovable(db, user.id, req.params.id, prop, guard);
     }
-    if (req.query.dryRun === "true" || req.query.dryRun === "1") {
+    if (isDryRun(req.query.dryRun)) {
       // Those in the trash too: put back, a row would be without its value.
       const rows = [...listRowPages(db, req.params.id), ...listTrashedRowPages(db, req.params.id)];
       const held = rows.filter((r) => [prop, pair].some((p) => p && isHeld(r.props?.[p.id])));

@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { AiRunSource } from "@whispmind/shared";
 import { approvedButton } from "./buttons.js";
 import type { ProseMirrorNode } from "./collab.js";
@@ -150,17 +150,6 @@ export function outsideFacts(db: Db): OutsideFacts {
  */
 export function isOutside(db: Db, pageId: string, facts = outsideFacts(db)): boolean {
   return getChain(db, pageId).some((page) => page.cut || facts.noted(page.id) || facts.strangers(page) || facts.guest(page.id));
-}
-
-/**
- * Notes a page into which the rows of a database come as plain text: what strangers wrote there goes on counting as theirs, where nothing
- * tells any more that it was a row.
- */
-export function noteRowsIn(db: Db, databaseId: string, pageId: string) {
-  const facts = outsideFacts(db);
-  if (getChain(db, databaseId).some((page) => facts.strangers(page))) return noteOutside(db, [pageId], "form");
-  const rows = db.select({ id: pages.id }).from(pages).where(and(eq(pages.parentId, databaseId), eq(pages.kind, "row"))).all();
-  if (isOutside(db, databaseId, facts) || rows.some(({ id }) => facts.noted(id) || facts.guest(id))) noteOutside(db, [pageId], "copy");
 }
 
 /** Whether something of the web or from outside is among what a run or an answer read. */
