@@ -113,30 +113,9 @@ export interface BlockPlace {
   syncedId?: string;
 }
 
-/**
- * Where a block is that a link names with its page, for somebody who follows it. Null for whatever they can't read, as for what never
- * was: it isn't told that there is such a block elsewhere.
- */
-export function placeOf(db: Db, collab: Collab, userId: string, pageId: string, blockId: string): BlockPlace | null {
-  if (!BLOCK_ID.test(blockId)) return null;
-  const readable = (id: string) => atLeast(getPageRole(db, userId, id), "viewer");
-  const within = (id: string): BlockPlace | null => {
-    if (!readable(id)) return null;
-    const content = readContent(collab, db, id);
-    if (blockIdsIn(content).has(blockId)) return { pageId: id, blockId };
-    // Turned into a synced block, it is still there.
-    for (const syncedId of collect(content, ({ type, attrs }) => type === SYNCED_NODE && attrs?.sourceId))
-      if (readable(syncedId) && blockIdsIn(readContent(collab, db, syncedId)).has(blockId)) return { pageId: id, blockId, syncedId };
-    return null;
-  };
-  if (!readable(pageId)) return null;
-  const here = within(pageId);
-  if (here) return here;
-  const noted = db.select({ to: blockMoves.toPageId }).from(blockMoves).where(and(eq(blockMoves.fromPageId, pageId), eq(blockMoves.blockId, blockId))).get();
-  return noted ? within(noted.to) : null;
-}
-
-const PREVIEW_MAX = 120;
+/** Of these synced blocks, those that hold a block of this id. Their stored text is looked through in one go: a page may show hundreds. */
+const holding = (db: Db, syncedIds: Iterable<string>, blockId: string) =>
+  db.all<{ id: string }>(sql`SELECT id FROM pages WHERE id IN (SELECT value FROM json_each(${JSON.stringify([...syncedIds])})) AND instr(content_json, ${`"${blockId}"`})`).map(({ id }) => id);
 
 function blockIn(node: ProseMirrorNode, blockId: string): ProseMirrorNode | undefined {
   if (node.attrs?.blockId === blockId) return node;
@@ -146,14 +125,44 @@ function blockIn(node: ProseMirrorNode, blockId: string): ProseMirrorNode | unde
   }
 }
 
+/** placeOf, with the block itself. */
+function find(db: Db, collab: Collab, userId: string, pageId: string, blockId: string): { place: BlockPlace; block: ProseMirrorNode } | null {
+  if (!BLOCK_ID.test(blockId)) return null;
+  const readable = (id: string) => atLeast(getPageRole(db, userId, id), "viewer");
+  const within = (id: string) => {
+    if (!readable(id)) return null;
+    const content = readContent(collab, db, id);
+    const own = blockIn(content, blockId);
+    if (own) return { place: { pageId: id, blockId }, block: own };
+    // Turned into a synced block, it is still there.
+    for (const syncedId of holding(db, collect(content, ({ type, attrs }) => type === SYNCED_NODE && attrs?.sourceId), blockId)) {
+      const block = readable(syncedId) && blockIn(readContent(collab, db, syncedId), blockId);
+      if (block) return { place: { pageId: id, blockId, syncedId }, block };
+    }
+    return null;
+  };
+  if (!readable(pageId)) return null;
+  const here = within(pageId);
+  if (here) return here;
+  const noted = db.select({ to: blockMoves.toPageId }).from(blockMoves).where(and(eq(blockMoves.fromPageId, pageId), eq(blockMoves.blockId, blockId))).get();
+  return noted ? within(noted.to) : null;
+}
+
+/**
+ * Where a block is that a link names with its page, for somebody who follows it. Null for whatever they can't read, as for what never
+ * was: it isn't told that there is such a block elsewhere.
+ */
+export const placeOf = (db: Db, collab: Collab, userId: string, pageId: string, blockId: string): BlockPlace | null => find(db, collab, userId, pageId, blockId)?.place ?? null;
+
+const PREVIEW_MAX = 120;
+
 /** What a reference to a block shows to this person: asked anew each time, as a page that holds one only has the ids. Null as for placeOf. */
 export function previewOf(db: Db, collab: Collab, userId: string, pageId: string, blockId: string): BlockPreview | null {
-  const place = placeOf(db, collab, userId, pageId, blockId);
-  const block = place && blockIn(readContent(collab, db, place.syncedId ?? place.pageId), blockId);
-  const page = place && db.select({ title: pages.title, icon: pages.icon }).from(pages).where(eq(pages.id, place.pageId)).get();
-  if (!block || !page) return null;
-  const text = prosemirrorToText(block).replace(/\s+/g, " ").trim();
-  return { pageId: place.pageId, blockId, pageTitle: page.title, pageIcon: page.icon, text: text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text, type: block.type };
+  const found = find(db, collab, userId, pageId, blockId);
+  const page = found && db.select({ title: pages.title, icon: pages.icon }).from(pages).where(eq(pages.id, found.place.pageId)).get();
+  if (!found || !page) return null;
+  const text = prosemirrorToText(found.block).replace(/\s+/g, " ").trim();
+  return { pageId: found.place.pageId, blockId, pageTitle: page.title, pageIcon: page.icon, text: text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text, type: found.block.type };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { DatabaseData } from "@whispmind/shared";
@@ -104,6 +104,22 @@ describe("the place of a block", () => {
     expect(await place(boris, "keys", A)).toEqual({ pageId: A, blockId: "keys", syncedId: id });
     await write(A, p("Nothing"));
     expect(await place(boris, "keys", A)).toBe(404);
+  });
+
+  it("is looked for in all synced blocks of a page at once, and only so often", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 30; i++) ids.push((await boris.post(`/api/pages/${A}/synced-blocks`, { content: [p("Keys", `keys${i}`)] })).json().id);
+    await write(A, ...ids.map((sourceId) => ({ type: "syncedBlock", attrs: { sourceId } })));
+    const asked = vi.spyOn(app.db.$client, "prepare");
+    expect(await place(boris, "nothing", A)).toBe(404);
+    expect(asked.mock.calls.length).toBeLessThan(30);
+    asked.mockRestore();
+    expect(await place(boris, "keys29", A)).toEqual({ pageId: A, blockId: "keys29", syncedId: ids[29] });
+    await share(A, "viewer");
+    let last = 0;
+    for (let i = 0; i < 300; i++) last = (await boris.get(`/api/blocks/keys0/place?page=${A}`)).statusCode;
+    expect(last).toBe(429);
+    expect(await place(alice, "keys0", A)).toEqual({ pageId: A, blockId: "keys0", syncedId: ids[0] });
   });
 
   it("is in the copy for a link within a copied page", async () => {
