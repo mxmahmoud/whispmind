@@ -401,6 +401,11 @@ describe("a cell with a text field, in a table", () => {
     ] as [string, Held][])
       expect(await press(cell(), key, held), key).toEqual({ prevented: false, stopped: false });
     expect(field()).toBeNull();
+    // While it is being changed they are the app's too, and what else is typed stays in it.
+    await press(cell(), "Enter");
+    expect(await press(field()!, "k", { ctrlKey: true, code: "KeyK" })).toEqual({ prevented: false, stopped: false });
+    expect(await press(field()!, "k", { code: "KeyK" })).toEqual({ prevented: false, stopped: true });
+    await press(field()!, "Escape");
     for (const [key, code] of [["@", "KeyQ"], ["ñ", "KeyN"], ["\\", "Minus"]] as const) {
       await open("text");
       await press(cell(), key, { ctrlKey: true, altKey: true, altGraph: true, code });

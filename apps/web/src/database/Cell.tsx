@@ -35,6 +35,7 @@ import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
 import { focusIsLost } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
+import { isHotkey } from "../lib/hotkeys";
 import { menuField, pressedKey } from "../lib/mobile";
 import { keptFor } from "../lib/offline";
 import { onPageLeft } from "../lib/pageLeft";
@@ -592,6 +593,8 @@ function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onD
         }}
         onBlur={() => commit(false)}
         onKeyDown={(e) => {
+          // The app's own shortcuts are heard further up.
+          if (isHotkey(e)) return;
           e.stopPropagation();
           // The Enter that ends a word of an input method doesn't save, nor does its Escape give up.
           if (forInputMethod(e.nativeEvent)) return;
