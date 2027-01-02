@@ -17,8 +17,9 @@ on your own network (Ollama, or a server compatible with OpenAI's API such as LM
 ## Turning it on
 
 In **Administration › Plugins › AI assistant**. The form has them under headings, with the service and its model at the top
-and the effort and length of answers at the end; the ⓘ after a name says more about that setting. The button that saves stays
-at the edge of the window while there is something to save.
+and the effort and length of answers at the end; what few people need waits under **More** at the end of its section. A
+line says what goes to the service or costs, and the ⓘ after a name says the rest about that setting. The button that saves
+stays at the edge of the window while there is something to save.
 
 | Setting | |
 |---|---|
