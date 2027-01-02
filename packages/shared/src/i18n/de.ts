@@ -4611,7 +4611,7 @@ export const de: Catalogue = {
   "themes.help": "Stelle eigene Farben zusammen: Hintergrund, Text und Akzentfarbe. Designs werden in deinem Konto gespeichert. Auf jedem Gerät wählst du, welches gilt, und du kannst sie als Datei teilen.",
   "themes.import": "Design importieren",
   "themes.imported": { one: "Design importiert und angewendet.", other: "{count} Designs importiert." },
-  "themes.inUse": "Farbschema in Gebrauch: <b>{name}</b>",
+  "themes.inUse": "Farbdesign in Gebrauch: <b>{name}</b>",
   "themes.name": "Name",
   "themes.new": "Neues Design",
   "themes.newName": "Mein Design",
