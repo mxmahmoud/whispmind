@@ -92,7 +92,8 @@ template too:
 
 - An empty row offers the templates under its properties, the one for new rows first.
 - **Apply a template** is in the menu of a row, and beside **Edit** when rows are ticked, on a phone too: up to 100 rows
-  at once. Before it goes to several rows, you are asked.
+  at once, and fewer with many subpages or large files: together, the copies have at most 1,000 pages and 1 GB. Before it
+  goes to several rows, you are asked.
 
 The row keeps what it has. Only empty cells are filled, the title, the icon and the cover stay where there is one, and the
 content of the template goes after that of the row, whose history has it as it was. Each row gets
