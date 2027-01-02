@@ -183,8 +183,9 @@ changes, and `sync_state` on the computer notes how far the comparison came.
 
 The computer and the server also tell each other which kinds of block they know, as a number (`contentVersion`, see
 `packages/shared/src/content.ts`). An editor that doesn't know a block would delete it from the page, and the sync would
-take that to the other side. Only pages with a newer kind of block are held back, of which there are none until somebody
-brings some along ([EDITOR.md](EDITOR.md#blocks-indented-under-another-block)):
+take that to the other side. Only pages with a newer kind of block are held back: those with
+[blocks indented under another one](EDITOR.md#blocks-indented-under-another-block) and, since 6.8.0, with
+[a reference to a block](EDITOR.md#moving-blocks-to-another-page):
 
 - **The app is older than the server.** Once a page of the space has a block that the app doesn't know, that space stops
   syncing, and *Sync* says to update the app (the server answers `426 app_outdated`). Other spaces go on. Nothing is lost:

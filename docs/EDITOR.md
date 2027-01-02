@@ -42,8 +42,8 @@ You can also turn the wheel while you hold the button: the selection goes on whe
 
 ## Selecting several blocks
 
-Several blocks can be selected at once, to copy, cut, delete, duplicate or move them together. Selected blocks are
-shown on a light blue background.
+Several blocks can be selected at once, to copy, cut, delete, duplicate or move them together, or to turn them into
+another kind. Selected blocks are shown on a light blue background.
 
 - **Draw a rectangle**: press in the margin of the page (left or right of the text, or below it) and drag over the
   blocks. Inside a list, the rectangle selects the items it touches.
@@ -69,6 +69,9 @@ Typing a letter does not replace the selected blocks. To move them elsewhere on 
 of them: they all follow. A click on that handle opens a menu for all of them: turn into another kind, colour, copy, cut,
 duplicate, move up or down, delete. Turned into a list, they become one list; what isn't text stays as it is. On Mac, use ⌘
 instead of Ctrl.
+
+Headings come in four sizes: take them from the "/" menu, type `#` to `####` and a space, or press Ctrl+Alt+1 to 4 (⌘⌥ on
+a Mac).
 
 ### Moving blocks to another page
 
@@ -236,9 +239,10 @@ notes* in *My account › Appearance*, choose *Show daily notes* in the command 
 in the guided tour. Turned off again, the entry and the shortcut go away; the notes already written stay where they
 are.
 
-Once on, **Today's note**, in the sidebar under *Quick capture*, opens the page of the day: *Friday, December 11, 2026*. It is
-made the first time it is opened, under a **Journal** page at the top of your personal space, and opened again the
-rest of the day. Ctrl+Alt+J (⌃⌥J on a Mac) and *Open today's note* in the command palette do the same.
+Once on, **Today's note**, in the sidebar under *Quick capture*, opens the page of the day: *Friday, December 11, 2026*.
+It is made the first time it is opened, under a **Journal** page at the top of your personal space, and opened again the
+rest of the day. Ctrl+Alt+J (⌃⌥J on a Mac, or [keys of your own](#your-own-keyboard-shortcuts)) and *Open today's note*
+in the command palette do the same.
 
 - **Write anything**: it is an ordinary page, with its blocks, to-dos, dates and databases. Its title can be changed:
   the note stays the note of its day.
@@ -622,8 +626,9 @@ the page, a sign while you are offline or changes wait to be sent, the comments 
 in that menu, with its words: sharing, the star of the favorites and the history at its top, *Move to trash* at its end, and
 below that whether the page is locked, what you may do with it and when it was last edited.
 
-The sidebar can make room, on a tablet as on a computer: **«** at its top (or `Ctrl+\`, `⌘\` on a Mac) puts it away, and **☰**
-in the same corner of the window brings it back. With a mouse on **☰** it only shows until you leave it.
+The sidebar can make room, on a tablet as on a computer: **«** at its top (or `Ctrl+\`, `⌘\` on a Mac, or [keys of your
+own](#your-own-keyboard-shortcuts)) puts it away, and **☰** in the same corner of the window brings it back. With a
+mouse on **☰** it only shows until you leave it.
 
 ## Locking a page or a database
 
@@ -763,7 +768,8 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 
 ## Command palette (Ctrl+K)
 
-**Ctrl+K** (⌘K on a Mac), or *Search* in the sidebar, opens one box for both finding pages and doing things.
+**Ctrl+K** (⌘K on a Mac, or [keys of your own](#your-own-keyboard-shortcuts)), or *Search* in the sidebar, opens one box
+for both finding pages and doing things.
 
 - With nothing typed, it lists the actions you used last, then your **saved searches**.
 - Typing finds pages (see below) and, above them, the **actions** whose name matches: new page or database (in the open
@@ -777,18 +783,18 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 Matching ignores accents and case (also the dot of the Turkish i and the hamza of Arabic letters), and the actions used
 most recently come first. Actions you can't do (editing a read-only page, for example) are not listed.
 
+The browser's **Back** and **Forward** show a page again at the place where you left it, and so does a tab of the open
+pages, and a row opened beside its page, until the app is reloaded or closed. With a picture, a PDF, the page history, the
+search, the template gallery or an empty quick capture open, Back closes only that, and the page stays. The sidebar unfolds
+down to the page that opens, and the pages you unfold there yourself stay so on this device, also after a reload, until you
+sign out. So do the sections you fold by a click on their name: *Favorites*, each space and *Shared with me*.
+
 ### Your own keyboard shortcuts
 
 **My account › Keyboard shortcuts** has the keys for the search, the sidebar, today's note (once daily notes are on) and quick
 capture. Press the keys of one, then the new ones: Ctrl, Alt or ⌘ with another key, or an F key. Delete leaves it without any, and
 the arrow beside it brings the usual ones back. Keys that the editor or the browser uses can't be given, nor what AltGr, or Option
 on a Mac, types by itself. They belong to your account, and are not offered on a phone.
-
-The browser's **Back** and **Forward** show a page again at the place where you left it, and so does a tab of the open
-pages, and a row opened beside its page, until the app is reloaded or closed. With a picture, a PDF, the page history, the
-search, the template gallery or an empty quick capture open, Back closes only that, and the page stays. The sidebar unfolds
-down to the page that opens, and the pages you unfold there yourself stay so on this device, also after a reload, until you
-sign out. So do the sections you fold by a click on their name: *Favorites*, each space and *Shared with me*.
 
 ## Search
 
