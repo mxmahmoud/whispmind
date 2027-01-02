@@ -1315,9 +1315,11 @@ export const fr: Messages = {
   "block.search": "Rechercher une action…",
   "block.simpleTable": "Transformer en tableau simple",
   "block.simpleTableKeep":
-    "Transformer « {title} » en tableau simple ? Toutes les personnes qui peuvent ouvrir cette page pourront alors lire les lignes. La base de données reste.",
-  "block.simpleTableOthers": "Toutes les personnes qui peuvent ouvrir cette page pourront alors lire aussi ce que le tableau montre d'autres bases de données.",
-  "block.simpleTableOwn": "Transformer « {title} » en tableau simple ? La base de données part à la corbeille, avec ses vues et les pages de ses lignes.",
+    "Transformer « {title} » en tableau simple ? Toutes les personnes qui peuvent ouvrir cette page pourront alors lire toutes les lignes, même celles qu'un filtre masque. La base de données reste.",
+  "block.simpleTableOthers":
+    "Toutes les personnes qui peuvent ouvrir cette page pourront alors lire aussi ce que le tableau montre d'autres bases de données.",
+  "block.simpleTableOwn":
+    "Transformer « {title} » en tableau simple ? Il contient toutes les lignes, même celles qu'un filtre masque. La base de données part à la corbeille, avec ses vues et les pages de ses lignes.",
   "block.simpleTableStays": "Le tableau est là, mais « {title} » n'a pas pu être mis à la corbeille : {error}",
   "block.selected": { one: "{count} bloc sélectionné", other: "{count} blocs sélectionnés" },
   "block.someone": "quelqu'un",

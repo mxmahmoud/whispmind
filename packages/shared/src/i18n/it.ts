@@ -1288,9 +1288,11 @@ export const it: Catalogue = {
   "block.noAction": "Nessuna azione",
   "block.search": "Cerca azioni…",
   "block.simpleTable": "Trasforma in tabella semplice",
-  "block.simpleTableKeep": "Trasformare «{title}» in una tabella semplice? Chiunque possa aprire questa pagina potrà leggere le righe. Il database resta.",
+  "block.simpleTableKeep":
+    "Trasformare «{title}» in una tabella semplice? Chiunque possa aprire questa pagina potrà leggere tutte le righe, anche quelle nascoste da un filtro. Il database resta.",
   "block.simpleTableOthers": "Chiunque possa aprire questa pagina potrà leggere anche ciò che la tabella mostra di altri database.",
-  "block.simpleTableOwn": "Trasformare «{title}» in una tabella semplice? Il database va nel cestino, con le sue viste e le pagine delle sue righe.",
+  "block.simpleTableOwn":
+    "Trasformare «{title}» in una tabella semplice? Contiene tutte le righe, anche quelle nascoste da un filtro. Il database va nel cestino, con le sue viste e le pagine delle sue righe.",
   "block.simpleTableStays": "La tabella c'è, ma non è stato possibile spostare «{title}» nel cestino: {error}",
   "block.selected": { one: "{count} blocco selezionato", other: "{count} blocchi selezionati" },
   "block.someone": "qualcuno",

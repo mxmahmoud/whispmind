@@ -1324,10 +1324,10 @@ export const de: Catalogue = {
   "block.search": "Aktionen suchen…",
   "block.simpleTable": "In einfache Tabelle umwandeln",
   "block.simpleTableKeep":
-    "„{title}“ in eine einfache Tabelle umwandeln? Alle, die diese Seite öffnen können, können dann die Zeilen lesen. Die Datenbank bleibt.",
+    "„{title}“ in eine einfache Tabelle umwandeln? Alle, die diese Seite öffnen können, können dann alle Zeilen lesen, auch die, die ein Filter ausblendet. Die Datenbank bleibt.",
   "block.simpleTableOthers": "Alle, die diese Seite öffnen können, können dann auch lesen, was die Tabelle aus anderen Datenbanken zeigt.",
   "block.simpleTableOwn":
-    "„{title}“ in eine einfache Tabelle umwandeln? Die Datenbank kommt in den Papierkorb, mit ihren Ansichten und den Seiten ihrer Zeilen.",
+    "„{title}“ in eine einfache Tabelle umwandeln? Sie enthält alle Zeilen, auch die, die ein Filter ausblendet. Die Datenbank kommt in den Papierkorb, mit ihren Ansichten und den Seiten ihrer Zeilen.",
   "block.simpleTableStays": "Die Tabelle ist da, aber „{title}“ konnte nicht in den Papierkorb verschoben werden: {error}",
   "block.selected": { one: "{count} Block ausgewählt", other: "{count} Blöcke ausgewählt" },
   "block.someone": "jemandem",
