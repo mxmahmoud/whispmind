@@ -3,7 +3,8 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { TEMPLATE_ROWS_MAX, type DatabaseData, type DatabaseProperty, type DatabaseRow } from "@whispmind/shared";
 import type { ProseMirrorNode } from "../src/collab.js";
-import { attachments, pages } from "../src/db/schema.js";
+import { noteOutside } from "../src/ai-outside.js";
+import { attachments, carriedWords, outsidePages, pages } from "../src/db/schema.js";
 import { fileStore } from "../src/files.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -115,6 +116,21 @@ describe("a template applied to a row", () => {
     ok(await apply([row]));
     expect((await rowOf(row)).title).toBe("Attic");
     expect(app.db.select().from(attachments).where(eq(attachments.pageId, row)).all()).toHaveLength(1);
+  });
+
+  it("brings words that go on counting as those of whoever wrote it, also in the cells alone", async () => {
+    const note = await addProp("Note", "text");
+    await fill(template, { [note.id]: "Written by somebody" });
+    const noted = async () => {
+      const row = await addRow("");
+      ok(await apply([row]));
+      return [...app.db.select({ page: outsidePages.pageId, as: outsidePages.way }).from(outsidePages).all(), ...app.db.select({ page: carriedWords.pageId, as: carriedWords.workspaceId }).from(carriedWords).all()].flatMap(({ page, as }) => (page === row ? [as] : []));
+    };
+    expect(await noted()).toEqual([]);
+    await share(alice, template, "editor");
+    expect(await noted()).toEqual([space]);
+    noteOutside(app.db, [template], "import");
+    expect(await noted()).toEqual(["copy", space]);
   });
 
   it("writes nothing into one that is locked meanwhile", async () => {
