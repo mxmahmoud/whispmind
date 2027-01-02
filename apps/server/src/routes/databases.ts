@@ -1107,14 +1107,14 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  // The same for the views of the database itself, or for those of one linked database block, which belong to its page: the first one
-  // tells which. `viewIds` is the name that the original project gave them.
+  // The same for the views of the database itself, or for those of one linked database block, which belong to its page: any that is still
+  // there tells which. `viewIds` is the name that the original project gave them.
   const viewOrder = z.union([z.object({ ids: orderedIds }).strict(), z.object({ viewIds: orderedIds }).strict()]);
   app.put<{ Params: { id: string } }>("/:id/views/order", async (req) => {
     const user = requireUser(req);
     const input = parseBody(viewOrder, req.body);
     const named = "ids" in input ? input.ids : input.viewIds;
-    const owner = ownerOf(db.select().from(databaseViews).where(and(eq(databaseViews.id, named[0]!), eq(databaseViews.databaseId, req.params.id))).get());
+    const owner = ownerOf(db.select().from(databaseViews).where(and(inArray(databaseViews.id, named), eq(databaseViews.databaseId, req.params.id))).get());
     requireViewEditor(db, user.id, req.params.id, owner);
     const views = listViews(db, req.params.id, owner);
     const ids = newOrder(named, views);

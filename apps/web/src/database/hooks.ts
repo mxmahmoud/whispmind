@@ -574,17 +574,34 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     },
   });
 
+  const viewsInOrder = (d: DatabaseData, ids: string[]) => ids.flatMap((viewId) => d.views.filter((v) => v.id === viewId));
   /** The views in a new order, by their ids: all those of the database, or of the linked block. */
   const reorderViews = useMutation({
     mutationKey: ["database-view-order", id],
     // Two presses on "Move right" are sent one after the other: the second order is the one meant.
     scope: { id: `view-order-${id}` },
-    mutationFn: (ids: string[]) => api(`/databases/${id}/views/order`, { method: "PUT", body: { ids } }),
+    mutationFn: async (ids: string[]) => {
+      const send = (order: string[]) => api(`/databases/${id}/views/order`, { method: "PUT", body: { ids: order } });
+      try {
+        await send(ids);
+      } catch (err) {
+        if (!(err instanceof ApiError && err.code === "incomplete_order")) throw err;
+        // Somebody added or deleted a view meanwhile: the others take this order all the same, and a new one comes last.
+        const there = (await api<{ database: DatabaseData }>(`/databases/${id}${linkedQuery(id, owner, undefined)}`)).database.views.map((v) => v.id);
+        await send([...ids.filter((viewId) => there.includes(viewId)), ...there.filter((viewId) => !ids.includes(viewId))]);
+      }
+    },
     onMutate: async (ids) => {
       await qc.cancelQueries({ queryKey: key, exact: true });
-      patch((d) => ({ ...d, views: ids.flatMap((viewId) => d.views.filter((v) => v.id === viewId)) }));
+      const before = qc.getQueryData<DatabaseData>(key)?.views.map((v) => v.id);
+      patch((d) => ({ ...d, views: viewsInOrder(d, ids) }));
+      return { before };
     },
-    onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
+    onError: (err, ids, context) => {
+      // Back at once: when the server can't be reached, reading them again fails too.
+      patch((d) => (context?.before && d.views.map((v) => v.id).join() === ids.join() ? { ...d, views: viewsInOrder(d, context.before) } : d));
+      void showAlert(err instanceof Error ? err.message : String(err));
+    },
     onSettled: () => (qc.isMutating({ mutationKey: ["database-view-order", id] }) === 1 ? refresh() : undefined),
   });
 
