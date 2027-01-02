@@ -45,6 +45,8 @@ export async function turnIntoSimpleTable(editor: Editor, pageId: string, block:
   const { title, own, others } = await api<Shown>(`${path}?${new URLSearchParams(asked)}`);
   const name = title.trim() || t("common.untitled");
   const question = own ? [t("block.simpleTableOwn", { title: name }), ...(others ? [t("block.simpleTableOthers")] : [])].join(" ") : t("block.simpleTableKeep", { title: name });
+  // The menu is gone: in the page, which gets the focus back from the question, so that Undo is a press away.
+  if (!editor.isDestroyed && focusIsLost()) editor.view.focus();
   if (!(await askConfirm(question, { danger: own }))) return;
   if (editor.isDestroyed || findDatabaseBlock(editor.state.doc, block) === null) return;
   // Read once more: somebody may have changed a row while the question was open.
@@ -53,8 +55,6 @@ export async function turnIntoSimpleTable(editor: Editor, pageId: string, block:
   if (pos === null) return;
   const { doc, tr, schema } = editor.state;
   editor.view.dispatch(tr.replaceWith(pos, pos + doc.nodeAt(pos)!.nodeSize, schema.nodeFromJSON(simpleTableJson(now.cells))).scrollIntoView());
-  // The block had the focus, and is gone: in the page again, so that Undo is a press away.
-  if (focusIsLost()) editor.view.focus();
   if (!own || !now.own) return;
   try {
     await api(`/pages/${databaseId}`, { method: "DELETE" });

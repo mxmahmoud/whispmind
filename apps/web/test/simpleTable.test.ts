@@ -55,10 +55,12 @@ describe("turning a database block into a simple table", () => {
   it("puts a table in its place, and the database that was the page's own in the trash", async () => {
     const node = block();
     const editor = editorOf(doc(line("Before"), node, line("After")));
+    let focusedWhenAsked = 0;
+    server.answer = () => ((focusedWhenAsked = editor.focused), true);
     await turn(editor, node, 8);
     expect(kinds(editor)).toEqual(["paragraph", "table", "paragraph"]);
-    // In the page, where Ctrl+Z takes it back.
-    expect(editor.focused).toBe(1);
+    // In the page as it was asked, which has the focus again then: Ctrl+Z takes the table back.
+    expect(focusedWhenAsked).toBe(1);
     const table = editor.state.doc.child(1);
     table.check();
     expect(table.toJSON()).toMatchObject({
