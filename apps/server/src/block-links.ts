@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { atLeast, type BlockPreview, type ViewConfig } from "@whispmind/shared";
 import type { Db } from "./db/index.js";
 import { blockMoves, databaseViews, pages } from "./db/schema.js";
@@ -51,6 +51,59 @@ export function noteMoved(db: Db, ids: Iterable<string>, from: string, to: strin
         .run();
     }
   });
+}
+
+export interface BlockMove {
+  blockId: string;
+  toPageId: string;
+}
+
+/** The moves that go along with one page in a sync, at most: the latest. */
+const MOVES_SYNCED = 1000;
+
+/** What is noted for blocks that left these pages for others of the space: what somebody took elsewhere isn't told. */
+export function movesFrom(db: Db, pageIds: string[], workspaceId: string): Map<string, BlockMove[]> {
+  const out = new Map<string, BlockMove[]>();
+  if (!pageIds.length) return out;
+  const rows = db
+    .select({ from: blockMoves.fromPageId, blockId: blockMoves.blockId, toPageId: blockMoves.toPageId })
+    .from(blockMoves)
+    .innerJoin(pages, eq(pages.id, blockMoves.toPageId))
+    .where(and(inArray(blockMoves.fromPageId, pageIds), eq(pages.workspaceId, workspaceId)))
+    .orderBy(desc(sql`${blockMoves}.rowid`))
+    .all();
+  for (const { from, blockId, toPageId } of rows) {
+    const of = out.get(from);
+    if (!of) out.set(from, [{ blockId, toPageId }]);
+    else if (of.length < MOVES_SYNCED) of.push({ blockId, toPageId });
+  }
+  return out;
+}
+
+/**
+ * Notes the moves that came with a page from another Whispmind (sync.ts). The other one may be behind: what is noted here holds, unless the
+ * block really is where the other one says, and a block that is still in the page hasn't moved.
+ */
+export function takeMoves(db: Db, collab: Collab, workspaceId: string, from: string, moves: BlockMove[]): void {
+  const noted = new Map(db.select().from(blockMoves).where(eq(blockMoves.fromPageId, from)).all().map((m) => [m.blockId, m.toPageId]));
+  const news = moves.filter(({ blockId, toPageId }) => BLOCK_ID.test(blockId) && toPageId !== from && noted.get(blockId) !== toPageId);
+  if (!news.length) return;
+  const here = new Set(
+    db
+      .select({ id: pages.id })
+      .from(pages)
+      .where(and(eq(pages.workspaceId, workspaceId), sql`${pages.id} IN (SELECT value FROM json_each(${JSON.stringify([from, ...news.map((m) => m.toPageId)])}))`))
+      .all()
+      .map((p) => p.id),
+  );
+  if (!here.has(from)) return;
+  const held = new Map<string, Set<string>>();
+  const holds = (pageId: string, blockId: string) => {
+    if (!held.has(pageId)) held.set(pageId, blockIdsIn(readContent(collab, db, pageId)));
+    return held.get(pageId)!.has(blockId);
+  };
+  for (const { blockId, toPageId } of news)
+    if (here.has(toPageId) && !holds(from, blockId) && (!noted.has(blockId) || holds(toPageId, blockId))) noteMoved(db, [blockId], from, toPageId);
 }
 
 export interface BlockPlace {

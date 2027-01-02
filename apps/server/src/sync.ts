@@ -21,6 +21,7 @@ import type { CoverCredit, PropertiesDisplay } from "@whispmind/shared";
  *   add, change or delete its own comments;
  * - on a server, a push never adds or changes a button column's steps that notify people (see pushedButton), nor sets up
  *   a column in the ways that refusedColumn names;
+ * - where blocks went that left a page goes along with that page, so that links to them lead on everywhere (see takeMoves in block-links.ts);
  * - a view with a condition that names a row is left out where that row is of another space (see identityViewTravels), and a push never
  *   writes over one that it couldn't have been sent;
  * - no page is put below itself: a parent from which the way up leads back to the page is left out, whichever side it comes from. A
@@ -44,6 +45,7 @@ import { isDeepStrictEqual } from "node:util";
 import { atLeast, hasRelationIdentityFilters, renamedFilename, type ButtonStep, type PageRole } from "@whispmind/shared";
 import { noteHands } from "./ai-made.js";
 import { withoutTokenScope } from "./api-tokens.js";
+import { movesFrom, takeMoves, type BlockMove } from "./block-links.js";
 import { canonical } from "./canonical.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "./column-rules.js";
 import { inTree, letGoOfOtherSpaces } from "./pages.js";
@@ -116,6 +118,8 @@ export interface SyncPage {
   fieldClock: Record<string, number>;
   /** The Yjs document, base64. */
   content: string | null;
+  /** The blocks that went from it to other pages of the space. Absent where there are none, and from peers older than moved blocks. */
+  moved?: BlockMove[];
 }
 
 export interface SyncColumn {
@@ -429,6 +433,7 @@ export function changesSince(
           .map((r) => [r.c.id, r.c])
       : [],
   );
+  const moves = movesFrom(db, ids("page"), workspaceId);
   const changes: SyncChange[] = [];
   for (const r of wanted) {
     if (r.entity === "attachment" || r.entity === "thread" || r.entity === "comment") {
@@ -443,7 +448,7 @@ export function changesSince(
     } else if (r.entity === "page") {
       const row = pageRows.get(r.entityId);
       // Moved to another space: gone from this one.
-      if (row && row.workspaceId === workspaceId) changes.push({ entity: "page", id: r.entityId, data: toSyncPage(row) });
+      if (row && row.workspaceId === workspaceId) changes.push({ entity: "page", id: r.entityId, data: { ...toSyncPage(row), ...(moves.has(row.id) ? { moved: moves.get(row.id) } : {}) } });
       else changes.push({ entity: "page", id: r.entityId, deleted: true });
     } else {
       const row = (r.entity === "property" ? propRows : viewRows).get(r.entityId);
@@ -1304,13 +1309,12 @@ export async function applyChanges(
             // space, changes nothing.
             if (row && row.databaseId !== col.databaseId) continue;
             if (opts.pusher && c.entity === "property" && refusedColumn(db, opts.pusher, col, row)) continue;
-            // Historically the HTTP push stripped linked owner fields. Preserve that path for legacy
-            // views; identity views retain their exact verified owner tuple.
             const config = opts.pusher && c.entity === "property" ? pushedButton(col.config, row?.config ?? null) : col.config;
             const values = { databaseId: col.databaseId, name: col.name, type: col.type, config, position: col.position, syncClock: col.syncClock };
-            // A linked view's views need its page, in this space (pages come first in a batch).
+            // A linked view's views need its page, in this space (pages come first in a batch). Without their owner they would be views
+            // of the database itself.
             const owner =
-              c.entity === "view" && (!opts.pusher || identity) && col.ownerPageId && col.ownerBlockId
+              c.entity === "view" && col.ownerPageId && col.ownerBlockId
                 ? tx.select({ ws: pages.workspaceId }).from(pages).where(eq(pages.id, col.ownerPageId)).get()?.ws === workspaceId
                   ? { ownerPageId: col.ownerPageId, ownerBlockId: col.ownerBlockId }
                   : null
@@ -1425,5 +1429,7 @@ export async function applyChanges(
     const { state, json, text } = encodeContent(y);
     db.update(pages).set({ contentState: state, contentJson: json, contentText: text }).where(eq(pages.id, id)).run();
   }
+  // With the texts of both pages in, which say where a block is.
+  if (collab) for (const c of upserts) if (c.entity === "page" && !c.deleted && c.data.moved?.length) takeMoves(db, collab, workspaceId, c.id, c.data.moved);
   return applied;
 }

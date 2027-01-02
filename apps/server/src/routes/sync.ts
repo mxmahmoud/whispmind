@@ -53,6 +53,8 @@ const page = z.object({
   compact: z.boolean().optional(),
   fieldClock: z.record(z.string(), ms),
   content: z.string().nullable(),
+  // Absent from older peers.
+  moved: z.array(z.object({ blockId: id, toPageId: id })).optional(),
 });
 const column = z.object({
   id,
