@@ -1110,7 +1110,7 @@ export function xmlText(raw) {
   const [before, behind] = last < 0 ? ["", xml] : [xml.slice(0, last + 3), xml.slice(last + 3)];
   for (const part of [...before.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/), behind]) {
     if (part.startsWith("<![CDATA[") && part.endsWith("]]>")) out += part.slice(9, -3);
-    else out += part.replace(/<[^<>]*>/g, "").replace(/&(?:#x([0-9a-f]+)|#(\d+)|(lt|gt|quot|apos|amp));/gi, entity);
+    else out += part.split(/<[^<>]*>/).join("").replace(/&(?:#x([0-9a-f]+)|#(\d+)|(lt|gt|quot|apos|amp));/gi, entity);
   }
   return out.trim();
 }

@@ -308,7 +308,7 @@ function CollabEditor({
     if (!id || !named) return;
     let over = false;
     let end: (() => void) | undefined;
-    api<{ pageId: string; blockId: string; syncedId?: string }>(`/blocks/${id}/place?page=${page.id}`).then(
+    api<{ pageId: string; blockId: string; syncedId?: string }>(`/blocks/${encodeURIComponent(id)}/place?page=${page.id}`).then(
       (place) => {
         if (over) return;
         if (place.pageId !== page.id) return navigateRef.current(`/page/${place.pageId}#block-${id}`, { replace: true });

@@ -34,8 +34,10 @@ const SIGN = /^(?![a-z])[\p{L}\p{P}\p{S}]$/u;
  * Shift and AltGr are part of typing it, and which of them depends on the keyboard: beside Ctrl they aren't kept.
  */
 export function parseShortcut(text: string): Shortcut | null {
-  const [, before = "", key = ""] = /^((?:[A-Z][a-z]+\+)*)(.+)$/su.exec(text) ?? [];
-  const held = before.split("+").filter(Boolean);
+  // The key may be the sign + itself: what parts it from the names before it is the last + that isn't at the end.
+  const at = text.lastIndexOf("+", text.length - 2) + 1;
+  const key = text.slice(at);
+  const held = at ? text.slice(0, at - 1).split("+") : [];
   if (new Set(held).size !== held.length || !held.every((name) => (MODIFIERS as readonly string[]).includes(name))) return null;
   const [mod, ctrl, alt, shift] = MODIFIERS.map((name) => held.includes(name)) as [boolean, boolean, boolean, boolean];
   const sign = !PLACED.test(key);

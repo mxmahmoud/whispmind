@@ -132,7 +132,7 @@ describe("the trash", () => {
     expect([entries(), ticked()]).toEqual([["diary", "bar"], ["bar"]]);
     expect(one("[data-trash-entry='bar']").textContent).toContain("“Number” must be unique.");
     expect(bar()!.textContent).toContain("1 selected");
-    expect(bar()!.textContent).toContain("1 entry is still in the trash.");
+    expect(bar()!.textContent).toContain("Still in the trash, with the reason below each: 1");
     // Tried again, and it works.
     server.refuses = {};
     await click(inBar("Restore"));
