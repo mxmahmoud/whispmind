@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { DatabaseData } from "@whispmind/shared";
-import { blockMoves, databaseViews } from "../src/db/schema.js";
+import { noteOutside } from "../src/ai-outside.js";
+import { blockMoves, carriedWords, databaseViews, outsidePages } from "../src/db/schema.js";
 import { readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 
@@ -215,6 +216,21 @@ describe("blocks sent as moved from another page", () => {
     await move(A, B);
     expect(texts(B)).toEqual([["An older copy", "keys"], ["Keys", null]]);
     expect(await place(boris, "keys", A)).toEqual({ pageId: B, blockId: "keys" });
+  });
+
+  it("stay the words of whoever may have written them, for an answer that reads them there", async () => {
+    const carried = () => app.db.select().from(carriedWords).all();
+    const ways = () => app.db.select({ page: outsidePages.pageId, way: outsidePages.way }).from(outsidePages).all();
+    await move(A, B);
+    expect([carried(), ways()]).toEqual([[], []]);
+    // Somebody else writes in the page they come from, and in none of these two.
+    await share(C, "editor");
+    await move(C, B);
+    expect([carried(), ways()]).toEqual([[{ pageId: B, workspaceId: ws }], []]);
+    noteOutside(app.db, [A], "import");
+    await write(A, p("Keys", "keys"));
+    await move(A, B);
+    expect(ways()).toEqual([{ page: A, way: "import" }, { page: B, way: "copy" }]);
   });
 
   it("are added as before without that word: nothing is noted", async () => {

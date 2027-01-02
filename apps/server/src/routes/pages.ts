@@ -59,6 +59,8 @@ import { oneCallAtATime } from "../image-import.js";
 import { isSyncedSpace, moveSubtreeToSpace, pagesMoving, subtreeIds } from "../spaces-move.js";
 import { deleteForGood, restoreFromTrash, unlinkDeleted } from "../trash.js";
 import { limitRemindersIn, syncReminders } from "../reminders.js";
+import { noteCopies } from "../ai-outside.js";
+import { carryWords } from "../ai-words.js";
 import { listBacklinks } from "../backlinks.js";
 import { blockIdsIn, copyLinkedViews, linkIdsIn, noteMoved, withoutBlockIds } from "../block-links.js";
 import { openThreads } from "./comments.js";
@@ -266,8 +268,12 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
       beforeBlankLine,
       before: () => {
         check?.([page.id]);
+        if (!from) return;
+        // Whose words they are goes with them, as with a copy: nothing tells here any more where they stood.
+        noteCopies(db, from.id, new Map([[from.id, page.id]]));
+        carryWords(db, user.id, [[from.id, page.id]]);
         // Before anybody sees the block, whose first sight would make it a view.
-        if (from) copyLinkedViews(db, user.id, linkIds, from.id, page.id, linkIdsIn(current));
+        copyLinkedViews(db, user.id, linkIds, from.id, page.id, linkIdsIn(current));
       },
     });
     if (from) noteMoved(db, blockIds, from.id, page.id);
