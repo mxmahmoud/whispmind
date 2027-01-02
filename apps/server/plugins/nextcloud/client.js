@@ -16,7 +16,7 @@ const TEXTS = {
     close: "Close",
     connectedAs: "Connected as {name}",
     disconnect: "Disconnect",
-    notConfigured: "Not set up yet: Administration › Plugins.",
+    notConfigured: "An administrator has to set it up: Administration › Plugins.",
     connectIntro: "Connect your Nextcloud account to pick your files. Whispmind only sees what your account can see, and you can disconnect at any time.",
     connectLine: "Whispmind sees only what your account sees.",
     connect: "Connect to Nextcloud",
@@ -47,7 +47,7 @@ const TEXTS = {
     close: "Fermer",
     connectedAs: "Connecté en tant que {name}",
     disconnect: "Se déconnecter",
-    notConfigured: "Pas encore configuré : Administration › Plugins.",
+    notConfigured: "Un administrateur doit le configurer : Administration › Plugins.",
     connectIntro:
       "Connectez votre compte Nextcloud pour choisir vos fichiers. Whispmind ne voit que ce que votre compte peut voir, et vous pouvez vous déconnecter à tout moment.",
     connectLine: "Whispmind ne voit que ce que voit votre compte.",
@@ -79,7 +79,7 @@ const TEXTS = {
     close: "Schließen",
     connectedAs: "Verbunden als {name}",
     disconnect: "Verbindung trennen",
-    notConfigured: "Noch nicht eingerichtet: Administration › Plugins.",
+    notConfigured: "Ein Administrator muss das einrichten: Administration › Plugins.",
     connectIntro:
       "Verbinde dein Nextcloud-Konto, um deine Dateien auszuwählen. Whispmind sieht nur, was dein Konto sehen darf, und du kannst die Verbindung jederzeit trennen.",
     connectLine: "Whispmind sieht nur, was dein Konto sieht.",
@@ -111,7 +111,7 @@ const TEXTS = {
     close: "Cerrar",
     connectedAs: "Conectado como {name}",
     disconnect: "Desconectar",
-    notConfigured: "Aún sin configurar: Administración › Plugins.",
+    notConfigured: "Un administrador debe configurarlo: Administración › Plugins.",
     connectIntro:
       "Conecta tu cuenta de Nextcloud para elegir tus archivos. Whispmind solo ve lo que puede ver tu cuenta, y puedes desconectarla cuando quieras.",
     connectLine: "Whispmind solo ve lo que ve tu cuenta.",
@@ -143,7 +143,7 @@ const TEXTS = {
     close: "Chiudi",
     connectedAs: "Collegato come {name}",
     disconnect: "Scollega",
-    notConfigured: "Non ancora configurato: Amministrazione › Plugin.",
+    notConfigured: "Deve configurarlo un amministratore: Amministrazione › Plugin.",
     connectIntro:
       "Collega il tuo account Nextcloud per scegliere i tuoi file. Whispmind vede solo ciò che può vedere il tuo account, e puoi scollegarlo in qualsiasi momento.",
     connectLine: "Whispmind vede solo ciò che vede il tuo account.",
@@ -175,7 +175,7 @@ const TEXTS = {
     close: "Kapat",
     connectedAs: "{name} olarak bağlandı",
     disconnect: "Bağlantıyı kes",
-    notConfigured: "Henüz ayarlanmadı: Yönetim › Eklentiler.",
+    notConfigured: "Bir yöneticinin ayarlaması gerekir: Yönetim › Eklentiler.",
     connectIntro:
       "Dosyalarınızı seçmek için Nextcloud hesabınızı bağlayın. Whispmind yalnızca hesabınızın görebildiklerini görür; bağlantıyı istediğiniz zaman kesebilirsiniz.",
     connectLine: "Whispmind yalnızca hesabınızın gördüklerini görür.",
@@ -207,7 +207,7 @@ const TEXTS = {
     close: "إغلاق",
     connectedAs: "الحساب: {name}",
     disconnect: "إلغاء الربط",
-    notConfigured: "لم يُعدّ بعد: الإدارة › المكوّنات الإضافية.",
+    notConfigured: "يجب أن يُعدّه مسؤول: الإدارة › المكوّنات الإضافية.",
     connectIntro: "اربط حسابك في Nextcloud لاختيار ملفاتك. لا يرى Whispmind إلا ما يراه حسابك، ويمكنك إلغاء الربط في أي وقت.",
     connectLine: "لا يرى Whispmind إلا ما يراه حسابك.",
     connect: "الربط مع Nextcloud",

@@ -281,9 +281,10 @@ describe("the links between the plugins and Administration › AI", () => {
     expect(found[0]!.getAttribute("href")).toBe("/admin/ai");
   });
 
-  it("has no such link in the setup assistant", async () => {
+  it("has no such link in the setup assistant, and no advice on installing, which isn't done there", async () => {
     const page = await draw("/admin/setup", { only: ["assistant"] });
     expect(page.row("assistant")).not.toBeNull();
+    expect(doc.body.textContent).not.toContain(t("plugins.line"));
     expect(doc.body.querySelectorAll("[data-ai-settings-link]")).toHaveLength(0);
   });
 

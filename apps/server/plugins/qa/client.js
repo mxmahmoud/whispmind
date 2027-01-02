@@ -352,7 +352,7 @@ export const TEXTS = {
     priorities: "Öncelikler",
     products: "Ürünler",
     all: "tümü: ∅",
-    noProducts: "Yok: test durumu başına bir sonuç. PC veya Xbox gibi ekleyin.",
+    noProducts: "Yok: test durumu başına bir sonuç. PC veya Xbox gibi ürünler ekleyin.",
     count: "{cases} test durumu × {products} = {results} sonuç",
     countPlain: "{cases} test durumu",
     start: "Turu başlat",

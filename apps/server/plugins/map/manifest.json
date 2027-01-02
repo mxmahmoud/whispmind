@@ -120,13 +120,13 @@
       },
       "type": "text",
       "line": {
-        "en": "Searched addresses go to this server.",
-        "fr": "Les adresses cherchées vont à ce serveur.",
-        "de": "Gesuchte Adressen gehen an diesen Server.",
-        "es": "Las direcciones buscadas van a este servidor.",
-        "it": "Gli indirizzi cercati vanno a questo server.",
-        "tr": "Aranan adresler bu sunucuya gider.",
-        "ar": "تُرسَل العناوين التي يُبحث عنها إلى هذا الخادم."
+        "en": "Searched addresses go to the server named here.",
+        "fr": "Les adresses cherchées vont au serveur indiqué ici.",
+        "de": "Gesuchte Adressen gehen an den hier genannten Server.",
+        "es": "Las direcciones buscadas van al servidor indicado aquí.",
+        "it": "Gli indirizzi cercati vanno al server indicato qui.",
+        "tr": "Aranan adresler burada yazan sunucuya gider.",
+        "ar": "تُرسَل العناوين التي يُبحث عنها إلى الخادم المكتوب هنا."
       },
       "default": "https://nominatim.openstreetmap.org",
       "help": {

@@ -73,7 +73,7 @@ my_plugin/
     { "id": "stars", "name": "Rating", "description": "One to five stars", "icon": "⭐" }
   ],
   "settings": [
-    { "key": "url", "label": "Server address", "type": "text", "line": "Searched words go to this server.", "placeholder": "https://search.example.org", "help": "…" },
+    { "key": "url", "label": "Server address", "type": "text", "line": "Search words go to the server named here.", "placeholder": "https://search.example.org", "help": "…" },
     { "key": "apiKey", "label": "API key", "type": "password", "tiedTo": ["url"], "help": "Encrypted on the server." },
     { "key": "mode", "label": "Mode", "type": "select", "default": "simple", "options": [{ "value": "simple", "label": "Simple" }] },
     { "key": "rows", "label": "Rows a day", "type": "number", "default": 100, "min": 0, "max": 5000 }

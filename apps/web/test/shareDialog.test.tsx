@@ -11,13 +11,13 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-const server = vi.hoisted(() => ({ link: {} as Record<string, unknown>, saved: [] as { path: string; body: unknown }[] }));
+const server = vi.hoisted(() => ({ link: {} as Record<string, unknown> | null, saved: [] as { path: string; body: unknown }[] }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string, init: { method?: string; body?: object } = {}) => {
     if (init.method) {
       server.saved.push({ path, body: init.body });
-      server.link = { ...server.link, site: { ...(server.link.site as object), ...init.body } };
+      server.link = { ...server.link, site: { ...(server.link?.site as object), ...init.body } };
       return { link: server.link };
     }
     if (path.endsWith("/public-link")) return { link: server.link, sitePolicy: { sites: true, domains: false } satisfies PublicSitePolicy };
@@ -58,6 +58,13 @@ it("gives the person to invite a line of their own on a phone", async () => {
   expect(classes(form)).toContain("flex-wrap");
   expect(classes(form.children[0]!)).toContain("max-sm:basis-full");
   expect(form.children[0]!.options[0]!.textContent).toBe("Choose a person…");
+});
+
+it("says who can read a public link before it is made", async () => {
+  server.link = null;
+  await draw(<ShareDialog page={page} onClose={() => {}} />);
+  expect(all("[data-public-link-url]")).toHaveLength(0);
+  expect(one("[role='dialog']").textContent).toContain("Anyone with the link can read the page.");
 });
 
 describe("the texts of a public site", () => {

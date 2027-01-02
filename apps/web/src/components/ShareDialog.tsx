@@ -238,9 +238,9 @@ export function ShareDialog({ page, onClose }: { page: PageDetail; onClose: () =
             {link.data ? t("plugins.enabled") : t("plugins.disabled")}
           </label>
         </div>
+        <p className="mt-1 text-xs text-neutral-500">{t("share.publicLine")}</p>
         {link.data && (
-          <div className="mt-1 space-y-2">
-            <p className="text-xs text-neutral-500">{t("share.publicLine")}</p>
+          <div className="mt-2 space-y-2">
             <div
               className={`flex items-center gap-2 rounded-md bg-neutral-100 p-2 text-sm dark:bg-neutral-800 ${link.data.expired ? "opacity-50" : ""}`}
               data-public-link-url

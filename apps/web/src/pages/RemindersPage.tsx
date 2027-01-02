@@ -315,7 +315,8 @@ export function RemindersPage() {
       <CommentNotifications guest={guest} />
       {reminders.isSuccess && list.length === 0 && (
         <p className={GREY}>
-          <LineWithHelp about={t("reminders.new")} text={t("reminders.empty")} more={t("reminders.emptyHelp")} />
+          {/* A guest has no button for a new one. */}
+          {guest ? t("reminders.empty") : <LineWithHelp about={t("reminders.new")} text={t("reminders.empty")} more={t("reminders.emptyHelp")} />}
         </p>
       )}
       {[

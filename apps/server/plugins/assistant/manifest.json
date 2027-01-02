@@ -798,13 +798,13 @@
       },
       "type": "text",
       "sectionLine": {
-        "en": "Speech goes to this service and counts as requests.",
-        "fr": "La parole va à ce service et compte comme des demandes.",
-        "de": "Gesprochenes geht an diesen Dienst und zählt als Anfragen.",
-        "es": "Lo que se habla va a este servicio y cuenta como solicitudes.",
-        "it": "Il parlato va a questo servizio e conta come richieste.",
-        "tr": "Konuşma bu hizmete gider ve istek sayılır.",
-        "ar": "يُرسَل الكلام إلى هذه الخدمة ويُحتسب طلبات."
+        "en": "Speech and answers read aloud go there and use up requests.",
+        "fr": "Ce qui est dit ou lu à voix haute va à ce service et compte comme demandes.",
+        "de": "Gesprochenes und Vorgelesenes geht an diesen Dienst und zählt als Anfragen.",
+        "es": "Lo que se dice o se lee en voz alta va a este servicio y cuenta como solicitud.",
+        "it": "Il parlato e le risposte lette vanno a questo servizio e contano come richieste.",
+        "tr": "Söylenenler ve sesli okunanlar bu hizmete gider ve istek sayılır.",
+        "ar": "يُرسَل ما يُقال وما يُقرأ بصوت عالٍ إلى هذه الخدمة ويُحتسب طلبات."
       },
       "line": "",
       "placeholder": "https://openrouter.ai/api/v1",

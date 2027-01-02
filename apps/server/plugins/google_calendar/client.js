@@ -6,7 +6,7 @@ export const TEXTS = {
     title: "Google Calendar",
     intro:
       "Sync a database with one of your Google calendars: rows with a date become events, and events created, moved or deleted in Google change the database. Both ways, or only one.",
-    notConfigured: "Not set up yet: Administration › Plugins.",
+    notConfigured: "An administrator has to set it up: Administration › Plugins.",
     connect: "Connect to Google",
     reconnect: "Connect to Google again",
     connectedAs: "Google account: {email}",
@@ -47,6 +47,7 @@ export const TEXTS = {
     minutesAgo: "{n} min ago",
     hoursAgo: "{n} h ago",
     tip: "Tip: a calendar made for this keeps your other events out of the database. “Whispmind → Google only” imports nothing.",
+    bothLine: "Changes go both ways, deletions too.",
     ownIntro:
       "The administrator hasn't set up Google Calendar for everyone. You can use your own Google OAuth client (free, a few minutes in Google Cloud Console, see https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), with this authorized redirect URI:",
     ownLine: "With your own Google OAuth client, and this redirect URI:",
@@ -63,7 +64,7 @@ export const TEXTS = {
     title: "Google Agenda",
     intro:
       "Synchronisez une base de données avec l'un de vos agendas Google : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans Google modifient la base. Dans les deux sens, ou dans un seul.",
-    notConfigured: "Pas encore configuré : Administration › Plugins.",
+    notConfigured: "Un administrateur doit le configurer : Administration › Plugins.",
     connect: "Se connecter à Google",
     reconnect: "Se reconnecter à Google",
     connectedAs: "Compte Google : {email}",
@@ -104,6 +105,7 @@ export const TEXTS = {
     minutesAgo: "il y a {n} min",
     hoursAgo: "il y a {n} h",
     tip: "Astuce : un agenda créé pour l'occasion évite d'importer tous vos autres événements dans la base. « Whispmind → Google seulement » n'importe rien.",
+    bothLine: "Les modifications vont dans les deux sens, suppressions comprises.",
     ownIntro:
       "L'administrateur n'a pas configuré Google Agenda pour tout le monde. Vous pouvez utiliser votre propre client OAuth Google (gratuit, quelques minutes dans Google Cloud Console, voir https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), avec cette URI de redirection autorisée :",
     ownLine: "Avec votre propre client OAuth Google et cette URI de redirection :",
@@ -120,7 +122,7 @@ export const TEXTS = {
     title: "Google Kalender",
     intro:
       "Synchronisiere eine Datenbank mit einem deiner Google-Kalender: Zeilen mit Datum werden zu Terminen, und in Google erstellte, verschobene oder gelöschte Termine ändern die Datenbank. In beide Richtungen oder nur in eine.",
-    notConfigured: "Noch nicht eingerichtet: Administration › Plugins.",
+    notConfigured: "Ein Administrator muss das einrichten: Administration › Plugins.",
     connect: "Mit Google verbinden",
     reconnect: "Erneut mit Google verbinden",
     connectedAs: "Google-Konto: {email}",
@@ -161,6 +163,7 @@ export const TEXTS = {
     minutesAgo: "vor {n} Min.",
     hoursAgo: "vor {n} Std.",
     tip: "Tipp: Mit einem eigenen Kalender dafür bleiben deine anderen Termine aus der Datenbank heraus. „Nur Whispmind → Google“ importiert nichts.",
+    bothLine: "Änderungen gehen in beide Richtungen, auch Löschungen.",
     ownIntro:
       "Der Administrator hat Google Kalender nicht für alle eingerichtet. Du kannst deinen eigenen Google-OAuth-Client verwenden (kostenlos, ein paar Minuten in der Google Cloud Console, siehe https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), mit dieser autorisierten Weiterleitungs-URI:",
     ownLine: "Mit deinem eigenen Google-OAuth-Client und dieser Weiterleitungs-URI:",
@@ -177,7 +180,7 @@ export const TEXTS = {
     title: "Google Calendar",
     intro:
       "Sincroniza una base de datos con uno de tus calendarios de Google: las filas con fecha se convierten en eventos, y los eventos creados, movidos o eliminados en Google cambian la base de datos. En ambos sentidos, o solo en uno.",
-    notConfigured: "Aún sin configurar: Administración › Plugins.",
+    notConfigured: "Un administrador debe configurarlo: Administración › Plugins.",
     connect: "Conectar con Google",
     reconnect: "Volver a conectar con Google",
     connectedAs: "Cuenta de Google: {email}",
@@ -218,6 +221,7 @@ export const TEXTS = {
     minutesAgo: "hace {n} min",
     hoursAgo: "hace {n} h",
     tip: "Consejo: un calendario creado para esto mantiene tus otros eventos fuera de la base de datos. «Solo Whispmind → Google» no importa nada.",
+    bothLine: "Los cambios van en ambos sentidos, también las eliminaciones.",
     ownIntro:
       "El administrador no ha configurado Google Calendar para todos. Puedes usar tu propio cliente OAuth de Google (gratis, unos minutos en Google Cloud Console, consulta https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), con este URI de redireccionamiento autorizado:",
     ownLine: "Con tu propio cliente OAuth de Google y este URI de redireccionamiento:",
@@ -234,7 +238,7 @@ export const TEXTS = {
     title: "Google Calendar",
     intro:
       "Sincronizza un database con uno dei tuoi calendari Google: le righe con una data diventano eventi, e gli eventi creati, spostati o eliminati in Google modificano il database. In entrambi i versi, o in uno solo.",
-    notConfigured: "Non ancora configurato: Amministrazione › Plugin.",
+    notConfigured: "Deve configurarlo un amministratore: Amministrazione › Plugin.",
     connect: "Collega a Google",
     reconnect: "Collega di nuovo a Google",
     connectedAs: "Account Google: {email}",
@@ -275,6 +279,7 @@ export const TEXTS = {
     minutesAgo: "{n} min fa",
     hoursAgo: "{n} h fa",
     tip: "Suggerimento: un calendario creato apposta tiene gli altri tuoi eventi fuori dal database. «Solo Whispmind → Google» non importa nulla.",
+    bothLine: "Le modifiche vanno in entrambi i sensi, anche le eliminazioni.",
     ownIntro:
       "L'amministratore non ha configurato Google Calendar per tutti. Puoi usare il tuo client OAuth di Google (gratuito, pochi minuti in Google Cloud Console, vedi https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md), con questo URI di reindirizzamento autorizzato:",
     ownLine: "Con il tuo client OAuth di Google e questo URI di reindirizzamento:",
@@ -291,7 +296,7 @@ export const TEXTS = {
     title: "Google Takvim",
     intro:
       "Bir veritabanını Google takvimlerinizden biriyle senkronize edin: Tarihi olan satırlar etkinliğe dönüşür; Google'da oluşturulan, taşınan veya silinen etkinlikler de veritabanını değiştirir. İki yönlü ya da tek yönlü.",
-    notConfigured: "Henüz ayarlanmadı: Yönetim › Eklentiler.",
+    notConfigured: "Bir yöneticinin ayarlaması gerekir: Yönetim › Eklentiler.",
     connect: "Google'a bağlan",
     reconnect: "Google'a yeniden bağlan",
     connectedAs: "Google hesabı: {email}",
@@ -332,6 +337,7 @@ export const TEXTS = {
     minutesAgo: "{n} dk önce",
     hoursAgo: "{n} sa önce",
     tip: "İpucu: Yalnızca bunun için açılmış bir takvim, diğer etkinliklerinizin veritabanına karışmasını önler. “Yalnızca Whispmind → Google” hiçbir şeyi içe aktarmaz.",
+    bothLine: "Değişiklikler iki yönde gider, silmeler de.",
     ownIntro:
       "Yönetici Google Takvim'i herkes için ayarlamadı. Kendi Google OAuth istemcinizi kullanabilirsiniz (ücretsiz, Google Cloud Console'da birkaç dakika sürer, bkz. https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md). Yetkilendirilmiş yönlendirme URI'si:",
     ownLine: "Kendi Google OAuth istemciniz ve bu yönlendirme URI'siyle:",
@@ -348,7 +354,7 @@ export const TEXTS = {
     title: "تقويم Google",
     intro:
       "زامِن قاعدة بيانات مع أحد تقاويمك في Google: تصبح الصفوف التي لها تاريخ أحداثًا، والأحداث التي تُنشأ أو تُنقل أو تُحذف في Google تغيّر قاعدة البيانات. في الاتجاهين، أو في اتجاه واحد فقط.",
-    notConfigured: "لم يُعدّ بعد: الإدارة › المكوّنات الإضافية.",
+    notConfigured: "يجب أن يُعدّه مسؤول: الإدارة › المكوّنات الإضافية.",
     connect: "الربط مع Google",
     reconnect: "إعادة الربط مع Google",
     connectedAs: "حساب Google: {email}",
@@ -389,6 +395,7 @@ export const TEXTS = {
     minutesAgo: "قبل {n} د",
     hoursAgo: "قبل {n} س",
     tip: "نصيحة: تقويم مخصص لهذا الغرض يُبقي أحداثك الأخرى خارج قاعدة البيانات. الخيار «من Whispmind إلى Google فقط» لا يستورد شيئًا.",
+    bothLine: "تنتقل التغييرات في الاتجاهين، والحذف أيضًا.",
     ownIntro:
       "لم يُعدّ المسؤول تقويم Google للجميع. يمكنك استخدام عميل Google OAuth خاص بك (مجاني، ويستغرق بضع دقائق في Google Cloud Console، انظر https://github.com/mxmahmoud/whispmind/blob/main/docs/GOOGLE_CALENDAR.md)، مع عنوان إعادة التوجيه المصرّح به هذا:",
     ownLine: "بعميل Google OAuth خاص بك وعنوان إعادة التوجيه هذا:",
@@ -656,6 +663,7 @@ export function activate(whispmind) {
           select(T.descriptionColumn, descriptionId, setDescriptionId, texts.filter((p) => p.id !== locationId), { disabled: !databaseId }, T.none),
         ),
         databaseId && columns?.length === 0 && h("div", { className: "gc-error" }, T.noDateColumn),
+        direction === "both" && h("div", { className: "gc-sub" }, T.bothLine),
         h(
           "div",
           { className: "gc-row" },

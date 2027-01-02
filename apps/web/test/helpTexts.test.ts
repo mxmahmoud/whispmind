@@ -94,7 +94,7 @@ const IN_SIGHT = {
   "who can see or do it": ["ai.usage.line", "button.notifyLine", "button.publicLinkLine", "button.publicRunsAsLine", "calendarBlock.feedPrivateLine", "dbForm.adminEnableLine", "dbForm.line", "guest.adminLine", "guest.inviteLine", "mcp.line", "routine.read.aboutOthers", "routine.read.asYou", "services.line", "share.publicLine", "tokens.line", "tokens.toolsLine", "workspace.membersLine", "workspace.newLine"],
   "can't be undone": ["account.deleteAccountLine", "account.emptySpaceLine", "admin.deleteUnusedFilesLine", "ai.admin.enableLine", "ai.admin.keepDaysLine", "backup.line", "devices.line", "plugins.passwordDropped", "tokens.unattendedLine", "twoFactor.recoveryLine"],
   "an error or a state": ["admin.backupFilesInBucketLine", "button.publicClosedLine", "dbForm.stoppedLine", "guest.allowLine", "plugins.installOffLine", "reminders.notifyAppExpectLine", "reminders.notifyAppHeldLine", "routine.step.webhooksOff", "routine.when.aiTooOftenLine", "share.leftOutLine"],
-  "has to be typed or done exactly": ["admin.imageImportHostsLine", "admin.importMaxLine", "fonts.uploadLine", "mail.fromLine", "mcp.steps.claudeLine", "mcp.steps.cursor", "mcp.steps.token", "print.line", "share.passwordLine", "site.domainLine", "sso.redirectUriLine"],
+  "has to be typed or done exactly": ["admin.imageImportHostsLine", "fonts.uploadLine", "mail.fromLine", "mcp.steps.claudeLine", "mcp.steps.cursor", "mcp.steps.token", "print.line", "share.passwordLine", "site.domainLine", "sso.redirectUriLine"],
 } as const satisfies Record<string, MessageKey[]>;
 
 describe("the settings", () => {
@@ -120,6 +120,16 @@ describe("the settings", () => {
   it.each(Object.entries(IN_SIGHT))("say in sight what %s", (_, keys) => {
     const seen = new Set(files.flatMap(([, source]) => inSightOf(source)));
     expect(keys.filter((key) => !seen.has(key) || behind.has(key))).toEqual([]);
+  });
+
+  it.each(LOCALES)("name the notifications that don't come, and not only the reason, in %s", (locale) => {
+    setLocaleResolver(() => locale);
+    const source = files.find(([name]) => name === "pages/RemindersPage.tsx")![1];
+    const reasons = keysIn(source.slice(source.indexOf("const WHY_NOT"), source.indexOf("as const satisfies")));
+    const nameless = reasons.filter((key) => !/noti|benachrichtigung|bildirim|إشعار/i.test(plain(key)));
+    setLocaleResolver(() => "en");
+    expect(reasons.length).toBeGreaterThan(9);
+    expect(nameless).toEqual([]);
   });
 
   it.each(LOCALES)("have a line, and not two, under what is explained in %s", (locale) => {

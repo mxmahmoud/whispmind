@@ -113,10 +113,15 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
 
   return (
     <section>
-      <WithHelp about={t("admin.plugins")} more={<Rich text={t("plugins.help")} />} className="mb-1">
-        <h2 className="text-lg font-semibold">{t("admin.plugins")}</h2>
-      </WithHelp>
-      <p className="mb-3 text-sm text-neutral-500">{t("plugins.line")}</p>
+      {/* In the setup assistant the step has its own title, and nothing is installed there. */}
+      {manage && (
+        <>
+          <WithHelp about={t("admin.plugins")} more={<Rich text={t("plugins.help")} />} className="mb-1">
+            <h2 className="text-lg font-semibold">{t("admin.plugins")}</h2>
+          </WithHelp>
+          <p className="mb-3 text-sm text-neutral-500">{t("plugins.line")}</p>
+        </>
+      )}
       {manage && list.data && (
         <div className="mb-4 rounded-lg border border-dashed border-neutral-300 p-3 dark:border-neutral-700" data-plugin-install>
           {!list.data.canInstall && (

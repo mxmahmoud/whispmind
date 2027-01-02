@@ -130,11 +130,7 @@ export function SecurityAdmin() {
           }}
           data-import-max-setting
         >
-          <NamedField
-            label={t("admin.importMax")}
-            line={t("admin.importMaxLine", { max: defaults.data?.importMaxMb ?? 500 })}
-            more={t("admin.importMaxHelp", { max: defaults.data?.importMaxMb ?? 500 })}
-          >
+          <NamedField label={t("admin.importMax")} more={t("admin.importMaxHelp", { max: defaults.data?.importMaxMb ?? 500 })}>
             <input
               type="number"
               min={1}

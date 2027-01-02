@@ -21,7 +21,7 @@ import { currentLocale, t, type Locale, type MessageKey, type SetupStatus } from
 import { api } from "../lib/api";
 import { setLocale } from "../lib/i18n";
 import { onboardingKey, useOnboarding } from "../lib/onboarding";
-import { LineWithHelp } from "../components/HelpSign";
+import { LineWithHelp, WithHelp } from "../components/HelpSign";
 import { Button, LanguageSelect, Rich } from "../components/ui";
 import { PasskeysPanel } from "../components/Passkeys";
 import { MailAdmin } from "./MailAdmin";
@@ -133,7 +133,9 @@ const STEPS: Step[] = [
     body: () => (
       <div className="space-y-4">
         <Panel>
-          <h3 className="mb-1 text-lg font-semibold">{t("passkeys.title")}</h3>
+          <WithHelp about={t("passkeys.title")} more={t("passkeys.intro")} className="mb-1">
+            <h3 className="text-lg font-semibold">{t("passkeys.title")}</h3>
+          </WithHelp>
           <p className="mb-3 text-sm text-neutral-500">{t("setupWizard.signin.passkeysHelp")}</p>
           <PasskeysPanel />
         </Panel>
