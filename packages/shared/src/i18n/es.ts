@@ -4540,7 +4540,7 @@ export const es: Catalogue = {
   "themes.help": "Crea tus propios colores: un fondo, el texto y un color de acento. Los temas se guardan en tu cuenta, el que se usa se elige en cada dispositivo, y puedes compartirlos como archivo.",
   "themes.import": "Importar un tema",
   "themes.imported": { one: "Tema importado y aplicado.", other: "{count} temas importados." },
-  "themes.inUse": "Tema de colores en uso: <b>{name}</b>",
+  "themes.inUse": "Tema de color en uso: <b>{name}</b>",
   "themes.name": "Nombre",
   "themes.new": "Nuevo tema",
   "themes.newName": "Mi tema",

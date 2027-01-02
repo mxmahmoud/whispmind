@@ -4517,7 +4517,7 @@ export const it: Catalogue = {
   "themes.help": "Crea i tuoi colori: uno sfondo, il testo e un colore di accento. I temi sono salvati nel tuo account, quello in uso si sceglie su ogni dispositivo, e puoi condividerli come file.",
   "themes.import": "Importa un tema",
   "themes.imported": { one: "Tema importato e applicato.", other: "{count} temi importati." },
-  "themes.inUse": "Tema di colori in uso: <b>{name}</b>",
+  "themes.inUse": "Tema di colore in uso: <b>{name}</b>",
   "themes.name": "Nome",
   "themes.new": "Nuovo tema",
   "themes.newName": "Il mio tema",
