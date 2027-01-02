@@ -11,12 +11,12 @@
   },
   "version": "1.2.1",
   "summary": {
-    "en": "Test cases, test runs and their results.",
+    "en": "Test cases, test runs and results.",
     "fr": "Cas de test, campagnes et résultats.",
-    "de": "Testfälle, Testläufe und ihre Ergebnisse.",
+    "de": "Testfälle, Testläufe und Ergebnisse.",
     "es": "Casos de prueba, rondas y resultados.",
     "it": "Casi di test, sessioni e risultati.",
-    "tr": "Test durumları, test turları ve sonuçları.",
+    "tr": "Test durumları, turları ve sonuçları.",
     "ar": "حالات الاختبار وجولاته ونتائجها."
   },
   "description": {

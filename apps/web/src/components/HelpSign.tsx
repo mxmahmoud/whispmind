@@ -252,17 +252,19 @@ export function MoreSettings({
 
 /**
  * A setting that is on or off: its name, a line on what it does, and the rest behind the sign. A press on the name or on the line turns it.
- * `small`: the line in small letters. `plain`: the name no bolder than the text around it.
+ * `small`: the line in small letters. `plain`: the name no bolder than the text around it. `about`: what the sign calls it, where the same
+ * setting stands twice on a page.
  */
 export function CheckSetting({
   label,
   help,
   more,
+  about = label,
   small,
   plain,
   className = "",
   ...input
-}: Omit<ComponentProps<"input">, "type" | "id"> & { label: string; help?: ReactNode; more?: ReactNode; small?: boolean; plain?: boolean }) {
+}: Omit<ComponentProps<"input">, "type" | "id"> & { label: string; help?: ReactNode; more?: ReactNode; about?: string; small?: boolean; plain?: boolean }) {
   const id = useId();
   return (
     <div className={`flex items-start gap-2 text-sm ${className}`}>
@@ -275,7 +277,7 @@ export function CheckSetting({
         {...input}
       />
       <div className="min-w-0">
-        <WithHelp about={label} more={more}>
+        <WithHelp about={about} more={more}>
           <label id={`${id}-name`} htmlFor={id} dir={dirFor(label)} className={plain ? "" : "font-medium"}>
             {label}
           </label>

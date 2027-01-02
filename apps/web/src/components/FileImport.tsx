@@ -193,7 +193,7 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
         </div>
       )}
 
-      <OwnWordsTick checked={own} onChange={setOwn} disabled={start.isPending} />
+      <OwnWordsTick of={t("fileImport.title")} checked={own} onChange={setOwn} disabled={start.isPending} />
 
       <div className="flex items-center gap-3">
         <Button onClick={() => start.mutate()} disabled={!files.length || tooLarge || running || start.isPending || !workspaceId}>

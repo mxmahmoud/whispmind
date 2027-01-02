@@ -138,16 +138,18 @@ export function PluginsAdmin({ only, except }: { only?: string[]; except?: strin
                 {install.isPending ? t("plugins.installing") : t("plugins.install")}
               </Button>
             )}
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => rescan.mutate()}>
-              <RefreshCw size={16} className={rescan.isPending ? "animate-spin" : ""} aria-hidden />
-              {t("plugins.rescan")}
-            </Button>
-            {list.data.folder && (
-              <HelpSign about={t("plugins.rescan")}>
-                <span className="break-all">{t("plugins.folder", { folder: list.data.folder })}</span>
-                {list.data.desktop && <span className="mt-1.5 block">{t("plugins.folderDesktop")}</span>}
-              </HelpSign>
-            )}
+            <span className="inline-flex items-center">
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => rescan.mutate()}>
+                <RefreshCw size={16} className={`shrink-0 ${rescan.isPending ? "animate-spin" : ""}`} aria-hidden />
+                {t("plugins.rescan")}
+              </Button>
+              {list.data.folder && (
+                <HelpSign about={t("plugins.rescan")}>
+                  <span className="break-all">{t("plugins.folder", { folder: list.data.folder })}</span>
+                  {list.data.desktop && <span className="mt-1.5 block">{t("plugins.folderDesktop")}</span>}
+                </HelpSign>
+              )}
+            </span>
           </div>
           {notice && (
             <p role="status" className="mt-2 text-sm text-green-700 dark:text-green-500">

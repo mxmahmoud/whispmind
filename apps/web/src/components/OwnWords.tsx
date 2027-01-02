@@ -11,8 +11,8 @@ import { Button } from "./ui";
 
 // Texts from outside make the AI assistant's changes wait. Whoever knows better says so here: of what they import, and of what is there.
 
-/** The tick of an import, off at first: the person wrote it themselves. Not for a guest, whose words are from outside here. */
-export function OwnWordsTick({ checked, onChange, disabled }: { checked: boolean; onChange: (own: boolean) => void; disabled?: boolean }) {
+/** The tick of an import, off at first: the person wrote it themselves. `of`: which import. Not for a guest, whose words are from outside here. */
+export function OwnWordsTick({ of, checked, onChange, disabled }: { of: string; checked: boolean; onChange: (own: boolean) => void; disabled?: boolean }) {
   if (useSession().user?.role === "guest") return null;
   return (
     <CheckSetting
@@ -21,6 +21,7 @@ export function OwnWordsTick({ checked, onChange, disabled }: { checked: boolean
       label={t("ownWords.tick")}
       help={t("ownWords.tickLine")}
       more={t("ownWords.tickHelp")}
+      about={`${t("ownWords.tick")} (${of})`}
       checked={checked}
       disabled={disabled}
       onChange={(e) => onChange(e.target.checked)}

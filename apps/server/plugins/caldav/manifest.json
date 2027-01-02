@@ -3,13 +3,13 @@
   "name": { "en": "CalDAV calendar", "fr": "Agenda CalDAV", "de": "CalDAV-Kalender", "es": "Calendario CalDAV", "it": "Calendario CalDAV", "tr": "CalDAV takvimi", "ar": "تقويم CalDAV" },
   "version": "1.2.4",
   "summary": {
-    "en": "Syncs a database with a CalDAV calendar.",
-    "fr": "Synchronise une base de données avec un agenda CalDAV.",
-    "de": "Synchronisiert eine Datenbank mit einem CalDAV-Kalender.",
-    "es": "Sincroniza una base de datos con un calendario CalDAV.",
-    "it": "Sincronizza un database con un calendario CalDAV.",
-    "tr": "Bir veritabanını CalDAV takvimiyle senkronize eder.",
-    "ar": "يزامن قاعدة بيانات مع تقويم CalDAV."
+    "en": "Keeps a database and a calendar in sync.",
+    "fr": "Synchronise une base et un agenda.",
+    "de": "Gleicht Datenbank und Kalender ab.",
+    "es": "Sincroniza una base de datos y un calendario.",
+    "it": "Sincronizza un database e un calendario.",
+    "tr": "Veritabanıyla takvimi senkronize eder.",
+    "ar": "يزامن قاعدة بيانات مع تقويم."
   },
   "description": {
     "en": "Syncs a database with a calendar of any CalDAV server (Radicale, Nextcloud, Baïkal, iCloud, Fastmail, Infomaniak, Synology…), both ways: rows with a date become events, and events created, moved or deleted in the calendar change the database. Each person connects their own account. A calendar can also be followed by its address (an .ics link), read only. Command \"/caldav\".",

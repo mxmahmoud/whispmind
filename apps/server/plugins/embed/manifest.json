@@ -3,13 +3,13 @@
   "name": { "en": "Embeds", "fr": "Intégrations (embed)", "de": "Einbettungen", "es": "Contenido insertado", "it": "Contenuti incorporati", "tr": "Yerleştirmeler", "ar": "التضمين" },
   "version": "1.1.0",
   "summary": {
-    "en": "Videos, maps and link previews in a page.",
-    "fr": "Vidéos, cartes et aperçus de liens dans une page.",
-    "de": "Videos, Karten und Linkvorschauen in einer Seite.",
-    "es": "Vídeos, mapas y vistas previas de enlaces en una página.",
-    "it": "Video, mappe e anteprime di link in una pagina.",
-    "tr": "Sayfada video, harita ve bağlantı önizlemeleri.",
-    "ar": "فيديوهات وخرائط ومعاينات روابط داخل الصفحة."
+    "en": "Videos, maps and link previews.",
+    "fr": "Vidéos, cartes et aperçus de liens.",
+    "de": "Videos, Karten und Linkvorschauen.",
+    "es": "Vídeos, mapas y vistas de enlaces.",
+    "it": "Video, mappe e anteprime di link.",
+    "tr": "Video, harita ve bağlantı önizlemeleri.",
+    "ar": "فيديوهات وخرائط ومعاينات روابط."
   },
   "description": {
     "en": "Embeds a YouTube or Vimeo video, a Spotify track, a Google Maps map, a Figma design… in a page, or shows a preview of any link. Command \"/embed\".",

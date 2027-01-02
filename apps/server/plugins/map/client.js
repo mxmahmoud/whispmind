@@ -500,7 +500,7 @@ const CSS = `
 @media (hover: hover) { .mp-btn:hover { background: rgba(128,128,128,.1); } }
 .mp-btn[aria-pressed="true"] { border-color: #2563eb; background: rgba(37,99,235,.14); }
 .mp-btn:disabled, .mp-btn[aria-disabled="true"] { opacity: .5; cursor: default; }
-.mp-btn.mp-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.mp-btn.mp-primary { white-space: normal; text-align: start; background: #2563eb; border-color: #2563eb; color: #fff; }
 @media (hover: hover) { .mp-btn.mp-primary:hover { background: #1d4ed8; } }
 .mp-icon { padding: 5px 8px; }
 .mp-bar { display: flex; gap: 6px; padding: 8px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid rgba(128,128,128,.2); }

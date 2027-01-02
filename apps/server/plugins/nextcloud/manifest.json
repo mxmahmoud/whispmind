@@ -3,13 +3,13 @@
   "name": "Nextcloud",
   "version": "1.1.0",
   "summary": {
-    "en": "Brings files from your Nextcloud into pages.",
-    "fr": "Insère dans les pages des fichiers de votre Nextcloud.",
-    "de": "Holt Dateien aus deiner Nextcloud in Seiten.",
-    "es": "Lleva archivos de tu Nextcloud a las páginas.",
-    "it": "Porta nelle pagine i file del tuo Nextcloud.",
-    "tr": "Nextcloud'unuzdaki dosyaları sayfalara getirir.",
-    "ar": "يجلب ملفات من Nextcloud لديك إلى الصفحات."
+    "en": "Brings your Nextcloud files into pages.",
+    "fr": "Insère vos fichiers Nextcloud dans les pages.",
+    "de": "Holt deine Dateien aus Nextcloud in Seiten.",
+    "es": "Lleva tus archivos de Nextcloud a las páginas.",
+    "it": "Porta i tuoi file di Nextcloud nelle pagine.",
+    "tr": "Nextcloud dosyalarınızı sayfalara getirir.",
+    "ar": "يجلب ملفاتك من Nextcloud إلى الصفحات."
   },
   "description": {
     "en": "Pick files in your Nextcloud: insert a copy in a page or in a \"File\" column, or a link that opens the file in Nextcloud. Each person connects their own Nextcloud account. Commands \"/nextcloud\" and \"/nextcloud link\".",

@@ -138,7 +138,7 @@ export function NotionImport() {
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                 />
-                <OwnWordsTick checked={own} onChange={setOwn} disabled={running} />
+                <OwnWordsTick of={t("notion.title")} checked={own} onChange={setOwn} disabled={running} />
                 <div className="flex gap-2">
                   <Button type="submit" disabled={running || start.isPending || token.trim().length < 10}>
                     {t("notion.start")}
@@ -171,7 +171,7 @@ export function NotionImport() {
                   disabled={running}
                   onChange={(e) => setRefresh(e.target.checked)}
                 />
-                <OwnWordsTick checked={own} onChange={setOwn} disabled={running} />
+                <OwnWordsTick of={t("notion.title")} checked={own} onChange={setOwn} disabled={running} />
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => start.mutate(false)} disabled={running || start.isPending}>
                     {t("notion.again")}

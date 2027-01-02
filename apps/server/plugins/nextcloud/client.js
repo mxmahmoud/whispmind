@@ -211,7 +211,7 @@ const TEXTS = {
     connectIntro: "اربط حسابك في Nextcloud لاختيار ملفاتك. لا يرى Whispmind إلا ما يراه حسابك، ويمكنك إلغاء الربط في أي وقت.",
     connectLine: "لا يرى Whispmind إلا ما يراه حسابك.",
     connect: "الربط مع Nextcloud",
-    waiting: "اسمح لـWhispmind في علامة تبويب Nextcloud ثم عُد.",
+    waiting: "اسمح لتطبيق Whispmind في علامة تبويب Nextcloud ثم عُد.",
     usePassword: "استخدام كلمة مرور للتطبيقات بدلًا من ذلك",
     login: "اسم المستخدم في Nextcloud",
     appPassword: "كلمة مرور للتطبيقات",

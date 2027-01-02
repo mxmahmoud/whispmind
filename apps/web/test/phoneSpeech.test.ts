@@ -723,7 +723,7 @@ describe("what a person sees in the Android app", () => {
 
   it("is the state in the assistant's settings, for the app and for a browser without HTTPS", async () => {
     const { voiceStatus } = await page();
-    expect(voiceStatus(browser, false, true, true)).toEqual({ ok: true, text: "Voice: on, with this device's speech recognition." });
+    expect(voiceStatus(browser, false, true, true)).toEqual({ ok: true, text: "Voice chat: on, with this device's speech recognition." });
     expect(voiceStatus({ ...service, own: true, problem: "no_key" }, false, true, true).ok).toBe(false);
     expect(voiceStatus(browser, false, true)).toEqual({ ok: false, text: expect.stringMatching(/HTTPS.*The Android app hears you without it/) });
     expect(voiceStatus({ ...service, own: true }, false, true).text).toContain("The Android app");

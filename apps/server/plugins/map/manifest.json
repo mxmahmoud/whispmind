@@ -3,12 +3,12 @@
   "name": { "en": "Map", "fr": "Carte", "de": "Karte", "es": "Mapa", "it": "Mappa", "tr": "Harita", "ar": "خريطة" },
   "version": "1.2.0",
   "summary": {
-    "en": "Shows the rows of a database on a map.",
+    "en": "Shows rows of a database on a map.",
     "fr": "Affiche les lignes d'une base sur une carte.",
-    "de": "Zeigt die Zeilen einer Datenbank auf einer Karte.",
-    "es": "Muestra las filas de una base de datos en un mapa.",
+    "de": "Zeigt Zeilen einer Datenbank als Karte.",
+    "es": "Muestra filas de una base de datos en un mapa.",
     "it": "Mostra le righe di un database su una mappa.",
-    "tr": "Bir veritabanının satırlarını haritada gösterir.",
+    "tr": "Veritabanı satırlarını haritada gösterir.",
     "ar": "يعرض صفوف قاعدة بيانات على خريطة."
   },
   "description": {

@@ -3,13 +3,13 @@
   "name": { "en": "Google Calendar", "fr": "Google Agenda", "de": "Google Kalender", "es": "Google Calendar", "it": "Google Calendar", "tr": "Google Takvim", "ar": "تقويم Google" },
   "version": "1.1.3",
   "summary": {
-    "en": "Syncs a database with a Google calendar.",
-    "fr": "Synchronise une base de données avec un agenda Google.",
-    "de": "Synchronisiert eine Datenbank mit einem Google-Kalender.",
-    "es": "Sincroniza una base de datos con un calendario de Google.",
-    "it": "Sincronizza un database con un calendario Google.",
-    "tr": "Bir veritabanını Google takvimiyle senkronize eder.",
-    "ar": "يزامن قاعدة بيانات مع تقويم Google."
+    "en": "Keeps a database and a calendar in sync.",
+    "fr": "Synchronise une base et un agenda.",
+    "de": "Gleicht Datenbank und Kalender ab.",
+    "es": "Sincroniza una base de datos y un calendario.",
+    "it": "Sincronizza un database e un calendario.",
+    "tr": "Veritabanıyla takvimi senkronize eder.",
+    "ar": "يزامن قاعدة بيانات مع تقويم."
   },
   "description": {
     "en": "Syncs a database with a Google calendar, both ways or only one: rows with a date become events, and events created, moved or deleted in Google change the database. Each person connects their own Google account. Command \"/google calendar\".",
