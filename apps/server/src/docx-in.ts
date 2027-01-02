@@ -36,7 +36,8 @@ class TooLarge extends Error {}
  * itself when it has no more and isn't already cut (`cut`).
  */
 function firstElements(xml: string, cut: boolean, max: number): string {
-  const tags = /<(\/?)([^\s/<>!?]+)([^<>]*)>/g;
+  // A name is taken whole or not at all: a very long one without an end would be tried in every length.
+  const tags = /<(\/?)([^\s/<>!?]+)(?![^\s/<>!?])([^<>]*)>/g;
   const open: string[] = [];
   let left = max;
   let end = 0;

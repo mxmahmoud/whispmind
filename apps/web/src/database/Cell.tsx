@@ -24,7 +24,7 @@ import { fileSources } from "../plugins/registry";
 import { formatCalc, formatDate, formatDateString, formatNumber, numberFormatOf, numberInputText, parseNumberInput } from "./format";
 import { useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
-import { OptionChip, OptionPicker } from "./OptionPicker";
+import { MENU_LIST, OptionChip, OptionPicker } from "./OptionPicker";
 import { Popover, usePopoverSide } from "./Popover";
 import { ButtonAction } from "../buttons/ButtonAction";
 import { readButtonConfig } from "../buttons/buttonConfig";
@@ -35,6 +35,7 @@ import { pageIcon } from "../lib/icons";
 import { showAlert } from "../lib/confirm";
 import { focusIsLost } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
+import { isHotkey } from "../lib/hotkeys";
 import { menuField, pressedKey } from "../lib/mobile";
 import { keptFor } from "../lib/offline";
 import { onPageLeft } from "../lib/pageLeft";
@@ -326,6 +327,7 @@ export function Cell(props: CellProps) {
           onClose={() => stop(focusLeftWithPopup(ref.current))}
           width={prop.type === "date" ? 340 : prop.type === "file" ? 300 : 260}
           hug={SEARCHED.includes(prop.type)}
+          sheet={prop.name}
         >
           <PopupEditor {...props} seed={seed} onDone={() => stop(focusLeftWithPopup(ref.current))} />
         </Popover>
@@ -591,6 +593,8 @@ function InlineEditor({ prop, value, onChange, onDone, seed }: CellProps & { onD
         }}
         onBlur={() => commit(false)}
         onKeyDown={(e) => {
+          // The app's own shortcuts are heard further up.
+          if (isHotkey(e)) return;
           e.stopPropagation();
           // The Enter that ends a word of an input method doesn't save, nor does its Escape give up.
           if (forInputMethod(e.nativeEvent)) return;
@@ -652,8 +656,6 @@ export function DateEditor({ prop, value, onChange, canClear = true }: ValueProp
   const [end, setEnd] = useState(current?.end ? dayPart(current.end) : "");
   const [endTime, setEndTime] = useState(current?.end ? timePart(current.end) : "");
   const [withTime, setWithTime] = useState(!!prop.config.includeTime || timePart(current?.start ?? "") !== "" || timePart(current?.end ?? "") !== "");
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => first.current?.focus(), []);
 
   const save = (next: { start: string; startTime: string; hasEnd: boolean; end: string; endTime: string; withTime: boolean }) => {
     if (!next.start) return onChange(null);
@@ -725,7 +727,7 @@ export function DateEditor({ prop, value, onChange, canClear = true }: ValueProp
 
   return (
     <div className="space-y-2 p-1" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
-      {row(hasEnd ? t("cell.start") : t("cell.date"), start, startTime, setStart, setStartTime, "start", first)}
+      {row(hasEnd ? t("cell.start") : t("cell.date"), start, startTime, setStart, setStartTime, "start", menuField)}
       {hasEnd && row(t("cell.end"), end, endTime, setEnd, setEndTime, "end")}
       <div className="border-t border-neutral-200 pt-1 dark:border-neutral-800">
         {toggle(t("cell.endDate"), hasEnd, () => {
@@ -776,7 +778,7 @@ export function RelationPicker({ prop, value, onChange }: ValueProps) {
         placeholder={t("cell.searchIn", { title: pageTitle(target.data?.title ?? "") })}
         className={`${above ? "mt-1" : "mb-1"} w-full rounded border border-neutral-200 bg-transparent px-2 py-1.5 outline-none focus:border-neutral-400 dark:border-neutral-700`}
       />
-      <div className="max-h-64 overflow-y-auto">
+      <div className={MENU_LIST}>
         {target.isError && <p className="px-2 py-1 text-neutral-500">{t("cell.relatedUnavailable")}</p>}
         {rows.map((r) => (
           <button
@@ -850,7 +852,7 @@ export function MenuList({ label, pick, className, children }: { label: string; 
 export function PersonPicker({ label, selected, onChange }: { label: string; selected: string[]; onChange: (ids: string[]) => void }) {
   const users = useUserDirectory();
   return (
-    <MenuList label={label} pick className="max-h-64 overflow-y-auto">
+    <MenuList label={label} pick className={MENU_LIST}>
       {users.data?.map((u) => (
         <button
           key={u.id}
@@ -875,13 +877,14 @@ function FileEditor({ prop, value, rowId, databaseId, onChange }: CellProps) {
   // Guests can't delete a file for good: the server refuses them.
   const canDelete = useSession().user?.role !== "guest";
   // Around what is smaller than its row, where a ring inside would cover it.
-  const small = "rounded outline-none focus-visible:ring-2 focus-visible:ring-blue-400";
+  const small = "rounded outline-none focus-visible:ring-2 focus-visible:ring-blue-400 touch:flex touch:min-h-11 touch:items-center";
+  const tool = `text-neutral-400 hover:text-red-600 touch:min-w-11 touch:justify-center ${small}`;
   return (
     <MenuList label={prop.name} className="space-y-1">
       {files.map((f) => (
         <div key={f.id} className="flex items-center justify-between gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800">
-          <a href={`/api/attachments/${f.id}`} target="_blank" rel="noopener" className={`truncate hover:underline ${small}`}>
-            {f.name}
+          <a href={`/api/attachments/${f.id}`} target="_blank" rel="noopener" className={`min-w-0 hover:underline ${small}`}>
+            <span className="truncate">{f.name}</span>
           </a>
           <div className="flex shrink-0 items-center gap-1.5">
             {/* Out of the cell (the file stays), or deleted for good (the file goes, if nothing else shows it). */}
@@ -889,7 +892,7 @@ function FileEditor({ prop, value, rowId, databaseId, onChange }: CellProps) {
               onClick={() => onChange(files.filter((x) => x.id !== f.id))}
               title={t("common.remove")}
               aria-label={t("common.remove")}
-              className={`text-neutral-400 hover:text-red-600 ${small}`}
+              className={tool}
             >
               <X size={14} />
             </button>
@@ -902,7 +905,7 @@ function FileEditor({ prop, value, rowId, databaseId, onChange }: CellProps) {
                 }
                 title={t("cell.deleteFile")}
                 aria-label={t("cell.deleteFile")}
-                className={`text-neutral-400 hover:text-red-600 ${small}`}
+                className={tool}
               >
                 <FileX size={14} />
               </button>
@@ -928,7 +931,7 @@ function FileEditor({ prop, value, rowId, databaseId, onChange }: CellProps) {
           const said = failed.map(({ file, error }) => t("cell.fileNotAdded", { name: file.name, reason: error instanceof Error ? error.message : String(error) }));
           if (said.length) void showAlert(said.join("\n"));
         }}
-        className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${FOCUS}`}
+        className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 touch:min-h-11 dark:text-neutral-300 dark:hover:bg-neutral-800 ${FOCUS}`}
       >
         <Upload size={14} /> {busy ? t("common.uploading") : t("cell.addFile")}
       </button>
@@ -944,7 +947,7 @@ function FileEditor({ prop, value, rowId, databaseId, onChange }: CellProps) {
               void showAlert(err instanceof Error ? err.message : String(err));
             }
           }}
-          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${FOCUS}`}
+          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-neutral-600 hover:bg-neutral-100 touch:min-h-11 dark:text-neutral-300 dark:hover:bg-neutral-800 ${FOCUS}`}
         >
           <span className="w-3.5 text-center leading-none">{source.icon ?? "📁"}</span> {t("cell.addFileFrom", { source: source.label })}
         </button>

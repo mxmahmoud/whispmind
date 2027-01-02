@@ -74,7 +74,7 @@ async function draw(node: ReactNode) {
   );
   const button = (label: string) => box.all().find((n) => n.nodeName === "BUTTON" && n.textContent.trim() === label);
   /** The tick, null where none is offered. */
-  const tick = () => box.querySelectorAll("[data-own-words]")[0]?.all().find((n) => n.nodeName === "INPUT") ?? null;
+  const tick = () => box.querySelectorAll("[data-own-words]")[0] ?? null;
   return { box, tick, button, press: (label: string) => does(() => press(button(label))), says: (own: boolean) => does(() => propsOf(tick()!).onChange({ target: { checked: own } })) };
 }
 

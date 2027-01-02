@@ -255,7 +255,8 @@ export function Read({ form, set, ctx }: SectionProps) {
       <SwitchRow
         name="web"
         label={t("automation.aiWeb")}
-        hint={t(ctx.offers.web ? "routine.read.webHint" : "routine.read.webOff")}
+        hint={t(ctx.offers.web ? "routine.read.webLine" : "routine.read.webOff")}
+        more={ctx.offers.web && t("routine.read.webHint")}
         checked={sources.web}
         // While the web is off it can't be turned on; what was turned on before can still be turned off.
         disabled={!ctx.offers.web && !sources.web}
@@ -265,12 +266,8 @@ export function Read({ form, set, ctx }: SectionProps) {
         <SwitchRow
           name="about"
           label={t("routine.read.about")}
-          hint={
-            <>
-              {sources.web && <span className="block">{t("routine.read.aboutHint")}</span>}
-              {!resultStaysWithOwner(stepsOf(form)) && <span className="block">{t("routine.read.aboutOthers")}</span>}
-            </>
-          }
+          hint={!resultStaysWithOwner(stepsOf(form)) && t("routine.read.aboutOthers")}
+          more={sources.web && t("routine.read.aboutHint")}
           checked={!!sources.about}
           onChange={(about) => {
             const { about: _about, ...rest } = sources;

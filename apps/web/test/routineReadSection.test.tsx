@@ -98,8 +98,8 @@ async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}, prime?
   await does(() => root!.render(<QueryClientProvider client={client}><Held /></QueryClientProvider>));
   const all = (selector: string) => box.querySelectorAll(selector);
   const option = (name: string) => all(`[data-routine-option='${name}']`)[0];
-  const flip = (name: string) => does(() => press(option(name)!.querySelector("button")!));
-  const toggle = (name: string) => option(name)?.querySelector("button");
+  const flip = (name: string) => does(() => press(option(name)!.querySelector("[role='switch']")!));
+  const toggle = (name: string) => option(name)?.querySelector("[role='switch']");
   return {
     box,
     all,

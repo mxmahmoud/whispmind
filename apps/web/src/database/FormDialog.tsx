@@ -19,6 +19,7 @@ import {
 } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { copyText } from "../lib/browser";
+import { LineWithHelp, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Modal, Select } from "../components/ui";
 import { LinkProtection } from "../components/LinkProtection";
 import { PropertyIcon } from "./icons";
@@ -102,16 +103,16 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
   const title = t("dbForm.dialogTitle");
   if (!query.data)
     return (
-      <Modal title={title} onClose={onClose} wide>
+      <Modal title={title} help={t("dbForm.intro")} onClose={onClose} wide>
         {query.isError ? <ErrorText error={query.error} /> : t("common.loading")}
       </Modal>
     );
 
   if (!form || !draft) {
     return (
-      <Modal title={title} onClose={onClose} wide>
+      <Modal title={title} help={t("dbForm.intro")} onClose={onClose} wide>
         <div className="space-y-3 text-sm" data-database-form-empty>
-          <p className="text-neutral-600 dark:text-neutral-400">{t("dbForm.intro")}</p>
+          <p className="text-neutral-600 dark:text-neutral-400">{t("dbForm.line")}</p>
           {query.data.available ? (
             <Button onClick={() => void put({}).catch(() => undefined)} data-database-form-create>
               {t("dbForm.create")}
@@ -152,14 +153,16 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
   const embed = `<iframe src="${form.url}" width="100%" height="800" style="border:0" title="${(draft.title || data.title).replace(/"/g, "&quot;")}"></iframe>`;
 
   return (
-    <Modal title={title} onClose={onClose} wide>
+    <Modal title={title} help={t("dbForm.intro")} onClose={onClose} wide>
       <div className="-me-2 max-h-[70vh] space-y-5 overflow-y-auto pe-2 text-sm" data-database-form-editor>
         {!query.data.available && (
           <p className="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">{t("dbForm.unavailable")}</p>
         )}
         {form.stopped && (
           <div className="space-y-2 rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300" data-database-form-stopped>
-            <p>{t("dbForm.stopped")}</p>
+            <p>
+              <LineWithHelp about={t("dbForm.publish")} text={t("dbForm.stoppedLine")} more={t("dbForm.stopped")} />
+            </p>
             <Button type="button" onClick={() => void put({ publish: true }).catch(() => undefined)}>
               {t("dbForm.publish")}
             </Button>
@@ -241,8 +244,9 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
         </section>
 
         <section>
-          <h3 className={sectionTitle}>{t("dbForm.questions")}</h3>
-          <p className="mb-2 text-xs text-neutral-500">{t("dbForm.questionsHint")}</p>
+          <WithHelp about={t("dbForm.questions")} more={t("dbForm.questionsHint")} className="mb-2">
+            <h3 className="text-sm font-semibold">{t("dbForm.questions")}</h3>
+          </WithHelp>
           {!questions.length && <p className="mb-2 text-amber-700 dark:text-amber-400">{t("dbForm.noQuestions")}</p>}
           <ol className="space-y-2" data-form-questions>
             {draft.questions.map((q, i) => {
@@ -259,7 +263,7 @@ export function FormDialog({ data, onClose }: { data: DatabaseData; onClose: () 
                   data-form-question-editor={q.propertyId}
                 >
                   <div className="flex items-center gap-1.5 text-xs text-neutral-500">
-                    <PropertyIcon type={prop.type} size={13} />
+                    <PropertyIcon type={prop.type} currency={prop.config.currency} size={13} />
                     <span dir={dirFor(prop.name)} className="min-w-0 flex-1 truncate">{prop.name}</span>
                     <button
                       type="button"

@@ -5,7 +5,7 @@ import { isSynced } from "../src/ai-outside.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
 import { startCalDav, startIcs, type CalServer, type IcsServer } from "./caldav-fake.js";
 // @ts-expect-error: the plugin is plain JavaScript
-import { TEXTS as SERVER_TEXTS, cleanFeedUrl, eventState, feedKey, localTime, masterEvent, masterEvents, parseMultistatus, tzidOf, updateEvent, zonedToUtc } from "../plugins/caldav/server.js";
+import { TEXTS as SERVER_TEXTS, cleanFeedUrl, eventState, feedKey, localTime, masterEvent, masterEvents, parseMultistatus, tzidOf, updateEvent, xmlText, zonedToUtc } from "../plugins/caldav/server.js";
 // @ts-expect-error: the plugin is plain JavaScript
 import { TEXTS as CLIENT_TEXTS } from "../plugins/caldav/client.js";
 
@@ -847,5 +847,28 @@ describe("caldav iCalendar and WebDAV helpers", () => {
     expect(r.props.displayname).toBeUndefined();
     expect(tzidOf("BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Brussels\r\nEND:VTIMEZONE")).toBe("Europe/Brussels");
     expect(tzidOf("Nowhere/Land")).toBeNull();
+    expect(tzidOf("/mozilla.org/20050126_1/Europe/Paris")).toBe("Europe/Paris");
+  });
+
+  it("reads each entity once, and keeps one that stands for no character", () => {
+    expect(xmlText("<b>Pool</b> &amp;lt; &lt;5 &#38;gt; &#x2013; &#9999999;")).toBe("Pool &lt; <5 &gt; \u2013 &#9999999;");
+    expect(xmlText("a<![CDATA[<b> &amp; ]]>b &amp;<![CDATA[c")).toBe("a<b> &amp; b &<![CDATA[c");
+  });
+
+  it("don't hold up the server with an answer that is made to be read slowly", () => {
+    const answer = (inner: string) => `<multistatus><response><href>/a.ics</href><propstat><status>HTTP/1.1 200 OK</status><prop>${inner}</prop></propstat></response></multistatus>`;
+    const names = Array.from({ length: 20_000 }, (_, i) => `<x${i}>1</x${i}>`).join("");
+    const slow: [string, () => unknown][] = [
+      ["answers without an end", () => parseMultistatus("<response>".repeat(60_000), "https://dav.example.org/")],
+      ["a great many properties", () => expect(Object.keys(parseMultistatus(answer(names), "https://dav.example.org/")[0]!.props)).toHaveLength(20_000)],
+      ["tags without an end", () => xmlText("<".repeat(300_000))],
+      ["CDATA without an end", () => xmlText("<![CDATA[".repeat(60_000))],
+      ["a long name of a time zone", () => tzidOf("a".repeat(300_000))],
+    ];
+    for (const [what, read] of slow) {
+      const at = performance.now();
+      read();
+      expect(performance.now() - at, what).toBeLessThan(3_000);
+    }
   });
 });

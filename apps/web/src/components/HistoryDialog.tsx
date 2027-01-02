@@ -39,12 +39,18 @@ const when = (iso: string) => formatMoment(iso);
 function textLines(node: Node | null | undefined, prefix = ""): string[] {
   if (!node) return [];
   const children = node.content ?? [];
-  if (children.some((c) => c.type === "text" || c.type === "hardBreak" || c.type === "pageMention" || c.type === "dateMention")) {
+  if (children.some((c) => ["text", "hardBreak", "pageMention", "dateMention", "blockMention"].includes(c.type))) {
     const text = children
       .map(
         (c) =>
           c.text ??
-          (c.type === "pageMention" ? `@${String(c.attrs?.title ?? "")}` : c.type === "dateMention" ? `@${formatMentionDate(String(c.attrs?.date))}` : " "),
+          (c.type === "pageMention"
+            ? `@${String(c.attrs?.title ?? "")}`
+            : c.type === "dateMention"
+              ? `@${formatMentionDate(String(c.attrs?.date))}`
+              : c.type === "blockMention"
+                ? `↗ ${t("blockRef.label")}`
+                : " "),
       )
       .join("");
     const mark = node.type === "heading" ? `${"#".repeat(Number(node.attrs?.level) || 1)} ` : "";

@@ -882,7 +882,7 @@ describe("more options", () => {
       await open(automation({ databaseId: "db1", steps, access: { edit: "owner", ask: true } }));
       await toggleRow("more");
       const days = () => all("input", section("more")).find((i) => propsOf(i).name === "within");
-      const story = () => field("[data-routine-option='oneStory']").querySelector("button")!;
+      const story = () => field("[data-routine-option='oneStory']").querySelector("[role='switch']")!;
       expect(section("more").textContent).toContain(t("routine.more.withinHint", { column: "Date" }));
       expect(propsOf(days()).value).toBe("");
       await type(days(), "28");

@@ -3,7 +3,7 @@ import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/r
 import { BubbleMenu } from "@tiptap/react/menus";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
-import { useOnline } from "../lib/api";
+import { api, ApiError, useOnline } from "../lib/api";
 import { connectionText, useLiveDocument, type LiveDocument } from "../lib/liveDocument";
 import { useContentGuard } from "./contentGuard";
 import { NodeSelection, Selection } from "@tiptap/pm/state";
@@ -37,7 +37,7 @@ import { MoveToPage } from "./moveToPage";
 import { SharedDrag } from "./sharedDrag";
 import { ReadOnlyDocument } from "./readOnlyDocument";
 import { KeepUnknownWhole } from "./foreignBlocks";
-import { BlockFlash, EditTracking, findBlockById, findTaskByRank, flashBlock } from "./blockAttrs";
+import { BlockFlash, EditTracking, findBlock, findBlockById, findTaskByRank, flashBlock } from "./blockAttrs";
 import { useIsTouch, useKeepEditorUnfocused } from "../lib/mobile";
 import type { CommentThread } from "@whispmind/shared";
 import { CommentHighlights, selectionAnchor, setCommentHighlights } from "../comments/highlights";
@@ -270,7 +270,10 @@ function CollabEditor({
   const editable = canEdit && !outdated && !guard.unreadable && (online || synced || hasLocal !== false);
   // Nothing to show yet (the server hasn't answered, and this device doesn't have the page): its lines to come.
   const waiting = !synced && hasLocal !== true && connection !== "down" && !outdated;
-  const status = connectionText({ connection, synced, hasLocal, kept, canEdit, slowSave, notTaken, outdated, unreadable: guard.unreadable });
+  const [blockGone, setBlockGone] = useState(false);
+  const status =
+    connectionText({ connection, synced, hasLocal, kept, canEdit, slowSave, notTaken, outdated, unreadable: guard.unreadable }) ??
+    (blockGone ? { text: t("block.linkNotFound"), warning: true } : null);
   // On a phone the end of a compact page's title has no room for what stays: others on the page, or a warning. What comes and
   // goes ("Saving…") still stands over it: the text would jump under the hand of who is typing.
   const stays = peers.length > 0 || !!status?.warning;
@@ -292,15 +295,38 @@ function CollabEditor({
   const keepUnfocused = useKeepEditorUnfocused();
 
   // A link to a block ("#block-…", or "#task-3" for the fourth to-do, from "Tasks"): the page scrolls to it once the
-  // server's copy is in, and shows it for a moment.
-  const { hash } = useLocation();
+  // server's copy is in, and shows it for a moment. A block that isn't here (any more) is asked for, and followed to the page it is in. Not
+  // in the panel at the side: there the address is that of the page beside.
+  const { hash, pathname } = useLocation();
+  const named = pathname === `/page/${page.id}`;
   useEffect(() => {
     const id = /^#block-([\w-]+)$/.exec(hash)?.[1];
     const task = /^#task-(\d+)$/.exec(hash)?.[1];
     if (!editor || !synced || (!id && task === undefined)) return;
     const pos = id ? findBlockById(editor.state.doc, id) : findTaskByRank(editor.state.doc, Number(task));
     if (pos !== null) return flashBlock(editor, pos);
-  }, [editor, synced, hash]);
+    if (!id || !named) return;
+    let over = false;
+    let end: (() => void) | undefined;
+    api<{ pageId: string; blockId: string; syncedId?: string }>(`/blocks/${encodeURIComponent(id)}/place?page=${page.id}`).then(
+      (place) => {
+        if (over) return;
+        if (place.pageId !== page.id) return navigateRef.current(`/page/${place.pageId}#block-${id}`, { replace: true });
+        const synced = place.syncedId ? findBlock(editor.state.doc, (n) => n.type.name === "syncedBlock" && n.attrs.sourceId === place.syncedId) : null;
+        if (synced !== null) end = flashBlock(editor, synced);
+      },
+      (err: unknown) => {
+        if (over || !(err instanceof ApiError) || err.status !== 404) return;
+        setBlockGone(true);
+        const timer = window.setTimeout(() => setBlockGone(false), 6000);
+        end = () => (window.clearTimeout(timer), setBlockGone(false));
+      },
+    );
+    return () => {
+      over = true;
+      end?.();
+    };
+  }, [editor, synced, hash, named, page.id]);
 
   useEffect(() => {
     if (!editor || !onEmpty) return;
@@ -352,6 +378,7 @@ function CollabEditor({
         <BlockHandle
           editor={editor}
           pageId={page.id}
+          spacePages={() => ctx.linkablePages().filter((p) => p.workspaceId === page.workspaceId)}
           onComment={comments?.canComment ? () => startComment(editor, comments) : undefined}
           personName={(id) => qc.getQueryData<UserDirectoryEntry[]>(keys.users)?.find((u) => u.id === id)?.name}
           canDeleteFiles={user?.role !== "guest"}

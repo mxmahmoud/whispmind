@@ -5,6 +5,7 @@ import { t, type GuestInfo, type InstanceSettings } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { inBrackets, pageRoleLabel } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -39,16 +40,20 @@ export function GuestsAdmin() {
 
   return (
     <section data-guests-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("guest.adminTitle")}</h2>
-      <p className="mb-3 text-sm text-neutral-500">{t("guest.adminHelp")}</p>
+      <WithHelp about={t("guest.adminTitle")} more={t("guest.adminHelp")} className="mb-1">
+        <h2 className="text-lg font-semibold">{t("guest.adminTitle")}</h2>
+      </WithHelp>
+      <p className="mb-3 text-sm text-neutral-500">{t("guest.adminLine")}</p>
       {settings.data && (
-        <label className="mb-4 flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5" checked={settings.data.allowGuests} onChange={(e) => void setAllowed(e.target.checked)} data-allow-guests />
-          <span>
-            <span className="block font-medium">{t("guest.allow")}</span>
-            <span className="block text-neutral-500">{t("guest.allowHelp")}</span>
-          </span>
-        </label>
+        <CheckSetting
+          className="mb-4"
+          label={t("guest.allow")}
+          help={t("guest.allowLine")}
+          more={t("guest.allowHelp")}
+          checked={settings.data.allowGuests}
+          onChange={(e) => void setAllowed(e.target.checked)}
+          data-allow-guests
+        />
       )}
       <ErrorText error={error ?? update.error} />
       {guests.data && !guests.data.length && <p className="text-sm text-neutral-500">{t("guest.none")}</p>}
@@ -56,7 +61,7 @@ export function GuestsAdmin() {
         <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 text-sm dark:divide-neutral-800 dark:border-neutral-800">
           {guests.data.map((g) => (
             <li key={g.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-3" data-guest={g.email}>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-56">
                 <div className="font-medium">
                   {g.name}
                   {g.disabled && <span className="ms-2 text-xs font-normal text-neutral-500">{t("guest.disabled")}</span>}
@@ -81,7 +86,7 @@ export function GuestsAdmin() {
                   )}
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="ghost"
                   onClick={async () => {

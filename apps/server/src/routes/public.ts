@@ -11,7 +11,7 @@ import { getChain, isTrashed, linkReaches } from "../permissions.js";
 import { withoutDeadLines } from "../dead-lines.js";
 import { publicContent } from "../synced-blocks.js";
 import { getPageMeta, leftElsewhere, listDescendants, inTree, toSummary } from "../pages.js";
-import { enrichRows, listProperties, listViews, loadDatabase, toRow } from "../databases.js";
+import { enrichRows, listProperties, listViews, loadDatabase, rowPageCover, toRow } from "../databases.js";
 import {
   BUTTON_LABEL_MAX,
   BUTTON_LAYOUTS,
@@ -92,6 +92,8 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
         attrs.title = untitled;
       }
     }
+    // Leads only within what the link publishes, and shows nothing of the block.
+    if (attrs && node.type === "blockMention" && (typeof attrs.pageId !== "string" || !inScope(link, attrs.pageId))) Object.assign(attrs, { target: null, pageId: null });
     if (attrs && node.type === "buttonBlock") attrs.config = publicButton(attrs.config);
     // Who set a reminder, and when, is nobody else's business.
     if (attrs && node.type === "dateMention") Object.assign(attrs, { reminder: null, remindAt: null, remindUser: null });
@@ -157,6 +159,9 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
   const publicPage = (link: typeof publicLinks.$inferSelect, p: typeof pages.$inferSelect) => {
     // Of a row left in a database of another space, not even the names of that one's columns are said.
     const row = p.kind === "row" && p.parentId && !leftElsewhere(db, p.id) ? publicRow(link, p, p.parentId) : null;
+    // A cover from a column is a value of that column: only where the page publishes it.
+    const column = row && rowPageCover(db, p);
+    const fromColumn = column && row.properties.some((prop) => prop.id === column.property.id) ? column.cover : null;
     return {
       ...toSummary(p),
       updatedAt: p.updatedAt.toISOString(),
@@ -165,9 +170,9 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
       compact: p.compact,
       font: p.font ?? null,
       propertiesDisplay: p.propertiesDisplay ?? null,
-      cover: p.cover?.replace(/^\/api\/attachments\//, `/api/public/${link.token}/attachments/`) ?? null,
+      cover: (fromColumn ?? p.cover)?.replace(/^\/api\/attachments\//, `/api/public/${link.token}/attachments/`) ?? null,
       coverPosition: p.coverPosition,
-      coverCredit: p.coverCredit ?? null,
+      coverCredit: fromColumn ? null : (p.coverCredit ?? null),
       content: p.contentJson ? published(link, publicContent(db, link, p.id, p.contentJson as ProseMirrorNode)) : null,
       row,
     };

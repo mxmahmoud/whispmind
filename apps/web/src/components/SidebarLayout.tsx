@@ -11,8 +11,7 @@ import {
 } from "react";
 import { useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, Menu } from "lucide-react";
-import { isMac } from "./QuickCapture";
-import { controlKey } from "../lib/keys";
+import { hotkeyText, useHotkey } from "../lib/hotkeys";
 import { inlineKey, inlineSign } from "../lib/direction";
 import { forInputMethod } from "../lib/focus";
 import { usePageHeader } from "../lib/pageHeader";
@@ -35,7 +34,9 @@ const COLLAPSED_KEY = "whispmind-sidebar-collapsed";
 /** How long the page takes to fade in (--nt-dur-slow in index.css). */
 const SLIDE_MS = 240;
 /** The keys that put the sidebar away or bring it back, as a tooltip names them. */
-const toggleKeys = () => `${isMac() ? "⌘" : `${controlKey()}+`}\\`;
+const toggleKeys = () => hotkeyText("sidebar", "+");
+/** What a button does, with the keys that do the same. */
+const withKeys = (text: string) => (toggleKeys() ? `${text} (${toggleKeys()})` : text);
 const reducedMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const WIDTH_KEY = "whispmind-sidebar-width";
@@ -63,7 +64,7 @@ function readCollapsed() {
 }
 
 /**
- * Sidebar next to the content on wide screens, which can be put away (« or Ctrl+\) and then shows over the content
+ * Sidebar next to the content on wide screens, which can be put away (« or its keyboard shortcut) and then shows over the content
  * when the menu button or the edge it stands at is hovered. The button « lies over the first line of the sidebar, which leaves
  * it its room (--beside-toggle). On phones it slides in over the content from the menu button, and closes when a link is
  * followed.
@@ -137,17 +138,7 @@ export function SidebarLayout({
     const menu = () => [...(content.current?.querySelectorAll<HTMLElement>("[data-menu-button]") ?? [])].find((other) => other.offsetParent);
     (collapsed ? menu() : button)?.focus({ preventScroll: true });
   }, [collapsed]);
-  // Ctrl+\ (⌘\ on a Mac) puts the sidebar away or brings it back.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
-        e.preventDefault();
-        toggle();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggle]);
+  useHotkey("sidebar", toggle);
   // Leaving it hides it a moment later, so that the mouse can go from the button to the sidebar. While it slides out, nothing brings
   // it back: the page glides along under the mouse that has just pressed «, and the menu button with it.
   const peek = useCallback(
@@ -270,7 +261,7 @@ export function SidebarLayout({
         >
           <button
             onClick={toggle}
-            title={`${collapsed ? t("sidebar.dock") : t("sidebar.collapse")} (${toggleKeys()})`}
+            title={withKeys(collapsed ? t("sidebar.dock") : t("sidebar.collapse"))}
             aria-label={collapsed ? t("sidebar.dock") : t("sidebar.collapse")}
             data-sidebar-toggle
             className="absolute top-3.25 end-2 z-10 hidden size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-200 md:flex touch:top-1.75 touch:size-10 dark:hover:bg-neutral-800"
@@ -291,7 +282,7 @@ export function SidebarLayout({
             aria-valuemax={MAX_WIDTH}
             aria-valuenow={width}
             tabIndex={0}
-            title={`${collapsed ? t("sidebar.edgeDock") : t("sidebar.edgeClose", { keys: toggleKeys() })}\n${t("sidebar.edgeResize")}`}
+            title={`${collapsed ? t("sidebar.edgeDock") : toggleKeys() ? t("sidebar.edgeClose", { keys: toggleKeys() }) : t("sidebar.collapse")}\n${t("sidebar.edgeResize")}`}
             onPointerDown={onHandleDown}
             onKeyDown={onHandleKey}
             data-sidebar-resize
@@ -336,7 +327,7 @@ export function MenuButton({ className = "", inTabBar = false }: { className?: s
       onMouseEnter={() => ctx.collapsed && ctx.peek(true)}
       onMouseLeave={() => ctx.collapsed && ctx.peek(false)}
       aria-label={t("sidebar.open")}
-      title={onWide ? `${t("sidebar.dock")} (${toggleKeys()})` : undefined}
+      title={onWide ? withKeys(t("sidebar.dock")) : undefined}
       data-menu-button
       className={`-ms-1 rounded-md p-2 text-neutral-600 hover:bg-neutral-100 md:touch:-my-0.5 md:touch:p-2.5 dark:text-neutral-300 dark:hover:bg-neutral-800 ${onWide ? "" : "md:hidden"} ${className}`}
     >

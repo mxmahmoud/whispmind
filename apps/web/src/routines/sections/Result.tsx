@@ -192,7 +192,7 @@ export function Result({ form, set, ctx }: SectionProps) {
         <SwitchRow
           name="mayBeEmpty"
           label={t("routine.where.mayBeEmpty")}
-          hint={t("routine.where.mayBeEmptyHint")}
+          more={t("routine.where.mayBeEmptyHint")}
           checked={!!result.mayBeEmpty}
           // The place stays, and so does what the notice says.
           onChange={(on) => set({ task: { ...form.task, result: withQuiet(result, on) } })}

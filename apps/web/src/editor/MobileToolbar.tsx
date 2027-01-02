@@ -24,6 +24,7 @@ import { TextColorPanel } from "./TextColorMenu";
 import { addLink } from "./addLink";
 import { clearCaret } from "./caretAboveBar";
 import { selectionColors } from "./textColors";
+import { useKeyboardInset } from "../lib/mobile";
 import { selectionMenus } from "../plugins/registry";
 import { runSelectionAction, SelectionMenuEntries } from "../plugins/SelectionMenus";
 
@@ -63,24 +64,6 @@ function openBlockMenu(editor: Editor) {
     .focus()
     .insertContent(before && !/\s/.test(before) ? " /" : "/")
     .run();
-}
-
-/** Distance between the bottom of the window and the top of the on-screen keyboard. */
-function useKeyboardInset() {
-  const [inset, setInset] = useState(0);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const update = () => setInset(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
-    update();
-    vv.addEventListener("resize", update);
-    vv.addEventListener("scroll", update);
-    return () => {
-      vv.removeEventListener("resize", update);
-      vv.removeEventListener("scroll", update);
-    };
-  }, []);
-  return inset;
 }
 
 /**

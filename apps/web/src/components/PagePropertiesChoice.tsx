@@ -15,7 +15,7 @@ export function PagePropertiesChoice({ labelledBy, className = "" }: { labelledB
     await refresh();
   };
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className={`inline-flex rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-800 ${className}`}>
+    <div role="radiogroup" aria-labelledby={labelledBy} className={`inline-flex max-w-full flex-wrap rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-800 ${className}`}>
       {PROPERTIES_DISPLAYS.map((d) => (
         <button
           key={d}

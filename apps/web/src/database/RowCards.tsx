@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { CheckCheck, LayoutTemplate, Pencil, Plus, Trash2, X } from "lucide-react";
 import { canMoveBetweenGroups, initialValues, rowLimitOf, t, type RowGroup, type DatabaseData, type DatabaseProperty, type DatabaseRow, type DatabaseViewInfo, type ViewColumn, type ViewContext } from "@whispmind/shared";
 import { Cell } from "./Cell";
 import { OptionChip } from "./OptionPicker";
@@ -152,8 +152,8 @@ export function RowCards({
       <div className="pointer-events-none sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-2 space-y-1 *:pointer-events-auto">
       {line}
       {selection && selecting && (
-        // On one line: on a phone the pencil and the bin stand without their word, and what there is no room for on a narrow one is
-        // the end of "3 selected".
+        // On one line: on a phone its buttons stand without their words, "Select all" only on a narrow one, and what there still is no
+        // room for is the end of "3 selected".
         <div
           data-print-hide
           data-card-selection
@@ -162,8 +162,8 @@ export function RowCards({
           <span className="me-auto min-w-0 truncate px-1" aria-live="polite">
             {t("table.selected", { count: selection.selected.size })}
           </span>
-          <button onClick={() => selection.set(new Set(rows.map((r) => r.id)))} disabled={all} className={`${barButton} active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}>
-            {t("table.selectAll")}
+          <button onClick={() => selection.set(new Set(rows.map((r) => r.id)))} disabled={all} title={t("table.selectAll")} className={`${barButton} min-w-10 justify-center active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}>
+            <CheckCheck size={16} className="min-[400px]:hidden" /> <span className="max-[399px]:sr-only">{t("table.selectAll")}</span>
           </button>
           {selection.edit && (
             <button
@@ -174,6 +174,18 @@ export function RowCards({
               className={`${barButton} min-w-10 justify-center active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}
             >
               <Pencil size={16} /> <span className="max-[479px]:sr-only">{t("selection.edit")}</span>
+            </button>
+          )}
+          {selection.template && (
+            <button
+              onClick={(e) => selection.template!.open(e.currentTarget)}
+              disabled={selection.template.disabled}
+              aria-label={t("template.apply")}
+              title={selection.template.disabled ? t("offline.unavailable") : t("template.apply")}
+              data-rows-template-open
+              className={`${barButton} min-w-10 justify-center active:bg-neutral-100 disabled:opacity-40 dark:active:bg-neutral-800`}
+            >
+              <LayoutTemplate size={16} />
             </button>
           )}
           <button onClick={selection.remove} title={t("common.delete")} className={`${barButton} min-w-10 justify-center text-red-600 active:bg-red-50 dark:text-red-400 dark:active:bg-red-950`}>

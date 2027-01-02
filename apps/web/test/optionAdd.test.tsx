@@ -74,7 +74,7 @@ vi.mock("../src/lib/api", async (original) => {
     apiIfChanged: async () => {
       if (server.offline) throw new Error("You're offline.");
       return {
-        data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: properties(), views: [], rows: [row()], people: {}, related: {}, rollupTargets: {} } },
+        data: { database: { id: "db1", title: "Ideas", role: "editor", locked: false, properties: properties(), views: [], rows: [row()], people: {}, related: {}, rollupTargets: {}, templates: [] } },
         etag: null,
         nativeGeneration: 0,
       };

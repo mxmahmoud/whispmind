@@ -3,6 +3,57 @@
 Traduzione delle note di versione di [CHANGELOG.md](../CHANGELOG.md), mostrata nella finestra «Novità di Whispmind»
 dopo un aggiornamento. Una versione assente da questo file viene mostrata in inglese.
 
+## [6.8.0] - 2027-01-02
+
+Whispmind 6.8.0 contiene la maggior parte della versione 6.5.0 di Nootion e di ciò che è venuto dopo, riscritta; le
+schede di vista che mostrano un altro database non ci sono ancora. Le impostazioni hanno molto meno testo. La prima voce
+sotto «Corretto» è un motivo per aggiornare presto. Il numero è proprio di Whispmind, per novità più grandi. Le
+[note di Nootion](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
+dicono di più sulla sua versione.
+
+Da sapere prima di aggiornare: fai un backup della cartella dei dati e aggiorna prima il server, poi le app desktop. Al
+primo avvio vengono eseguite quattro piccole migrazioni. Appena uno spazio contiene un riferimento a un blocco, le app
+desktop precedenti alla 6.8.0 smettono di sincronizzare quello spazio finché non vengono aggiornate, e le schede rimaste
+aperte chiedono di essere ricaricate nella pagina che contiene il riferimento. Puoi tornare alla 6.7.1 con la stessa
+cartella dei dati: non si perde nulla, e ritrovi le novità con l'aggiornamento successivo. Fino ad allora tornano anche
+gli errori corretti qui.
+
+### Added
+
+- Blocchi: **Sposta in…**, nel loro menu, li porta in un'altra pagina, e i loro link li seguono. Incollato in un testo,
+  un link così diventa un riferimento che mostra il testo del blocco.
+- Editor: un quarto livello di titolo, **Trasforma in** per più blocchi insieme e **Trasforma in tabella semplice** per
+  un database.
+- Database: **Applica un modello** dà un modello a righe già esistenti, fino a 100 alla volta, e riempie solo le celle
+  vuote. Una colonna di file può dare a ogni riga la sua copertina.
+- Database: ordina le schede delle viste, da' loro un'icona propria e nascondi i filtri con un clic su **Filtra**. Ci
+  sono 27 valute, e scegli la tua predefinita in **Il mio account › Lingua**.
+- Cerca le parole esatte tra virgolette e scegli le tue scorciatoie in **Il mio account › Scorciatoie da tastiera**.
+
+### Changed
+
+- Impostazioni e plugin mostrano un nome e al massimo una riga breve; il resto è dietro la **ⓘ** o sotto **Altro**. Ciò
+  che lascia il server, costa o non si può annullare resta in vista (docs/PLUGINS.md,
+  [#123](https://github.com/mxmahmoud/whispmind/issues/123)).
+- Sul telefono, scelte, date e file si aprono dal basso, e le righe come pagine. Le sezioni della barra laterale si
+  possono chiudere.
+- I diagrammi hanno un nuovo aspetto (Mermaid 13). Spariscono lo stile disegnato a mano e quasi tutto l'HTML nelle
+  etichette.
+- Gli agenti IA mettono una nuova riga al suo posto in un solo passaggio, e una discussione risolta da uno di loro ora
+  lo dice.
+
+### Fixed
+
+- Un link a una pagina web malevola poteva bloccare l'intero server, e così anche un calendario o un file creato
+  apposta. Anche la 6.7.1 ha questo errore: aggiorna presto.
+- Spostando blocchi in un'altra pagina non si perde più ciò che altri vi scrivono nel frattempo, né le viste di un
+  database collegato. Le viste aggiunte a un database collegato nell'app desktop non diventano più schede del database
+  stesso.
+- Le date scritte a parole restano quando una colonna diventa una colonna di date, e anche nei file CSV. Prima di un
+  cambio di tipo vedi quanti valori cancellerebbe.
+- Agenti IA: riscrivere una sezione non cancella più quella dopo quando sotto il titolo di quest'ultima ci sono blocchi
+  rientrati.
+
 ## [6.7.1] - 2027-01-02
 
 Prima di aggiornare fai come sempre un backup della cartella dei dati; dopo, ricarica tutte le schede aperte.

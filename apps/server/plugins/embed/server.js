@@ -68,28 +68,34 @@ async function preview(whispmind, start, allowPrivate) {
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 function decode(s) {
+  const sign = (all, code) => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all);
   return s
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m)
+    .replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi, (all, hex, decimal, name) =>
+      name ? (ENTITIES[name.toLowerCase()] ?? all) : sign(all, hex ? parseInt(hex, 16) : Number(decimal)),
+    )
     .replace(/\s+/g, " ")
     .trim();
 }
 
-/** Title, description, image and site name from the page's meta tags (Open Graph first). */
-export function extractMeta(html, base) {
+/**
+ * Title, description, image and site name from the page's meta tags (Open Graph first). Any page may be looked at, and the server
+ * does nothing else meanwhile: each expression goes over the page once, whatever is in it.
+ */
+export function extractMeta(page, base) {
+  // Behind the last ">" no tag ends: looked for there, each beginning of one would be followed to the end of the page.
+  const html = page.slice(0, page.lastIndexOf(">") + 1);
   const meta = {};
   for (const tag of html.match(/<meta\s[^>]*>/gi) ?? []) {
     const attrs = {};
-    for (const m of tag.matchAll(/([a-zA-Z:_-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) attrs[m[1].toLowerCase()] = m[3] ?? m[4];
+    for (const m of tag.matchAll(/(?<![a-zA-Z:_-])([a-zA-Z:_-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) attrs[m[1].toLowerCase()] = m[3] ?? m[4];
     const key = (attrs.property ?? attrs.name ?? "").toLowerCase();
     if (key && attrs.content !== undefined && !(key in meta)) meta[key] = decode(attrs.content);
   }
-  const title = meta["og:title"] ?? meta["twitter:title"] ?? decode(html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "");
+  const title = meta["og:title"] ?? meta["twitter:title"] ?? decode(html.match(/<title[^<>]*>([^<]*)<\/title>/i)?.[1] ?? "");
   let image = meta["og:image"] ?? meta["twitter:image"] ?? null;
   try {
     image = image ? new URL(image, base).href : null;
-    if (image && !/^https?:/.test(image)) image = null;
+    if (image && (image.length > 2000 || !/^https?:/.test(image))) image = null;
   } catch {
     image = null;
   }
@@ -98,6 +104,6 @@ export function extractMeta(html, base) {
     title: (title || base.hostname).slice(0, 300),
     description: (meta["og:description"] ?? meta["description"] ?? meta["twitter:description"] ?? "").slice(0, 500),
     image,
-    site: meta["og:site_name"] ?? base.hostname,
+    site: (meta["og:site_name"] ?? base.hostname).slice(0, 200),
   };
 }

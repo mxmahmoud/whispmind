@@ -83,7 +83,7 @@ describe("the runs", () => {
     expect(line("ok").textContent).toContain("48 sec");
     // Its turn may be a minute away, or a further try after an outage, which comes far later: the line says both.
     expect(line("queued").textContent).toContain(
-      "Waiting for its turn. This can take a minute, or up to about an hour when the forecast or the AI service was not available and the run is tried again.",
+      "Waiting for its turn. This can take up to about an hour.",
     );
     for (const [locale, hour] of [["en", "an hour"], ["de", "einer Stunde"], ["fr", "une heure"], ["es", "una hora"], ["it", "un'ora"]] as const) {
       expect(tIn(locale, "routine.history.queued")).toContain(hour);
@@ -386,7 +386,7 @@ describe("a result that waits", () => {
 
   it("says that a result could not be checked, and nothing of instructions", async () => {
     await waiting({ why: "unchecked" });
-    expect(all("[role='note']", card()).map((note) => note.textContent)).toEqual(["This result could not be checked or corrected, so it waits for your OK."]);
+    expect(all("[role='note']", card()).map((note) => note.textContent)).toEqual(["It could not be checked, so it waits for your OK."]);
     // After what it is about, before the buttons.
     const parts = one("[role='note']", card()).parentNode!.children;
     const at = (mark: string) => parts.findIndex((n) => n.hasAttribute(mark) || all(`[${mark}]`, n).length > 0);

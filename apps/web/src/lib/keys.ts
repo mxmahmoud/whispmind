@@ -6,3 +6,5 @@ const SHIFT: Partial<Record<Locale, string>> = { de: "Umschalt", fr: "Maj", es: 
 
 export const controlKey = () => CONTROL[currentLocale()] ?? "Ctrl";
 export const shiftKey = () => SHIFT[currentLocale()] ?? "Shift";
+
+export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);

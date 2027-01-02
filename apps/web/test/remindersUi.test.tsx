@@ -13,7 +13,8 @@ import { fromInputValue, remindersKey, reminderChange, timeKept, toInputValue } 
 vi.hoisted(() => {
   (globalThis as { document?: unknown }).document = { querySelector: () => null, documentElement: {} };
 });
-vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: "member" } }) }));
+const me = vi.hoisted(() => ({ role: "member" }));
+vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: me.role } }) }));
 
 const entry = (over: Partial<CommentNotification> = {}): CommentNotification => ({
   id: "n1",
@@ -285,6 +286,16 @@ describe("Notifications on a phone and in the dark", () => {
       </QueryClientProvider>,
     );
   };
+
+  it("explain the button for a new reminder only to those who have it", () => {
+    expect(page([], [])).toContain(t("reminders.emptyHelp"));
+    me.role = "guest";
+    const guest = page([], []);
+    me.role = "member";
+    expect(guest).toContain(t("reminders.empty"));
+    expect(guest).not.toContain(t("reminders.emptyHelp"));
+  });
+
   /** The classes of each tag that matches. */
   const classesOf = (html: string, tag: RegExp) => [...html.matchAll(tag)].map((m) => /class="([^"]*)"/.exec(m[0])?.[1]?.split(" ") ?? []);
   const one: Reminder = {

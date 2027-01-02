@@ -11,13 +11,13 @@ vi.hoisted(() => {
   g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 });
 
-const server = vi.hoisted(() => ({ link: {} as Record<string, unknown>, saved: [] as { path: string; body: unknown }[] }));
+const server = vi.hoisted(() => ({ link: {} as Record<string, unknown> | null, saved: [] as { path: string; body: unknown }[] }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
   api: async (path: string, init: { method?: string; body?: object } = {}) => {
     if (init.method) {
       server.saved.push({ path, body: init.body });
-      server.link = { ...server.link, site: { ...(server.link.site as object), ...init.body } };
+      server.link = { ...server.link, site: { ...(server.link?.site as object), ...init.body } };
       return { link: server.link };
     }
     if (path.endsWith("/public-link")) return { link: server.link, sitePolicy: { sites: true, domains: false } satisfies PublicSitePolicy };
@@ -60,6 +60,13 @@ it("gives the person to invite a line of their own on a phone", async () => {
   expect(form.children[0]!.options[0]!.textContent).toBe("Choose a person…");
 });
 
+it("says who can read a public link before it is made", async () => {
+  server.link = null;
+  await draw(<ShareDialog page={page} onClose={() => {}} />);
+  expect(all("[data-public-link-url]")).toHaveLength(0);
+  expect(one("[role='dialog']").textContent).toContain("Anyone with the link can read the page.");
+});
+
 describe("the texts of a public site", () => {
   it.each([
     ["title", "[data-site-title-input]"],
@@ -88,13 +95,12 @@ describe("the synced blocks that visitors don't see", () => {
 
   it("are counted, with the reason: the right of whoever made the link, or of those who may edit where they are shown", async () => {
     expect(await said({ author: 1, editors: 2 })).toEqual([
-      "Visitors don't see 1 synced block: whoever turned on this link can't read the page where it lives. Give them access to that page. If their account is disabled or deleted, change a setting of this link instead; if that doesn't help, turn it off and on again, which gives it a new address.",
-      "Visitors don't see 2 synced blocks: not everyone who can edit the pages or blocks that show them can read the pages where they live. Give them access to those pages, at least to read them.",
+      "Synced blocks that visitors don't see: 3 Visitors don't see 1 synced block: whoever turned on this link can't read the page where it lives. Give them access to that page. If their account is disabled or deleted, change a setting of this link instead; if that doesn't help, turn it off and on again, which gives it a new address. Visitors don't see 2 synced blocks: not everyone who can edit the pages or blocks that show them can read the pages where they live. Give them access to those pages, at least to read them.",
     ]);
   });
 
   it("are named with one reason where there is only one", async () => {
-    expect(await said({ author: 0, editors: 1 })).toEqual([expect.stringMatching(/^Visitors don't see 1 synced block: not everyone who can edit/)]);
+    expect(await said({ author: 0, editors: 1 })).toEqual([expect.stringMatching(/^Synced blocks that visitors don't see: 1 Visitors don't see 1 synced block: not everyone who can edit/)]);
   });
 
   it.each([

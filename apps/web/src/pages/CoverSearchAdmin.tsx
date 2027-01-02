@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { t, type CoverSearchSettings, type CoverSearchSettingsInput } from "@whispmind/shared";
 import { api } from "../lib/api";
-import { WithHelp } from "../components/HelpSign";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 
 const key = ["admin", "cover-search"];
@@ -43,26 +43,26 @@ export function CoverSearchAdmin() {
 
   return (
     <section data-cover-search-admin>
-      <WithHelp about={t("coverAdmin.title")} more={t("coverAdmin.helpMore")} className="mb-1">
+      <WithHelp about={t("coverAdmin.title")} more={t("coverAdmin.help")} className="mb-1">
         <h2 className="text-lg font-semibold">{t("coverAdmin.title")}</h2>
       </WithHelp>
-      <p className="mb-4 text-sm text-neutral-500">{t("coverAdmin.help")}</p>
+      <p className="mb-4 text-sm text-neutral-500">{t("coverAdmin.line")}</p>
       <div className="space-y-3">
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5" checked={s.openverse} onChange={(e) => void save({ openverse: e.target.checked })} />
-          <span>
-            <span className="block font-medium">{t("coverAdmin.openverse")}</span>
-            <span className="block text-neutral-500">{t("coverAdmin.openverseHelp")}</span>
-          </span>
-        </label>
+        <CheckSetting
+          label={t("coverAdmin.openverse")}
+          help={t("coverAdmin.openverseLine")}
+          more={t("coverAdmin.openverseHelp")}
+          checked={s.openverse}
+          onChange={(e) => void save({ openverse: e.target.checked })}
+        />
         {s.openverse && (
-          <label className="ms-6 flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5" checked={s.allowNonCommercial} onChange={(e) => void save({ allowNonCommercial: e.target.checked })} />
-            <span>
-              <span className="block font-medium">{t("coverAdmin.nonCommercial")}</span>
-              <span className="block text-neutral-500">{t("coverAdmin.nonCommercialHelp")}</span>
-            </span>
-          </label>
+          <CheckSetting
+            className="ms-6"
+            label={t("coverAdmin.nonCommercial")}
+            more={t("coverAdmin.nonCommercialHelp")}
+            checked={s.allowNonCommercial}
+            onChange={(e) => void save({ allowNonCommercial: e.target.checked })}
+          />
         )}
         {KEYED.map(({ id, name, site }) => (
           <div key={id} className="text-sm" data-cover-key={id}>
@@ -101,7 +101,8 @@ export function CoverSearchAdmin() {
               )}
             </form>
             <p className="mt-1 text-xs text-neutral-500">
-              {t("coverAdmin.keyHelp", { name })}{" "}
+              {id === "unsplash" && `${t("coverAdmin.unsplashLine")} `}
+              {t("coverAdmin.keyHelp")}{" "}
               <a href={site} target="_blank" rel="noopener noreferrer" dir="ltr" className="underline">
                 {site.replace(/^https:\/\//, "")}
               </a>

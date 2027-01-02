@@ -24,6 +24,9 @@ export function OptionChip({ option, status, wrap }: { option: SelectOption; sta
   );
 }
 
+/** The list of a menu: it scrolls under its field. In the sheet of a phone it takes the height there is above the keyboard. */
+export const MENU_LIST = "max-h-64 overflow-y-auto in-sheet:max-h-[calc(100dvh-var(--keyboard)-10rem)]";
+
 export const statusGroupLabel = (g: StatusGroup) => t(`status.group.${g}`);
 
 /**
@@ -77,7 +80,8 @@ export function OptionPicker({
   const current = Math.min(active ?? highlightOf(query), count - 1);
 
   // Opened above the cell: the field goes last, against the cell, and the options above it.
-  const above = usePopoverSide() === "above";
+  const side = usePopoverSide();
+  const above = side === "above";
   const listRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const rowId = (i: number) => `${uid}-${i}`;
@@ -150,6 +154,11 @@ export function OptionPicker({
   /** A single choice is made. A new option takes a moment to be created: the menu may have been closed meanwhile. */
   const done = () => {
     if (!multi && isOpen.current) onDone?.();
+  };
+  /** A tap or a click on an option. On a phone that is all there is to do in the sheet of a single choice. */
+  const tap = (id: string) => {
+    toggle(id);
+    if (side === "sheet") done();
   };
   /** Enter on a row. */
   const pick = (i: number) => {
@@ -235,7 +244,7 @@ export function OptionPicker({
         placeholder={t(!onCreate ? "option.search" : multi ? "option.searchMany" : "option.searchOne")}
         className={`${above ? "mt-1" : "mb-1"} w-full rounded border border-neutral-200 bg-transparent px-2 py-1.5 outline-none focus:border-neutral-400 dark:border-neutral-700`}
       />
-      <div ref={listRef} id={`${uid}-list`} role="listbox" aria-multiselectable={multi || undefined} className="max-h-64 overflow-y-auto">
+      <div ref={listRef} id={`${uid}-list`} role="listbox" aria-multiselectable={multi || undefined} className={MENU_LIST}>
         {groups.map(
           ({ g, list }) =>
             (!g || list.length > 0) && (
@@ -258,7 +267,7 @@ export function OptionPicker({
                           }}
                           onDragEnd={endDrag}
                           onPointerDown={(e) => void (gripPress.current = e.pointerType)}
-                          onClick={() => gripPress.current === "touch" && toggle(o.id)}
+                          onClick={() => gripPress.current === "touch" && tap(o.id)}
                           className="absolute inset-y-0 start-0 flex cursor-grab items-center touch:w-8 touch:justify-center text-neutral-400 hover:text-neutral-600 active:cursor-grabbing dark:text-neutral-500 dark:hover:text-neutral-200"
                           data-option-grip
                         >
@@ -271,7 +280,7 @@ export function OptionPicker({
                         role="option"
                         aria-selected={selected.includes(o.id)}
                         onMouseDown={keepField}
-                        onClick={() => toggle(o.id)}
+                        onClick={() => tap(o.id)}
                         className={`${rowClass(i)} justify-between ${draggable ? "ps-4 touch:ps-8" : ""}`}
                       >
                         <span className="flex min-w-0">
@@ -296,7 +305,7 @@ export function OptionPicker({
             onClick={() => {
               // Also when it was pressed with a key: this row goes once the option exists.
               backToField();
-              void create();
+              void create().then(() => side === "sheet" && done());
             }}
             className={`${rowClass(visible.length)} text-start`}
           >

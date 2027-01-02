@@ -35,7 +35,7 @@ const PAGE_HREF = /\/page\/([0-9a-f-]{36})/g;
 
 /** The pages a page's content links to or mentions. */
 function linkedIds(node: ProseMirrorNode, found = new Set<string>()): Set<string> {
-  if ((node.type === "pageLink" || node.type === "pageMention") && typeof node.attrs?.pageId === "string") found.add(node.attrs.pageId);
+  if (["pageLink", "pageMention", "blockMention"].includes(node.type) && typeof node.attrs?.pageId === "string") found.add(node.attrs.pageId);
   for (const m of node.marks ?? []) {
     if (m.type === "link" && typeof m.attrs?.href === "string") for (const [, id] of m.attrs.href.matchAll(PAGE_HREF)) found.add(id!);
   }

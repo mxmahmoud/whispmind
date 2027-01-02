@@ -98,9 +98,9 @@ describe("a CSV file", () => {
   it("is taken as banks send it: with lines above the headers, short years, and days there aren't", async () => {
     const tool = await agent();
     const databaseId = await expenses(tool);
-    const csv = ['"Girokonto";"DE00 0000"', "", '"Kontostand vom 05.01.2027:";"100,00 EUR"', '"Buchungstag";"Empfänger";"Betrag"', '"31.12.26";"Bäckerei";"-12,40"', '"31.02.2027";"Dachdecker";"-80,00"', '"01/13/2027";"Gast";"5"'].join("\n");
+    const csv = ['"Girokonto";"DE00 0000"', "", '"Kontostand vom 05.01.2027:";"100,00 EUR"', '"Buchungstag";"Empfänger";"Betrag"', '"31.12.26";"Bäckerei";"-12,40"', '"31.02.2027";"Dachdecker";"-80,00"', '"13/13/2027";"Gast";"5"'].join("\n");
     const named = await tool("import_database", { databaseId, csv, columns: COLUMNS });
-    expect(named).toMatchObject({ added: 3, linesAbove: 3, matchedColumns: { Buchungstag: "Date", Empfänger: "Nom", Betrag: "Amount" }, leftOutColumns: [], droppedValues: { Date: { count: 2, examples: ["31.02.2027", "01/13/2027"] } } });
+    expect(named).toMatchObject({ added: 3, linesAbove: 3, matchedColumns: { Buchungstag: "Date", Empfänger: "Nom", Betrag: "Amount" }, leftOutColumns: [], droppedValues: { Date: { count: 2, examples: ["31.02.2027", "13/13/2027"] } } });
     expect((await rowsOf(tool, databaseId)).map(({ title, values }) => [title, (values.Date as { start: string } | undefined)?.start, values.Amount])).toEqual([["Bäckerei", "2026-12-31", -12.4], ["Dachdecker", undefined, -80], ["Gast", undefined, 5]]);
     // Without a word about the headers, the first line has them.
     const plain = await tool("import_database", { databaseId, csv, dryRun: true });

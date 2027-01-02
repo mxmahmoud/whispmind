@@ -51,11 +51,6 @@ Items move to the [changelog](../../CHANGELOG.md) when they are done.
 
 ## Dependencies and build
 
-- **dompurify override.** `pnpm-workspace.yaml` asks for dompurify 3.5.1 or a later 3.x, to keep old
-  advisories out. Mermaid, its only user, accepts dompurify 3.4.17 and later (12.4.1, the latest 12.x), which
-  still lets in releases with advisories fixed in 3.4.18 and 3.5.0. Without the override the lockfile would stay
-  as it is (3.5.1): it only keeps a later resolution from going lower. It can go once mermaid asks for 3.5 or
-  later; mermaid 13 splits into packages of its own, to look at when the web app moves to it.
 - **glob override.** `pnpm-workspace.yaml` gives @fastify/static 11 glob 15 instead of 14, which has two advisories.
   The server uses it once, at its start, to list the files of the web app. It can go with @fastify/static 12, whose
   release candidates ask for glob 15 themselves.

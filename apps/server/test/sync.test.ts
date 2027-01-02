@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { appendContent, CONTENT_FIELD, readContent } from "../src/collab.js";
-import { attachments, databaseProperties, pages, syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
+import { appendContent, CONTENT_FIELD, readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
+import { attachments, blockMoves, databaseProperties, databaseViews, pages, syncChanges, workspaceMembers, workspaces } from "../src/db/schema.js";
 import { fileStore, holdFileRemovals } from "../src/files.js";
 import { applyChanges, BATCH_TEXTS, changesSince, type SyncChange } from "../src/sync.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -551,5 +551,93 @@ describe("sync between a server and the desktop app", () => {
       "content-type": "application/octet-stream",
     });
     expect(put.statusCode).toBe(404);
+  });
+});
+
+describe("blocks that moved to another page, in a sync", () => {
+  const sides = () => ({ server: [server, onServer] as const, computer: [local, onLocal] as const });
+  const line = (text: string, blockId: string): ProseMirrorNode => ({ type: "paragraph", attrs: { blockId }, content: [{ type: "text", text }] });
+  const write = ([app]: readonly [FastifyInstance, Client], page: string, ...content: ProseMirrorNode[]) => writeContent(app.collab, app.db, page, { type: "doc", content }, null);
+  const blocks = ([app]: readonly [FastifyInstance, Client], page: string) => readContent(app.collab, app.db, page).content ?? [];
+  /** Sends the block with this id to another page, as the editor does, which then takes it off the page. */
+  const move = async (side: readonly [FastifyInstance, Client], id: string, from: string, to: string) => {
+    const of = (b: ProseMirrorNode) => b.attrs?.blockId === id;
+    const res = await side[1].post(`/api/pages/${to}/content`, { content: { type: "doc", content: blocks(side, from).filter(of) }, beforeBlankLine: true, movedFrom: from });
+    expect(res.statusCode, res.body).toBe(200);
+    await write(side, from, ...blocks(side, from).filter((b) => !of(b)));
+  };
+  const place = async ([, who]: readonly [FastifyInstance, Client], page: string, block = "keys") => {
+    const res = await who.get(`/api/blocks/${block}/place?page=${page}`);
+    return res.statusCode === 200 ? (res.json().pageId as string) : res.statusCode;
+  };
+  let [A, B, C] = ["", "", ""];
+  beforeEach(async () => {
+    [A, B, C] = [await onServer.createPage(ws, "A"), await onServer.createPage(ws, "B"), await onServer.createPage(ws, "C")];
+    for (const page of [A, B, C]) await write(sides().server, page, line("Stays", `own-${page}`));
+    await write(sides().server, A, line("Keys", "keys"), line("Stays", "stays"));
+    await sync();
+  });
+
+  it("are found by links to them on the other side too, wherever they were moved", async () => {
+    const { server: there, computer } = sides();
+    await move(there, "keys", A, B);
+    await sync();
+    expect([await place(computer, A), await place(computer, B)]).toEqual([B, B]);
+    // On from there, on the computer: what is noted for the first page follows, though that page isn't sent again.
+    await move(computer, "keys", B, C);
+    await sync();
+    for (const page of [A, B, C]) expect([await place(there, page), await place(computer, page)]).toEqual([C, C]);
+    // And home again.
+    await move(there, "keys", C, A);
+    await sync();
+    for (const page of [A, C]) expect([await place(there, page), await place(computer, page)]).toEqual([A, A]);
+  });
+
+  it("aren't led astray by a side that is behind, nor by what never moved", async () => {
+    const { server: there } = sides();
+    await move(there, "keys", A, B);
+    await sync();
+    await move(there, "keys", B, C);
+    // The computer, which doesn't know yet, sends the first page with the move it knows.
+    await onLocal.patch(`/api/pages/${A}`, { title: "A, renamed" });
+    const mine = changesSince(local.db, ws, pushed, "server", 10_000);
+    expect(mine.changes.find((c) => c.id === A)).toMatchObject({ data: { moved: [{ blockId: "keys", toPageId: B }] } });
+    const push = (changes: object[]) => onServer.post(`/api/sync/${ws}/push`, { peer: PEER, changes });
+    expect((await push(mine.changes)).statusCode).toBe(200);
+    expect(await place(there, A)).toBe(C);
+    // Made up: a block that is still there, one that leads to a page of another space or to none, and what is no id.
+    const office = (await onServer.post("/api/workspaces", { name: "Office" })).json().workspace.id;
+    const secret = await onServer.createPage(office, "Secret");
+    const page = mine.changes.find((c) => c.id === A) as { data: object };
+    const made = [{ blockId: "stays", toPageId: B }, { blockId: "a", toPageId: secret }, { blockId: "b", toPageId: "none" }, { blockId: "no id", toPageId: B }, { blockId: "c", toPageId: A }];
+    const before = server.db.select().from(blockMoves).all();
+    expect((await push([{ ...page, data: { ...page.data, moved: made } }])).statusCode).toBe(200);
+    expect(server.db.select().from(blockMoves).all()).toEqual(before);
+    expect(await place(there, A, "stays")).toBe(A);
+    // Nor is the computer told of a page of another space that a block went to.
+    await move(there, "stays", A, secret);
+    expect(await place(there, A, "stays")).toBe(secret);
+    expect(JSON.stringify(changesSince(server.db, ws, 0, PEER).changes)).not.toContain(secret);
+  });
+
+  it("bring the views of a linked database along, which stay those of that block", async () => {
+    const { server: there, computer } = sides();
+    const rooms = (await onServer.post("/api/databases", { workspaceId: ws, parentId: null, title: "Rooms" })).json().database.id;
+    const linked: ProseMirrorNode = { type: "databaseBlock", attrs: { pageId: rooms, linked: true, linkId: "link-1", blockId: "rooms" } };
+    await write(there, A, linked, line("Stays", "stays"));
+    await sync();
+    const views = async ([, who]: readonly [FastifyInstance, Client], page?: string) =>
+      (await who.get(`/api/databases/${rooms}${page ? `?page=${page}&block=link-1` : ""}`)).json().database.views.map((v: { name: string }) => v.name);
+    const add = await onLocal.post(`/api/databases/${rooms}/views`, { name: "Free rooms", type: "list", owner: { pageId: A, blockId: "link-1" } });
+    expect(add.statusCode, add.body).toBe(200);
+    const [own, block] = [await views(computer), await views(computer, A)];
+    expect(block).toContain("Free rooms");
+    await sync();
+    // Before, such a view came to be one of the database itself on the server.
+    expect([await views(there), await views(there, A)]).toEqual([own, block]);
+    await move(computer, "rooms", A, B);
+    await sync();
+    expect([await views(there), await views(there, B)]).toEqual([own, block]);
+    expect(server.db.select({ page: databaseViews.ownerPageId, name: databaseViews.name }).from(databaseViews).all()).toContainEqual({ page: B, name: "Free rooms" });
   });
 });

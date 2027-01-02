@@ -894,6 +894,11 @@ class Sanitizer implements AiSanitizer {
         replace(typeof attrs.title === "string" ? attrs.title.trim() : "");
         continue;
       }
+      // A model knows no block by its id: such a reference would stand there for one that isn't.
+      if (node.type === "blockMention") {
+        this.counts.links++;
+        continue;
+      }
       if (depth >= MAX_NODE_DEPTH) continue;
       // Any other attribute that holds an address goes (a block of a later version could draw it).
       const risky = node.attrs ? Object.keys(attrs).filter((key) => holdsAddress(attrs[key])) : [];

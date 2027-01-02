@@ -1,6 +1,7 @@
 import { createContext, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { forInputMethod } from "../lib/focus";
 import { inlineKey, inlineSign } from "../lib/direction";
+import { isHotkey, type Press } from "../lib/hotkeys";
 
 // The keys of a table, as in a spreadsheet: the arrow keys, Home and End go from cell to cell, and a character typed on
 // a cell starts editing it. Tab is no key of the table: it stops at the cells that can be edited, and at the buttons and
@@ -49,20 +50,15 @@ export function gridMove(pos: GridPos, size: { rows: number; cols: number }, e: 
   return row === pos.row && col === pos.col ? null : { row, col };
 }
 
-/** The keys that Ctrl+Alt make a shortcut of the app: quick capture (useCaptureShortcut), today's note (useJournalShortcut). */
-const SHORTCUT_CODES = ["KeyN", "KeyJ"];
-
 /**
  * Whether a key pressed on a cell types a character into it: a character other than the space, without the modifier of
- * a shortcut. AltGr types too (@ or € on many keyboards). As Windows reports it as Ctrl+Alt, the keys that open quick
- * capture and today's note are left to them: the dialog would take the focus, and the cell would save the letter. They
- * don't take Shift.
+ * a shortcut. AltGr types too (@ or € on many keyboards). What a shortcut of the app opens would take the focus, and the cell
+ * would save the letter.
  *
  * `composing`: the key belongs to an input method (see forInputMethod), which types only in a field.
  */
-export function typesIntoCell(e: GridKey & { code?: string; altGraph?: boolean; composing?: boolean }): boolean {
-  if (e.composing || e.key.length !== 1 || e.key === " ") return false;
-  if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && SHORTCUT_CODES.includes(e.code ?? "")) return false;
+export function typesIntoCell(e: Press & { composing?: boolean }): boolean {
+  if (e.composing || e.key.length !== 1 || e.key === " " || isHotkey(e)) return false;
   return !!e.altGraph || !(e.ctrlKey || e.metaKey || e.altKey);
 }
 

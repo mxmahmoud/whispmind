@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { createServer, type AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { renderMail } from "../src/mail.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -120,5 +121,57 @@ describe("the direction of an e-mail", () => {
     await boris.post(`/api/pages/${page}/comments`, { body: `<@${aliceId}> can you check?` });
     await app.mailer.idle();
     expect(mails[0]!.html).toContain('<html lang="en" dir="ltr">');
+  });
+});
+
+describe("the sender of an e-mail over SMTP", () => {
+  // As much of a mail server as one e-mail needs: it keeps the envelope and the message.
+  const got = { from: "", to: "", data: "" };
+  const server = createServer((socket) => {
+    let data = false;
+    let rest = "";
+    socket.write("220 mail.example.com\r\n");
+    socket.on("data", (chunk) => {
+      rest += chunk.toString("utf8");
+      for (let end = rest.indexOf("\r\n"); end >= 0; end = rest.indexOf("\r\n")) {
+        const line = rest.slice(0, end);
+        rest = rest.slice(end + 2);
+        if (data) {
+          if (line === ".") data = false;
+          else got.data += `${line}\n`;
+          if (!data) socket.write("250 ok\r\n");
+        } else if (/^DATA/i.test(line)) {
+          data = true;
+          socket.write("354 go on\r\n");
+        } else {
+          if (/^MAIL FROM:/i.test(line)) got.from = line.slice(10);
+          if (/^RCPT TO:/i.test(line)) got.to = line.slice(8);
+          socket.write(/^QUIT/i.test(line) ? "221 bye\r\n" : "250 ok\r\n");
+        }
+      }
+    });
+    socket.on("error", () => {});
+  });
+  afterEach(() => new Promise<void>((done) => void server.close(() => done())));
+
+  it("is the address, whatever stands in its name", async () => {
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const port = (server.address() as AddressInfo).port;
+    const real = await makeApp();
+    const admin = await setupAdmin(real);
+    for (const [from, shown] of [
+      ["Hotel Seaside <desk@example.com>", "From: Hotel Seaside <desk@example.com>"],
+      ["Hotel @ Seaside <desk@example.com>", 'From: "Hotel @ Seaside" <desk@example.com>'],
+      ["Hotel: Front desk <desk@example.com>", 'From: "Hotel: Front desk" <desk@example.com>'],
+      ["desk@example.com", "From: desk@example.com"],
+    ] as const) {
+      Object.assign(got, { from: "", to: "", data: "" });
+      await admin.put("/api/admin/mail", { provider: "smtp", from, smtp: { host: "127.0.0.1", port, security: "none", user: "" } });
+      const sent = await admin.post("/api/admin/mail/test", {});
+      expect(sent.json()).toMatchObject({ ok: true });
+      expect(got.from).toContain("<desk@example.com>");
+      expect(got.to).toContain("<boris@example.com>");
+      expect(got.data).toContain(`${shown}\n`);
+    }
   });
 });

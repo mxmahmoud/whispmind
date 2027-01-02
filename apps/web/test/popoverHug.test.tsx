@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.stubGlobal("document", doc);
   vi.stubGlobal(
     "window",
-    Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: WINDOW, matchMedia: (query: string) => (asked.push(query), { matches: touch }) }),
+    Object.assign(new EventTarget(), { document: doc, innerWidth: 1280, innerHeight: WINDOW, matchMedia: (query: string) => (asked.push(query), { matches: touch, addEventListener: () => {}, removeEventListener: () => {} }) }),
   );
   vi.stubGlobal("Element", FakeNode);
   vi.stubGlobal("HTMLElement", FakeNode);

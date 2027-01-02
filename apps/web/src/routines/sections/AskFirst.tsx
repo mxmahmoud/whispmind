@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { askRequired, t, usesAi } from "@whispmind/shared";
+import { WithHelp } from "../../components/HelpSign";
 import { asksFirst, stepsOf } from "../form";
 import { Switch } from "../Switch";
 import type { SectionProps } from "./types";
@@ -11,6 +12,7 @@ import type { SectionProps } from "./types";
 export function SwitchRow({
   label,
   hint,
+  more,
   checked,
   disabled,
   onChange,
@@ -18,6 +20,8 @@ export function SwitchRow({
 }: {
   label: string;
   hint?: ReactNode;
+  /** What waits behind the help sign after the name. */
+  more?: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -27,7 +31,9 @@ export function SwitchRow({
   return (
     <div className="flex min-h-11 items-center justify-between gap-2" data-routine-option={name}>
       <div className="min-w-0 py-1">
-        <span className="block text-sm">{label}</span>
+        <WithHelp about={label} more={more}>
+          <span className="block min-w-0 text-sm">{label}</span>
+        </WithHelp>
         {hint && <span className="block text-xs text-neutral-500 dark:text-neutral-400">{hint}</span>}
       </div>
       <Switch checked={checked} onChange={onChange} label={label} disabled={disabled} />
@@ -49,13 +55,8 @@ export function AskFirst({ form, set }: Pick<SectionProps, "form" | "set">) {
     <SwitchRow
       name="ask"
       label={t("routine.where.ask")}
-      hint={
-        <>
-          {t("routine.where.askHint")}
-          {required && <span className="block">{t("routine.where.askRequired")}</span>}
-          {!required && !owner && <span className="block">{t(form.owned ? "routine.rights.guest" : "routine.rights.ownerDecides")}</span>}
-        </>
-      }
+      hint={required ? t("routine.where.askRequired") : !owner && t(form.owned ? "routine.rights.guest" : "routine.rights.ownerDecides")}
+      more={t("routine.where.askHint")}
       checked={asksFirst(form)}
       disabled={required || !owner}
       onChange={(ask) => set({ access: { ...form.access, ask } })}

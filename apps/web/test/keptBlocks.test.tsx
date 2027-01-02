@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { Editor, type AnyExtension, type JSONContent } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
+import StarterKit from "@tiptap/starter-kit";
 import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { prosemirrorJSONToYXmlFragment, ySyncPluginKey, yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
@@ -146,6 +147,18 @@ describe.each<[string, ReactElement]>([
     expect(contentOf(document)).toEqual([...before, para("More")]);
     editor.destroy();
   });
+});
+
+// Apps before 6.8.0 know three levels of headings, and open such a page all the same: no kind of block is new to them.
+it("a heading of the fourth level stays one when an app that knows only three changes the line below it", () => {
+  const heading = { type: "heading", attrs: { level: 4 }, content: [{ type: "text", text: "Opening hours" }] };
+  const doc = sharedWith(heading, para("Mondays"));
+  const editor = join([StarterKit.configure({ undoRedo: false, heading: { levels: [1, 2, 3] } }), Collaboration.configure({ document: doc })]);
+  expect(editor.state.doc.child(0).attrs.level).toBe(4);
+  editor.type("Not on ", editor.state.doc.child(0).nodeSize + 1);
+  editor.type("The ");
+  expect(contentOf(doc)).toEqual([{ ...heading, content: [{ type: "text", text: "The Opening hours" }] }, para("Not on Mondays")]);
+  editor.destroy();
 });
 
 describe("what keeps the blocks of a page", () => {

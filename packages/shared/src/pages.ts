@@ -74,6 +74,8 @@ export interface PageDetail extends PageSummary {
   coverPosition: number;
   /** The photographer of a cover found in a photo library. */
   coverCredit: CoverCredit | null;
+  /** A row whose cover comes from a file column of its database, and not from the page itself: that column. */
+  coverProperty: { id: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
   /** The reader's own home page. */
@@ -415,6 +417,17 @@ export interface PageVersion {
 export interface Backlink extends PageSummary {
   /** Text around the link, to see what it says. */
   excerpt: string;
+}
+
+/** What a reference to a block shows, for somebody who can read it: the beginning of its text as it is now, and where it is. */
+export interface BlockPreview {
+  pageId: string;
+  blockId: string;
+  pageTitle: string;
+  pageIcon: string | null;
+  text: string;
+  /** Its kind, as in the editor. */
+  type: string;
 }
 
 /** A page icon can be an emoji, or an image uploaded by someone ("icon:<id>"). */

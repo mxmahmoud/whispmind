@@ -6,6 +6,7 @@ import { t, type AdminDatabaseForm, type InstanceSettings } from "@whispmind/sha
 import { api } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { ErrorText } from "../components/ui";
 
 const settingsKey = ["admin", "settings"];
@@ -33,16 +34,18 @@ export function FormsAdmin() {
 
   return (
     <section data-forms-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("dbForm.adminTitle")}</h2>
-      <p className="mb-4 text-sm text-neutral-500">{t("dbForm.adminIntro")}</p>
+      <WithHelp about={t("dbForm.adminTitle")} more={t("dbForm.adminIntro")} className="mb-3">
+        <h2 className="text-lg font-semibold">{t("dbForm.adminTitle")}</h2>
+      </WithHelp>
       <div className="space-y-5">
-        <label className="flex items-start gap-3 text-sm">
-          <input type="checkbox" className="mt-0.5" checked={s.databaseForms} onChange={(e) => void toggle(e.target.checked)} data-forms-enabled />
-          <span>
-            <span className="block font-medium">{t("dbForm.adminEnable")}</span>
-            <span className="block text-neutral-500">{t("dbForm.adminEnableHelp")}</span>
-          </span>
-        </label>
+        <CheckSetting
+          label={t("dbForm.adminEnable")}
+          help={t("dbForm.adminEnableLine")}
+          more={t("dbForm.adminEnableHelp")}
+          checked={s.databaseForms}
+          onChange={(e) => void toggle(e.target.checked)}
+          data-forms-enabled
+        />
         <ErrorText error={error} />
 
         <div className={`text-sm ${s.databaseForms ? "" : "opacity-50"}`}>

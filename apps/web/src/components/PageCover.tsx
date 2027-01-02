@@ -87,6 +87,7 @@ export function PageCover({
   cover,
   position,
   credit,
+  fromProperty,
   editable,
   onChange,
 }: {
@@ -94,6 +95,8 @@ export function PageCover({
   cover: string;
   position: number;
   credit?: CoverCredit | null;
+  /** The column whose image this is: the cover is changed there, and only moved here. */
+  fromProperty?: string | null;
   editable: boolean;
   onChange: (patch: CoverPatch) => void;
 }) {
@@ -167,9 +170,15 @@ export function PageCover({
         <div className="absolute bottom-2 end-2 flex max-w-[calc(100%-1rem)] items-center justify-end gap-1">
           {editable && (
             <div className="flex shrink-0 gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100">
-              <button className={btn} onClick={(e) => setPicker(e.currentTarget)}>
-                {t("cover.change")}
-              </button>
+              {fromProperty ? (
+                <span className="max-w-60 truncate rounded bg-white/90 px-2 py-1 text-xs text-neutral-500 shadow-sm dark:bg-neutral-900/90 dark:text-neutral-400" data-cover-from>
+                  {t("cover.fromProperty", { name: fromProperty })}
+                </span>
+              ) : (
+                <button className={btn} onClick={(e) => setPicker(e.currentTarget)}>
+                  {t("cover.change")}
+                </button>
+              )}
               {!gradient && (
                 <button className={btn} onClick={() => setMoving(position)}>
                   {t("cover.reposition")}

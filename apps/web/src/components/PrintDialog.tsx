@@ -18,7 +18,7 @@ export function PrintDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title={t("print.title")} onClose={onClose}>
+    <Modal title={t("print.title")} help={t("print.help")} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -27,7 +27,7 @@ export function PrintDialog({ onClose }: { onClose: () => void }) {
         className="space-y-4 text-sm"
         data-print-dialog
       >
-        <p className="text-neutral-500">{t("print.help")}</p>
+        <p className="text-neutral-500">{t("print.line")}</p>
         <label className="flex items-center justify-between gap-3">
           <span>{t("print.breaks")}</span>
           <Select value={options.breaks} onChange={(e) => setOptions({ ...options, breaks: e.target.value as PrintBreaks })} data-print-breaks>

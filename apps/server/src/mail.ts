@@ -63,6 +63,15 @@ export function renderMail(mail: Mail, appUrl: string, logoUrl: string | null = 
   return { html, text };
 }
 
+/**
+ * The sender in its two parts where it is written "Name <address>": nodemailer then quotes a name that holds "@", ":" or ";"
+ * itself. In one text it refuses the first, and reads a group of addresses in the others.
+ */
+export function senderParts(from: string): string | { name: string; address: string } {
+  const m = /^([^<>"]+)<([^<>\s]+)>$/.exec(from.trim());
+  return m ? { name: m[1]!.trim(), address: m[2]! } : from;
+}
+
 /** Sends e-mail through what administrators set (SMTP or Resend); does nothing until they do. */
 /** Replaces the real sending, in tests. */
 export type MailSender = (message: { from: string; to: string; subject: string; text: string; html: string }) => Promise<void>;
@@ -158,7 +167,7 @@ export function createMailer(opts: { db: Db; appSecret: string; appUrl: string; 
       socketTimeout: 20_000,
     });
     try {
-      await transport.sendMail({ from: c.from, to: mail.to, subject: mail.subject, text, html });
+      await transport.sendMail({ from: senderParts(c.from), to: mail.to, subject: mail.subject, text, html });
     } catch (err) {
       throw new HttpError(502, "mail_failed", t("mail.failed", { reason: (err as Error).message }));
     } finally {

@@ -138,7 +138,6 @@ function Task({ form, set }: SectionProps) {
         />
       </div>
       {refused && <p className="text-xs text-amber-700 dark:text-amber-400">{t("routine.what.onlyTodayNow")}</p>}
-      <p className={hint}>{t("routine.what.nextRows")}</p>
     </VariableFields>
   );
 }

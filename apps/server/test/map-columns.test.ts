@@ -189,6 +189,6 @@ describe("what the map reads", () => {
       } else Object.values(value).forEach(visit);
     };
     visit(manifest);
-    expect(found).toBe(15);
+    expect(found).toBe(19);
   });
 });

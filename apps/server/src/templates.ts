@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
-import type { Db } from "./db/index.js";
+import type { Db, DbLike } from "./db/index.js";
 import { attachments, automations, databaseProperties, databaseViews, formerColumnNames, pages, users } from "./db/schema.js";
 import { fileStore, holdFiles } from "./files.js";
-import { encodeContent, readContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
+import { appendContent, encodeContent, readContent, setProsemirrorJSON, writeContent, type Collab, type ProseMirrorNode } from "./collab.js";
 import { listDescendants } from "./pages.js";
 import { noteCopies } from "./ai-outside.js";
 import { carryWords } from "./ai-words.js";
@@ -30,7 +30,9 @@ import { editorsOf, editorsOfSpace, getPageRole } from "./permissions.js";
 import { namedIn } from "./property-conversion.js";
 import { syncedBlocksForCopy } from "./synced-blocks.js";
 import { knownNames } from "./routine-list.js";
-import { HttpError } from "./http.js";
+import { HttpError, notFound } from "./http.js";
+import { recordSnapshot } from "./history.js";
+import { assertUnlocked } from "./locks.js";
 import { currentTokenScope, spacesForLater } from "./api-tokens.js";
 import { isGuest } from "./guests.js";
 import { audit, automationTarget } from "./audit.js";
@@ -77,7 +79,7 @@ export interface CopyTarget {
   template?: boolean;
   /** Reserved identity of a new bulk row; ordinary copies still allocate their own UUID. */
   rootId?: string;
-  /** The caller tells the people mentioned in what a template makes (tellMentioned), or leaves it: the copy has no title of its own yet. */
+  /** The caller tells the people mentioned in what a template makes (tellMentioned), or leaves it: the copy has no title of its own yet, or is one of many. */
   tellsLater?: boolean;
   /**
    * The template was chosen by a person for what is made here, as a row of its database or a daily note: its buttons come along whole,
@@ -203,6 +205,34 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
 }
 
 /**
+ * The existing page that a template fills: one that shows nothing yet, with the title, icon and cover it has; or, with `add`, a row that
+ * may hold something. That one is read again when everything is written, as somebody may have typed in it while the files were copied:
+ * only what it lacks then comes from the template, and the content after its own, which its history keeps as it was.
+ */
+export type FilledPage = { pageId: string; title: string; icon: string | null; cover: string | null; add?: false } | { pageId: string; add: true };
+
+/** A page as it is now, for a template that adds to it: refused when it was locked meanwhile, or is gone. */
+function openPage(tx: DbLike, pageId: string) {
+  const page = tx.select({ kind: pages.kind, title: pages.title, icon: pages.icon, cover: pages.cover, locked: pages.locked, deletedAt: pages.deletedAt }).from(pages).where(eq(pages.id, pageId)).get();
+  if (!page || page.deletedAt) throw notFound();
+  assertUnlocked(page);
+  return page;
+}
+
+/** Puts the blocks of a template after those of a page, whose history keeps what it was. */
+async function addContent(collab: Collab, db: Db, pageId: string, content: ProseMirrorNode, userId: string, tells: boolean) {
+  if (isBlankContent(content)) return;
+  const blocks = [...(content.content ?? [])];
+  // The page has its own line to type on at the end.
+  if (!isBlankContent(readContent(collab, db, pageId))) while (isBlankContent(blocks.at(-1)!)) blocks.pop();
+  const before = () => {
+    const now = readContent(collab, db, pageId);
+    if (!isBlankContent(now)) recordSnapshot(db, pageId, { content: now, force: true });
+  };
+  await appendContent(collab, db, pageId, blocks, userId, { beforeBlankLine: true, before, tells });
+}
+
+/**
  * Copies a page with everything under it: subpages, databases (columns, views, rows, row templates, automations),
  * content and attached files. Every id inside the copy (pages, columns, views, files) is replaced by the new one,
  * wherever it appears: links between pages, cells, view settings, file links, automations. Links to pages outside the
@@ -218,7 +248,8 @@ export function auditBroughtAutomations(db: Db, userId: string, made: readonly {
  * spaces, and says so (`leftOut`). Synced blocks from outside the copy that somebody may have put there who can't read them are left
  * out of it (syncedBlocksForCopy).
  *
- * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it.
+ * With `into`, the root's content goes into that existing page (applying a template), and its subpages under it. What such a page holds
+ * already stays, see FilledPage.
  * Returns the id of the copy's root.
  */
 export async function copyTree(
@@ -227,20 +258,23 @@ export async function copyTree(
   dataDir: string,
   sourceId: string,
   target: CopyTarget,
-  into?: { pageId: string; title: string; icon: string | null; cover: string | null },
+  into?: FilledPage,
 ): Promise<string> {
   return (await copyTreeCounted(db, collab, dataDir, sourceId, target, into)).pageId;
 }
 
-/** copyTree, telling also how many automations came with the copy (all of them paused), and how many stayed behind. */
+/**
+ * copyTree, telling also how many automations came with the copy (all of them paused), and how many stayed behind. With `filled`, for a row
+ * that was added to: whether it got its title, and the cells of the template as they are for it, which the caller puts there.
+ */
 export async function copyTreeCounted(
   db: Db,
   collab: Collab,
   dataDir: string,
   sourceId: string,
   target: CopyTarget,
-  into?: { pageId: string; title: string; icon: string | null; cover: string | null },
-): Promise<{ pageId: string; automations: TemplateAutomationsAdded; leftOut?: LeftOutOfCopy }> {
+  into?: FilledPage,
+): Promise<{ pageId: string; automations: TemplateAutomationsAdded; leftOut?: LeftOutOfCopy; filled?: { cells: Record<string, unknown>; titled: boolean } }> {
   const root = db.select().from(pages).where(eq(pages.id, sourceId)).get();
   if (!root) throw new Error("Unknown page");
   const below = listDescendants(db, sourceId, { keptRows: true });
@@ -353,8 +387,10 @@ export async function copyTreeCounted(
   const copied = new Set<string>();
   const newFileIds = files.map((f) => ids.get(f.id)!);
   const made: { id: string; name: string; databaseId: string }[] = [];
+  let titled = false;
   const writeRows = () => {
     db.transaction((tx) => {
+      const filled = into?.add ? openPage(tx, into.pageId) : into;
       checkOriginalIdentity();
       const pagesCopied: ProseMirrorNode[] = [];
       for (const p of sources) {
@@ -482,19 +518,20 @@ export async function copyTreeCounted(
           })
           .run();
       }
-      if (into) {
+      if (into && filled) {
+        titled = !filled.title && !!root.title;
+        // How a page with something in it looks is its own matter.
+        const looks = !into.add || isBlankContent(readContent(collab, db, into.pageId));
         tx.update(pages)
           .set({
-            title: into.title || root.title,
-            icon: into.icon ?? root.icon,
-            cover: into.cover ?? remap(root.cover),
-            coverPosition: into.cover ? undefined : root.coverPosition,
-            coverCredit: into.cover ? undefined : root.coverCredit,
-            fullWidth: root.fullWidth,
-            compact: root.compact,
-            font: root.font,
-            propertiesDisplay: root.kind === "row" ? root.propertiesDisplay : undefined,
+            title: filled.title || root.title,
+            icon: filled.icon ?? root.icon,
+            cover: filled.cover ?? remap(root.cover),
+            coverPosition: filled.cover ? undefined : root.coverPosition,
+            coverCredit: filled.cover ? undefined : root.coverCredit,
+            ...(looks ? { fullWidth: root.fullWidth, compact: root.compact, font: root.font, propertiesDisplay: root.kind === "row" ? root.propertiesDisplay : undefined } : {}),
             updatedAt: new Date(),
+            ...(into.add ? { updatedBy: target.userId } : {}),
           })
           .where(eq(pages.id, into.pageId))
           .run();
@@ -511,9 +548,12 @@ export async function copyTreeCounted(
   noteCopies(db, sourceId, copies);
   carryWords(db, target.userId, copies);
   // The page being filled may be open in an editor: its content goes through the live document.
-  for (const [pageId, content] of contents) await writeContent(collab, db, pageId, content, target.userId);
+  for (const [pageId, content] of contents) {
+    if (into?.add) await addContent(collab, db, pageId, content, target.userId, !target.tellsLater);
+    else await writeContent(collab, db, pageId, content, target.userId);
+  }
   if (used && !target.tellsLater) tellMentioned(db, collab, sources.map((p) => ids.get(p.id)!).filter((id) => id !== into?.pageId), target.userId);
   // From a template (a template page, or one filling a page), or a copy of an ordinary page.
   auditBroughtAutomations(db, target.userId, made, root.template || into ? "template" : "copy");
-  return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length }, ...(leftOut.steps || leftOut.choices ? { leftOut } : {}) };
+  return { pageId: ids.get(sourceId)!, automations: { added: carried.length, paused: carried.length, left: original.length - carried.length }, ...(leftOut.steps || leftOut.choices ? { leftOut } : {}), ...(into?.add ? { filled: { cells: remap(root.props ?? {}), titled } } : {}) };
 }

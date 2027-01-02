@@ -52,7 +52,7 @@ export function CsvImportDialog({ databaseId, file, onImported, onClose }: { dat
   return (
     <Modal title={t("import.title", { name: file.name })} onClose={onClose}>
       <div className="space-y-4" data-csv-import>
-        <OwnWordsTick checked={own} onChange={setOwn} disabled={busy} />
+        <OwnWordsTick of={t("fileImport.title")} checked={own} onChange={setOwn} disabled={busy} />
         <ErrorText error={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>

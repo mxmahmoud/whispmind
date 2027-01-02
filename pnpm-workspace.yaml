@@ -10,14 +10,6 @@ packages:
 # than taking a younger one.
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
-# Taken five days after their release, as they correct GHSA-p9q2-3w37-w9wr (minimatch), GHSA-ph72-6qx5-m2gq and
-# GHSA-w4g8-mp59-hhc3 (glob). ESLint uses minimatch, and @fastify/static both, once at the start, with a fixed pattern:
-# nothing from outside reaches them. Read before: the source is that of the signed tags, and the shipped code does no more
-# than read the names of files. This can go from 2027-01-02 on.
-minimumReleaseAgeExclude:
-  - glob@15.0.14
-  - minimatch@11.0.26
-  - "@isaacs/nonrecursive-glob-match@1.1.13"
 
 # A version published with less evidence of where it was built than an earlier release of the same package (without
 # the trusted publishing or provenance the earlier one had) is refused, also on every install: a stolen publishing
@@ -40,11 +32,9 @@ ignoredOptionalDependencies:
   - "@napi-rs/canvas"
 
 # Versions forced throughout the dependency tree, to keep out releases with known advisories that the ranges of the
-# packages using them still allow, or ask for: dompurify (mermaid), cross-spawn (eslint, the MCP SDK), glob 14
-# (@fastify/static 11) and esbuild 0.18 (drizzle-kit's deprecated loader). docs/project/IMPROVEMENTS.md says when the
-# dompurify, glob and esbuild ones can go.
+# packages using them still allow, or ask for: cross-spawn (eslint, the MCP SDK), glob 14 (@fastify/static 11) and
+# esbuild 0.18 (drizzle-kit's deprecated loader). docs/project/IMPROVEMENTS.md says when the glob and esbuild ones can go.
 overrides:
-  dompurify: ^3.5.1
   "cross-spawn@>=7.0.0 <7.1.0": ^7.1.0
   "glob@<15.0.14": ^15.0.14
   "esbuild@<0.25.0": ^0.25.12

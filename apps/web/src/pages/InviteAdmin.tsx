@@ -54,14 +54,14 @@ export function InviteAdmin() {
           createInvite.mutate();
         }}
       >
-        <div className="min-w-64 flex-1">
-          <Field
-            label={t("admin.inviteEmail")}
-            type="email"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-          />
-        </div>
+        <Field
+          className="min-w-64 flex-1"
+          label={t("admin.inviteEmail")}
+          more={t("admin.inviteEmailHelp")}
+          type="email"
+          value={inviteEmail}
+          onChange={(e) => setInviteEmail(e.target.value)}
+        />
         <select
           className="rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
           value={inviteRole}

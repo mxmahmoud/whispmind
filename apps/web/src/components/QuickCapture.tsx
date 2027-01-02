@@ -8,26 +8,8 @@ import { forInputMethod } from "../lib/focus";
 import { useBackCloses } from "../lib/leaving";
 import { useRefreshPages } from "../lib/queries";
 import { fromInputValue, reminderBody, remindersKey, whenError } from "../lib/reminders";
-import { controlKey } from "../lib/keys";
 import { WhenPicker } from "./ReminderDialog";
 import { Button, CancelButton, Modal } from "./ui";
-
-export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
-export const captureShortcutLabel = () => (isMac() ? "⌘⌥N" : `${controlKey()} Alt N`);
-
-/** Opens quick capture with Ctrl+Alt+N (Cmd+Option+N on a Mac). */
-export function useCaptureShortcut(open: () => void) {
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.code === "KeyN") {
-        e.preventDefault();
-        open();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-}
 
 function useCapture() {
   const qc = useQueryClient();

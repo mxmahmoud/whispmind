@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, CornerDownRight, ExternalLink, Link2, Maximize2, Pencil, SmilePlus, Star, Trash2 } from "lucide-react";
+import { Copy, CornerDownRight, ExternalLink, LayoutTemplate, Link2, Maximize2, Pencil, SmilePlus, Star, Trash2 } from "lucide-react";
 import { foldText, formatMoment, subItemProps, t, type DatabaseData, type DatabaseRow } from "@whispmind/shared";
 import { addSubItem } from "./subItems";
 import { api } from "../lib/api";
@@ -44,6 +44,7 @@ export function RowMenu({
   rowHref,
   selectedNow,
   onEdit,
+  onTemplate,
   onClose,
   onDone,
 }: {
@@ -57,6 +58,8 @@ export function RowMenu({
   selectedNow?: () => ReadonlySet<string>;
   /** Changes a column of several rows; absent where that can't be done now. */
   onEdit?: () => void;
+  /** Chooses a template for the rows; absent where the database has none, or that can't be done now. */
+  onTemplate?: () => void;
   onClose: () => void;
   /** After the rows were trashed or duplicated (to clear the selection). */
   onDone?: () => void;
@@ -121,8 +124,9 @@ export function RowMenu({
   if (editable) {
     const several = row ? undefined : t("rowMenu.rows", { count: rows.length });
     if (several && onEdit) entries.push({ key: "edit", section: several, icon: <Pencil size={15} />, label: t("selection.edit"), run: close(onEdit) });
+    if (onTemplate) entries.push({ key: "template", section: onEdit ? undefined : several, icon: <LayoutTemplate size={15} />, label: t("template.apply"), run: close(onTemplate) });
     entries.push(
-      { key: "duplicate", section: onEdit ? undefined : several, icon: <Copy size={15} />, label: t("page.duplicate"), shortcut: `${mod()}D`, run: close(duplicate) },
+      { key: "duplicate", section: onEdit || onTemplate ? undefined : several, icon: <Copy size={15} />, label: t("page.duplicate"), shortcut: `${mod()}D`, run: close(duplicate) },
       { key: "trash", icon: <Trash2 size={15} />, label: t("page.trash"), shortcut: t("rowMenu.del"), danger: true, run: close(trash) },
     );
   }

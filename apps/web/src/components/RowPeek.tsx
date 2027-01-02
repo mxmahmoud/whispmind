@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronsRight, ExternalLink, Maximize2 } from "lucide-react";
@@ -8,11 +8,13 @@ import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
 import { inTrash, keys, usePage } from "../lib/queries";
+import { isMobileNow, useIsMobile } from "../lib/mobile";
 import { useRowScrollMemory } from "../lib/scrollMemory";
 import { pageTitle } from "../lib/tree";
 import { usePageFontFamily } from "../lib/fonts";
 import { PageGlyph } from "../lib/icons";
 import { RowProperties } from "../database/RowProperties";
+import { RowTemplatePicker } from "../database/RowTemplates";
 import { PageEditor } from "../editor/PageEditor";
 import { Backlinks } from "./Backlinks";
 import { IconPicker } from "./IconPicker";
@@ -36,7 +38,7 @@ export function plainClick(e: { button: number; metaKey: boolean; ctrlKey: boole
 
 /**
  * Opens a database row: beside the page, in a side panel, when the row is a page of the app ("/page/<id>"),
- * otherwise by going to it.
+ * otherwise by going to it. So on a phone too, where the panel would cover the page with less than the row's own has.
  */
 export function useOpenRow() {
   const enabled = useContext(PeekContext);
@@ -44,7 +46,7 @@ export function useOpenRow() {
   const [, setSearch] = useSearchParams();
   return useCallback(
     (href: string) => {
-      const id = enabled ? /^\/page\/([^/?#]+)$/.exec(href)?.[1] : undefined;
+      const id = enabled && !isMobileNow() ? /^\/page\/([^/?#]+)$/.exec(href)?.[1] : undefined;
       if (!id) return navigate(href);
       setSearch((p) => {
         const next = new URLSearchParams(p);
@@ -56,11 +58,29 @@ export function useOpenRow() {
   );
 }
 
-/** The row named in the address, in a panel on the right, over the page. */
+/**
+ * The row named in the address, in a panel on the right, over the page. On a phone, where such an address comes from a
+ * computer, the row's own page opens, and Back leads to the page the address names.
+ */
 export function RowPeek() {
   const [search, setSearch] = useSearchParams();
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const navigate = useNavigate();
+  const phone = useIsMobile();
   const id = search.get(PARAM);
+  // Once for an address: React may run an effect twice.
+  const left = useRef<string | null>(null);
+  useEffect(() => {
+    if (!phone || !id) return void (left.current = null);
+    if (left.current === id) return;
+    left.current = id;
+    const rest = new URLSearchParams(search);
+    rest.delete(PARAM);
+    navigate({ pathname, search: rest.toString(), hash }, { replace: true });
+    // Whatever stands in the address: only what can be an id becomes part of a path.
+    if (/^[\w-]+$/.test(id)) navigate(`/page/${id}`);
+  }, [phone, id, search, pathname, hash, navigate]);
+  if (phone) return null;
   // Keyed by the row: another row opened while one is shown slides in afresh.
   return id ? (
     <PeekPanel
@@ -204,6 +224,9 @@ function PeekContent({ page }: { page: PageDetail }) {
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const fontFamily = usePageFontFamily(page.font);
+  // A row with nothing in it offers the templates of its database.
+  const offerTemplates = canEdit && page.kind === "row" && !page.template && page.parentId;
+  const [empty, setEmpty] = useState(false);
 
   useEffect(() => {
     const el = titleRef.current;
@@ -228,7 +251,7 @@ function PeekContent({ page }: { page: PageDetail }) {
   return (
     <>
       {page.cover && (
-        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} editable={canEdit} onChange={save} />
+        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} fromProperty={page.coverProperty?.name} editable={canEdit} onChange={save} />
       )}
       <div className="px-6 pb-24 pt-6 sm:px-12" style={{ fontFamily }} data-page-font={page.font ?? "default"}>
         <div className="flex flex-wrap items-end gap-1">
@@ -255,8 +278,9 @@ function PeekContent({ page }: { page: PageDetail }) {
           className="-mx-1 w-[calc(100%+0.5rem)] resize-none overflow-hidden bg-transparent px-1 text-3xl font-bold outline-none placeholder:text-neutral-300 dark:placeholder:text-neutral-600"
         />
         {page.kind === "row" && page.parentId && <RowProperties databaseId={page.parentId} rowId={page.id} locked={page.locked} display={page.propertiesDisplay} />}
+        {offerTemplates && empty && <RowTemplatePicker databaseId={offerTemplates} rowId={page.id} />}
         <div ref={bodyRef} className="mt-4">
-          <PageEditor page={page} canEdit={canEdit} />
+          <PageEditor page={page} canEdit={canEdit} onEmpty={offerTemplates ? setEmpty : undefined} />
         </div>
         <Backlinks pageId={page.id} />
       </div>

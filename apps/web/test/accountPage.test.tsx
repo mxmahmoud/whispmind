@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-// My account, Appearance: the switch that has new pages start full width.
+// My account: the switch that has new pages start full width, and the currency of new columns.
 
 vi.hoisted(() => {
   // The shared UI components and the language read the page as they load.
@@ -40,7 +40,7 @@ let sent: unknown[];
 
 beforeEach(() => {
   setup();
-  me = { id: "alex", name: "Alex", email: "alex@example.com", role: "member", locale: "en", fullWidthPages: false };
+  me = { id: "alex", name: "Alex", email: "alex@example.com", role: "member", locale: "en", fullWidthPages: false, defaultCurrency: "EUR" };
   sent = [];
   const others = fetch as unknown as (url: string, init?: object) => Promise<Response>;
   vi.stubGlobal("fetch", async (url: string, init: { method?: string; body?: string } = {}) => {
@@ -62,7 +62,9 @@ const set = async (checked: boolean) => {
 
 it("shows how new pages start, and keeps what the person chooses", async () => {
   await drawApp(<AccountPage />, "/account");
-  expect(inSight(control()!.parentNode!)).toBe(t("account.fullWidthPages") + t("account.fullWidthPagesHelp"));
+  // The name says it all: what there is to add waits behind the sign.
+  expect(inSight(control()!.parentNode!)).toBe(t("account.fullWidthPages"));
+  expect(control()!.parentNode!.textContent).toContain(t("account.fullWidthPagesHelp"));
   expect(propsOf(control()!).checked).toBe(false);
   await set(true);
   expect(propsOf(control()!).checked).toBe(true);
@@ -76,4 +78,19 @@ it("isn't offered to a guest, who makes no pages of their own", async () => {
   await drawApp(<AccountPage />, "/account");
   expect(find("[data-name-new-pages-setting]")).not.toBeNull();
   expect(control()).toBeNull();
+  expect(find("[data-default-currency]")).toBeNull();
+});
+
+it("has the currency that new columns start with, by its code and its name", async () => {
+  me.defaultCurrency = "ISK";
+  await drawApp(<AccountPage />, "/account");
+  const select = () => find("[data-default-currency]")!;
+  const names = select().querySelectorAll("option").map((option) => option.textContent);
+  expect(names.slice(0, 2)).toEqual(["EUR · Euro", "USD · US Dollar"]);
+  // One that isn't among those offered, chosen by a script, is shown all the same.
+  expect([names.length, names.at(-1), propsOf(select()).value]).toEqual([28, "ISK · Icelandic Króna", "ISK"]);
+  await act(async () => void propsOf(select()).onChange({ target: { value: "USD" } }));
+  await pass(50);
+  expect(sent).toEqual([{ defaultCurrency: "USD" }]);
+  expect(propsOf(select()).value).toBe("USD");
 });

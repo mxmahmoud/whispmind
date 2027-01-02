@@ -66,6 +66,16 @@ const UPSTREAM_SEARCH = { tag: "0064_search_nested_blocks", when: 1798112767607,
 const UPSTREAM_CONFIG_HASH = { tag: "0065_public_form_config_hash", when: 1798112767608, sql: "ALTER TABLE `public_forms` ADD `config_hash` text;" };
 // The original's release 6.4.0 adds a personal setting. This fork ships the same file, with the same date, as 0090_full_width_pages.
 const UPSTREAM_FULL_WIDTH = { tag: "0066_full_width_pages", when: 1798406793315, hash: "88bbd1d68c1c7f83d5da0f6e727a28b038f3d2f3857558cbf12584260a34f746" };
+// Another one of its, for the currency of new columns: here the same file, with the same date, is 0101_default_currency.
+const UPSTREAM_CURRENCY = { tag: "0069_default_currency", when: 1798800570709, hash: "795e1359e1b1f2ad585d10b1b1a83c7f56429d2eb47eaa3bf22cf4ac8dc788cb" };
+// After it, the original notes which agent wrote a comment, as 0095_comment_agent does here, and which one settled it.
+const UPSTREAM_AGENTS = {
+  tag: "0067_comment_agents",
+  when: 1798570361720,
+  sql: "ALTER TABLE `comment_threads` ADD `resolved_agent` text;--> statement-breakpoint\nALTER TABLE `comments` ADD `agent` text;",
+};
+// Its keyboard shortcuts of a person's own are 0100_user_shortcuts here, the same file with the same date.
+const UPSTREAM_SHORTCUTS = { tag: "0068_user_shortcuts", when: 1798799877653, hash: "b6d9deb02835eba225c3d09e9fb397b2d633bc61fa259a06a4882e6c524ed4e8" };
 
 // The other fork of the original (borotj/Nootion) stores the spaces of what a token set up. This fork ships the same file with the same
 // date as 0091_token_spaces.
@@ -449,36 +459,68 @@ it("doesn't run the original's 6.3.0 migration of the search text a second time,
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });
 
-it("upgrades a data folder of the original's 6.4.0, whose setting for new pages it already has", () => {
+it("upgrades a data folder of the original from after its 6.4.0, whose personal settings it already has", () => {
   const tag = forkTag("full_width_pages");
-  expect(hashOf(tag)).toBe(UPSTREAM_FULL_WIDTH.hash);
-  expect(entries[position(tag)].when).toBe(UPSTREAM_FULL_WIDTH.when);
+  const keys = forkTag("user_shortcuts");
+  expect([hashOf(tag), hashOf(keys)]).toEqual([UPSTREAM_FULL_WIDTH.hash, UPSTREAM_SHORTCUTS.hash]);
+  expect([entries[position(tag)].when, entries[position(keys)].when]).toEqual([UPSTREAM_FULL_WIDTH.when, UPSTREAM_SHORTCUTS.when]);
   const dir = upstreamDevelopFolder(true);
   const journalFile = path.join(dir, "meta/_journal.json");
   const upstream = JSON.parse(fs.readFileSync(journalFile, "utf8"));
-  for (const { tag, when } of [UPSTREAM_UNUSED, UPSTREAM_SEARCH, UPSTREAM_CONFIG_HASH, UPSTREAM_FULL_WIDTH])
+  for (const { tag, when } of [UPSTREAM_UNUSED, UPSTREAM_SEARCH, UPSTREAM_CONFIG_HASH, UPSTREAM_FULL_WIDTH, UPSTREAM_AGENTS, UPSTREAM_SHORTCUTS])
     upstream.entries.push({ idx: upstream.entries.length, version: "6", when, tag, breakpoints: true });
   fs.writeFileSync(journalFile, JSON.stringify(upstream));
   fs.copyFileSync(UPSTREAM_UNUSED.file, path.join(dir, `${UPSTREAM_UNUSED.tag}.sql`));
   fs.copyFileSync(path.join(migrations, `${forkTag("search_nested_blocks")}.sql`), path.join(dir, `${UPSTREAM_SEARCH.tag}.sql`));
   fs.writeFileSync(path.join(dir, `${UPSTREAM_CONFIG_HASH.tag}.sql`), UPSTREAM_CONFIG_HASH.sql);
   fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(dir, `${UPSTREAM_FULL_WIDTH.tag}.sql`));
+  for (const name of ["comment_agent", "thread_resolved_agent"]) expect(UPSTREAM_EQUIVALENTS[forkTag(name)]).toEqual([UPSTREAM_AGENTS.sql, crlf(UPSTREAM_AGENTS.sql)].map(sha256));
+  fs.writeFileSync(path.join(dir, `${UPSTREAM_AGENTS.tag}.sql`), UPSTREAM_AGENTS.sql);
+  fs.copyFileSync(path.join(migrations, `${keys}.sql`), path.join(dir, `${UPSTREAM_SHORTCUTS.tag}.sql`));
   const db = open();
   migrate(db, { migrationsFolder: dir });
   db.$client.exec(`
-    INSERT INTO users (id, email, name, password_hash, full_width_pages) VALUES ('on', 'on@example.org', 'Synthetic', 'x', 1);
+    INSERT INTO users (id, email, name, password_hash, full_width_pages, shortcuts) VALUES ('on', 'on@example.org', 'Synthetic', 'x', 1, '{"search":"Mod+P"}');
     INSERT INTO users (id, email, name, password_hash) VALUES ('off', 'off@example.org', 'Synthetic', 'x');
   `);
 
   applyMigrations(db, migrations);
 
-  expect(recorded(db.$client).filter((r) => r.hash === UPSTREAM_FULL_WIDTH.hash)).toHaveLength(1);
-  expect(db.$client.prepare("SELECT id, full_width_pages AS wide FROM users ORDER BY id").all()).toEqual([
-    { id: "off", wide: 0 },
-    { id: "on", wide: 1 },
+  for (const { hash } of [UPSTREAM_FULL_WIDTH, UPSTREAM_SHORTCUTS]) expect(recorded(db.$client).filter((r) => r.hash === hash)).toHaveLength(1);
+  expect(db.$client.prepare("SELECT id, full_width_pages AS wide, shortcuts FROM users ORDER BY id").all()).toEqual([
+    { id: "off", wide: 0, shortcuts: "{}" },
+    { id: "on", wide: 1, shortcuts: '{"search":"Mod+P"}' },
   ]);
   // The schema of a fresh database, but for the column that only the original has.
   db.$client.exec("ALTER TABLE public_forms DROP COLUMN config_hash");
+  expect(structure(db.$client)).toEqual(structure(fresh()));
+  expect(db.$client.pragma("foreign_key_check")).toEqual([]);
+});
+
+it("keeps the currency that people chose in a data folder of the original", () => {
+  const tag = forkTag("default_currency");
+  expect(hashOf(tag)).toBe(UPSTREAM_CURRENCY.hash);
+  expect(entries[position(tag)].when).toBe(UPSTREAM_CURRENCY.when);
+  const dir = upstreamDevelopFolder(true);
+  const journalFile = path.join(dir, "meta/_journal.json");
+  const upstream = JSON.parse(fs.readFileSync(journalFile, "utf8"));
+  upstream.entries.push({ idx: upstream.entries.length, version: "6", when: UPSTREAM_CURRENCY.when, tag: UPSTREAM_CURRENCY.tag, breakpoints: true });
+  fs.writeFileSync(journalFile, JSON.stringify(upstream));
+  fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(dir, `${UPSTREAM_CURRENCY.tag}.sql`));
+  const db = open();
+  migrate(db, { migrationsFolder: dir });
+  db.$client.exec(`
+    INSERT INTO users (id, email, name, password_hash, default_currency) VALUES ('p', 'p@example.org', 'Synthetic', 'x', 'GBP');
+    INSERT INTO users (id, email, name, password_hash) VALUES ('q', 'q@example.org', 'Synthetic', 'x');
+  `);
+
+  applyMigrations(db, migrations);
+
+  expect(recorded(db.$client).filter((r) => r.hash === UPSTREAM_CURRENCY.hash)).toHaveLength(1);
+  expect(db.$client.prepare("SELECT id, default_currency AS currency FROM users ORDER BY id").all()).toEqual([
+    { id: "p", currency: "GBP" },
+    { id: "q", currency: "EUR" },
+  ]);
   expect(structure(db.$client)).toEqual(structure(fresh()));
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });

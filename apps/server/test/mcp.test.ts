@@ -1523,6 +1523,18 @@ describe("MCP server", () => {
     expect([wrong.error, wrong.text]).toEqual([true, expect.stringContaining('"text" stands only in a line of text, such as a paragraph, not at the root of the page')]);
   });
 
+  it("says from which column of files a row has its cover", async () => {
+    const client = await connect(await token([personal], false));
+    const made = (await boris.post("/api/databases", { workspaceId: personal, parentId: null, title: "Rooms" })).json().database as { id: string };
+    const { property } = (await boris.post(`/api/databases/${made.id}/properties`, { name: "Photo", type: "file", config: { cover: true } })).json() as { property: { id: string } };
+    const rowId = (await boris.post(`/api/databases/${made.id}/rows`, { title: "Attic" })).json().row.id as string;
+    const head = async () => JSON.parse((await call(client, "read_page", { pageId: rowId })).text.split("\n\n")[0]!) as Record<string, unknown>;
+    expect(await head()).not.toHaveProperty("coverFrom");
+    const image = (await call(client, "upload_attachment", { pageId: rowId, filename: "view.png", mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=" })).json() as { id: string };
+    expect((await boris.patch(`/api/databases/${made.id}/rows/${rowId}`, { values: { [property.id]: [image.id] } })).statusCode).toBe(200);
+    expect(await head()).toMatchObject({ cover: `/api/attachments/${image.id}`, coverFrom: "Photo" });
+  });
+
   it("sets and removes a page cover, and deletes an attachment only once nothing uses it", async () => {
     const client = await connect(await token([personal], false));
     const ok = async (name: string, args: Record<string, unknown>) => {

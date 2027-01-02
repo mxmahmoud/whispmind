@@ -5,7 +5,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { t } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { blockSelectionKey } from "./blockSelection";
-import { draggedRange } from "./sharedDrag";
+import { draggedRange, followBlocks } from "./sharedDrag";
 import { showAlert } from "../lib/confirm";
 
 /**
@@ -14,7 +14,7 @@ import { showAlert } from "../lib/confirm";
  *
  * The blocks are sent to the page first; they leave this one once it has them (faded meanwhile), and stay if it can't
  * take them (no right to edit it, locked, a database): the server checks that as for any addition to a page. When they
- * can't leave this one then (the page was left meanwhile, or they were deleted or replaced here), a message says so.
+ * can't leave this one then (the page was left meanwhile, or they were deleted or changed here), a message says so.
  */
 
 /** The blocks being moved: where they are on the page (followed through the edits made meanwhile). */
@@ -74,16 +74,24 @@ export function removeMoved(state: EditorState, range: { from: number; to: numbe
   return tr.setMeta("uiEvent", "drop");
 }
 
+type Range = { from: number; to: number };
+
 /**
  * Takes the moved blocks off the page, once the other page has them. False when they can't be: the page was left
- * meanwhile, or the blocks were deleted or replaced since.
+ * meanwhile, or the blocks were deleted since, or aren't what was `sent`: what was written in them would be lost. `find`: where they
+ * are by now, where others write in the page too.
  */
-export function takeOffMoved(view: Pick<EditorView, "isDestroyed" | "state" | "dispatch">): boolean {
-  const moving = view.isDestroyed ? null : moveToPageKey.getState(view.state)?.moving;
-  if (!moving) return false;
-  view.dispatch(removeMoved(view.state, moving));
-  return true;
+export function takeOffMoved(view: Pick<EditorView, "isDestroyed" | "state" | "dispatch">, sent?: Fragment, find?: (now: EditorState) => Range | null): boolean {
+  if (view.isDestroyed) return false;
+  const { state } = view;
+  const range = find ? find(state) : moveToPageKey.getState(state)?.moving;
+  const same = range && (!sent || state.doc.slice(range.from, range.to).content.eq(sent));
+  view.dispatch(same ? removeMoved(state, range) : notMoving(state));
+  return !!same;
 }
+
+/** Nothing is on its way any more. */
+const notMoving = (state: EditorState) => state.tr.setMeta(moveToPageKey, { moving: null }).setMeta("addToHistory", false);
 
 /** The link to a page under the pointer, in this editor. */
 function linkAt(view: EditorView, target: EventTarget | null): HTMLElement | null {
@@ -91,9 +99,16 @@ function linkAt(view: EditorView, target: EventTarget | null): HTMLElement | nul
   return el && view.dom.contains(el) && el.dataset.pageLink ? el : null;
 }
 
-/** Sends the blocks to the page, then takes them off this one (faded meanwhile); they stay if it can't take them. */
-function moveBlocks(view: EditorView, drag: { target: string; from: number; to: number; nodes: Node[] }, link: HTMLElement) {
+/**
+ * Sends the blocks to the page, then takes them off this one (faded meanwhile); they stay if it can't take them. Links to them follow, and
+ * linked databases keep their views: for that the server is told where they come from. Says whether they left.
+ */
+export function moveBlocksTo(view: EditorView, drag: { target: string; from: number; to: number; nodes: Node[] }, sourcePageId: string): Promise<boolean> {
+  // One move at a time: the first would lose its place.
+  if (moveToPageKey.getState(view.state)?.moving) return Promise.resolve(false);
   const content = drag.nodes.map((n) => n.toJSON());
+  const sent = view.state.doc.slice(drag.from, drag.to).content;
+  const find = followBlocks(view.state, drag);
   const tr = view.state.tr
     .setMeta(moveToPageKey, { moving: { from: drag.from, to: drag.to } })
     .setMeta(blockSelectionKey, { drag: null })
@@ -101,21 +116,17 @@ function moveBlocks(view: EditorView, drag: { target: string; from: number; to: 
   // Nothing selected any more.
   tr.setSelection(TextSelection.near(tr.doc.resolve(drag.from), -1));
   view.dispatch(tr);
-  api(`/pages/${encodeURIComponent(drag.target)}/content`, { method: "POST", body: { content: { type: "doc", content }, beforeBlankLine: true } })
+  return api(`/pages/${encodeURIComponent(drag.target)}/content`, { method: "POST", body: { content: { type: "doc", content }, beforeBlankLine: true, movedFrom: sourcePageId } })
     .then(() => {
-      if (!takeOffMoved(view)) {
-        // They are on both pages.
-        void showAlert(t("block.moveToPageKept"));
-        return;
-      }
-      // The link shows it took them.
-      if (!link.isConnected) return;
-      link.classList.add(DONE);
-      window.setTimeout(() => link.classList.remove(DONE), 900);
+      const left = takeOffMoved(view, sent, find);
+      // They are on both pages.
+      if (!left) void showAlert(t("block.moveToPageKept"));
+      return left;
     })
     .catch((err: Error) => {
-      if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(moveToPageKey, { moving: null }).setMeta("addToHistory", false));
+      if (!view.isDestroyed) view.dispatch(notMoving(view.state));
       void showAlert(`${t("block.moveToPageFailed")} ${err.message}`);
+      return false;
     });
 }
 
@@ -189,7 +200,12 @@ export const MoveToPage = Extension.create<{ pageId: string | null }>({
               if (!drag || !link) return false;
               event.preventDefault();
               view.dragging = null;
-              moveBlocks(view, drag, link);
+              void moveBlocksTo(view, drag, pageId).then((left) => {
+                // The link shows it took them.
+                if (!left || !link.isConnected) return;
+                link.classList.add(DONE);
+                window.setTimeout(() => link.classList.remove(DONE), 900);
+              });
               return true;
             },
           },

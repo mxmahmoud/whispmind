@@ -395,6 +395,77 @@ function phoneScreen() {
   return { toTop, left, keyboardComes: () => act(async () => void inSight.dispatchEvent(new Event("resize"))) };
 }
 
+describe("the line with the filters of a view", () => {
+  const filter = { propertyId: "p_title", operator: "contains", value: "a" };
+  const config = { simpleFilters: [filter] } as unknown as Partial<ViewConfig>;
+  const KEY = "whispmind-hidden-filter-bars";
+  let kept: Map<string, string>;
+  beforeEach(() => {
+    kept = new Map();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  });
+  const line = (bar: Awaited<ReturnType<typeof draw>>) => bar.all("[role='toolbar']").length;
+  const button = (bar: Awaited<ReturnType<typeof draw>>) => bar.strip().children.find((n) => n.textContent.includes(t("view.filter")))!;
+  const again = async (of: Parameters<typeof draw>[0]) => {
+    await act(async () => root?.unmount());
+    return draw(of);
+  };
+
+  it("goes with a press on Filter and comes back with another, and is remembered for the view", async () => {
+    let bar = await draw({ config });
+    expect([line(bar), button(bar).getAttribute("aria-expanded"), button(bar).getAttribute("title")]).toEqual([1, "true", t("view.barHide")]);
+    await bar.click(button(bar));
+    expect(bar.popovers()).toEqual([]);
+    expect([line(bar), button(bar).getAttribute("aria-expanded"), button(bar).getAttribute("title")]).toEqual([0, "false", t("view.barShow")]);
+    // The filters still apply, and the button says so.
+    expect([button(bar).textContent.trim(), classes(button(bar)).includes(BLUE)]).toEqual([`${t("view.filter")} (1)`, true]);
+    bar = await again({ config });
+    expect(line(bar)).toBe(0);
+    await bar.click(button(bar));
+    expect([line(bar), kept.get(KEY)]).toEqual([1, "[]"]);
+  });
+
+  it("stays for who has no such button", async () => {
+    kept.set(KEY, JSON.stringify(["v1"]));
+    expect(line(await draw({ config, editable: false }))).toBe(1);
+  });
+
+  it("opens the list of columns while there is no filter, and shows one that is added", async () => {
+    kept.set(KEY, JSON.stringify(["v0", "v1"]));
+    const bar = await draw();
+    expect(button(bar).getAttribute("aria-expanded")).toBeNull();
+    await bar.click(button(bar));
+    expect(bar.popovers()).toHaveLength(1);
+    await bar.click(bar.popovers()[0]!.querySelectorAll("button").find((n) => n.textContent.includes("Name")));
+    expect(kept.get(KEY)).toBe(JSON.stringify(["v0"]));
+  });
+
+  it("keeps the last 500 views, and takes what it can't read for none", async () => {
+    kept.set(KEY, JSON.stringify(Array.from({ length: 500 }, (_, i) => `x${i}`)));
+    let bar = await draw({ config });
+    await bar.click(button(bar));
+    const stored = JSON.parse(kept.get(KEY)!) as string[];
+    expect([stored.length, stored[0], stored.at(-1)]).toEqual([500, "x1", "v1"]);
+    for (const broken of ["{", "7", '[7,null]']) {
+      kept.set(KEY, broken);
+      bar = await again({ config });
+      expect(line(bar)).toBe(1);
+    }
+  });
+
+  it("works where nothing can be stored", async () => {
+    const refuse = () => {
+      throw new Error("refused");
+    };
+    vi.stubGlobal("localStorage", { getItem: refuse, setItem: refuse, removeItem: refuse });
+    const bar = await draw({ config });
+    await bar.click(button(bar));
+    expect(line(bar)).toBe(0);
+    await bar.click(button(bar));
+    expect(line(bar)).toBe(1);
+  });
+});
+
 describe("the search box of a view on a phone", () => {
   it("puts the magnifier first in the strip, 44 px, and keeps Filter, Sort and More", async () => {
     const bar = await draw({ onSearch: () => {} });

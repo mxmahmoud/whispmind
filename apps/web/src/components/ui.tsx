@@ -7,6 +7,7 @@ import { BrandLogo, useBranding } from "../lib/branding";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { switchServer } from "../lib/whispmindApp";
 import { inlineSign } from "../lib/direction";
+import { NamedField, WithHelp } from "./HelpSign";
 
 export function Button({ variant = "primary", className = "", ...props }: React.ComponentProps<"button"> & { variant?: "primary" | "ghost" | "danger" }) {
   const styles = {
@@ -22,14 +23,24 @@ export function Button({ variant = "primary", className = "", ...props }: React.
   );
 }
 
-export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+/** A field with its name above it; `more` is what waits behind the help sign after the name, `line` what stands below. */
+export function Field({ label, more, line, className = "", ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; more?: ReactNode; line?: ReactNode }) {
+  const input = (
+    <input
+      className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:focus:ring-neutral-700"
+      {...props}
+    />
+  );
+  if (more || line)
+    return (
+      <NamedField label={label} more={more} line={line} className={className}>
+        {input}
+      </NamedField>
+    );
   return (
-    <label className="block">
+    <label className={`block ${className}`}>
       <span className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">{label}</span>
-      <input
-        className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:focus:ring-neutral-700"
-        {...props}
-      />
+      {input}
     </label>
   );
 }
@@ -150,6 +161,7 @@ export function leaveBeside(e: React.MouseEvent<HTMLElement>, leave: () => void)
  */
 export function Modal({
   title,
+  help,
   onClose,
   children,
   wide,
@@ -157,6 +169,8 @@ export function Modal({
   guard,
 }: {
   title: string;
+  /** What the dialog is for, behind the help sign after its title. */
+  help?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
@@ -190,7 +204,9 @@ export function Modal({
         tabIndex={-1}
         className={`nt-dialog w-full ${wide ? "max-w-xl" : "max-w-md"} rounded-xl border border-neutral-200 bg-white p-5 shadow-xl outline-none dark:border-neutral-800 dark:bg-neutral-900`}
       >
-        <h2 className="mb-4 text-lg font-semibold">{title}</h2>
+        <WithHelp about={title} more={help} className="mb-4">
+          <h2 className="text-lg font-semibold">{title}</h2>
+        </WithHelp>
         <ModalCloseContext.Provider value={leave}>{children}</ModalCloseContext.Provider>
       </div>
     </div>

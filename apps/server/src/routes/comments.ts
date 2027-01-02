@@ -125,7 +125,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     const { body } = parseBody(commentBodyInput, req.body);
     pace(req, reply);
     // Answering a resolved thread opens it again.
-    if (thread.resolvedAt) db.update(commentThreads).set({ resolvedAt: null, resolvedBy: null }).where(eq(commentThreads.id, thread.id)).run();
+    if (thread.resolvedAt) db.update(commentThreads).set({ resolvedAt: null, resolvedBy: null, resolvedAgent: null }).where(eq(commentThreads.id, thread.id)).run();
     await addComment(thread.id, user.id, body);
     return { thread: listThreads(db, thread.pageId, thread.id)[0] };
   });
@@ -136,7 +136,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     pageAccess(user.id, thread.pageId, true);
     const { resolved } = parseBody(resolveThreadInput, req.body);
     db.update(commentThreads)
-      .set(resolved ? { resolvedAt: new Date(), resolvedBy: user.id } : { resolvedAt: null, resolvedBy: null })
+      .set(resolved ? { resolvedAt: new Date(), resolvedBy: user.id, resolvedAgent: writtenWith().agent } : { resolvedAt: null, resolvedBy: null, resolvedAgent: null })
       .where(eq(commentThreads.id, thread.id))
       .run();
     return { thread: listThreads(db, thread.pageId, thread.id)[0] };
@@ -325,6 +325,7 @@ export function listThreads(db: Db, pageId: string, onlyThread?: string): Commen
       pdf: pdf.get(th.id) ?? null,
       resolvedAt: th.resolvedAt?.toISOString() ?? null,
       resolvedByName: th.resolvedBy ? (names.get(th.resolvedBy)?.name ?? null) : null,
+      resolvedByAgent: th.resolvedAgent,
       comments: list
         .filter((c) => c.threadId === th.id)
         .map((c) => {

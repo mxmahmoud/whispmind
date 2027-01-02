@@ -134,11 +134,11 @@ describe("the models a speech service offers", () => {
     expect(server.asked.filter((path) => path.includes("models"))).toEqual(["/plugins/assistant/voice/models?for=speak"]);
     const choice = page.models("speak")!.querySelector("select")!;
     expect(choice.querySelectorAll("option").map((o) => o.textContent)).toEqual(["Choose from 2 models", "kokoro", "tts-1"]);
-    expect(page.models("speak")!.querySelector("[role='status']")!.textContent).toBe("The list has all models of the service, also those for other uses.");
+    expect(page.models("speak")!.querySelector("[role='status']")!.textContent).toBe("Also models for other uses are in the list.");
     await does(() => propsOf(choice).onChange({ target: { value: "kokoro" } }));
     expect([page.value("voiceSpeechModel"), page.row("speak")]).toEqual(["kokoro", ["1. kokoro"]]);
     // The service names no voices for it.
-    const typeOne = "For a model without a list of voices, type one in the setting for the voice.";
+    const typeOne = "No list of voices: type one in the setting below.";
     expect(page.models("speak")!.textContent).toContain(typeOne);
     await page.type("voiceName", "af_bella");
     expect(page.models("speak")!.textContent).not.toContain(typeOne);
@@ -160,7 +160,7 @@ describe("the models a speech service offers", () => {
     const box = () => page.models("speak")!;
     const choice = () => box().querySelector("select")!;
     expect(choice().querySelectorAll("optgroup").map((g) => [g.getAttribute("label"), ...g.querySelectorAll("option").map((o) => o.textContent)])).toEqual([["Free", "fish:free", "heygen:free"], ["Others", "kokoro"]]);
-    expect(box().querySelector("[role='status']")!.textContent).toBe("The list has the service's models for this use. The free ones share one limit, whatever they are used for: 20 requests a minute, and a number a day that depends on the account.");
+    expect(box().querySelector("[role='status']")!.textContent).toBe("The list has the service's models for this use. The free ones share a limit: 20 a minute, and a daily one.");
     const add = (name: string) => does(() => propsOf(choice()).onChange({ target: { value: name } }));
     const both = () => [page.value("voiceSpeechModel"), page.value("voiceName")];
     // The voice that is set is the first one's: the next one isn't given it.
@@ -235,7 +235,7 @@ describe("the models a speech service offers", () => {
   it("are no error where a service has no such list, and why it can't be asked is said", async () => {
     const page = await draw();
     await does(() => press(page.models("listen")!.querySelector("button")!));
-    expect(page.models("listen")!.textContent).toContain("The service gives no list of its models. Type the name of the model. If the try fails too, check the address: it often ends in /v1.");
+    expect(page.models("listen")!.textContent).toContain("No model list: type the name. Addresses often end in /v1.");
     server.models = async () => Promise.reject(new Error("The service refused the key."));
     await does(() => press(page.models("listen")!.querySelector("button")!));
     expect(page.models("listen")!.textContent).toContain("The service refused the key.");
@@ -265,7 +265,7 @@ describe("a try of the speech services", () => {
 
   it("reads a sentence aloud, has that very sound understood, and says how long each took", async () => {
     const page = await draw();
-    expect(page.attempt()!.textContent).toContain(sentence);
+    expect(page.attempt()!.textContent).toContain("Reads a sentence aloud and listens to it.");
     await page.press("Try the speech service");
     expect(sent).toEqual([
       { path: "/api/plugins/assistant/voice/speech", type: "application/json", body: JSON.stringify({ text: sentence, stream: true }) },
@@ -335,7 +335,7 @@ describe("a try of the speech services", () => {
     expect([sent.at(-1)!.path, page.lines()[0]!.includes("Language found")]).toEqual(["/api/plugins/assistant/voice/text", false]);
 
     await does(() => propsOf(choice()).onChange({ target: { value: "auto" } }));
-    expect([kept["whispmind-voice-language"], page.attempt()!.textContent.includes("This is your own choice for speaking, on this device only.")]).toEqual(["auto", true]);
+    expect([kept["whispmind-voice-language"], page.attempt()!.textContent.includes("Your own choice, on this device only.")]).toEqual(["auto", true]);
     for (const [language, words] of [["en", "Language found: English"], ["other", "Language found: one that the app doesn't speak"], [undefined, "Language found: not sure"]] as const) {
       answers["/api/plugins/assistant/voice/text?lang=auto"] = () => Response.json({ text: "On Tuesday.", language });
       await page.press("Try the speech service");
@@ -416,7 +416,7 @@ describe("a try of the speech services", () => {
     vi.stubGlobal("navigator", { userAgent: "", languages: ["de-DE", "en-US"] });
     vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "whispmind-voice-language" ? "de" : null), setItem: () => {}, removeItem: () => {} });
     const page = await draw();
-    expect(page.attempt()!.textContent).toContain(sentence);
+    expect(page.attempt()!.textContent).toContain("Reads a sentence aloud and listens to it.");
     await page.press("Try the speech service");
     expect(sent.map((s) => s.path)).toEqual(["/api/plugins/assistant/voice/speech", "/api/plugins/assistant/voice/text"]);
     await does(() => playing[0]!.onended!());

@@ -7,6 +7,7 @@ import { pages, pageVisits, users, workspaceMembers, workspaces } from "./db/sch
 import { encodeContent, setProsemirrorJSON, type ProseMirrorNode } from "./collab.js";
 import { getPageRole } from "./permissions.js";
 import { getPageMeta, toSummary } from "./pages.js";
+import { rowPageCover } from "./databases.js";
 import { findInbox } from "./inbox.js";
 import { findJournal } from "./journal.js";
 
@@ -136,7 +137,7 @@ export function recentPages(db: Db, userId: string, limit: number): RecentPage[]
     if (result.length >= limit) break;
     if (v.pageId === home || !getPageRole(db, userId, v.pageId)) continue;
     const page = getPageMeta(db, v.pageId);
-    if (page) result.push({ ...toSummary(page), cover: page.cover, coverPosition: page.coverPosition, visitedAt: v.visitedAt.toISOString() });
+    if (page) result.push({ ...toSummary(page), cover: rowPageCover(db, page)?.cover ?? page.cover, coverPosition: page.coverPosition, visitedAt: v.visitedAt.toISOString() });
   }
   return result;
 }

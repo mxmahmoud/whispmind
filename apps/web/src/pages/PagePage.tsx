@@ -68,6 +68,7 @@ import { PageEditor } from "../editor/PageEditor";
 import { PagePanelSource } from "../plugins/PanelHost";
 import { DatabaseTable } from "../database/DatabaseTable";
 import { RowProperties } from "../database/RowProperties";
+import { RowTemplatePicker } from "../database/RowTemplates";
 import { MenuButton } from "../components/SidebarLayout";
 import { SyncStatus } from "../components/SyncStatus";
 import { useSession } from "../lib/session";
@@ -190,7 +191,7 @@ function PageView({ page }: { page: PageDetail }) {
     setSearch(search, { replace: true });
   }, [search, setSearch]);
   // An empty page can start from a template.
-  const offerTemplates = canEdit && page.kind === "page" && !page.template && !page.home;
+  const offerTemplates = canEdit && (page.kind === "page" || page.kind === "row") && !page.template && !page.home;
 
   useEffect(() => {
     if (canEdit && !page.title) titleRef.current?.focus();
@@ -384,7 +385,7 @@ function PageView({ page }: { page: PageDetail }) {
       </header>
 
       {page.cover && (
-        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} editable={canEdit} onChange={save} />
+        <PageCover pageId={page.id} cover={page.cover} position={page.coverPosition} credit={page.coverCredit} fromProperty={page.coverProperty?.name} editable={canEdit} onChange={save} />
       )}
       <div
         className={pageBox(page)}
@@ -439,7 +440,7 @@ function PageView({ page }: { page: PageDetail }) {
         {page.kind === "database" && <PagePanelSource pageId={page.id} title={title} canEdit={canEdit} />}
         {page.template && <TemplateBanner page={page} canEdit={canEdit} />}
         {page.kind === "row" && page.parentId && <RowProperties databaseId={page.parentId} rowId={page.id} locked={page.locked} display={page.propertiesDisplay} />}
-        {offerTemplates && empty && <TemplatePicker page={page} />}
+        {offerTemplates && empty && (page.kind === "row" ? page.parentId && <RowTemplatePicker databaseId={page.parentId} rowId={page.id} /> : <TemplatePicker page={page} />)}
         <div className="mt-4 compact:mt-1">
           {page.kind === "database" ? (
             <DatabaseTable id={page.id} />
@@ -454,7 +455,7 @@ function PageView({ page }: { page: PageDetail }) {
                   draft && commentsOpen
                     ? [
                         ...(threads.data ?? []),
-                        { id: "draft", pageId: page.id, anchor: draft.anchor, quote: draft.quote, resolvedAt: null, resolvedByName: null, comments: [] },
+                        { id: "draft", pageId: page.id, anchor: draft.anchor, quote: draft.quote, resolvedAt: null, resolvedByName: null, resolvedByAgent: null, comments: [] },
                       ]
                     : (threads.data ?? []),
                 active: commentsOpen ? (draft ? "draft" : activeThread) : null,

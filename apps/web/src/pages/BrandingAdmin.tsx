@@ -70,10 +70,9 @@ export function BrandingAdmin() {
 
   return (
     <section data-branding-admin>
-      <WithHelp about={t("branding.title")} more={t("branding.introMore")} className="mb-1">
+      <WithHelp about={t("branding.title")} more={t("branding.intro")} className="mb-3">
         <h2 className="text-lg font-semibold">{t("branding.title")}</h2>
       </WithHelp>
-      <p className="mb-4 text-sm text-neutral-500">{t("branding.intro")}</p>
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="space-y-5">
           <form onSubmit={saveName}>
@@ -95,11 +94,12 @@ export function BrandingAdmin() {
                   {t("branding.save")}
                 </Button>
               </div>
-              <span className="mt-1 block text-neutral-500">{t("branding.nameHelp")}</span>
             </label>
           </form>
           <div className="text-sm">
-            <span className="mb-1 block font-medium">{t("branding.logo")}</span>
+            <WithHelp about={t("branding.logo")} more={t("branding.logoHelp")} className="mb-1">
+              <span className="font-medium">{t("branding.logo")}</span>
+            </WithHelp>
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex h-14 w-14 items-center justify-center rounded-lg border border-neutral-200 bg-white p-1.5 dark:border-neutral-700 dark:bg-neutral-800">
                 <BrandLogo className="h-full w-full" />
@@ -113,7 +113,7 @@ export function BrandingAdmin() {
                 </Button>
               )}
             </div>
-            <span className="mt-1 block text-neutral-500">{t("branding.logoHelp")}</span>
+            <span className="mt-1 block text-neutral-500">{t("branding.logoLine")}</span>
           </div>
           {saved && (
             <p className="flex items-center gap-1 text-sm text-green-600">

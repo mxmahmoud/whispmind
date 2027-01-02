@@ -4,7 +4,7 @@
  * goes by the same switches as routines do. Which service answers, with which model, key, effort, search service and
  * daily request limits, is set on the AI assistant plugin's own settings.
  */
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
@@ -21,7 +21,7 @@ import { api, ApiError } from "../lib/api";
 import { askConfirm } from "../lib/confirm";
 import { FOCUS_RING } from "../lib/nextFocus";
 import { websitesFromText } from "../buttons/aiStepForm";
-import { CheckSetting, WithHelp } from "../components/HelpSign";
+import { CheckSetting, MoreSettings, NamedField, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { adminPath } from "./sections";
 import { canStopRun, entryOf, originText, runDate, runProblemText, runStatusText } from "../ai/AiActivity";
@@ -40,27 +40,38 @@ const RUNS_BUSY_MS = 5_000;
 const RUNS_IDLE_MS = 30_000;
 export const AI_ADMIN_RUNS = 50;
 
+/** A setting: its name, the line under it where the name doesn't say it all, and what waits behind the help sign. */
+interface Explained {
+  key: keyof InstanceSettings;
+  label: MessageKey;
+  line?: MessageKey;
+  more?: MessageKey;
+  /** Folded under "More". */
+  rare?: true;
+}
+const lineOf = (setting: Explained) => setting.line && t(setting.line);
+
 export const AI_SWITCHES = [
-  { key: "aiRuns", label: "ai.admin.enable", help: "ai.admin.enableHelp", more: "ai.admin.enableMore" },
-  { key: "aiAutomations", label: "ai.admin.automations", help: "ai.admin.automationsHelp" },
-  { key: "aiRunGuests", label: "ai.admin.guests", help: "ai.admin.guestsHelp" },
-  { key: "aiWeb", label: "ai.admin.web", help: "ai.admin.webHelp", more: "ai.admin.webMore" },
-] as const satisfies readonly { key: keyof InstanceSettings; label: MessageKey; help: MessageKey; more?: MessageKey }[];
+  { key: "aiRuns", label: "ai.admin.enable", line: "ai.admin.enableLine", more: "ai.admin.enableHelp" },
+  { key: "aiAutomations", label: "ai.admin.automations", line: "ai.admin.automationsLine", more: "ai.admin.automationsHelp" },
+  { key: "aiRunGuests", label: "ai.admin.guests", more: "ai.admin.guestsHelp" },
+  { key: "aiWeb", label: "ai.admin.web", line: "ai.admin.webLine", more: "ai.admin.webHelp" },
+] as const satisfies readonly Explained[];
 
 export const AI_WEB_LISTS = [
-  { key: "aiWebAllow", label: "ai.admin.allow", help: "ai.admin.allowHelp" },
-  { key: "aiWebDeny", label: "ai.admin.deny", help: "ai.admin.denyHelp" },
-] as const satisfies readonly { key: keyof InstanceSettings; label: MessageKey; help: MessageKey }[];
+  { key: "aiWebAllow", label: "ai.admin.allow", line: "ai.admin.allowLine", more: "ai.admin.allowHelp" },
+  { key: "aiWebDeny", label: "ai.admin.deny", line: "ai.admin.denyLine", more: "ai.admin.denyHelp" },
+] as const satisfies readonly Explained[];
 
 export const AI_LIMIT_FIELDS = [
-  { key: "aiRunsPerDay", label: "ai.admin.runsPerDay", help: "ai.admin.runsPerDayHelp", more: "ai.admin.runsPerDayMore" },
-  { key: "aiAutomationsPerDay", label: "ai.admin.automationsPerDay", help: "ai.admin.automationsPerDayHelp" },
-  { key: "aiRunCalls", label: "ai.admin.calls", help: "ai.admin.callsHelp" },
-  { key: "aiRunMinutes", label: "ai.admin.minutes", help: "ai.admin.minutesHelp", more: "ai.admin.minutesMore" },
-  { key: "aiRunsParallel", label: "ai.admin.parallel", help: "ai.admin.parallelHelp" },
-  { key: "aiCallsParallel", label: "ai.admin.callsParallel", help: "ai.admin.callsParallelHelp" },
-  { key: "aiRunKeepDays", label: "ai.admin.keepDays", help: "ai.admin.keepDaysHelp" },
-] as const satisfies readonly { key: keyof InstanceSettings; label: MessageKey; help: MessageKey; more?: MessageKey }[];
+  { key: "aiRunsPerDay", label: "ai.admin.runsPerDay", more: "ai.admin.runsPerDayHelp" },
+  { key: "aiAutomationsPerDay", label: "ai.admin.automationsPerDay", more: "ai.admin.automationsPerDayHelp" },
+  { key: "aiRunKeepDays", label: "ai.admin.keepDays", line: "ai.admin.keepDaysLine", more: "ai.admin.keepDaysHelp" },
+  { key: "aiRunCalls", label: "ai.admin.calls", line: "ai.admin.callsLine", more: "ai.admin.callsHelp", rare: true },
+  { key: "aiRunMinutes", label: "ai.admin.minutes", more: "ai.admin.minutesHelp", rare: true },
+  { key: "aiRunsParallel", label: "ai.admin.parallel", more: "ai.admin.parallelHelp", rare: true },
+  { key: "aiCallsParallel", label: "ai.admin.callsParallel", line: "ai.admin.callsParallelHelp", rare: true },
+] as const satisfies readonly Explained[];
 
 type LimitKey = (typeof AI_LIMIT_FIELDS)[number]["key"];
 type ListKey = (typeof AI_WEB_LISTS)[number]["key"];
@@ -187,7 +198,6 @@ function SearchStatus({ web }: { web: AssistantService["web"] }) {
 }
 
 export function AiAdmin() {
-  const id = useId();
   const qc = useQueryClient();
   const settings = useQuery({ queryKey: settingsKey, queryFn: async () => (await api<{ settings: InstanceSettings }>("/admin/settings")).settings });
   // null: the plugin is off (its routes answer 404).
@@ -250,12 +260,34 @@ export function AiAdmin() {
     aiRunMinutes: { max: AI_RUN_LIMITS.maxMinutes },
   };
 
+  const rare = AI_LIMIT_FIELDS.filter((field) => "rare" in field);
+  const limit = (field: (typeof AI_LIMIT_FIELDS)[number]) => {
+    const { min, max } = limitBounds(field.key);
+    return (
+      <NamedField key={field.key} label={t(field.label)} line={lineOf(field)} more={"more" in field && t(field.more, help[field.key])}>
+        <input
+          type="number"
+          className="w-28 rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
+          min={min}
+          max={max}
+          step={1}
+          required
+          value={limits[field.key] ?? String(s[field.key])}
+          onChange={(e) => {
+            unmarkSaved();
+            setLimits((x) => ({ ...x, [field.key]: e.target.value }));
+          }}
+          data-ai-setting={field.key}
+        />
+      </NamedField>
+    );
+  };
+
   return (
     <section data-ai-admin>
-      <WithHelp about={t("ai.admin.title")} more={t("ai.admin.introMore")} className="mb-1">
+      <WithHelp about={t("ai.admin.title")} more={t("ai.admin.intro")} className="mb-1">
         <h2 className="text-lg font-semibold">{t("ai.admin.title")}</h2>
       </WithHelp>
-      <p className="mb-1 text-sm text-neutral-500 dark:text-neutral-400">{t("ai.admin.intro")}</p>
       <p className="mb-4 text-sm">
         <AssistantLink />
       </p>
@@ -268,15 +300,15 @@ export function AiAdmin() {
 
       <div className="space-y-4 text-sm">
         {AI_SWITCHES.map((setting) => {
-          const { key, label, help } = setting;
+          const { key, label } = setting;
           const dimmed = key !== "aiRuns" && !s.aiRuns;
           return (
             <div key={key}>
               <CheckSetting
                 className={dimmed ? "opacity-60" : ""}
                 label={t(label)}
-                help={t(help)}
-                more={"more" in setting && t(setting.more)}
+                help={lineOf(setting)}
+                more={t(setting.more)}
                 checked={s[key]}
                 disabled={dimmed}
                 onChange={(e) => toggle(key, e.target.checked)}
@@ -292,69 +324,39 @@ export function AiAdmin() {
       </div>
 
       {/* Editable while the web is off too, so that the domains can be listed before it is turned on. */}
-      <form className="mt-3 ms-6 text-sm" onSubmit={saveLists}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {AI_WEB_LISTS.map(({ key, label, help }) => (
-            <label key={key} className="block">
-              <span className="block font-medium">{t(label)}</span>
-              <span className="mb-1 block text-neutral-500 dark:text-neutral-400">{t(help)}</span>
-              <textarea
-                className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 font-mono text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
-                rows={4}
-                spellCheck={false}
-                placeholder="example.org"
-                value={lists[key] ?? s[key].join("\n")}
-                onChange={(e) => {
-                  unmarkSaved();
-                  setLists((x) => ({ ...x, [key]: e.target.value }));
-                }}
-                data-ai-setting={key}
-              />
-            </label>
-          ))}
-        </div>
-        <Button type="submit" className="mt-1" disabled={!Object.keys(lists).length}>
-          {t("common.save")}
-        </Button>
-        <SaveResult outcome={outcome} part="lists" />
-      </form>
+      <MoreSettings count={AI_WEB_LISTS.length} set={AI_WEB_LISTS.filter(({ key }) => s[key].length).length} className="mt-1 ms-6">
+        <form onSubmit={saveLists}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {AI_WEB_LISTS.map(({ key, label, line, more }) => (
+              <NamedField key={key} label={t(label)} line={t(line)} more={t(more)}>
+                <textarea
+                  className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 font-mono text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
+                  rows={4}
+                  spellCheck={false}
+                  placeholder="example.org"
+                  value={lists[key] ?? s[key].join("\n")}
+                  onChange={(e) => {
+                    unmarkSaved();
+                    setLists((x) => ({ ...x, [key]: e.target.value }));
+                  }}
+                  data-ai-setting={key}
+                />
+              </NamedField>
+            ))}
+          </div>
+          <Button type="submit" className="mt-1" disabled={!Object.keys(lists).length}>
+            {t("common.save")}
+          </Button>
+          <SaveResult outcome={outcome} part="lists" />
+        </form>
+      </MoreSettings>
 
       <form className="mt-6 text-sm" onSubmit={saveLimits}>
         <h3 className="mb-2 font-medium">{t("ai.admin.limits")}</h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {AI_LIMIT_FIELDS.map((field) => {
-            const { min, max } = limitBounds(field.key);
-            const own = `${id}-${field.key}`;
-            return (
-              <div key={field.key}>
-                <WithHelp about={t(field.label)} more={"more" in field && t(field.more, help[field.key])}>
-                  <label htmlFor={own} className="font-medium">
-                    {t(field.label)}
-                  </label>
-                </WithHelp>
-                <input
-                  id={own}
-                  type="number"
-                  aria-describedby={`${own}-help`}
-                  className="my-1 w-28 rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
-                  min={min}
-                  max={max}
-                  step={1}
-                  required
-                  value={limits[field.key] ?? String(s[field.key])}
-                  onChange={(e) => {
-                    unmarkSaved();
-                    setLimits((x) => ({ ...x, [field.key]: e.target.value }));
-                  }}
-                  data-ai-setting={field.key}
-                />
-                <p id={`${own}-help`} className="text-neutral-500 dark:text-neutral-400">
-                  {t(field.help, help[field.key])}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+        <div className="grid gap-4 sm:grid-cols-2">{AI_LIMIT_FIELDS.filter((field) => !("rare" in field)).map(limit)}</div>
+        <MoreSettings count={rare.length} className="mt-3">
+          <div className="grid gap-4 sm:grid-cols-2">{rare.map(limit)}</div>
+        </MoreSettings>
         <Button type="submit" className="mt-3" disabled={!Object.keys(limits).length}>
           {t("common.save")}
         </Button>
@@ -394,8 +396,10 @@ export function AiAdminRuns() {
 
   return (
     <div className="mt-6 border-t border-neutral-200 pt-6 text-sm dark:border-neutral-800">
-      <h3 className="mb-1 font-medium">{t("ai.admin.runs")}</h3>
-      <p className="mb-2 text-neutral-500 dark:text-neutral-400">{t("ai.admin.runsHelp", { count: AI_ADMIN_RUNS })}</p>
+      <WithHelp about={t("ai.admin.runs")} more={t("ai.admin.runsHelp", { count: AI_ADMIN_RUNS })} className="mb-1">
+        <h3 className="font-medium">{t("ai.admin.runs")}</h3>
+      </WithHelp>
+      <p className="mb-2 text-neutral-500 dark:text-neutral-400">{t("ai.admin.runsLine")}</p>
       {runs.data && !runs.data.length && <p className="text-neutral-500 dark:text-neutral-400">{t("ai.admin.runsNone")}</p>}
       <ul className="max-h-96 divide-y divide-neutral-200 overflow-y-auto dark:divide-neutral-800" data-ai-admin-runs>
         {runs.data?.map((run) => {

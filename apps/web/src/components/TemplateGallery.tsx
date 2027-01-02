@@ -9,6 +9,7 @@ import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { workspaceName } from "../lib/labels";
 import { pickFiles } from "../editor/upload";
+import { LineWithHelp } from "./HelpSign";
 import { Button, ErrorText, Select, useClosing } from "./ui";
 import { markNewPage } from "../lib/newPage";
 import { useDialogFocus } from "../lib/dialogFocus";
@@ -87,7 +88,11 @@ export function RoutinesNotInFile({ left, shared = false, className = "" }: { le
   if (!left) return null;
   return (
     <span role="status" className={className} data-template-routines-left={left}>
-      {t(shared ? "gallery.routinesNotShared" : "gallery.routinesNotInFile", { count: left })}
+      <LineWithHelp
+        about={t(shared ? "gallery.share" : "gallery.exportTemplate")}
+        text={t(shared ? "gallery.routinesNotSharedLine" : "gallery.routinesNotInFileLine", { count: left })}
+        more={t(shared ? "gallery.routinesNotShared" : "gallery.routinesNotInFile", { count: left })}
+      />
     </span>
   );
 }

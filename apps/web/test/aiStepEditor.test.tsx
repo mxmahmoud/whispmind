@@ -47,6 +47,8 @@ const render = (step: AiStep, over: { info?: AiInfo | null; hasRow?: boolean } =
 
 /** A text as it stands in the markup. */
 const shown = (key: Parameters<typeof t>[0]) => renderToStaticMarkup(<>{t(key)}</>);
+/** The words between the tags, as they stand in the markup. */
+const words = (html: string) => [...html.matchAll(/>([^<>]+)(?=<)/g)].map((m) => m[1]).join("");
 
 describe("the editor of an AI step", () => {
   it("offers what the step may read, the row only where there is one", () => {
@@ -115,7 +117,7 @@ describe("the editor of an AI step", () => {
     expect(fields).toContain(shown("automation.aiAddField"));
     const rows = render({ ...newAiStep(true), output: { kind: "rows", databaseId: "db1", max: 4, values: {} } });
     expect(rows).toContain('data-own-values="db1"');
-    expect(rows.replace(/<[^>]*>/g, "")).toContain(shown("automation.aiRowsHint"));
+    expect(words(rows)).toContain(shown("automation.aiRowsHint"));
   });
 
   it("is in the steps of an automation, and stays first", () => {

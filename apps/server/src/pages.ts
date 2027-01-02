@@ -10,7 +10,13 @@ export function toSummary(p: Pick<PageRow, "id" | "kind" | "workspaceId" | "pare
   return { id: p.id, kind: p.kind, workspaceId: p.workspaceId, parentId: p.parentId, title: p.title, icon: p.icon, position: p.position };
 }
 
-export function toDetail(p: PageMeta, role: PageRole, breadcrumb: PageDetail["breadcrumb"], home = false, journal = false): PageDetail {
+/** The cover that a row gets from a file column of its database (rowPageCover), and that column. */
+export interface ColumnCover {
+  cover: string;
+  property: { id: string; name: string };
+}
+
+export function toDetail(p: PageMeta, role: PageRole, breadcrumb: PageDetail["breadcrumb"], home = false, journal = false, fromColumn: ColumnCover | null = null): PageDetail {
   return {
     ...toSummary(p),
     role,
@@ -20,9 +26,11 @@ export function toDetail(p: PageMeta, role: PageRole, breadcrumb: PageDetail["br
     compact: p.compact,
     font: p.font ?? null,
     propertiesDisplay: p.propertiesDisplay ?? null,
-    cover: p.cover,
+    cover: fromColumn?.cover ?? p.cover,
     coverPosition: p.coverPosition,
-    coverCredit: p.coverCredit ?? null,
+    // The credit is that of the cover set by hand.
+    coverCredit: fromColumn ? null : (p.coverCredit ?? null),
+    coverProperty: fromColumn?.property ?? null,
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
     home,

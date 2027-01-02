@@ -17,8 +17,9 @@ on your own network (Ollama, or a server compatible with OpenAI's API such as LM
 ## Turning it on
 
 In **Administration › Plugins › AI assistant**. The form has them under headings, with the service and its model at the top
-and the effort and length of answers at the end; the ⓘ after a name says more about that setting. The button that saves stays
-at the edge of the window while there is something to save.
+and the effort and length of answers at the end; what few people need waits under **More** at the end of its section. A
+line says what goes to the service or costs, and the ⓘ after a name says the rest about that setting. The button that saves
+stays at the edge of the window while there is something to save.
 
 | Setting | |
 |---|---|
@@ -1348,11 +1349,12 @@ text can be read without your having chosen it. This is what stands between it a
   has your notes copied to a place its writer reads gets nowhere.
 - What counts as somebody else's goes by the place, not by who wrote a line: whatever stands in a space, or below a
   page, where another member may write, or once could: what they wrote is still there after they have left or may only
-  read, and after the page has been moved out from there. What a routine of yours, a copy, or the assistant itself brings
-  from there to a page of your own goes on counting as theirs, also what a formula, a rollup or a column of people took
-  from there. So does what a button writes there when you press it, if the button stands in a place of others: whoever may
-  edit it chose its text. You can trust such a space, with one tick. Everybody who writes there can then cause a change with
-  what they write, and you can undo it. In a household that is one tick for the space you share.
+  read, and after the page has been moved out from there. What a routine of yours, a copy, blocks moved to another
+  page, a database turned into a simple table, or the assistant itself brings from there to a page of your own goes on
+  counting as theirs, also what a formula, a rollup or a column of people took from there. So does what a button
+  writes there when you press it, if the button stands in a place of others: whoever may edit it chose its text. You
+  can trust such a space, with one tick. Everybody who writes there can then cause a change with what they write, and
+  you can undo it. In a household that is one tick for the space you share.
 - What comes from outside makes changes wait whatever you trust: a page a guest may write in or once could, the answers
   of a public form, a calendar kept in step or followed by its address, an imported file, the web, and what a routine or
   the assistant itself copied from one of these. The titles of such pages, the path to them and the names of guests
@@ -2316,11 +2318,12 @@ could, not by guessing at authors:
   along with a page above it, restored while that is in the trash, or sent elsewhere by the desktop sync. Triggers note on the
   page itself who could write there, or once could, and whether anything above it was noted; in another space, also who could
   write in the old one.
-- **Brought elsewhere** (table `carried_words`): when a routine writes a text of a place of others into a page or row where they
-  don't write, or what its AI step worked out of one, the page is noted with the space the words came from, and so is a copy of
-  a page or row. It counts as theirs until the person trusts that space, also once the space is gone. What a cell of the
-  person's own row shows of others counts as well: the rows that a formula, a rollup or a relation leads to, and the names in
-  columns of people.
+- **Brought elsewhere** (table `carried_words`): when a routine writes a text of a place of others into a page or row
+  where they don't write, or what its AI step worked out of one, the page is noted with the space the words came from,
+  and so is a copy of a page or row, a page that blocks were moved to, and one in which a database became a simple
+  table. It counts as theirs until the person trusts that space, also once the space is gone. What a cell of the
+  person's own row shows of others counts as well: the rows that a formula, a rollup or a relation leads to, and the
+  names in columns of people.
 - **What a button writes** is the text of whoever may edit the page or the table it stands in, not of the person who presses it:
   a page or row it writes in is noted like that, or as from outside when a guest may edit the button. Not for a step that only
   puts in the day, the person pressing or a link, nor for a routine, whose steps are its owner's own.

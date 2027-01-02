@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import { isTick, OPTION_COLORS, t, yesOrNo, type CellValue, type DatabaseProperty, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
-import { parseDate, parseNumber } from "./databases.js";
+import { isTick, OPTION_COLORS, parseWrittenPeriod, t, writtenDates, yesOrNo, type CellValue, type DatabaseProperty, type PropertyConfig, type PropertyType, type SelectOption } from "@whispmind/shared";
+import { parseNumber } from "./databases.js";
 import type { DbLike } from "./db/index.js";
 import { pages, users } from "./db/schema.js";
 import { withoutQuote } from "./export.js";
@@ -22,9 +22,6 @@ export const IMPORT_MAX_OPTIONS = IMPORT_MAX_ROWS;
 
 /** What a column of checkboxes is known by. A column of 1 or "x" may as well be one of numbers, or of texts. */
 const isYesOrNo = (text: string) => yesOrNo(text) !== null || text === "✓" || text === "✔";
-
-/** Between the two days of a period. The spaces around it are parseDate's matter: looked for here, a long row of them would take hours. */
-const ARROW = /→|->/;
 
 /** How many of the values that a column couldn't take are named. */
 const DROPPED_NAMED = 5;
@@ -260,17 +257,26 @@ export function planImport(
   // The columns that are taken: a header can name a million others, which no row should go over.
   const taken: { index: number; target: DatabaseProperty | "new" }[] = [];
   for (const [index, target] of targets.entries()) if (target) taken.push({ index, target });
-  for (const line of lines.slice(0, IMPORT_MAX_ROWS)) {
+  const textAt = (line: string[], index: number) => withoutQuote((line[index] ?? "").trim());
+  // A column of dates is read as a whole: what "03/04/2026" means shows in all of them.
+  const dates = new Map<number, CellValue[]>();
+  for (const { index, target } of taken) {
+    if (target === "new" || target.type !== "date") continue;
+    const { values } = writtenDates(lines.slice(0, IMPORT_MAX_ROWS).map((line) => textAt(line, index)));
+    // Without "Include time" the column holds days.
+    dates.set(index, target.config.includeTime ? values : values.map((v) => v && { start: v.start.slice(0, 10), end: v.end?.slice(0, 10) ?? null }));
+  }
+  for (const [at, line] of lines.slice(0, IMPORT_MAX_ROWS).entries()) {
     const values: Record<string, CellValue> = {};
     let rowTitle = "";
     for (const { index, target } of taken) {
-      const raw = withoutQuote((line[index] ?? "").trim());
+      const raw = textAt(line, index);
       if (!raw) continue;
       if (target === "new") {
         values[`new:${index}`] = raw.slice(0, 20000);
         continue;
       }
-      const value = convert(target, raw);
+      const value = convert(target, raw, dates.get(index)?.[at]);
       if (target.type === "title") rowTitle = String(value ?? "");
       else if (value !== null) values[target.id] = value;
     }
@@ -292,17 +298,20 @@ export function planImport(
           : { type: "number" },
       );
     } else if (every(isYesOrNo)) c.type = "checkbox";
-    else if (every((v) => !!parseDate(v.split(ARROW)[0]!))) c.type = "date";
+    else if (every((v) => !!parseWrittenPeriod(v))) c.type = "date";
     if (c.type === "text") continue;
+    const dates = c.type === "date" ? writtenDates(plan.rows.map((r) => (r.values[key] as string | undefined) ?? "")) : null;
+    if (dates?.withTime) c.config = { includeTime: true };
     const prop = { id: key, name: c.name, type: c.type, config: c.config, position: 0 } as DatabaseProperty;
-    for (const row of plan.rows) {
+    for (const [at, row] of plan.rows.entries()) {
       const raw = row.values[key] as string | undefined;
-      if (raw) row.values[key] = convert(prop, raw);
+      if (raw) row.values[key] = convert(prop, raw, dates?.values[at]);
     }
   }
   return plan;
 
-  function convert(prop: DatabaseProperty, raw: string): CellValue {
+  /** `date`: what the text means in a column of dates, where it is one. */
+  function convert(prop: DatabaseProperty, raw: string, date?: CellValue): CellValue {
     switch (prop.type) {
       case "title":
         return raw.slice(0, 500);
@@ -317,10 +326,8 @@ export function planImport(
         return parseNumber(withoutGroups(raw)) ?? drop(prop, raw);
       case "checkbox":
         return isTick(raw);
-      case "date": {
-        const [start, end] = raw.split(ARROW).map(parseDate);
-        return start ? { start, end: end ?? null } : drop(prop, raw);
-      }
+      case "date":
+        return date ?? drop(prop, raw);
       case "select":
       case "status":
         return option(prop, raw);

@@ -13,6 +13,50 @@ only Whispmind's own changes, or holding a release of Nootion whose number Whisp
 patch number. One with larger new functions of Whispmind's own may take the next minor number (see
 [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
+## [6.8.0] - 2027-01-02
+
+Whispmind 6.8.0 holds most of Nootion's release 6.5.0 and of what came after it, written anew; view tabs that show
+another database are not in it yet. The settings have much less text. The first entry under "Fixed" is a reason to
+update soon. The number is Whispmind's own, for larger new functions.
+[Nootion's notes](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
+say more about its release.
+
+What to know before upgrading: make a backup of the data folder, and update the server first, then the desktop apps.
+Four small migrations run at the first start. Once a space holds a reference to a block, desktop apps older than 6.8.0
+stop syncing that space until they are updated, and tabs that are still open ask to be reloaded on the page that holds
+it. You can go back to 6.7.1 on the same data folder: nothing is lost, and what is new is there again after the next
+update. Until then, the faults mended here are back as well.
+
+### Added
+
+- Blocks: **Move to…** in their menu sends them to another page, and links to them follow. Pasted into a text, such a
+  link becomes a reference that shows the block's text.
+- Editor: a fourth heading, **Turn into** for several blocks at once, and **Turn into a simple table** for a database.
+- Databases: **Apply a template** gives a template to rows that exist, up to 100 at once, and fills only empty cells. A
+  column of files can give each row its cover.
+- Databases: put the tabs of the views in order, give them icons of their own, and hide the filters with a press on
+  **Filter**. There are 27 currencies, and you choose your default one under **My account › Language**.
+- Search for exact words in quotation marks, and choose your own shortcuts under **My account › Keyboard shortcuts**.
+
+### Changed
+
+- Settings and plugins show a name and at most one short line; the rest waits behind the **ⓘ** or under **More**. What
+  leaves the server, costs or can't be undone stays in sight (docs/PLUGINS.md,
+  [#123](https://github.com/mxmahmoud/whispmind/issues/123)).
+- On phones, choices, dates and files open from below, and rows as pages. The sections of the sidebar fold.
+- Diagrams have a new look (Mermaid 13). The hand-drawn look and most HTML in labels are gone.
+- AI agents put a new row at its place in one step, and a thread of comments that one of them resolved says so.
+
+### Fixed
+
+- A link to a hostile web page could hold up the whole server, and so could a calendar or a file made for it. 6.7.1 has
+  this fault too: update soon.
+- Moving blocks to another page no longer loses what others write in them meanwhile, nor the views of a linked database.
+  Views added to a linked database in the desktop app no longer become tabs of the database itself.
+- Dates written in words stay when a column becomes a date column, and in CSV files. Before a change of type, you see
+  how many values it would erase.
+- AI agents: rewriting a section no longer deletes the next one when blocks are indented under that one's heading.
+
 ## [6.7.1] - 2027-01-02
 
 Before you update, make a backup of the data folder, as always; afterwards, reload all open tabs.

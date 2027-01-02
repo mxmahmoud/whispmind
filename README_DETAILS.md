@@ -11,7 +11,7 @@ An open-source, self-hosted workspace that fits in a single Docker container.
 [![Docker image](https://img.shields.io/badge/docker-ghcr.io%2Fmxmahmoud%2Fwhispmind-2496ED?logo=docker&logoColor=white)](https://github.com/mxmahmoud/whispmind/pkgs/container/whispmind)
 [![amd64 | arm64](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-555)](docs/DEPLOYMENT.md)
 <br>
-[![Languages](https://img.shields.io/badge/languages-EN%20%C2%B7%20FR%20%C2%B7%20DE%20%C2%B7%20ES%20%C2%B7%20IT-0f766e)](docs/TRANSLATING.md)
+[![Languages](https://img.shields.io/badge/languages-EN%20%C2%B7%20FR%20%C2%B7%20DE%20%C2%B7%20ES%20%C2%B7%20IT%20%C2%B7%20TR%20%C2%B7%20AR-0f766e)](docs/TRANSLATING.md)
 [![Desktop app](https://img.shields.io/badge/desktop-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-444)](docs/DESKTOP.md)
 [![PWA](https://img.shields.io/badge/phone-installable%20app%20%C2%B7%20offline-5a0fc8)](docs/DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer)
 [![Self-hosted](https://img.shields.io/badge/self--hosted-no%20telemetry-success)](#why-whispmind)
@@ -70,7 +70,8 @@ language.
 
 - **Tabs of open pages** (optional), as in a web browser: go back and forth between pages, Ctrl+click a link to open
   it in a new tab, pin tabs on the left and drag them to reorder.
-- **Select several blocks** with a rectangle, Shift+click or Escape, then copy, move, colour or delete them together.
+- **Select several blocks** with a rectangle, Shift+click or Escape, then copy, move, colour or delete them
+  together, or turn them into another kind.
 - **Images**: resize from their sides, align, caption, comment and crop them, and go through a page's images full
   screen.
 - **Synced blocks**: the same content in several pages, edited from any of them.
@@ -154,9 +155,9 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   people who leave the company are disabled automatically. See [docs/SSO.md](docs/SSO.md).
 - Branding: your own name and logo instead of Whispmind's (sidebar, sign-in page, browser tab, installed app and
   e-mails), set in Administration, with a discreet "Powered by Whispmind" under it.
-- "My account" page, with a menu to reach each section: name, email, password, profile picture, language, light /
-  dark / system theme, the devices you are signed in on, with a sign-out for each, imports, emptying a space and
-  deleting the account with its data.
+- "My account" page, with a menu to reach each section: name, email, password, profile picture, language, light / dark /
+  system theme, keyboard shortcuts, the devices you are signed in on, with a sign-out for each, imports, emptying a
+  space and deleting the account with its data.
 - Colour themes of one's own (My account › Themes): a background, a text colour and an accent on a light or dark
   base, six ready-made ones to start from, exported and imported as `.whispmind-theme.json` files. See
   [docs/EDITOR.md](docs/EDITOR.md#colour-themes).
@@ -175,11 +176,16 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Block editor ("/" commands, to-do lists, tables, callouts, toggles, columns, images and attached files,
   links to pages and database rows with "@", people mentions, table of contents), with real-time collaborative editing.
 - Several blocks selected at once (a rectangle drawn from the margin, Shift+click, Escape, or Ctrl+A twice) to copy,
-  cut, delete, duplicate, colour or move them together. See [docs/EDITOR.md](docs/EDITOR.md#selecting-several-blocks).
+  cut, delete, duplicate, colour or move them together, or to turn them into another kind. See
+  [docs/EDITOR.md](docs/EDITOR.md#selecting-several-blocks).
+- Blocks move to another page from their menu (**Move to…**) or by dropping them on a link, and links to them follow.
+  Pasted into a text, a link to a block shows the block's text. See
+  [docs/EDITOR.md](docs/EDITOR.md#moving-blocks-to-another-page).
 - Repeating to-dos: checked, their date moves on to the next day, week, month or chosen days, reminder included.
 - Tasks: every to-do of every page you can read in one list, by page or by date (overdue, today, this week…), checked
   from there, with a home page widget. See [docs/EDITOR.md](docs/EDITOR.md#tasks-all-your-to-dos-in-one-list).
-- Text colour and highlight on a selection (Ctrl+Shift+H for yellow), on the computer and on the phone.
+- Headings in four sizes, and text colour and highlight on a selection (Ctrl+Shift+H for yellow), on the computer and on
+  the phone.
 - Code blocks coloured by their language (about 35, chosen or guessed), with a copy button and line wrapping.
 - Equations in LaTeX, in a line (`$…$`) or as a centred block (`/equation`), edited with a live preview and kept in
   Markdown export and import. See [docs/EDITOR.md](docs/EDITOR.md#equations).
@@ -230,13 +236,14 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 - Databases: typed columns (text, number, currency amount, percent (optionally as a progress bar), date, select,
   multi-select, status (choices in To do / In progress / Done), checkbox, link, email, phone, person, files, ID
   (numbered rows with an optional prefix), created time, last edited time, created by, last edited by), table view
-  (column order, width and visibility), each row opens as a page with its properties. Rows have a full menu (right
-  click or ⋮⋮: favorite, icon, open, copy link, duplicate, trash), a "+" to add one just below, and can be dragged to
-  reorder them. A row opens in a side panel beside the page, or as a full page. A table can be worked through with the
-  keyboard, a column follows the mouse as you move it, and the choices of a select, multi-select or status column can
-  be added, renamed, colored and put in order in the column's menu. One value can be given to several selected rows at
-  once, with an Undo, also on a phone, where rows show as cards. A database can be a page of its own or embedded in a
-  page (`/database` command), and shows read-only on public links.
+  (column order, width and visibility), each row opens as a page with its properties. Rows have a full menu (right click
+  or ⋮⋮: favorite, icon, open, copy link, duplicate, trash), a "+" to add one just below, and can be dragged to reorder
+  them. A row opens in a side panel beside the page, or as a full page, as on a phone. A table can be worked through
+  with the keyboard, a column follows the mouse as you move it, and the choices of a select, multi-select or status
+  column can be added, renamed, colored and put in order in the column's menu. One value can be given to several
+  selected rows at once, with an Undo, also on a phone, where rows show as cards. A column of files can give each row
+  its cover. A database can be a page of its own or embedded in a page (`/database` command), shows read-only on public
+  links, and can be turned into a simple table.
 - Database pages are easy to spot: a small mark on their icon everywhere, a "Database" badge that explains them, and a
   short description under the title.
 - Public forms on databases: anyone with the link answers questions (one per column, some asked only depending on an
@@ -258,13 +265,15 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
   `prop("Invoices").filter(current.prop("Paid")).map(current.prop("Total")).sum()`. `coalesce`, `ifEmpty` and
   `divide` (empty rather than an error on division by zero) help with missing values, and a formula can show a ratio
   as a percentage (0.25 as 25 %).
-- Several views per database (table, board, list, gallery, calendar or timeline), each with its own filters
-  (and / or, relative dates such as "the next week"), sorts, groups and visible columns. Drag and drop between board
-  columns (animated, and between two cards), between calendar days to change a date, and along the timeline to move or stretch a date range.
-  A search box in the bar filters the rows of a view as you type.
+- Several views per database (table, board, list, gallery, calendar or timeline), each with its own filters (and / or,
+  relative dates such as "the next week"), sorts, groups and visible columns. Drag and drop between board columns
+  (animated, and between two cards), between calendar days to change a date, and along the timeline to move or stretch a
+  date range. A search box in the bar filters the rows of a view as you type. The tabs of the views have an order and
+  icons of your choice.
 - A `/calendar` block for any page: the dated rows of several databases on one calendar, each in its colour,
   with a private iCal link to follow them in a phone or desktop calendar (Google, Apple, Outlook, Thunderbird).
-- Templates: row templates (content and default values, one used for every new row if chosen) and page templates
+- Templates: row templates (content and default values, one used for every new row if chosen, and for rows that exist, up
+  to 100 at once) and page templates
   offered on any empty page, copied with their subpages, databases and files. A template can repeat: a new page or
   row every N days, on some days of the week or on a day of the month; an AI agent can set that up, too.
 
@@ -306,12 +315,14 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 
 ### Search
 
-- Full-text search in page titles and content (Ctrl+K or ⌘K), accent-insensitive, limited to the pages the user can read.
+- Full-text search in page titles and content (Ctrl+K or ⌘K), accent-insensitive, limited to the pages the user can
+  read. Words in quotation marks are found as they stand.
 - Search inside attached files: PDFs, images and scans (OCR), text files.
 - Search inside database values ("Dupont" finds the invoice whose customer is Dupont), with filters (space, type,
   database, author, edited since) and searches saved under a name.
 - Command palette: the same Ctrl+K box lists actions too (new page, go to…, theme, the open page's share, history,
-  move, print…); type ">" for actions only. See [docs/EDITOR.md](docs/EDITOR.md).
+  move, print…); type ">" for actions only. Each person can choose other keys for it, the
+  sidebar, today's note and quick capture. See [docs/EDITOR.md](docs/EDITOR.md#your-own-keyboard-shortcuts).
 
 ### Integrations and extensions
 
@@ -373,7 +384,8 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 ### Phone and offline
 
 - Works on phones and installs as an app (PWA, over HTTPS): sidebar as a drawer, editing toolbar above the keyboard,
-  database rows as cards. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer).
+  database rows as cards, and the choices, dates and files of a cell in a sheet from below. See
+  [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#installing-the-app-on-a-phone-or-computer).
 - An Android app with notifications and widgets for the home screen: appointments, to-dos and reminders of today and
   tomorrow, to-dos to tick off, a view of a database such as a shopping list, and buttons for a note, the search and the
   assistant. See [docs/DESKTOP.md](docs/DESKTOP.md#widgets-on-the-home-screen).
@@ -406,7 +418,7 @@ on a phone, offline use and imports. Coming from Nootion? Whispmind starts on it
 | --- | --- |
 | [Deployment](docs/DEPLOYMENT.md) | Docker, variables, updates, HTTPS and security, S3 storage, passkeys, e-mail, imports, activity log |
 | [Writing, finding and printing](docs/EDITOR.md) | Editor, daily notes, templates, themes, fonts, PDFs, history, graph, search, palette, guests, groups, public links, mini-sites |
-| [Databases](docs/DATABASES.md) | Side panel, boards, public forms, sub-items and dependencies |
+| [Databases](docs/DATABASES.md) | Side panel, boards, templates for rows, covers, public forms, sub-items and dependencies |
 | [Routines](docs/ROUTINES.md) | What Whispmind does by itself: reminders, steps, tasks for the AI, and their limits |
 | [Buttons](docs/BUTTONS.md) | Buttons, their steps and values, and forms |
 | [AI assistant](docs/AI_ASSISTANT.md) | Services, settings and privacy |

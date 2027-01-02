@@ -23,18 +23,42 @@ import { pages, savedSearches, users } from "../db/schema.js";
 import type { Db } from "../db/index.js";
 import { personFinder } from "../users.js";
 import { refreshCellsText } from "../search-index.js";
-import { bestOfBoth, fileMatches, openMatches, pageMatches, readBy, wordAsked, type Match, type OpenMatch } from "../search-matches.js";
+import { bestOfBoth, fileMatches, openMatches, pageMatches, phraseAsked, readBy, wordAsked, type Match, type OpenMatch } from "../search-matches.js";
 
-/** FTS5 query from what the user typed: every word must appear, the last one may be unfinished. */
-export function ftsQuery(input: string, turkish = currentLocale() === "tr"): string | null {
-  const words = input
-    .normalize("NFC")
+const MAX_WORDS = 12;
+/** What stands between quotation marks. They open at the beginning of a word only: 27" is a size. Left open, the phrase is still being typed. */
+const QUOTED = /(?<=^|[\s([{])["“”„«»]([^"“”„«»]*)(["“”„«»]?)/gu;
+
+const wordsIn = (text: string) =>
+  text
     // The vowel signs of Arabic are written inside its words: they part none.
     .split(/[^\p{L}\p{N}\u064b-\u065f\u0670]+/u)
-    .filter((w) => /[\p{L}\p{N}]/u.test(w))
-    .slice(0, 12);
-  if (!words.length) return null;
-  const terms = words.map((w, i) => wordAsked(w, { unfinished: i === words.length - 1, turkish }));
+    .filter((w) => /[\p{L}\p{N}]/u.test(w));
+
+/**
+ * FTS5 query from what the user typed: every word must appear, the last one may be unfinished. Words between quotation marks must stand
+ * together in that order, as they were typed.
+ */
+export function ftsQuery(input: string, turkish = currentLocale() === "tr"): string | null {
+  const text = input.normalize("NFC");
+  const asked: { words: string[]; quoted?: boolean; closed?: boolean }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(QUOTED)) {
+    asked.push(...wordsIn(text.slice(at, m.index)).map((w) => ({ words: [w] })), { words: wordsIn(m[1]!), quoted: true, closed: !!m[2] });
+    at = m.index + m[0].length;
+  }
+  asked.push(...wordsIn(text.slice(at)).map((w) => ({ words: [w] })));
+  let left = MAX_WORDS;
+  const parts = asked.flatMap((part) => {
+    const words = part.words.slice(0, left);
+    left -= words.length;
+    return words.length ? [{ ...part, words }] : [];
+  });
+  if (!parts.length) return null;
+  const terms = parts.map(({ words, quoted, closed }, i) => {
+    const unfinished = i === parts.length - 1 && !closed;
+    return quoted ? [phraseAsked(words, unfinished)] : wordAsked(words[0]!, { unfinished, turkish });
+  });
   // Between brackets, FTS5 wants its AND written out.
   if (terms.some((ways) => ways.length > 1)) return terms.map((ways) => `(${ways.join(" OR ")})`).join(" AND ");
   return terms.join(" ");

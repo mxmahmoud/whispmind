@@ -19,6 +19,7 @@ import { GROUND, HINT, LABEL } from "../../buttons/StepParts";
 import { ColumnValues } from "../../buttons/StepsEditor";
 import { CountInput } from "../../components/CountInput";
 import { clampCount, fixedInterval, frequencyChoice, shownChoice } from "../../components/recurrenceChoice";
+import { LineWithHelp } from "../../components/HelpSign";
 import { Select } from "../../components/ui";
 import { ConditionsEditor } from "../../database/AutomationConditions";
 import { ORIGIN_LABELS, browserTimeZone, conditionsFor, hasRow, originChoices, originsOf, toggleOrigin, zoneChoices } from "../../database/automationForm";
@@ -211,7 +212,15 @@ function Kept({ form, set, ctx, rows }: SectionProps & { rows: RowsSettings }) {
             </span>
           </label>
           <p id={id} className={HINT}>
-            {date ? t("routine.more.withinHint", { column: date.name }) : t("routine.more.withinNone")}
+            {date ? (
+              <LineWithHelp
+                about={t("routine.more.within")}
+                text={t("routine.more.withinLine", { column: date.name })}
+                more={t("routine.more.withinHint", { column: date.name })}
+              />
+            ) : (
+              t("routine.more.withinNone")
+            )}
           </p>
         </div>
       )}
@@ -219,7 +228,7 @@ function Kept({ form, set, ctx, rows }: SectionProps & { rows: RowsSettings }) {
         <SwitchRow
           name="oneStory"
           label={t("routine.more.oneStory")}
-          hint={t("routine.more.oneStoryHint")}
+          more={t("routine.more.oneStoryHint")}
           checked={!!rows.oneStory}
           onChange={(on) => set(withRows(form, (now) => withChoice(now, "oneStory", on ? true : undefined)))}
         />

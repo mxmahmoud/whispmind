@@ -10,6 +10,7 @@ import { menuField } from "../lib/mobile";
 import { pageTitle } from "../lib/tree";
 import { pageIcon } from "../lib/icons";
 import { dirFor } from "../lib/direction";
+import { useSession } from "../lib/session";
 
 type Actions = ReturnType<typeof useDatabaseActions>;
 
@@ -41,6 +42,7 @@ export function NewPropertyPicker({
   onAdded: (property: DatabaseProperty | null, needsSettings: boolean) => void;
 }) {
   const pluginTypes = usePluginPropertyTypes();
+  const currency = useSession().user?.defaultCurrency;
   const [relation, setRelation] = useState(false);
   const add = async (body: Parameters<Actions["addProperty"]["mutateAsync"]>[0]) => {
     onPicked?.();
@@ -64,7 +66,7 @@ export function NewPropertyPicker({
           onClick={() => (type === "relation" ? setRelation(true) : void add({ name: uniqueName(data, typeLabel(type)), type }))}
           className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
         >
-          <PropertyIcon type={type} size={14} /> {typeLabel(type)}
+          <PropertyIcon type={type} currency={currency} size={14} /> {typeLabel(type)}
         </button>
       ))}
       {pluginTypes.map((pt) => (

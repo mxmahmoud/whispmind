@@ -502,6 +502,7 @@ describe("sanitizer", () => {
           { type: "image", attrs: { src: "https://evil.example/i.png", alt: "inline" } },
           { type: "pageLink", attrs: { pageId: PAGE, title: "Plan" } },
           { type: "pageLink", attrs: { pageId: "other", title: "Hidden" } },
+          { type: "blockMention", attrs: { target: "b1", pageId: PAGE } },
         ],
       },
       { type: "image", attrs: { src: "https://evil.example/p.png", alt: "chart" } },
@@ -528,7 +529,7 @@ describe("sanitizer", () => {
       { type: "paragraph" },
       { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }, { type: "paragraph" }] }] },
     ]);
-    expect(s.removed).toMatchObject({ images: 3, links: 3 });
+    expect(s.removed).toMatchObject({ images: 3, links: 4 });
     const parsed = s.nodes(readSentMarkdown(`![a](https://evil.example/p.png)\n\n[x](https://evil.example) [y](${SOURCE})`).content);
     expect(JSON.stringify(parsed)).not.toContain("evil.example");
     expect(JSON.stringify(parsed)).toContain(SOURCE);

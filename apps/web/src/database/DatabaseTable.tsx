@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
-import { ChevronDown, ChevronRight, GripVertical, Info, Maximize2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, GripVertical, Info, LayoutTemplate, Maximize2, Pencil, Plus, Trash2 } from "lucide-react";
 import { SkeletonLines } from "../components/Skeleton";
 import { plainClick, useOpenRow } from "../components/RowPeek";
 import {
@@ -65,6 +65,7 @@ import { ApiError, isOfflineError, useOnline } from "../lib/api";
 import { pageIcon } from "../lib/icons";
 import { saysGone } from "../lib/liveDocument";
 import { RowMenu } from "./RowMenu";
+import { ApplyTemplateMenu } from "./RowTemplates";
 import { useRowsEdit } from "./selection";
 import { toElement, type MenuAnchor } from "../components/PageMenu";
 import { countLine, limitGroups, RowSliceContext, ROWS_BATCH, ShowMoreRows, useShownRows } from "./progressive";
@@ -359,6 +360,7 @@ export function TableView({
   const printing = usePrinting();
   const mobile = useIsMobile() && !printing;
   const [rowMenu, setRowMenu] = useState<{ rowId: string; anchor: MenuAnchor } | null>(null);
+  const [templating, setTemplating] = useState<{ anchor: HTMLElement; ids: string[]; ticked: boolean } | null>(null);
   const rowDrag = useRef<string | null>(null);
   const [dropAt, setDropAt] = useState<{ rowId: string; before: boolean } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -653,6 +655,18 @@ export function TableView({
     onCreateOption: structure ? createOption : undefined,
   });
 
+  // A template is chosen for the rows that were picked when it was opened, as far as they are still ticked.
+  const template = edit && data.templates.length > 0 ? { open: (anchor: HTMLElement) => setTemplating({ anchor, ids: [...selected], ticked: true }), disabled: edit.disabled } : undefined;
+  const templatePanel = templating && (
+    <ApplyTemplateMenu
+      data={data}
+      rowIds={() => (templating.ticked ? templating.ids.filter((id) => selectedNow.current.has(id)) : templating.ids)}
+      anchor={templating.anchor}
+      onDone={() => setSelected(new Set())}
+      onClose={() => setTemplating(null)}
+    />
+  );
+
   const menuProp = menu && data.properties.find((p) => p.id === menu.propId);
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const gutter = editable ? "w-8 shrink-0 print:hidden" : "w-0 shrink-0 print:hidden";
@@ -900,10 +914,11 @@ export function TableView({
         editable={editable}
         rowHref={rowHref}
         fileUrl={fileUrl}
-        selection={editable && actions ? { selected, set: setSelected, remove: () => void deleteSelected(), edit } : undefined}
+        selection={editable && actions ? { selected, set: setSelected, remove: () => void deleteSelected(), edit, template } : undefined}
         line={editLine}
       />
       {editPanel}
+      {templatePanel}
       </>
     );
   }
@@ -913,6 +928,7 @@ export function TableView({
       {/* It stays in view: the rows may have been ticked far down. */}
       {editLine && <div className="pointer-events-none sticky top-[calc(var(--page-header-h,0px)+4px)] z-10 mb-1 *:pointer-events-auto">{editLine}</div>}
       {editPanel}
+      {templatePanel}
       {editable && selected.size > 0 && (
         <div className="mb-1 flex items-center gap-2 text-neutral-600 dark:text-neutral-300">
           <span>{t("table.selected", { count: selected.size })}</span>
@@ -925,6 +941,17 @@ export function TableView({
               className="flex items-center gap-1 rounded px-2 py-0.5 enabled:hover:bg-neutral-100 disabled:opacity-40 dark:enabled:hover:bg-neutral-800"
             >
               <Pencil size={14} /> {t("selection.edit")}
+            </button>
+          )}
+          {template && (
+            <button
+              onClick={(e) => template.open(e.currentTarget)}
+              disabled={template.disabled}
+              title={template.disabled ? t("offline.unavailable") : undefined}
+              data-rows-template-open
+              className="flex items-center gap-1 rounded px-2 py-0.5 enabled:hover:bg-neutral-100 disabled:opacity-40 dark:enabled:hover:bg-neutral-800"
+            >
+              <LayoutTemplate size={14} /> {t("template.apply")}
             </button>
           )}
           <button
@@ -1010,7 +1037,7 @@ export function TableView({
                   title={narrow && !description ? c.prop.name : undefined}
                   className={`flex min-h-8 w-full items-center gap-1.5 py-1.5 text-start enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800 ${narrow ? "justify-center" : "px-2"}`}
                 >
-                  <PropertyIcon type={c.prop.type} size={14} />
+                  <PropertyIcon type={c.prop.type} currency={c.prop.config.currency} size={14} />
                   {!narrow && (
                     <span dir={dirFor(c.prop.name)} className="truncate" title={description ? undefined : c.prop.name}>
                       {c.prop.name}
@@ -1117,6 +1144,14 @@ export function TableView({
           rowHref={rowHref}
           selectedNow={() => selectedNow.current}
           onEdit={edit && !edit.disabled ? () => edit.open(toElement(rowMenu.anchor)) : undefined}
+          onTemplate={
+            template && !template.disabled
+              ? () => {
+                  const ids = menuRows(rowMenu.rowId).map((r) => r.id);
+                  setTemplating({ anchor: toElement(rowMenu.anchor), ids, ticked: ids.length > 1 });
+                }
+              : undefined
+          }
           onClose={() => setRowMenu(null)}
           onDone={() => setSelected(new Set())}
         />
@@ -1226,7 +1261,7 @@ export function TableView({
               }}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 enabled:hover:bg-neutral-100 dark:enabled:hover:bg-neutral-800"
             >
-              <PropertyIcon type={c.prop.type} size={14} />{" "}
+              <PropertyIcon type={c.prop.type} currency={c.prop.config.currency} size={14} />{" "}
               <span dir={dirFor(c.prop.name)} className="truncate" title={c.prop.name}>
                 {c.prop.name}
               </span>

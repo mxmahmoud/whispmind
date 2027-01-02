@@ -1,17 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { t } from "@whispmind/shared";
 import { drawMermaid, useDarkTheme, type Drawn } from "./mermaid";
 
 /** Typing pauses this long before the diagram is drawn again. */
 const DELAY = 250;
 
-function useDrawn(source: string, dark: boolean, wanted: boolean): Drawn | null {
+function useDrawn(source: string, dark: boolean, wanted: boolean, place: RefObject<HTMLElement | null>): Drawn | null {
   const [drawn, setDrawn] = useState<{ source: string; result: Drawn } | null>(null);
   useEffect(() => {
     if (!wanted || !source.trim()) return;
     let current = true;
     // The first drawing comes at once; later ones wait for a pause in typing.
-    const timer = setTimeout(() => void drawMermaid(source, dark).then((result) => current && setDrawn({ source, result })), drawn ? DELAY : 0);
+    const draw = () => {
+      // In the font of the page, which may have one of its own.
+      const font = getComputedStyle(place.current ?? document.body).fontFamily;
+      void drawMermaid(source, dark, font).then((result) => current && setDrawn({ source, result }));
+    };
+    const timer = setTimeout(draw, drawn ? DELAY : 0);
     return () => {
       current = false;
       clearTimeout(timer);
@@ -28,8 +33,9 @@ function useDrawn(source: string, dark: boolean, wanted: boolean): Drawn | null 
  */
 export function MermaidPreview({ source, onEdit }: { source: string; onEdit?: () => void }) {
   const dark = useDarkTheme();
-  const light = useDrawn(source, false, true);
-  const night = useDrawn(source, true, dark);
+  const place = useRef<HTMLDivElement>(null);
+  const light = useDrawn(source, false, true, place);
+  const night = useDrawn(source, true, dark, place);
   const [lastGood, setLastGood] = useState<{ light?: string; dark?: string }>({});
 
   useEffect(() => {
@@ -54,7 +60,7 @@ export function MermaidPreview({ source, onEdit }: { source: string; onEdit?: ()
   const waiting = !lightSvg && !darkSvg && !error;
 
   return (
-    <div className="mermaid-preview" contentEditable={false} data-error={error ? "" : undefined}>
+    <div ref={place} className="mermaid-preview" contentEditable={false} data-error={error ? "" : undefined}>
       {waiting && <p className="mermaid-message">{t("mermaid.loading")}</p>}
       {(lightSvg || darkSvg) && (
         <div
@@ -63,7 +69,7 @@ export function MermaidPreview({ source, onEdit }: { source: string; onEdit?: ()
           role="img"
           aria-label={t("mermaid.diagram")}
         >
-          {/* Mermaid's output, sanitised by Mermaid itself in strict mode. */}
+          {/* Mermaid's output: it escapes every value it writes, and lets no HTML in. */}
           {lightSvg && <div className={darkSvg ? "mermaid-light" : undefined} dangerouslySetInnerHTML={{ __html: lightSvg }} />}
           {darkSvg && <div className="mermaid-dark" dangerouslySetInnerHTML={{ __html: darkSvg }} />}
         </div>

@@ -220,6 +220,15 @@ describe("rows and their templates", () => {
     await tool("move_database_row", { databaseId: base.id, rowId: second, afterRowId: null });
     expect(await order()).toEqual([second, first, copy.id]);
     expect((await activity())[0]).toEqual(["row.update", second]);
+    // A new row at its place at once.
+    const placed = await tool("add_database_row", { databaseId: base.id, values: {}, afterRowId: first });
+    const top = await tool("add_database_row", { databaseId: base.id, values: {}, afterRowId: null });
+    expect(await order()).toEqual([top.id, second, first, placed.id, copy.id]);
+    // Refused, it leaves no row behind: the next try would make a second one.
+    const other = await row((await database("Elsewhere")).id);
+    await expect(tool("add_database_row", { databaseId: base.id, values: {}, afterRowId: other })).rejects.toThrow("database");
+    expect(await order()).toHaveLength(5);
+    for (const { id } of [placed, top]) await tool("trash_page", { pageId: id });
 
     expect(await tool("list_row_templates", { databaseId: base.id })).toEqual({ defaultTemplateId: null, templates: [] });
     const template = await tool("create_row_template", { databaseId: base.id, title: "Training", icon: "🏊" });

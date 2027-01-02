@@ -5,6 +5,7 @@ import { currentLocale, FormulaError, t, registerFormulaFunction, type ClientPlu
 import { api, ApiError } from "../lib/api";
 import type { SelectionPanel } from "../editor/selectionPanel";
 import type { JSONContent } from "@tiptap/core";
+import { HelpSign } from "../components/HelpSign";
 import { Button, Modal } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { aiUi } from "../ai";
@@ -185,8 +186,14 @@ export interface ClientPluginApi {
   registerFileSource: (source: PluginFileSource) => void;
   /** Pieces of the app's interface, so that plugins look like the rest of Whispmind. */
   ui: {
-    /** A dialog box: { title, onClose, wide, children }. */
+    /** A dialog box: { title, help, onClose, wide, children }. `help` waits behind a help sign after the title. */
     Modal: typeof Modal;
+    /**
+     * The help sign, a small "i" that holds an explanation: { about, children }. `about` is the name of what it explains, `children` a
+     * text or elements. It stands after that name, never in its <label>, heading or button. What leaves the server, costs or can't be undone
+     * stays in sight beside it, in a few words.
+     */
+    Help: typeof HelpSign;
     /** A button: { variant: "primary" | "ghost" | "danger", ...button props }. */
     Button: typeof Button;
     /** Shows what `render` draws above the page, until it calls `close(value)`; resolves with that value. */
@@ -345,7 +352,7 @@ async function loadClient(p: ClientPluginInfo) {
     registerFileSource: (source) => {
       sources.set(p.id, source);
     },
-    ui: { Modal, Button, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, copyText, focusOnOpen, keepEditorUnfocused, Markdown, ai: aiUi },
+    ui: { Modal, Button, Help: HelpSign, showDialog, confirm: askConfirm, alert: showAlert, prompt: askText, copyText, focusOnOpen, keepEditorUnfocused, Markdown, ai: aiUi },
   };
   try {
     const mod = await import(/* @vite-ignore */ p.clientUrl!);

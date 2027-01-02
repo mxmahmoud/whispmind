@@ -8,7 +8,7 @@ import { workspaceName } from "../lib/labels";
 import { pageTitle } from "../lib/tree";
 import { formatSize } from "../editor/nodes";
 import { OwnWordsTick } from "./OwnWords";
-import { LineWithHelp, WithHelp } from "./HelpSign";
+import { WithHelp } from "./HelpSign";
 import { Button, ErrorText, Modal, Select } from "./ui";
 import { askConfirm } from "../lib/confirm";
 import { dirFor } from "../lib/direction";
@@ -193,7 +193,7 @@ export function FileImport({ workspaceId: fixedSpace, parentId, parentTitle }: {
         </div>
       )}
 
-      <OwnWordsTick checked={own} onChange={setOwn} disabled={start.isPending} />
+      <OwnWordsTick of={t("fileImport.title")} checked={own} onChange={setOwn} disabled={start.isPending} />
 
       <div className="flex items-center gap-3">
         <Button onClick={() => start.mutate()} disabled={!files.length || tooLarge || running || start.isPending || !workspaceId}>
@@ -281,10 +281,10 @@ export function FileImportSection() {
   return (
     <div id="files" className="space-y-4 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
       <div>
-        <WithHelp about={t("fileImport.title")} more={t("fileImport.introMore")} className="mb-1">
+        <WithHelp about={t("fileImport.title")} more={t("fileImport.intro")} className="mb-1">
           <h3 className="font-semibold">{t("fileImport.title")}</h3>
         </WithHelp>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("fileImport.intro")}</p>
+        <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("fileImport.line")}</p>
       </div>
       <FileImport />
     </div>
@@ -294,10 +294,8 @@ export function FileImportSection() {
 /** The import from files in a dialog, into a space or under a page. */
 export function FileImportDialog({ workspaceId, parent, onClose }: { workspaceId: string; parent?: { id: string; title: string }; onClose: () => void }) {
   return (
-    <Modal title={t("fileImport.title")} onClose={onClose} wide>
-      <p className="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
-        <LineWithHelp about={t("fileImport.title")} text={t("fileImport.intro")} more={t("fileImport.introMore")} />
-      </p>
+    <Modal title={t("fileImport.title")} help={t("fileImport.intro")} onClose={onClose} wide>
+      <p className="mb-4 text-sm text-neutral-600 dark:text-neutral-400">{t("fileImport.line")}</p>
       <FileImport workspaceId={workspaceId} parentId={parent?.id} parentTitle={parent?.title} />
     </Modal>
   );

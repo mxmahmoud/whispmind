@@ -93,29 +93,30 @@ describe("Administration › AI", () => {
     // The first switch is the one the chat's changes and its use of the web hang on, not only the runs of routines.
     expect(help("aiRuns")).toEqual([
       "Allow AI runs",
-      expect.stringMatching(/^The chat may then make the changes a person asks for.* cancels the runs/),
-      expect.stringMatching(/^Off: the chat only answers, nothing is looked up on the web and no run starts/),
+      "Turning it off cancels unfinished runs.",
+      expect.stringMatching(/^The chat may then make the changes a person asks for.* cancels the runs.* Off: the chat only answers, nothing is looked up on the web and no run starts/),
     ]);
     // The web is the chat's too: each person is asked there, and a search counts as a request of the day.
     const [web, webHelp, webMore] = help("aiWeb");
     expect(web).toBe("Let the chat and routines search and read the web");
-    expect(webHelp).toContain("In the chat each person is asked first, and each search there counts as one request of the day. Never for guests.");
+    expect(webHelp).toBe("Search words and page addresses leave this server.");
+    expect(webMore).toContain("In the chat each person is asked first, and each search there counts as one request of the day. Never for guests.");
     expect(webMore).toContain("may also answer “Always”");
-    // Who may do what stays in sight as a whole.
-    expect(help("aiRunGuests")).toEqual(["Let the chat make changes for guests too", t("ai.admin.guestsHelp"), undefined]);
+    // Who may do what is said by the name.
+    expect(help("aiRunGuests")).toEqual(["Let the chat make changes for guests too", undefined, t("ai.admin.guestsHelp")]);
     // The chat starts no run any more: what bounds its answers and searches is named where the runs of a day are set.
     expect(html).toContain("from a plugin, or from a tab that was open before the update. A person can also start at most 6 an hour and have 2 under way.");
     expect(html).toContain("The answers and web searches of the chat count toward the daily request limits of the AI assistant plugin instead.");
     expect(html).toContain("What the AI may do beyond answering: make changes, search the web and work for routines.");
-    // What a run is called, which the switches and limits below speak of, isn't behind the sign.
-    expect(html.split("data-help-sign")[1]).toContain("Its work for a routine is called an AI run.</p>");
+    // What a run is called, which the switches and limits below speak of, is behind the sign of the title.
+    expect(html.split("data-help-sign")[1]).toContain("Its work for a routine is called an AI run.");
     // No language still says that only runs use the web, or that the chat starts runs.
     for (const locale of LOCALES) {
       const said = (key: MessageKey) => tIn(locale, key, { perHour: 6, open: 2 });
       expect(said("ai.admin.web"), locale).toMatch(/chat|discussion|sohbet|محادثة/i);
-      expect(said("ai.admin.webMore"), locale).toMatch(/Always|Immer|Toujours|Siempre|Sempre|Her zaman|دائمًا/);
+      expect(said("ai.admin.webHelp"), locale).toMatch(/Always|Immer|Toujours|Siempre|Sempre|Her zaman|دائمًا/);
       expect(said("ai.admin.runsPerDayHelp"), locale).toMatch(/plugin|eklenti|المكوّن/i);
-      expect(said("ai.admin.runsPerDayMore"), locale).not.toMatch(/[{}]/);
+      expect(said("ai.admin.runsPerDayHelp"), locale).not.toMatch(/[{}]/);
       expect(said("ai.admin.intro"), locale).toMatch(/web|الويب/i);
       expect(said("ai.admin.intro"), locale).toMatch(/AI run\.|KI-Ausführung\.|exécution d'IA\.|ejecución de IA\.|esecuzione di IA\.|yapay zekâ çalıştırması denir\.|«عملية تشغيل للذكاء الاصطناعي»\./);
     }
@@ -226,7 +227,7 @@ describe("My account › AI activity", () => {
     expect(count(html, "data-ai-activity-stop")).toBe(1);
     expect(count(html, "data-ai-activity-delete-all")).toBe(1);
     // Only those of the chat are counted.
-    expect(html).toContain("started from the chat in the last 24 hours: 3 of 10");
+    expect(html).toContain("From the chat in the last 24 hours: 3 of 10");
     expect(html).toContain("The AI service took too long to answer.");
   });
 

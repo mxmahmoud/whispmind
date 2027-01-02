@@ -397,13 +397,20 @@ describe("a cell with a text field, in a table", () => {
     for (const [key, held] of [
       ["k", { ctrlKey: true, code: "KeyK" }],
       ["n", { ctrlKey: true, altKey: true, code: "KeyN" }],
-      ["ñ", { ctrlKey: true, altKey: true, altGraph: true, code: "KeyN" }],
-      ["j", { ctrlKey: true, altKey: true, altGraph: true, code: "KeyJ" }],
+      ["j", { ctrlKey: true, altKey: true, code: "KeyJ" }],
     ] as [string, Held][])
       expect(await press(cell(), key, held), key).toEqual({ prevented: false, stopped: false });
     expect(field()).toBeNull();
-    await press(cell(), "@", { ctrlKey: true, altKey: true, altGraph: true, code: "KeyQ" });
-    expect(propsOf(field()!).value).toBe("@");
+    // While it is being changed they are the app's too, and what else is typed stays in it.
+    await press(cell(), "Enter");
+    expect(await press(field()!, "k", { ctrlKey: true, code: "KeyK" })).toEqual({ prevented: false, stopped: false });
+    expect(await press(field()!, "k", { code: "KeyK" })).toEqual({ prevented: false, stopped: true });
+    await press(field()!, "Escape");
+    for (const [key, code] of [["@", "KeyQ"], ["ñ", "KeyN"], ["\\", "Minus"]] as const) {
+      await open("text");
+      await press(cell(), key, { ctrlKey: true, altKey: true, altGraph: true, code });
+      expect(propsOf(field()!).value).toBe(key);
+    }
   });
 
   it("leaves Enter on a link in it to the link", async () => {
@@ -958,7 +965,7 @@ describe("a table", () => {
   async function table({ view, role = "editor", locked = false, writes = true }: { view?: DatabaseViewInfo; role?: string; locked?: boolean; writes?: boolean } = {}) {
     saved.length = 0;
     shown.length = 0;
-    const data = { id: "db1", title: "Ideas", role, locked, properties, views: view ? [view] : [], rows, people: {}, related: {}, rollupTargets: {} } as unknown as DatabaseData;
+    const data = { id: "db1", title: "Ideas", role, locked, properties, views: view ? [view] : [], rows, people: {}, related: {}, rollupTargets: {}, templates: [] } as unknown as DatabaseData;
     await draw(
       <RowFormatProvider rows={rows} view={view} ctx={data}>
         <TableView data={data} actions={writes ? actions : undefined} view={view} ctx={data} rows={rows} rowHref={(r) => `/page/${r.id}`} />

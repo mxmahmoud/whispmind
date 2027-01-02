@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { caretToEnd, focusCell, gridMove, gridTarget, isGridKey, typesIntoCell, type GridKey } from "../src/database/gridNav";
+import { setHotkeys } from "../src/lib/hotkeys";
 import { FakeDocument, FakeNode } from "./fakeDom";
 
 // The keys of a table on their own: where they lead, what they type, and which of them are the table's.
@@ -90,16 +91,22 @@ describe("a key that types into a cell", () => {
     expect(typesIntoCell({ key: "€", code: "KeyE", altGraph: true })).toBe(true);
   });
 
-  it("is not the one of quick capture or of today's note", () => {
+  it("is not one of the app's shortcuts, as the person has them, and those alone", () => {
+    const altGr = { ctrlKey: true, altKey: true, altGraph: true };
     for (const code of ["KeyN", "KeyJ"]) {
-      expect(typesIntoCell({ key: "ñ", code, ctrlKey: true, altKey: true, altGraph: true })).toBe(false);
       expect(typesIntoCell({ key: "n", code, ctrlKey: true, altKey: true })).toBe(false);
       expect(typesIntoCell({ key: "n", code, metaKey: true, altKey: true })).toBe(false);
-      // By itself, or on a keyboard that reports AltGr alone, it is a letter; with Shift neither shortcut takes it.
+      // By itself it is a letter, and so is what AltGr makes of it, which the app leaves alone.
       expect(typesIntoCell({ key: "n", code })).toBe(true);
       expect(typesIntoCell({ key: "ń", code, altGraph: true })).toBe(true);
-      expect(typesIntoCell({ key: "Ń", code, ctrlKey: true, altKey: true, shiftKey: true, altGraph: true })).toBe(true);
+      expect(typesIntoCell({ key: "ñ", code, ...altGr })).toBe(true);
     }
+    // Also the sign of a shortcut, on a German keyboard.
+    expect(typesIntoCell({ key: "\\", code: "Minus", ...altGr })).toBe(true);
+    const altB = { key: "b", code: "KeyB", ctrlKey: true, altKey: true };
+    setHotkeys({ capture: "Mod+Alt+B" });
+    expect([typesIntoCell(altB), typesIntoCell({ ...altB, key: "“", altGraph: true })]).toEqual([false, true]);
+    setHotkeys({});
   });
 });
 

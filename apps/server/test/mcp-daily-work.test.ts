@@ -435,9 +435,15 @@ describe("comments", () => {
     expect(ok(await mia.get("/api/comments/notifications")).notifications).toMatchObject([{ kind: "reply", actorName: "Boris (via Agent)" }]);
     expect(pushes).toMatchObject([{ title: expect.stringMatching(/^Boris \(via Agent\) /), body: "Changed to eleven, see Pool." }]);
     await tool("resolve_comment", { threadId: thread.id });
-    expect((await threads())[0].resolvedByName).toBe("Boris");
+    expect((await threads())[0]).toMatchObject({ resolvedByName: "Boris", resolvedByAgent: "Agent" });
+    expect((await tool("list_comments", { pageId: page, includeResolved: true })).threads[0]).toMatchObject({ resolved: true, resolvedBy: "Boris", resolvedVia: "Agent" });
     expect((await tool("read_page", { pageId: page })).openComments).toBe(0);
     await tool("resolve_comment", { threadId: thread.id, resolved: false });
+    expect((await threads())[0]).toMatchObject({ resolvedByName: null, resolvedByAgent: null });
+    // Resolved in the app, it is the person's alone.
+    ok(await mia.post(`/api/comments/threads/${thread.id}/resolve`, { resolved: true }));
+    expect((await threads())[0]).toMatchObject({ resolvedByName: "Mia Berger", resolvedByAgent: null });
+    ok(await mia.post(`/api/comments/threads/${thread.id}/resolve`, { resolved: false }));
     const { threadId } = await tool("add_comment", { pageId: page, text: "About all of it" });
     expect((await tool("list_comments", { pageId: page })).threads.find((t: { threadId: string }) => t.threadId === threadId)).toMatchObject({ comments: [{ via: "Agent", text: "About all of it" }] });
     expect((await activity()).map((a) => [a.action, a.pageId])).toEqual([["comment.add", page], ["comment.resolve", page], ["comment.resolve", page], ["comment.add", page]]);

@@ -7,6 +7,7 @@ import { forInputMethod } from "../lib/focus";
 import { fontsKey, usePageFonts } from "../lib/fonts";
 import { pickFiles } from "../editor/upload";
 import { FontTiles } from "../components/FontPicker";
+import { LineWithHelp, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 
 const input =
@@ -59,12 +60,14 @@ export function FontsAdmin() {
 
   return (
     <section data-fonts-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("fonts.adminTitle")}</h2>
-      <p className="mb-4 text-sm text-neutral-500">{t("fonts.adminIntro")}</p>
+      <WithHelp about={t("fonts.adminTitle")} more={t("fonts.adminIntro")} className="mb-3">
+        <h2 className="text-lg font-semibold">{t("fonts.adminTitle")}</h2>
+      </WithHelp>
       <div className="space-y-6">
         <div className="text-sm">
-          <span className="mb-1 block font-medium">{t("fonts.defaultFont")}</span>
-          <span className="mb-2 block text-neutral-500">{t("fonts.defaultFontHelp")}</span>
+          <WithHelp about={t("fonts.defaultFont")} more={t("fonts.defaultFontHelp")} className="mb-2">
+            <span className="font-medium">{t("fonts.defaultFont")}</span>
+          </WithHelp>
           <div className="max-w-md">
             <FontTiles
               value={fonts.default}
@@ -75,7 +78,9 @@ export function FontsAdmin() {
         </div>
 
         <div className="text-sm">
-          <span className="mb-1 block font-medium">{t("fonts.custom")}</span>
+          <WithHelp about={t("fonts.custom")} more={t("fonts.localHelp")} className="mb-1">
+            <span className="font-medium">{t("fonts.custom")}</span>
+          </WithHelp>
           {fonts.fonts.length === 0 ? (
             <p className="mb-3 text-neutral-500">{t("fonts.none")}</p>
           ) : (
@@ -113,8 +118,9 @@ export function FontsAdmin() {
               </Button>
             </form>
           </div>
-          <span className="mt-2 block text-neutral-500">{t("fonts.uploadHelp")}</span>
-          <span className="mt-1 block text-neutral-500">{t("fonts.localHelp")}</span>
+          <p className="mt-2 text-neutral-500">
+            <LineWithHelp about={t("fonts.upload")} text={t("fonts.uploadLine")} more={t("fonts.uploadHelp")} />
+          </p>
         </div>
 
         {saved && (

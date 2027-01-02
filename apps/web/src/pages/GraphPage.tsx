@@ -19,7 +19,7 @@ import { pageTitle } from "../lib/tree";
 import { filterGraph } from "../lib/graphFilter";
 import { useWorkspaces } from "../lib/queries";
 import { workspaceName } from "../lib/labels";
-import { LineWithHelp } from "../components/HelpSign";
+import { WithHelp } from "../components/HelpSign";
 import { Button, Select } from "../components/ui";
 
 interface Node extends SimulationNodeDatum {
@@ -99,7 +99,9 @@ export function GraphPage() {
   return (
     <div className="flex h-[calc(100dvh-3.25rem)] flex-col md:h-dvh">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 pt-6 pb-3 sm:px-8">
-        <h1 className="me-auto text-2xl font-bold">{t("graph.title")}</h1>
+        <WithHelp about={t("graph.title")} more={`${t("graph.help")} ${t("graph.localHint")}`} className="me-auto">
+          <h1 className="text-2xl font-bold">{t("graph.title")}</h1>
+        </WithHelp>
         <label className={label}>
           <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={children} onChange={(e) => setChildren(e.target.checked)} />
           {t("graph.children")}
@@ -178,18 +180,13 @@ export function GraphPage() {
               <X size={14} />
             </button>
           </span>
-        ) : (
-          <span className="text-xs text-neutral-500">{t("graph.localHint")}</span>
-        )}
+        ) : null}
         {(space || tag) && (
           <Button variant="ghost" onClick={() => setParams((prev) => (prev.delete("space"), prev.delete("tag"), prev), { replace: true })}>
             {t("graph.clearFilters")}
           </Button>
         )}
       </div>
-      <p className="px-5 pb-2 text-xs text-neutral-500 sm:px-8">
-        <LineWithHelp about={t("graph.title")} text={t("graph.help")} more={t("graph.helpMore")} />
-      </p>
       <div className="relative min-h-0 flex-1">
         {!data ? (
           <p className="px-8 text-sm text-neutral-500">{t("common.loading")}</p>

@@ -8,6 +8,7 @@ import { api } from "../lib/api";
 import { hideWorkspace, keys, useGroups, useUserDirectory, useWorkspaces } from "../lib/queries";
 import { useSession } from "../lib/session";
 import { workspaceRoleLabel } from "../lib/labels";
+import { WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Field, Select } from "../components/ui";
 import { t } from "@whispmind/shared";
 import { askConfirm, showAlert } from "../lib/confirm";
@@ -121,10 +122,10 @@ export function WorkspacePage() {
       )}
 
       <section>
-        <h2 className="mb-1 text-lg font-semibold">{t("workspace.members")}</h2>
-        <p className="mb-3 text-sm text-neutral-500">
-          {t("workspace.membersHelp")}
-        </p>
+        <WithHelp about={t("workspace.members")} more={t("workspace.membersHelp")} className="mb-1">
+          <h2 className="text-lg font-semibold">{t("workspace.members")}</h2>
+        </WithHelp>
+        <p className="mb-3 text-sm text-neutral-500">{t("workspace.membersLine")}</p>
         {isOwner && (
           <form
             className="mb-3 flex gap-2"
@@ -158,8 +159,9 @@ export function WorkspacePage() {
         <ErrorText error={setMember.error ?? removeMember.error ?? setGroup.error ?? removeGroup.error} />
         {spaceGroups.length > 0 && (
           <div className="mb-4" data-space-groups>
-            <h3 className="mb-1 text-sm font-semibold">{t("workspace.groupsTitle")}</h3>
-            <p className="mb-2 text-xs text-neutral-500">{t("workspace.groupsHelp")}</p>
+            <WithHelp about={t("workspace.groupsTitle")} more={t("workspace.groupsHelp")} className="mb-2">
+              <h3 className="text-sm font-semibold">{t("workspace.groupsTitle")}</h3>
+            </WithHelp>
             <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
               {spaceGroups.map((g) => (
                 <li key={g.groupId} className="flex items-center justify-between gap-2 px-3 py-2 text-sm" data-space-group={g.name}>

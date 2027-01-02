@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Copy, ImagePlus, LayoutPanelLeft, Trash2 } from "lucide-react";
+import { Copy, ImagePlus, Trash2 } from "lucide-react";
 import { SITE_DESCRIPTION_MAX, SITE_TITLE_MAX, t, type PublicSiteInfo, type PublicSiteInput, type PublicSitePolicy } from "@whispmind/shared";
 import { pickFiles, uploadFile } from "../editor/upload";
 import { copyText } from "../lib/browser";
+import { CheckSetting, WithHelp } from "./HelpSign";
 import { Button, ErrorText } from "./ui";
 
 const inputClass =
@@ -70,22 +71,16 @@ export function SiteSettings({
 
   return (
     <div className="space-y-3 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800" data-site-settings>
-      <label className="flex items-start gap-2">
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={site.enabled}
-          disabled={busy}
-          onChange={(e) => void save({ enabled: e.target.checked })}
-          data-site-enabled
-        />
-        <span>
-          <span className="flex items-center gap-1.5 font-medium">
-            <LayoutPanelLeft size={15} /> {t("site.enable")}
-          </span>
-          <span className="block text-xs text-neutral-500">{policy.sites ? t("site.enableHelp") : t("site.offHelp")}</span>
-        </span>
-      </label>
+      <CheckSetting
+        small
+        label={t("site.enable")}
+        help={!policy.sites && t("site.off")}
+        more={policy.sites ? t("site.enableHelp") : t("site.offHelp")}
+        checked={site.enabled}
+        disabled={busy}
+        onChange={(e) => void save({ enabled: e.target.checked })}
+        data-site-enabled
+      />
 
       {site.enabled && policy.sites && (
         <div className="space-y-3 ps-6">
@@ -146,7 +141,9 @@ export function SiteSettings({
           </div>
 
           <div className="space-y-1">
-            <span className="block text-xs font-medium text-neutral-600 dark:text-neutral-400">{t("site.image")}</span>
+            <WithHelp about={t("site.image")} more={t("site.imageHelp")}>
+              <span className="text-xs font-medium text-neutral-600 dark:text-neutral-400">{t("site.image")}</span>
+            </WithHelp>
             <div className="flex items-center gap-3">
               {site.imageUrl ? (
                 <img
@@ -171,7 +168,6 @@ export function SiteSettings({
                 )}
               </div>
             </div>
-            <p className="text-xs text-neutral-500">{t("site.imageHelp")}</p>
           </div>
 
           {policy.domains && (
@@ -182,14 +178,16 @@ export function SiteSettings({
                 void save({ domain: domain.trim() || null });
               }}
             >
-              <span className="block text-xs font-medium text-neutral-600 dark:text-neutral-400">{t("site.domain")}</span>
+              <WithHelp about={t("site.domain")} more={t("site.domainHelp")}>
+                <span className="text-xs font-medium text-neutral-600 dark:text-neutral-400">{t("site.domain")}</span>
+              </WithHelp>
               <div className="flex gap-2">
                 <input className={inputClass} value={domain} dir="ltr" data-dir-fixed placeholder="docs.example.org" onChange={(e) => setDomain(e.target.value)} data-site-domain />
                 <Button type="submit" disabled={busy || domain.trim() === (site.domain ?? "")}>
                   {t("common.save")}
                 </Button>
               </div>
-              <p className="text-xs text-neutral-500">{t("site.domainHelp")}</p>
+              <p className="text-xs text-neutral-500">{t("site.domainLine")}</p>
             </form>
           )}
         </div>

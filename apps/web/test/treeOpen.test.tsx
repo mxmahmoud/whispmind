@@ -192,6 +192,21 @@ describe("the pages unfolded in the sidebar", () => {
   });
 });
 
+describe("the sections folded in the sidebar", () => {
+  it("are kept like the pages unfolded, and unfolded again at a sign-out", async () => {
+    const { clearOfflineData } = await load();
+    const { foldSection } = await import("../src/lib/treeOpen");
+    await fold("Plans");
+    await act(async () => foldSection("space:w1", true));
+    expect(stored()).toEqual(["Plans", "folded:space:w1"]);
+    await act(async () => foldSection("favorites", true));
+    await act(async () => foldSection("space:w1", false));
+    expect(stored()).toEqual(["Plans", "folded:favorites"]);
+    await act(() => clearOfflineData());
+    expect(kept.has(KEY)).toBe(false);
+  });
+});
+
 describe("the page that is open", () => {
   it("is to be seen in the tree, however far down it is", async () => {
     await load("/page/Day");

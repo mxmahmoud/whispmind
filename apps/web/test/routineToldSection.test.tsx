@@ -90,7 +90,7 @@ async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}) {
     person: (id: string) => does(() => propsOf(all("[data-told-add]")[0]!.querySelector("select")!).onChange({ target: { value: id } })),
     offered: () => all("[data-told-add]")[0]?.querySelectorAll("option").map((o) => o.getAttribute("value")),
     column: (value: string) => does(() => propsOf(all("[data-told-column]")[0]).onChange({ target: { value } })),
-    flip: (name: string) => does(() => press(option(name)!.querySelector("button")!)),
+    flip: (name: string) => does(() => press(option(name)!.querySelector("[role='switch']")!)),
     remove: (id: string) => does(() => press(all(`[data-told-person='${id}']`)[0]!.querySelector("button")!)),
     line: () => closedLine("told", state.form, context.refs, { properties: context.database?.properties }),
   };

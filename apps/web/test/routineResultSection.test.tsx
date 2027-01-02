@@ -124,7 +124,7 @@ async function draw(first: RoutineForm, ctx: Partial<EditorContext> = {}, prime?
   root = createRoot(box as unknown as Element);
   await does(() => root!.render(<QueryClientProvider client={client}><Held /></QueryClientProvider>));
   const all = (selector: string) => box.querySelectorAll(selector);
-  const ask = () => all("[data-routine-option='ask']")[0]?.querySelector("button");
+  const ask = () => all("[data-routine-option='ask']")[0]?.querySelector("[role='switch']");
   return {
     box,
     all,
@@ -185,7 +185,7 @@ describe("where the result goes", () => {
     const words = { type: "notify" as const, to: [{ kind: "runner" as const }], title: "Today", body: "Due: {{ai.text}}" };
     const first = form();
     const page = await draw({ ...first, task: { ...first.task, told: words } });
-    const quiet = () => page.all("[data-routine-option='mayBeEmpty']")[0]?.querySelector("button");
+    const quiet = () => page.all("[data-routine-option='mayBeEmpty']")[0]?.querySelector("[role='switch']");
     const output = () => (stepsOf(page.state.form)[0] as { output: unknown }).output;
     expect(quiet()?.getAttribute("aria-checked")).toBe("false");
     expect(page.text()).toContain(t("routine.where.mayBeEmptyHint"));
@@ -343,7 +343,7 @@ describe("which rows are looked for", () => {
   const choices = (row: Row, name: string) => list(row, name).querySelectorAll("option").map((o) => o.textContent);
   const tick = (row: Row, id: string, on: boolean, group = "kinds") =>
     does(() => propsOf(list(row, group).querySelectorAll(`[data-choice='${id}']`)[0]).onChange({ target: { checked: on } }));
-  const rate = (row: Row) => row.all("[data-routine-option='rate']")[0]!.querySelector("button")!;
+  const rate = (row: Row) => row.all("[data-routine-option='rate']")[0]!.querySelector("[role='switch']")!;
 
   it("asks for kinds only where a column has choices", async () => {
     server.columns.push({ id: "empty", name: "Empty", type: "select", config: { options: [] } });
