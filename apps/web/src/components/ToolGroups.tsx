@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { listText, t, TOOL_GROUPS, type ApiToken, type ToolGroup, type UpdateApiTokenInput } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { CheckSetting, LineWithHelp } from "./HelpSign";
 import { ErrorText } from "./ui";
 
 /** What a new connection that may write begins with: what is asked of an agent every day. */
@@ -12,6 +13,9 @@ export function ToolGroupChoice({ value, onChange }: { value: readonly ToolGroup
   return (
     <fieldset data-tool-groups>
       <legend className="mb-1 text-sm font-medium">{t("tokens.tools")}</legend>
+      <p className="mb-1 text-xs text-neutral-500">
+        <LineWithHelp about={t("tokens.tools")} text={t("tokens.toolsLine")} more={t("tokens.toolsHelp")} />
+      </p>
       {TOOL_GROUPS.map((group) => (
         <label key={group} className="flex items-start gap-2 py-0.5 text-sm">
           <input
@@ -26,7 +30,6 @@ export function ToolGroupChoice({ value, onChange }: { value: readonly ToolGroup
           </span>
         </label>
       ))}
-      <p className="mt-1 text-xs text-neutral-500">{t("tokens.toolsHelp")}</p>
     </fieldset>
   );
 }
@@ -69,18 +72,17 @@ export function TokenTools({ token }: { token: ApiToken }) {
         <div className="mt-2 space-y-2 rounded-md border border-neutral-200 p-3 text-neutral-900 dark:border-neutral-800 dark:text-neutral-100">
           <ToolGroupChoice value={groups} onChange={(toolGroups) => change({ toolGroups })} />
           <p className="text-xs text-neutral-500">{t("tokens.tools.changed")}</p>
-          <label className="flex items-start gap-2 border-t border-neutral-200 pt-2 text-sm dark:border-neutral-800">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
-              checked={unattended}
-              onChange={(e) => change({ unattended: e.target.checked })}
-              data-token-unattended
-            />
-            <span>
-              {t("tokens.unattended")} <span className="block text-xs text-neutral-500">{t("tokens.unattendedHelp")}</span>
-            </span>
-          </label>
+          <CheckSetting
+            small
+            plain
+            className="border-t border-neutral-200 pt-2 dark:border-neutral-800"
+            label={t("tokens.unattended")}
+            help={t("tokens.unattendedLine")}
+            more={t("tokens.unattendedHelp")}
+            checked={unattended}
+            onChange={(e) => change({ unattended: e.target.checked })}
+            data-token-unattended
+          />
           <ErrorText error={error} />
         </div>
       )}

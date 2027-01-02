@@ -583,9 +583,11 @@ describe("an open folded step", () => {
     expect(help(list.box)).toBe(t("button.webhookPolicyBlocked"));
     await act(async () => root!.unmount());
     const ai = await opened(ask, { sourcesElsewhere: true });
-    for (const key of ["automation.aiInstructionsHint", "automation.aiTextHint", "automation.aiCostMore"] as const) expect(inSight(ai.box)).not.toContain(t(key));
-    for (const key of ["automation.aiTextHint", "automation.aiCostMore"] as const) expect(help(ai.box)).toContain(t(key));
-    expect(inSight(ai.box)).toContain(t("automation.aiCost"));
+    for (const key of ["automation.aiInstructionsHint", "automation.aiTextHint", "automation.aiCost"] as const) {
+      expect(inSight(ai.box)).not.toContain(t(key));
+      expect(ai.box.textContent).toContain(t(key));
+    }
+    expect(inSight(ai.box)).toContain(t("automation.aiCostLine"));
   });
 
   it("says in a line that webhooks are off", async () => {
@@ -641,12 +643,13 @@ describe("opening what a step made", () => {
 });
 
 describe("the steps of a button", () => {
-  it("are drawn as before: every column with its field, the whole help, and none of the overlay's controls", async () => {
+  it("are drawn as before: every column with its field, a line of help, and none of the overlay's controls", async () => {
     const list = await draw([row({ w_3: "Three" }), { type: "notify", to: [{ kind: "users", userIds: ["u2"] }], title: "" }, hook], { automation: false, data: wide });
     const values = list.box.querySelectorAll("[data-column-values]")[0]!;
     expect(values.all().filter((n) => n.nodeName === "INPUT").map((n) => n.getAttribute("aria-label"))).toEqual(wide.properties.map((p) => p.name));
-    for (const mark of ["[data-value-line]", "[data-add-value-toggle]", "[data-help-sign]", "[data-step-opens]"]) expect(list.box.querySelectorAll(mark)).toHaveLength(0);
-    for (const key of ["button.openAfter", "button.notifyHint", "button.webhookPolicyBlocked"] as const) expect(list.box.textContent).toContain(t(key));
+    for (const mark of ["[data-value-line]", "[data-add-value-toggle]", "[data-step-opens]"]) expect(list.box.querySelectorAll(mark)).toHaveLength(0);
+    for (const key of ["button.openAfter", "button.notifyLine", "button.webhookPublicLine"] as const) expect(inSight(list.box)).toContain(t(key));
+    for (const key of ["button.notifyHint", "button.webhookPolicyBlocked"] as const) expect(list.box.textContent).toContain(t(key));
     for (const key of ["routine.step.toldHint", "routine.step.addValue"] as const) expect(list.box.textContent).not.toContain(t(key));
     expect(list.fields().flatMap((f) => f.options.map((o) => o.textContent))).toContain(t("share.byEmail"));
   });

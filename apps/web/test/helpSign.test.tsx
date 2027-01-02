@@ -4,7 +4,7 @@ import { FakeDocument, FakeNode, inSight, press, propsOf } from "./fakeDom";
 
 // The sign that long explanations wait behind: when it opens, when it closes, and where its text stands.
 
-import { CheckSetting, HelpSign, LineWithHelp, WithHelp } from "../src/components/HelpSign";
+import { CheckSetting, HelpSign, LineWithHelp, MoreSettings, NamedField, WithHelp } from "../src/components/HelpSign";
 import { openDialog } from "../src/lib/dialogFocus";
 
 let page: FakeDocument;
@@ -330,5 +330,44 @@ describe("what it stands beside", () => {
     await does(() => root.render(<CheckSetting label="Webhooks" data-setting />));
     expect(page.body.querySelectorAll("label").map((l) => l.textContent)).toEqual(["Webhooks"]);
     expect(page.body.querySelector("[data-setting]")!.hasAttribute("aria-describedby")).toBe(false);
+  });
+});
+
+describe("a field with its name, its line and its sign", () => {
+  it("is called by its name alone, and described by the line", async () => {
+    await does(() => root.render(<NamedField label="Sender" line="Your provider must allow it." more="The name and address."><input data-field /></NamedField>));
+    const field = page.body.querySelector("[data-field]")!;
+    const label = page.body.querySelector("label")!;
+    expect([label.textContent, label.getAttribute("for") === field.getAttribute("id")]).toEqual(["Sender", true]);
+    expect(sign().closest("label")).toBeNull();
+    expect(page.body.querySelectorAll("p").find((p) => p.getAttribute("id") === field.getAttribute("aria-describedby"))!.textContent).toBe("Your provider must allow it.");
+  });
+
+  it("has neither where nothing is to say", async () => {
+    await does(() => root.render(<NamedField label="Port"><input data-field /></NamedField>));
+    expect(inSight(page.body)).toBe("Port");
+    expect(page.body.querySelectorAll("[data-help-sign]")).toHaveLength(0);
+    expect(page.body.querySelector("[data-field]")!.hasAttribute("aria-describedby")).toBe(false);
+  });
+});
+
+describe("what is rarely needed", () => {
+  const fold = () => page.body.querySelector("[data-more-settings]")!;
+  const isOpen = () => propsOf(fold()).open as boolean;
+
+  it("is folded, and says how many settings there are and how many of them are in use", async () => {
+    await does(() => root.render(<MoreSettings count={3} set={1}><p>Port</p></MoreSettings>));
+    expect(isOpen()).toBe(false);
+    expect(page.body.querySelector("summary")!.textContent).toBe("More (3)· in use: 1");
+  });
+
+  it("opens for what has to be seen, and for a field that the browser doesn't accept", async () => {
+    await does(() => root.render(<MoreSettings count={1}><p>Key</p></MoreSettings>));
+    await does(() => root.render(<MoreSettings count={1} opened><p>Key</p></MoreSettings>));
+    expect(isOpen()).toBe(true);
+    // At once: the browser goes to that field right after it has told of it.
+    const element = { open: false };
+    propsOf(fold()).onInvalidCapture({ currentTarget: element });
+    expect(element.open).toBe(true);
   });
 });

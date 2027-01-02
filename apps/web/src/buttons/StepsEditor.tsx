@@ -27,6 +27,7 @@ import {
   type SearchResult,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { CheckSetting, LineWithHelp } from "../components/HelpSign";
 import { Button, Select } from "../components/ui";
 import { PropertyIcon } from "../database/icons";
 import { fieldToFill, FOCUS_RING, useNextFocus } from "../lib/nextFocus";
@@ -510,7 +511,7 @@ function StepEditor({
       return rowDb ? (
         <ColumnValues properties={rowDb.properties} values={step.values} onChange={(values) => onChange({ ...step, values })} compact={compact} />
       ) : (
-        <p className="text-xs text-amber-700 dark:text-amber-400">{t(inAutomation && !hasRow ? "automation.scheduleNoRow" : "button.noRowHint")}</p>
+        <p className="text-xs text-amber-700 dark:text-amber-400">{t(inAutomation && !hasRow ? "automation.scheduleNoRowLine" : "button.noRowHint")}</p>
       );
     case "create_page": {
       const parent = field(
@@ -623,26 +624,26 @@ function StepEditor({
           </label>
           {/* Where every notice stays by itself there is nothing to collect; one that has it on can still turn it off. */}
           {(addsUp || step.daily) && (
-            <div>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="accent-blue-600"
-                  checked={!!step.daily}
-                  onChange={(e) => {
-                    const next: NotifyStep = { ...step };
-                    if (e.target.checked) next.daily = true;
-                    else delete next.daily;
-                    onChange(next);
-                  }}
-                  data-notify-daily
-                />
-                {t("routine.told.daily")}
-              </label>
-              <p className="ps-6 text-xs text-neutral-500 dark:text-neutral-400">{t("routine.told.dailyHint")}</p>
-            </div>
+            <CheckSetting
+              small
+              plain
+              label={t("routine.told.daily")}
+              more={t("routine.told.dailyHint")}
+              checked={!!step.daily}
+              onChange={(e) => {
+                const next: NotifyStep = { ...step };
+                if (e.target.checked) next.daily = true;
+                else delete next.daily;
+                onChange(next);
+              }}
+              data-notify-daily
+            />
           )}
-          {!compact && <p className="text-xs text-neutral-500">{t("button.notifyHint")}</p>}
+          {!compact && (
+            <p className="text-xs text-neutral-500">
+              <LineWithHelp about={t("button.notifyTarget")} text={t("button.notifyLine")} more={t("button.notifyHint")} />
+            </p>
+          )}
         </div>
       );
     case "append_page":
@@ -1269,8 +1270,16 @@ function WebhookPolicy() {
   if (!policy.data.enabled)
     return (
       <p className="text-xs text-amber-700 dark:text-amber-400" data-webhooks-off>
-        {t("button.webhookPolicyOff")}
+        <LineWithHelp about={t("button.webhookUrl")} text={t("routine.step.webhooksOff")} more={t("button.webhookPolicyOff")} />
       </p>
     );
-  return <p className="text-xs text-neutral-500">{t(policy.data.privateNetworks ? "button.webhookPolicyAllowed" : "button.webhookPolicyBlocked")}</p>;
+  return (
+    <p className="text-xs text-neutral-500">
+      {policy.data.privateNetworks ? (
+        t("button.webhookPolicyAllowed")
+      ) : (
+        <LineWithHelp about={t("button.webhookUrl")} text={t("button.webhookPublicLine")} more={t("button.webhookPolicyBlocked")} />
+      )}
+    </p>
+  );
 }

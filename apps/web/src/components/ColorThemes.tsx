@@ -18,6 +18,7 @@ import {
 import { api } from "../lib/api";
 import { previewColorTheme, setColorTheme, syncColorTheme, useColorTheme } from "../lib/theme";
 import { pickFiles } from "../editor/upload";
+import { WithHelp } from "./HelpSign";
 import { Button, CancelButton, ErrorText, Field, Modal } from "./ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -133,7 +134,6 @@ export function ColorThemes() {
 
   return (
     <div data-color-themes>
-      <p className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">{t("themes.help")}</p>
       <div role="radiogroup" aria-label={t("themes.title")} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <button role="radio" aria-checked={!active} onClick={() => setColorTheme(null)} className={card(!active)}>
           <span className="flex h-14 w-full overflow-hidden rounded-md border border-neutral-200 dark:border-neutral-700" aria-hidden>
@@ -274,7 +274,7 @@ function ThemeEditor({ theme, onClose, onSave }: { theme: CustomTheme | null; on
     `flex-1 rounded-md border px-3 py-2 text-sm ${base === b ? "border-blue-500 ring-2 ring-blue-500/30" : "border-neutral-300 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"}`;
 
   return (
-    <Modal title={theme ? t("themes.editTitle") : t("themes.newTitle")} onClose={onClose} closeRef={closeRef} wide>
+    <Modal title={theme ? t("themes.editTitle") : t("themes.newTitle")} help={t("themes.previewHelp")} onClose={onClose} closeRef={closeRef} wide>
       <form onSubmit={submit} className="space-y-4" data-theme-editor>
         <Field label={t("themes.name")} value={name} maxLength={THEME_NAME_MAX} required onChange={(e) => setName(e.target.value)} />
         <div>
@@ -303,7 +303,9 @@ function ThemeEditor({ theme, onClose, onSave }: { theme: CustomTheme | null; on
           </div>
         </div>
         <div>
-          <span className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">{t("themes.base")}</span>
+          <WithHelp about={t("themes.base")} more={t("themes.baseHelp")} className="mb-1">
+            <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300">{t("themes.base")}</span>
+          </WithHelp>
           <div role="radiogroup" aria-label={t("themes.base")} className="flex gap-2">
             {(["light", "dark"] as const).map((b) => (
               <button
@@ -323,14 +325,12 @@ function ThemeEditor({ theme, onClose, onSave }: { theme: CustomTheme | null; on
               </button>
             ))}
           </div>
-          <p className="mt-1 text-xs text-neutral-500">{t("themes.baseHelp")}</p>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {COLOR_FIELDS.map((f) => (
             <ColorField key={f} name={f} value={colors[f]} onChange={(v) => setColors((c) => ({ ...c, [f]: v }))} />
           ))}
         </div>
-        <p className="text-xs text-neutral-500">{t("themes.previewHelp")}</p>
         <ErrorText error={error} />
         <div className="flex justify-end gap-2">
           <CancelButton onClose={onClose} />

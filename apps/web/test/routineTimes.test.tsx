@@ -220,7 +220,7 @@ describe.each([["at a desk", false], ["on a phone", true]] as const)("the lines 
     await open({ steps, trigger: at([{ time: "12:00" }]) });
     expect(all("[data-routine-too-often]")).toHaveLength(0);
     await add();
-    expect(one("[data-routine-too-often]").textContent).toBe(t("routine.when.aiTooOften", { count: 3, max: 2 }));
+    expect(one("[data-routine-too-often]").textContent).toBe(`${t("routine.when.aiTooOftenLine", { count: 3, max: 2 })} ${t("routine.when.aiTooOften", { count: 3, max: 2 })}`);
     await teardown();
     setup({ small });
     // Several kinds and a rating take more calls to the AI, not more runs.
@@ -229,7 +229,7 @@ describe.each([["at a desk", false], ["on a phone", true]] as const)("the lines 
     await open({ steps: [{ ...ai, output: finds }, ...rest] as never, trigger: at([{ time: "12:00" }]) });
     expect(all("[data-routine-too-often]")).toHaveLength(0);
     await add();
-    expect(one("[data-routine-too-often]").textContent).toBe(t("routine.when.aiTooOften", { count: 3, max: 2 }));
+    expect(one("[data-routine-too-often]").textContent).toBe(`${t("routine.when.aiTooOftenLine", { count: 3, max: 2 })} ${t("routine.when.aiTooOften", { count: 3, max: 2 })}`);
     await teardown();
     setup({ small });
     // A message asks no AI.

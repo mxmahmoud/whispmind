@@ -537,7 +537,7 @@ describe("the changes under a quick answer", () => {
     expect(box.querySelector("[data-ai-waits]")!.textContent).toBe(`Waits for your press. ${t("ai.waits.untrusted")}`);
     // With the plain sentence.
     const offer = () => box.querySelector("[data-ai-trust-offer]");
-    expect(offer()!.textContent).toBe(`${t("ai.trust.plain")}Trust Household`);
+    expect(offer()!.textContent).toBe(`${t("ai.trust.line")}Trust Household`);
     server.changes = server.changes.map((c) => ({ ...c, proposal: { ...c.proposal, waits: [], trust: [] } }));
     await click("Trust Household");
     expect(asked).toEqual([{ path: "/ai/spaces/w1", body: { trusted: true } }]);
@@ -1332,7 +1332,7 @@ describe("what was read from outside for a change", () => {
     expect(offer()!.all().flatMap((n) => (n.nodeName === "BUTTON" ? [n.textContent] : []))).toEqual(["“Supplier prices”: no longer count as from outside…", "“Kitchen notes”: no longer count as from outside…"]);
     expect(questions).toEqual([]);
     await click("“Supplier prices”: no longer count as from outside…");
-    expect(questions).toEqual([expect.stringContaining("3 pages and rows are marked")]);
+    expect(questions).toEqual([expect.stringContaining("Marked pages and rows: 3")]);
     expect(asked.at(-1)!.path).toBe("/pages/s1/outside");
     expect(offer()!.textContent).not.toContain("Supplier prices");
     // Read again later, it is no news any more: the page's menu has it.

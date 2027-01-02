@@ -4,7 +4,7 @@ import { Check, Copy } from "lucide-react";
 import { t, type SsoSettings, type SsoSignup } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { copyText } from "../lib/browser";
-import { CheckSetting, WithHelp } from "../components/HelpSign";
+import { CheckSetting, NamedField, WithHelp } from "../components/HelpSign";
 import { Button, Select } from "../components/ui";
 
 const key = ["admin", "sso"];
@@ -41,16 +41,20 @@ const toForm = (s: SsoSettings | null): Form => ({
 function CopyRow({
   label,
   value,
-  help,
+  line,
+  more,
 }: {
   label: string;
   value: string;
-  help?: string;
+  line?: string;
+  more?: string;
 }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="text-sm">
-      <span className="mb-1 block font-medium">{label}</span>
+      <WithHelp about={label} more={more} className="mb-1">
+        <span className="font-medium">{label}</span>
+      </WithHelp>
       <div className="flex items-center gap-2 rounded-md bg-neutral-100 px-3 py-1.5 dark:bg-neutral-800">
         <code className="flex-1 break-all text-xs">{value}</code>
         <Button
@@ -68,9 +72,7 @@ function CopyRow({
           {copied ? <Check size={14} /> : <Copy size={14} />}
         </Button>
       </div>
-      {help && (
-        <span className="mt-1 block text-xs text-neutral-500">{help}</span>
-      )}
+      {line && <span className="mt-1 block text-xs text-neutral-500">{line}</span>}
     </div>
   );
 }
@@ -134,20 +136,17 @@ export function SsoAdmin() {
       set({ clientSecret: "" });
     }, t("sso.saved"));
 
-  const field = (label: string, control: React.ReactNode, help?: string) => (
-    <label className="block text-sm">
-      <span className="mb-1 block font-medium">{label}</span>
+  const field = (label: string, control: React.ReactElement<{ id?: string }>, help?: { line?: string; more?: string }) => (
+    <NamedField label={label} {...help}>
       {control}
-      {help && (
-        <span className="mt-1 block text-xs text-neutral-500">{help}</span>
-      )}
-    </label>
+    </NamedField>
   );
 
   return (
     <section data-sso-admin>
-      <h2 className="mb-1 text-lg font-semibold">{t("sso.title")}</h2>
-      <p className="mb-3 text-sm text-neutral-500">{t("sso.help")}</p>
+      <WithHelp about={t("sso.title")} more={t("sso.help")} className="mb-2">
+        <h2 className="text-lg font-semibold">{t("sso.title")}</h2>
+      </WithHelp>
       <p
         className={`mb-4 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs ${s ? "bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"}`}
       >
@@ -166,7 +165,8 @@ export function SsoAdmin() {
           value={
             s?.redirectUri ?? `${window.location.origin}/api/auth/sso/callback`
           }
-          help={t("sso.redirectUriHelp")}
+          line={t("sso.redirectUriLine")}
+          more={t("sso.redirectUriHelp")}
         />
         <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
           {field(
@@ -189,7 +189,7 @@ export function SsoAdmin() {
               dir="ltr" data-dir-fixed placeholder="https://login.microsoftonline.com/<tenant-id>/v2.0"
               onChange={(e) => set({ issuer: e.target.value })}
             />,
-            t("sso.issuerHelp"),
+            { more: t("sso.issuerHelp") },
           )}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -228,7 +228,7 @@ export function SsoAdmin() {
               <option value="domains">{t("sso.signupDomains")}</option>
               <option value="anyone">{t("sso.signupAnyone")}</option>
             </Select>,
-            t("sso.signupHelp"),
+            { more: t("sso.signupHelp") },
           )}
           {form.signup === "domains" &&
             field(
@@ -253,7 +253,7 @@ export function SsoAdmin() {
                 <option value="member">{t("admin.member")}</option>
                 <option value="guest">{t("guest.badge")}</option>
               </Select>,
-              t("sso.signupRoleHelp"),
+              { more: t("sso.signupRoleHelp") },
             )}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -274,13 +274,14 @@ export function SsoAdmin() {
                 })
               }
             />,
-            t("sso.sessionHoursHelp"),
+            { more: t("sso.sessionHoursHelp") },
           )}
           <CheckSetting
             small
             className="pt-6"
             label={t("sso.passwordLogin")}
-            help={t("sso.passwordLoginHelp")}
+            help={t("sso.passwordLoginLine")}
+            more={t("sso.passwordLoginHelp")}
             checked={form.passwordLogin}
             onChange={(e) => set({ passwordLogin: e.target.checked })}
           />
@@ -288,8 +289,8 @@ export function SsoAdmin() {
         <CheckSetting
           small
           label={t("sso.linkByEmail")}
-          help={t("sso.linkByEmailHelp")}
-          more={t("sso.linkByEmailMore")}
+          help={t("sso.linkByEmailLine")}
+          more={t("sso.linkByEmailHelp")}
           checked={form.linkByEmail}
           onChange={(e) => set({ linkByEmail: e.target.checked })}
         />
@@ -331,16 +332,16 @@ export function SsoAdmin() {
           className="mt-6 space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-800"
           data-scim
         >
-          <WithHelp about={t("sso.scimTitle")} more={t("sso.scimMore")}>
+          <WithHelp about={t("sso.scimTitle")} more={t("sso.scimHelp")}>
             <h3 className="font-semibold">{t("sso.scimTitle")}</h3>
           </WithHelp>
-          <p className="text-sm text-neutral-500">{t("sso.scimHelp")}</p>
+          <p className="text-sm text-neutral-500">{t("sso.scimLine")}</p>
           <CopyRow label={t("sso.scimUrl")} value={s.scim.url} />
           {scimToken && (
             <CopyRow
               label={t("sso.scimToken")}
               value={scimToken}
-              help={t("sso.scimTokenOnce")}
+              line={t("sso.scimTokenOnce")}
             />
           )}
           <div className="flex flex-wrap items-center gap-2">

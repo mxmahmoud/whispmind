@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { Film, Upload } from "lucide-react";
 import { t, VIDEO_PROVIDER_NAMES, videoSource } from "@whispmind/shared";
+import { LineWithHelp } from "../components/HelpSign";
 import { fileSources, type PluginFileSource } from "../plugins/registry";
 import { pickFiles, uploadFile } from "./upload";
 
@@ -144,7 +145,7 @@ export function VideoBlockView({ node, updateAttributes, deleteNode, editor, ext
           </form>
         )}
         {(error || (src && editable)) && <p className="mt-2 text-xs text-red-600">{error ?? t("video.unsupported")}</p>}
-        {editable && <p className="mt-2 text-xs text-neutral-500">{t("video.help")}</p>}
+        {editable && <p className="mt-2 text-xs text-neutral-500"><LineWithHelp about={t("video.title")} text={t("video.line")} more={t("video.help")} /></p>}
       </div>
     </NodeViewWrapper>
   );

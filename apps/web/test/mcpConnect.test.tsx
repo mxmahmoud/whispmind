@@ -59,7 +59,7 @@ it("says that an address without HTTPS is out of reach for those", async () => {
   await drawApp(<McpConnect />, "/account");
   for (const [agent, name] of [["claude", "Claude"], ["chatgpt", "ChatGPT"], ["gemini", "Gemini"]] as const) {
     await choose(agent);
-    expect(reach()).toBe(t("mcp.notHttps", { name }));
+    expect(reach()).toBe(`${t("mcp.notHttpsLine", { name })} ${t("mcp.notHttps", { name })}`);
   }
   await choose("vscode");
   expect(reach()).toBeUndefined();

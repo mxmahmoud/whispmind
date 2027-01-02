@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { numberFormat, t, type PublicUser } from "@whispmind/shared";
 import { api } from "../lib/api";
-import { WithHelp } from "../components/HelpSign";
+import { LineWithHelp, WithHelp } from "../components/HelpSign";
 import { ErrorText } from "../components/ui";
 import { allUsage, costOf, MONTH, sumOf, type TokenUse, type UsageDay } from "../ai/usage";
 
@@ -68,12 +68,11 @@ export function AiUsage() {
 
   return (
     <div className="mt-6 border-t border-neutral-200 pt-6 text-sm dark:border-neutral-800" data-ai-usage>
-      <WithHelp about={t("ai.admin.usage")} more={t("ai.admin.usageMore", { days: data.kept })} className="mb-1">
+      <WithHelp about={t("ai.admin.usage")} more={t("ai.admin.usageHelp", { days: data.kept })} className="mb-2">
         <h3 id={title} className="font-medium">
           {t("ai.admin.usage")}
         </h3>
       </WithHelp>
-      <p className="mb-2 text-neutral-500 dark:text-neutral-400">{t("ai.admin.usageHelp")}</p>
       {!people.length ? (
         <p className="text-neutral-500 dark:text-neutral-400">{t("ai.admin.usageNone")}</p>
       ) : (
@@ -108,7 +107,11 @@ export function AiUsage() {
           )}
           {data.price && (
             <p className="mt-2" data-ai-usage-price>
-              {t("ai.admin.usagePrice", { sum: costOf(month, data.price), days: MONTH })}
+              <LineWithHelp
+                about={t("ai.admin.usageReadWritten")}
+                text={t("ai.admin.usagePriceLine", { sum: costOf(month, data.price), days: MONTH })}
+                more={t("ai.admin.usagePrice", { sum: costOf(month, data.price), days: MONTH })}
+              />
             </p>
           )}
         </>

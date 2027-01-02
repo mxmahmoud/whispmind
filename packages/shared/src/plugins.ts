@@ -14,6 +14,8 @@ const settingKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/);
 export const pluginSettingSchema = z.object({
   /** A heading the form shows above this setting, for it and those after it, up to the next one that has a heading. */
   section: localizedText(60).optional(),
+  /** With a `section`: one line under its heading, for what holds for all of it (where its data goes, what it costs). */
+  sectionLine: localizedText(100).optional(),
   key: settingKey,
   label: localizedText(100),
   type: z.enum(PLUGIN_SETTING_TYPES),
@@ -21,6 +23,12 @@ export const pluginSettingSchema = z.object({
   help: localizedText(500).optional(),
   /** What the form always shows, after the first sentence of `help` (empty: nothing to point out): what goes to another service, what it costs, who can see it, what can't be undone. */
   notice: localizedText(300).optional(),
+  /** All the form shows under the setting (empty: nothing); `help` and `notice` then wait whole behind the sign. */
+  line: localizedText(100).optional(),
+  /** text, number: an example or the default, shown in the empty field. */
+  placeholder: localizedText(100).optional(),
+  /** Rarely needed: it waits under "More", at the end of its section. */
+  rare: z.boolean().optional(),
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
   /** number: the smallest and the largest value it takes, both included. The form and the server refuse the others. */
   min: z.number().optional(),
@@ -39,11 +47,14 @@ type PluginSettingManifest = z.infer<typeof pluginSettingSchema>;
 export const inRange = (s: Pick<PluginSettingManifest, "min" | "max">, value: number) => value >= (s.min ?? -Infinity) && value <= (s.max ?? Infinity);
 
 /** A setting, with its texts in the reader's language. */
-export interface PluginSetting extends Omit<PluginSettingManifest, "section" | "label" | "help" | "notice" | "options"> {
+export interface PluginSetting extends Omit<PluginSettingManifest, "section" | "sectionLine" | "label" | "help" | "notice" | "line" | "placeholder" | "options"> {
   section?: string;
+  sectionLine?: string;
   label: string;
   help?: string;
   notice?: string;
+  line?: string;
+  placeholder?: string;
   options?: { value: string; label: string }[];
 }
 
@@ -90,6 +101,8 @@ export const pluginManifestSchema = z
     name: localizedText(100),
     version: z.string().min(1).max(40),
     description: localizedText(1000).default(""),
+    /** What it does, in a few words: with it, the list of plugins shows this, and the description waits behind a help sign. */
+    summary: localizedText(100).optional(),
     author: z.string().max(200).optional(),
     homepage: z.string().url().optional(),
     /** Server code (ES module), relative to the plugin folder. */
@@ -163,6 +176,8 @@ export interface AdminPluginInfo {
   name: string;
   version: string;
   description: string;
+  /** The description in a few words, when the plugin gives one. */
+  summary: string | null;
   author: string | null;
   homepage: string | null;
   builtin: boolean;
@@ -205,12 +220,16 @@ export function changedTies(
 
 /** A manifest's setting, in the current language. */
 export function localizeSetting(s: PluginSettingManifest): PluginSetting {
+  const text = (one: LocalizedText | undefined) => (one === undefined ? undefined : localized(one));
   return {
     ...s,
-    section: s.section === undefined ? undefined : localized(s.section),
+    section: text(s.section),
+    sectionLine: text(s.sectionLine),
     label: localized(s.label),
-    help: s.help === undefined ? undefined : localized(s.help),
-    notice: s.notice === undefined ? undefined : localized(s.notice),
+    help: text(s.help),
+    notice: text(s.notice),
+    line: text(s.line),
+    placeholder: text(s.placeholder),
     options: s.options?.map((o) => ({ value: o.value, label: localized(o.label) })),
   };
 }

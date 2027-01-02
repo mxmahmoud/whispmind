@@ -12,6 +12,7 @@ import { pageIcon } from "../../lib/icons";
 import { formatCalc, formatNumber, formatValue, numberFormatOf } from "../../database/format";
 import { Widget, empty, isPublic } from "../HomeWidgets";
 import { DatabaseFields, Field, OPTION_HEX, PALETTE, field, periodLabel, useSettings, useViewRows } from "./shared";
+import { WithHelp } from "../../components/HelpSign";
 import { dirFor } from "../../lib/direction";
 
 type Kind = "bar" | "column" | "line" | "donut";
@@ -273,10 +274,12 @@ export function ChartView({ node, updateAttributes, editor, extension }: NodeVie
                 </Field>
               )}
               {attrs.kind !== "donut" && series.fn === "sum" && (
-                <label className="flex items-start gap-2 text-xs">
-                  <input type="checkbox" className="mt-0.5 accent-blue-600" checked={series.cumulative} onChange={(e) => updateAttributes({ cumulative: e.target.checked })} />
-                  <span>{t("widget.metricCumulative")}</span>
-                </label>
+                <WithHelp about={t("widget.metricRunning")} more={t("widget.metricCumulative")} className="text-xs">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" className="mt-0.5 accent-blue-600" checked={series.cumulative} onChange={(e) => updateAttributes({ cumulative: e.target.checked })} />
+                    <span>{t("widget.metricRunning")}</span>
+                  </label>
+                </WithHelp>
               )}
               <Field label={t("widget.chartHostRelation")}>
                 <select className={field} value={attrs.hostRelation ?? ""} onChange={(e) => updateAttributes({ hostRelation: e.target.value || null })}>

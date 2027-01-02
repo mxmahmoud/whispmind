@@ -9,7 +9,7 @@ import { pageIcon } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
 import { pickFiles } from "../editor/upload";
 import { downloadTemplate, galleryKey, uploadTemplateFile } from "../components/TemplateGallery";
-import { WithHelp } from "../components/HelpSign";
+import { CheckSetting, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText } from "../components/ui";
 import { askConfirm } from "../lib/confirm";
 
@@ -58,44 +58,31 @@ export function GalleryAdmin() {
 
   return (
     <section data-gallery-admin>
-      <WithHelp about={t("gallery.adminTitle")} more={t("gallery.adminIntroMore")} className="mb-1">
+      <WithHelp about={t("gallery.adminTitle")} more={t("gallery.adminIntro")} className="mb-3">
         <h2 className="text-lg font-semibold">{t("gallery.adminTitle")}</h2>
       </WithHelp>
-      <p className="mb-4 text-sm text-neutral-500">{t("gallery.adminIntro")}</p>
       <div className="space-y-5">
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={s.templateGallery}
-            onChange={(e) => void toggle("templateGallery", e.target.checked)}
-            data-gallery-enabled
-          />
-          <span>
-            <span className="block font-medium">{t("gallery.enable")}</span>
-            <span className="block text-neutral-500">{t("gallery.enableHelp")}</span>
-          </span>
-        </label>
-        <label className={`flex items-start gap-3 text-sm ${s.templateGallery ? "" : "opacity-50"}`}>
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={s.builtinTemplates}
-            disabled={!s.templateGallery}
-            onChange={(e) => void toggle("builtinTemplates", e.target.checked)}
-            data-gallery-builtins
-          />
-          <span>
-            <span className="block font-medium">{t("gallery.builtins")}</span>
-            <span className="block text-neutral-500">{t("gallery.builtinsHelp")}</span>
-          </span>
-        </label>
+        <CheckSetting
+          label={t("gallery.enable")}
+          more={t("gallery.enableHelp")}
+          checked={s.templateGallery}
+          onChange={(e) => void toggle("templateGallery", e.target.checked)}
+          data-gallery-enabled
+        />
+        <CheckSetting
+          className={s.templateGallery ? "" : "opacity-50"}
+          label={t("gallery.builtins")}
+          more={t("gallery.builtinsHelp")}
+          checked={s.builtinTemplates}
+          disabled={!s.templateGallery}
+          onChange={(e) => void toggle("builtinTemplates", e.target.checked)}
+          data-gallery-builtins
+        />
 
         <div className={`text-sm ${s.templateGallery ? "" : "opacity-50"}`}>
-          <WithHelp about={t("gallery.serverTemplates")} more={t("gallery.serverMore")} className="mb-1">
+          <WithHelp about={t("gallery.serverTemplates")} more={t("gallery.serverHelp")} className="mb-2">
             <span className="font-medium">{t("gallery.serverTemplates")}</span>
           </WithHelp>
-          <span className="mb-3 block text-neutral-500">{t("gallery.serverHelp")}</span>
           {server.length === 0 ? (
             <p className="mb-3 rounded-lg border border-dashed border-neutral-300 px-3 py-4 text-center text-neutral-500 dark:border-neutral-700">
               {t("gallery.serverNone")}

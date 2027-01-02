@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CalendarClock, KeyRound } from "lucide-react";
 import { formatMoment, PUBLIC_LINK_PASSWORD_MIN, t, type PublicLinkProtectionInput } from "@whispmind/shared";
+import { LineWithHelp } from "./HelpSign";
 import { Button, ErrorText, Select } from "./ui";
 
 const DAY = 86_400_000;
@@ -101,7 +102,13 @@ export function LinkProtection({ value, onChange }: { value: Protection; onChang
               </Button>
             </form>
           )}
-          <p className="text-xs text-neutral-500">{t("share.passwordHelp", { min: PUBLIC_LINK_PASSWORD_MIN })}</p>
+          <p className="text-xs text-neutral-500">
+            <LineWithHelp
+              about={t("share.newPassword")}
+              text={t("share.passwordLine", { min: PUBLIC_LINK_PASSWORD_MIN })}
+              more={t("share.passwordHelp", { min: PUBLIC_LINK_PASSWORD_MIN })}
+            />
+          </p>
         </div>
       )}
 

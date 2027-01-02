@@ -644,8 +644,8 @@ function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           placeholder={t("workspace.namePlaceholder")}
           required
           autoFocus
+          line={t("workspace.membersLine")}
         />
-        <p className="text-sm text-neutral-500">{t("workspace.newHelp")}</p>
         <ErrorText error={error} />
         <div className="flex justify-end gap-2">
           <CancelButton onClose={onClose} />

@@ -62,7 +62,7 @@ export interface AiStepEditorProps {
   columnValues: (database: DatabaseData, values: Record<string, string>, onChange: (values: Record<string, string>) => void) => ReactNode;
   /** What the step reads is set elsewhere: that part isn't drawn, and the sources stay as they are. */
   hideSources?: boolean;
-  /** In a routine's overlay: one line of help under the instructions, the rest behind a button. */
+  /** In a routine's overlay: closer together. */
   compact?: boolean;
 }
 
@@ -119,41 +119,22 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
 
   /** How the steps after this one use its result. */
   const resultHint = { text: "automation.aiTextHint", fields: "automation.aiFieldsHint", rows: "automation.aiRowsHint" } as const;
-  const settings = (children: ReactNode) =>
-    compact ? (
-      <>
-        <BehindInfo
-          about={t("automation.aiResult")}
-          help={
-            <>
-              <span className="mb-1.5 block">
-                {t(resultHint[output.kind])} {output.kind === "rows" && t("automation.aiRowsMore")}
-              </span>
-              <span className="block">{t("automation.aiCostMore")}</span>
-            </>
-          }
-        >
-          {children}
-        </BehindInfo>
-        {/* What goes to another service, and what is counted, stays in sight. */}
-        {hint(t("automation.aiCost"))}
-      </>
-    ) : (
-      children
-    );
+  const settings = (children: ReactNode) => (
+    <>
+      <BehindInfo about={t("automation.aiResult")} help={t(resultHint[output.kind])}>
+        {children}
+      </BehindInfo>
+      {/* What goes to another service, and what is counted, stays in sight. */}
+      {hint(<LineWithHelp about={t("button.step.ai")} text={t("automation.aiCostLine")} more={t("automation.aiCost")} />)}
+    </>
+  );
 
   return (
     <div className={compact ? "space-y-2" : "space-y-3"} data-ai-step>
       {problem && warning(t(problem))}
       <div className="space-y-1">
         {label(t("automation.aiInstructions"), instructions)}
-        {hint(
-          compact ? (
-            t("routine.what.onlyTodayNow")
-          ) : (
-            <LineWithHelp about={t("automation.aiInstructions")} text={t("automation.aiInstructionsHint")} more={t("automation.aiInstructionsMore")} />
-          ),
-        )}
+        {hint(<LineWithHelp about={t("automation.aiInstructions")} text={t("routine.what.onlyTodayNow")} more={t("automation.aiInstructionsHint")} />)}
       </div>
 
       {!hideSources &&
@@ -175,7 +156,7 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
                     ))}
                   </Select>,
                 )}
-                {sources.rowUrl && hint(t("automation.aiRowUrlHint"))}
+                {sources.rowUrl && hint(<LineWithHelp about={t("automation.aiRowUrl")} text={t("automation.aiRowUrlLine")} more={t("automation.aiRowUrlHint")} />)}
               </div>
             )}
 
@@ -286,13 +267,12 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
         ),
       )}
 
-      {!compact && output.kind === "text" && hint(t("automation.aiTextHint"))}
       {output.kind === "text" &&
         plain(
           <SwitchRow
             name="mayBeEmpty"
             label={t("routine.where.mayBeEmpty")}
-            hint={t("routine.where.mayBeEmptyHint")}
+            more={t("routine.where.mayBeEmptyHint")}
             checked={!!output.mayBeEmpty}
             // Left out rather than false, so that a step left alone stays as it was stored.
             onChange={(on) => setOutput({ kind: "text", ...(on ? { mayBeEmpty: true } : {}) })}
@@ -348,7 +328,6 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
                 <Plus size={14} /> {t("automation.aiAddField")}
               </Button>
             )}
-            {!compact && hint(t("automation.aiFieldsHint"))}
           </div>,
         )}
 
@@ -367,8 +346,6 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
               <RowsFound key={output.databaseId} value={output} onChange={setOutput} database={target} />
             </div>,
           )}
-          {!compact &&
-            hint(<LineWithHelp about={t("automation.aiResult.rows")} text={t("automation.aiRowsHint")} more={t("automation.aiRowsMore")} />)}
           {target && (
             <>
               <span className="block text-xs text-neutral-500 dark:text-neutral-400">{t("automation.aiRowsValues")}</span>
@@ -378,8 +355,6 @@ export function AiStepEditor({ step, onChange, databaseId, rowDb, hasRow, databa
         </div>
       )}
 
-      {!compact &&
-        hint(<LineWithHelp about={t("button.step.ai")} text={t("automation.aiCost")} more={t("automation.aiCostMore")} />)}
     </div>
   );
 }

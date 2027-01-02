@@ -23,7 +23,7 @@ export function TaskRepeatDialog({ initial, onSave, onClose }: { initial: string
   );
 
   return (
-    <Modal title={t("task.repeatTitle")} onClose={onClose} closeRef={closeRef}>
+    <Modal title={t("task.repeatTitle")} help={t("task.repeatHelp")} onClose={onClose} closeRef={closeRef}>
       <form
         className="space-y-4"
         data-task-repeat-form
@@ -33,7 +33,6 @@ export function TaskRepeatDialog({ initial, onSave, onClose }: { initial: string
           closeRef.current?.();
         }}
       >
-        <p className="text-sm text-neutral-500">{t("task.repeatHelp")}</p>
         {field(
           t("task.repeatEvery"),
           <span className="flex items-center gap-2">

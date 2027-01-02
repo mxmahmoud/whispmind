@@ -19,7 +19,7 @@ export function ConnectedServices({ accounts }: { accounts: ConnectedAccount[] }
   };
   return (
     <div className="space-y-3">
-      <p className="text-sm text-neutral-500">{t("services.help")}</p>
+      <p className="text-sm text-neutral-500">{t("services.line")}</p>
       <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
         {accounts.map((a) => (
           <li key={a.pluginId} className="flex items-center gap-3 px-3 py-2.5" data-service={a.pluginId}>

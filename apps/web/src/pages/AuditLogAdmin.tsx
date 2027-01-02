@@ -21,6 +21,7 @@ import {
 import { useDatabaseList } from "../database/hooks";
 import { api } from "../lib/api";
 import { pageRoleLabel, workspaceRoleLabel } from "../lib/labels";
+import { WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, Select } from "../components/ui";
 
 const settingsKey = ["admin", "settings"];
@@ -274,7 +275,9 @@ export function AuditLogAdmin() {
   return (
     <section data-audit-admin>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{t("audit.title")}</h2>
+        <WithHelp about={t("audit.title")} more={t("audit.help")}>
+          <h2 className="text-lg font-semibold">{t("audit.title")}</h2>
+        </WithHelp>
         <a
           href={`/api/admin/audit/export?${queryOf(filters, { sep: navigator.language.startsWith("fr") ? "semicolon" : "comma" })}`}
           download
@@ -284,7 +287,7 @@ export function AuditLogAdmin() {
           <Download size={14} /> {t("audit.export")}
         </a>
       </div>
-      <p className="mb-3 text-sm text-neutral-500">{t("audit.help")}</p>
+      <p className="mb-3 text-sm text-neutral-500">{t("audit.line")}</p>
 
       {settings.data && (
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">

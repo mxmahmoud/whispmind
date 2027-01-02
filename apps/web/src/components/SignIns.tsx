@@ -8,6 +8,7 @@ import { FOCUS_RING, useNextFocus } from "../lib/nextFocus";
 import { keepPush } from "../lib/pushHere";
 import { disablePush } from "../lib/reminders";
 import { useSession } from "../lib/session";
+import { LineWithHelp } from "./HelpSign";
 import { Button, ErrorText } from "./ui";
 
 export const signInsKey = ["sign-ins"];
@@ -74,7 +75,7 @@ export function SignInsPanel() {
 
   return (
     <div ref={box} className={`space-y-3 rounded-lg ${FOCUS_RING}`} data-sign-ins tabIndex={-1}>
-      <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("devices.intro")}</p>
+      <p className="text-sm text-neutral-600 dark:text-neutral-400">{t("devices.line")}</p>
       <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
         {signIns.map((s) => (
           <Row key={s.id} signIn={s} busy={busy} onEnd={() => void endOne(s)} />
@@ -82,7 +83,11 @@ export function SignInsPanel() {
       </ul>
       {onlyNotified > 0 && (
         <p className="text-sm text-neutral-600 dark:text-neutral-400" data-only-notified>
-          {t("devices.onlyNotified", { count: onlyNotified })}
+          <LineWithHelp
+            about={t("devices.signOutOthers")}
+            text={t("devices.onlyNotifiedLine", { count: onlyNotified })}
+            more={t("devices.onlyNotified", { count: onlyNotified })}
+          />
         </p>
       )}
       <ErrorText error={error} />

@@ -54,11 +54,15 @@ function app(answers: Record<string, string | null> = {}) {
 beforeEach(setup);
 afterEach(teardown);
 
+/** The buttons there are, but for the help sign. */
+const buttons = () => [...(find("[data-push]")?.querySelectorAll("button") ?? [])].filter((b) => !b.hasAttribute("data-help-sign"));
+
 describe("where this device has no notifications", () => {
   const shows = async () => {
     await draw(<PushSwitch user="u1" />);
     await pass(5);
-    expect(find("button")).toBeNull();
+    // No button but the help sign, which says what to do.
+    expect(buttons()).toEqual([]);
     return says();
   };
 
@@ -88,7 +92,7 @@ describe("where this device has no notifications", () => {
     browser(PHONE, { secure: false });
     vi.stubGlobal("whispmindApp", Object.freeze({ switchServer: () => {}, speech: undefined }));
     expect(await pushState("u1")).toBe("oldApp");
-    expect(await shows()).toContain("Update the app");
+    expect(await shows()).toContain("update the Whispmind app");
     vi.stubGlobal("whispmindApp", Object.freeze({ switchServer: () => {}, speech: undefined, notices: undefined }));
     expect(await pushState("u1")).toBe("oldView");
   });
@@ -218,7 +222,7 @@ describe("in the Android app", () => {
     expect(find("[data-push]")).toBeNull();
     await pass(1100);
     expect(says()).toContain(t("reminders.notifyAppSilent", { address: "https://new.example.org" }));
-    expect(find("button")).toBeNull();
+    expect(buttons()).toEqual([]);
     // It was only slow to start.
     phone.answers.can = "off";
     await pass(3100);

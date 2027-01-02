@@ -334,7 +334,7 @@ describe("a template shared with the whole server", () => {
     expect(said()).toBeUndefined();
     await share(2);
     expect(asked).toContain("POST /admin/gallery/publish");
-    expect(said()).toBe(t("gallery.routinesNotShared", { count: 2 }));
+    expect(said()).toBe(`${t("gallery.routinesNotSharedLine", { count: 2 })} ${t("gallery.routinesNotShared", { count: 2 })}`);
     await share(0);
     expect(said()).toBeUndefined();
   });

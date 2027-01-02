@@ -18,6 +18,7 @@ import {
   type PublicLinkProtectionInput,
 } from "@whispmind/shared";
 import { api } from "../lib/api";
+import { LineWithHelp, WithHelp } from "../components/HelpSign";
 import { Button, ErrorText, pressedBeside, Select, useClosing } from "../components/ui";
 import { BUTTON_STYLES } from "./ButtonAction";
 import { readButtonConfig, type ButtonReading } from "./buttonConfig";
@@ -270,8 +271,9 @@ export function ButtonEditor({
                 </div>
 
                 <section>
-                  <h3 className="mb-2 text-sm font-semibold">{t("button.form")}</h3>
-                  {fields.length === 0 && <p className="mb-2 text-xs text-neutral-500">{t("button.formHint")}</p>}
+                  <WithHelp about={t("button.form")} more={t("button.formHint")} className="mb-2">
+                    <h3 className="text-sm font-semibold">{t("button.form")}</h3>
+                  </WithHelp>
                   {config.form && (
                     <input
                       className={`${inputClass} mb-2`}
@@ -502,8 +504,10 @@ function PublicLink({
     ) : null;
   return (
     <div className="mt-2 space-y-1.5 rounded-lg bg-neutral-50 p-2 text-sm dark:bg-neutral-800/50" data-public-form>
-      <div className="font-medium">{t("button.publicLink")}</div>
-      <p className="text-xs text-neutral-500">{mine || closed ? t("button.publicLinkHint") : t("button.publicRunsAs", { name: author ?? "" })}</p>
+      <WithHelp about={t("button.publicLink")} more={mine || closed ? t("button.publicLinkHint") : t("button.publicRunsAs", { name: author ?? "" })}>
+        <span className="font-medium">{t("button.publicLink")}</span>
+      </WithHelp>
+      <p className="text-xs text-neutral-500">{mine || closed ? t("button.publicLinkLine") : t("button.publicRunsAsLine", { name: author ?? "" })}</p>
       {asks.includes("person") && (
         <p className="text-xs text-neutral-500" data-public-form-people>
           {t("button.publicNoPeople")}
@@ -537,7 +541,11 @@ function PublicLink({
           </div>
           {(closed || changed) && (
             <p className="text-xs text-amber-700 dark:text-amber-400" role="note" data-public-form-state={closed ? "closed" : "changed"}>
-              {t(closed ? "button.publicClosed" : "button.publicChanged")}
+              {closed ? (
+                <LineWithHelp about={t("button.publicPublish")} text={t("button.publicClosedLine")} more={t("button.publicClosed")} />
+              ) : (
+                t("button.publicChanged")
+              )}
             </p>
           )}
           {(closed || changed || !mine) && (

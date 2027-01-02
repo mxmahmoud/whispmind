@@ -10,6 +10,15 @@
     "ar": "إدارة الاختبارات (QA)"
   },
   "version": "1.2.1",
+  "summary": {
+    "en": "Test cases, test runs and results.",
+    "fr": "Cas de test, campagnes et résultats.",
+    "de": "Testfälle, Testläufe und Ergebnisse.",
+    "es": "Casos de prueba, rondas y resultados.",
+    "it": "Casi di test, sessioni e risultati.",
+    "tr": "Test durumları, turları ve sonuçları.",
+    "ar": "حالات الاختبار وجولاته ونتائجها."
+  },
   "description": {
     "en": "Test cases, test runs and results, kept in ordinary Whispmind databases. A run can cover several products at once (PC, Xbox, PlayStation…). Command \"/test run\".",
     "fr": "Cas de test, campagnes (test runs) et résultats, rangés dans des bases Whispmind ordinaires. Un run peut couvrir plusieurs produits à la fois (PC, Xbox, PlayStation…). Commande « /test run ».",
@@ -69,6 +78,8 @@
         "ar": "مؤسسة Azure DevOps"
       },
       "type": "text",
+      "line": "",
+      "placeholder": "https://dev.azure.com/my-org",
       "help": {
         "en": "Its address, e.g. https://dev.azure.com/my-org. Results can then point to an Azure DevOps work item by its number.",
         "fr": "Son adresse, par ex. https://dev.azure.com/mon-org. Les résultats peuvent alors renvoyer à un ticket Azure DevOps par son numéro.",
@@ -91,6 +102,7 @@
         "ar": "مشروع Azure DevOps"
       },
       "type": "text",
+      "line": "",
       "help": {
         "en": "Optional: the project of the work items, for the links.",
         "fr": "Facultatif : le projet des tickets, pour les liens.",
@@ -113,6 +125,15 @@
         "ar": "رمز الوصول الشخصي إلى Azure DevOps"
       },
       "type": "password",
+      "line": {
+        "en": "Testers then see titles and states of work items.",
+        "fr": "Les testeurs voient alors titre et état des éléments de travail.",
+        "de": "Wer testet, sieht dann Titel und Status der Arbeitsaufgaben.",
+        "es": "Quien prueba ve entonces título y estado de los elementos de trabajo.",
+        "it": "Chi esegue i test vede allora titolo e stato degli elementi di lavoro.",
+        "tr": "Test edenler iş öğelerinin başlığını ve durumunu görür.",
+        "ar": "يرى المختبِرون عندئذ عناوين عناصر العمل وحالاتها."
+      },
       "tiedTo": ["adoUrl"],
       "help": {
         "en": "Optional, with the \"Work Items (Read)\" scope: shows each ticket's title and state.",

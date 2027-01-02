@@ -84,7 +84,7 @@ describe("the tokens of the AI", () => {
     expect(asked).toEqual(["/api/plugins/assistant/usage"]);
     expect(box.textContent).toContain("The assistant, today: 3 requests, 2,000 tokens read, 100 written.");
     expect(box.textContent).toContain("Last 30 days: 7 requests, 12,000 tokens read, 1,100 written.");
-    expect(box.textContent).toContain("For 1 request of the last 30 days the AI service gave no count");
+    expect(box.textContent).toContain("Requests of the last 30 days without a count: 1");
     expect(inSight(box)).toContain("Administrators see these numbers too.");
     expect(box.textContent).toContain("Only the numbers are kept, for 35 days.");
     expect(box.textContent).not.toContain("$");
@@ -125,7 +125,7 @@ describe("the tokens of the AI", () => {
     expect(line("b")).toBe("bea@example.com3,000 / 3003,000 / 3001,003,000 / 300");
     // Whoever used the most stands first.
     expect(box.all().map((n) => n.getAttribute("data-ai-usage-of")).filter(Boolean)).toEqual(["all", "b", "a"]);
-    expect(box.textContent).toContain("For 1 request of the last 30 days");
+    expect(box.textContent).toContain("Requests of the last 30 days without a count: 1");
     expect(box.querySelector("[data-ai-usage-price]")).toBeNull();
 
     await act(async () => propsOf(box.querySelector("[data-ai-usage-apart]")!).onChange({ target: { checked: true } }));
@@ -140,7 +140,8 @@ describe("the tokens of the AI", () => {
   it("says about what a month cost once a price was typed", async () => {
     answers["/api/plugins/assistant/usage/all"] = everyone({ price: { in: 3, out: 15, sign: "$" } });
     await draw(AiUsage);
-    expect(box.querySelector("[data-ai-usage-price]")!.textContent).toBe("About $3.01 in 30 days at your prices (cached input counted in full).");
+    expect(inSight(box.querySelector("[data-ai-usage-price]")!).trim()).toBe("About $3.01 in 30 days, at your prices.");
+    expect(box.querySelector("[data-ai-usage-price]")!.textContent).toContain("(cached input counted in full)");
     await leave();
     // Nobody asked anything yet.
     answers["/api/plugins/assistant/usage/all"] = everyone({ people: [], price: { in: 3, out: 15, sign: "$" } });

@@ -62,7 +62,9 @@ const set = async (checked: boolean) => {
 
 it("shows how new pages start, and keeps what the person chooses", async () => {
   await drawApp(<AccountPage />, "/account");
-  expect(inSight(control()!.parentNode!)).toBe(t("account.fullWidthPages") + t("account.fullWidthPagesHelp"));
+  // The name says it all: what there is to add waits behind the sign.
+  expect(inSight(control()!.parentNode!)).toBe(t("account.fullWidthPages"));
+  expect(control()!.parentNode!.textContent).toContain(t("account.fullWidthPagesHelp"));
   expect(propsOf(control()!).checked).toBe(false);
   await set(true);
   expect(propsOf(control()!).checked).toBe(true);

@@ -12,6 +12,7 @@ import {
   type DatabaseProperty,
   type MessageKey,
 } from "@whispmind/shared";
+import { LineWithHelp } from "../components/HelpSign";
 import { ErrorText } from "../components/ui";
 import { api } from "../lib/api";
 import { FOCUS_RING, useNextFocus } from "../lib/nextFocus";
@@ -211,7 +212,7 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
       <SwitchRow
         name="rate"
         label={t("routine.find.rate")}
-        hint={t(rate?.onlyNew ? "routine.find.rateHintNew" : "routine.find.rateHint")}
+        more={t(rate?.onlyNew ? "routine.find.rateHintNew" : "routine.find.rateHint")}
         checked={!!rate}
         onChange={(on) => onChange(withRate(value, on ? pickedRate(columns, database.rows ?? [], each) : undefined))}
       />
@@ -230,7 +231,11 @@ function Rating<T extends RowsSettings>({ value, onChange, database }: { value: 
             <option value="each">{t("routine.find.rateThereEach")}</option>
             <option value="new">{t("routine.find.rateThereNew")}</option>
           </Pick>
-          {rate.onlyNew && <p className={HINT}>{t("routine.find.rateThereHint")}</p>}
+          {rate.onlyNew && (
+            <p className={HINT}>
+              <LineWithHelp about={t("routine.find.rateThere")} text={t("routine.find.rateThereLine")} more={t("routine.find.rateThereHint")} />
+            </p>
+          )}
           <button
             type="button"
             aria-expanded={more}

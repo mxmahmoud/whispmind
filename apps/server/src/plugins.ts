@@ -1155,6 +1155,7 @@ export class PluginManager {
       name: localized(p.manifest.name),
       version: p.manifest.version,
       description: localized(p.manifest.description),
+      summary: p.manifest.summary === undefined ? null : localized(p.manifest.summary),
       author: p.manifest.author ?? null,
       homepage: p.manifest.homepage ?? null,
       builtin: p.builtin,

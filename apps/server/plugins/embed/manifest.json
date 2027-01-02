@@ -2,6 +2,15 @@
   "id": "embed",
   "name": { "en": "Embeds", "fr": "Intégrations (embed)", "de": "Einbettungen", "es": "Contenido insertado", "it": "Contenuti incorporati", "tr": "Yerleştirmeler", "ar": "التضمين" },
   "version": "1.1.0",
+  "summary": {
+    "en": "Videos, maps and link previews.",
+    "fr": "Vidéos, cartes et aperçus de liens.",
+    "de": "Videos, Karten und Linkvorschauen.",
+    "es": "Vídeos, mapas y vistas previas de enlaces.",
+    "it": "Video, mappe e anteprime di link.",
+    "tr": "Video, harita ve bağlantı önizlemeleri.",
+    "ar": "فيديوهات وخرائط ومعاينات روابط."
+  },
   "description": {
     "en": "Embeds a YouTube or Vimeo video, a Spotify track, a Google Maps map, a Figma design… in a page, or shows a preview of any link. Command \"/embed\".",
     "fr": "Intègre une vidéo YouTube ou Vimeo, un titre Spotify, une carte Google Maps, un design Figma… dans une page, ou affiche l'aperçu de n'importe quel lien. Commande « /embed ».",
@@ -37,6 +46,15 @@
       "key": "allowPrivateNetworks",
       "label": { "en": "Previews of local network links", "fr": "Aperçus des liens du réseau local", "de": "Vorschau für Links im lokalen Netzwerk", "es": "Vistas previas de enlaces de la red local", "it": "Anteprime dei link della rete locale", "tr": "Yerel ağdaki bağlantıların önizlemesi", "ar": "معاينات روابط الشبكة المحلية" },
       "type": "boolean",
+      "line": {
+        "en": "Only if you trust everyone who has an account.",
+        "fr": "Seulement si vous faites confiance à tous ceux qui ont un compte.",
+        "de": "Nur, wenn du allen vertraust, die ein Konto haben.",
+        "es": "Solo si confías en todas las personas que tienen cuenta.",
+        "it": "Solo se ti fidi di tutti quelli che hanno un account.",
+        "tr": "Yalnızca hesabı olan herkese güveniyorsanız açın.",
+        "ar": "فقط إن كنت تثق بكل من لديه حساب."
+      },
       "default": false,
       "help": {
         "en": "Lets the server read pages at local addresses (192.168.x.x, nas.local…) to show their preview.",

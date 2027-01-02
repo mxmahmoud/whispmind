@@ -185,7 +185,7 @@ export function RecurrenceDialog({ page, recurrence, onClose }: { page: PageDeta
   }
 
   return (
-    <Modal title={t("recurrence.title")} onClose={onClose} closeRef={closeRef}>
+    <Modal title={t("recurrence.title")} help={t(row ? "recurrence.helpRow" : "recurrence.help")} onClose={onClose} closeRef={closeRef}>
       <form
         className="space-y-4"
         data-recurrence-form
@@ -194,7 +194,6 @@ export function RecurrenceDialog({ page, recurrence, onClose }: { page: PageDeta
           void done(api(`/pages/${page.id}/recurrence`, { method: "PUT", body: { ...rule, dateProperty: row ? dateProperty : null } }));
         }}
       >
-        <p className="text-sm text-neutral-500">{t(row ? "recurrence.helpRow" : "recurrence.help")}</p>
         <ScheduleFields rule={rule} set={set} />
         {row
           ? field(

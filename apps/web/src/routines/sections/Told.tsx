@@ -193,7 +193,7 @@ export function Told({ form, set, ctx }: SectionProps) {
           <SwitchRow
             name="quiet"
             label={t("routine.told.quiet")}
-            hint={t("routine.told.quietHint")}
+            more={t("routine.told.quietHint")}
             checked={!!told.quiet}
             onChange={(on) => set(withTold(form, on ? { ...told, quiet: true } : without(told, "quiet")))}
           />
@@ -201,7 +201,7 @@ export function Told({ form, set, ctx }: SectionProps) {
             <SwitchRow
               name="daily"
               label={t("routine.told.daily")}
-              hint={t("routine.told.dailyHint")}
+              more={t("routine.told.dailyHint")}
               checked={!!told.daily}
               onChange={(on) => set(withTold(form, on ? { ...told, daily: true } : without(told, "daily")))}
             />
