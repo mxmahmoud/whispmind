@@ -5815,7 +5815,7 @@ describe("the state in the assistant's settings", () => {
   const voice = { listen: null, speak: "device", host: null, seconds: 60 } as const;
   it("says whether the voice works, and what is missing when it doesn't", () => {
     expect(voiceStatus(voice, true, true)).toEqual({ ok: false, text: "Voice chat: off. No service or device understands speech." });
-    expect(voiceStatus(voice, true, false).text).toMatch(/No service or device understands speech\. Nothing can read aloud/);
+    expect(voiceStatus(voice, true, false).text).toMatch(/No service or device understands speech\. Can't read aloud/);
     expect(voiceStatus({ ...voice, problem: "no_key" }, true, true)).toEqual({ ok: false, text: "Voice chat: off. The speech service has no key yet." });
     // Its model that reads aloud may well be set: it isn't said to be missing.
     expect(voiceStatus({ ...voice, problem: "no_key" }, true, false).text).toMatch(/no key yet\. No voice for your language on this device\.$/);

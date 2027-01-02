@@ -56,7 +56,7 @@ describe("the settings of the plugins that come along", () => {
       ...manifests.map((m) => [m.id, localized(m.summary)] as const),
     ];
     expect(lines.filter(([, line]) => line.length > longest(locale))).toEqual([]);
-    expect(lines.filter(([, line]) => line && !/([.!?؟]|, -)$/.test(line))).toEqual([]);
+    expect(lines.filter(([, line]) => line && !/([.!?؟]|, -\u200e?)$/.test(line))).toEqual([]);
     expect(manifests.filter((m) => !m.summary).map((m) => m.id)).toEqual([]);
     setLocaleResolver(() => "en");
   });

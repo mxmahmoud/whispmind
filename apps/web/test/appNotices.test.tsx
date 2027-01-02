@@ -92,7 +92,7 @@ describe("where this device has no notifications", () => {
     browser(PHONE, { secure: false });
     vi.stubGlobal("whispmindApp", Object.freeze({ switchServer: () => {}, speech: undefined }));
     expect(await pushState("u1")).toBe("oldApp");
-    expect(await shows()).toContain("Update the Whispmind app");
+    expect(await shows()).toContain("update the Whispmind app");
     vi.stubGlobal("whispmindApp", Object.freeze({ switchServer: () => {}, speech: undefined, notices: undefined }));
     expect(await pushState("u1")).toBe("oldView");
   });

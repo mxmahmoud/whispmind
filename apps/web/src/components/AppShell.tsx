@@ -647,7 +647,7 @@ function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           placeholder={t("workspace.namePlaceholder")}
           required
           autoFocus
-          line={t("workspace.newLine")}
+          line={t("workspace.membersLine")}
         />
         <ErrorText error={error} />
         <div className="flex justify-end gap-2">

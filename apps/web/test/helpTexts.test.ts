@@ -91,7 +91,7 @@ const LONGER = {
 const IN_SIGHT = {
   "goes to another service, or counts there": ["admin.appDocumentsLine", "admin.updateCheckLine", "admin.weatherLine", "admin.webhooksLine", "ai.about.sentLine", "ai.admin.automationsLine", "ai.admin.callsLine", "ai.admin.webLine", "automation.aiCostLine", "automation.aiWebHint", "coverAdmin.line", "coverAdmin.unsplashLine", "routine.read.webLine", "sync.line"],
   "takes trust": ["admin.trustLine", "ai.trust.line", "ownWords.tickLine", "plugins.line", "sso.linkByEmailLine"],
-  "who can see or do it": ["ai.usage.line", "button.notifyLine", "button.publicLinkLine", "button.publicRunsAsLine", "calendarBlock.feedPrivateLine", "dbForm.adminEnableLine", "dbForm.line", "guest.adminLine", "guest.inviteLine", "mcp.line", "routine.read.aboutOthers", "routine.read.asYou", "services.line", "share.publicLine", "tokens.line", "tokens.toolsLine", "workspace.membersLine", "workspace.newLine"],
+  "who can see or do it": ["ai.usage.line", "button.notifyLine", "button.publicLinkLine", "button.publicRunsAsLine", "calendarBlock.feedPrivateLine", "dbForm.adminEnableLine", "dbForm.line", "guest.adminLine", "guest.inviteLine", "mcp.line", "routine.read.aboutOthers", "routine.read.asYou", "services.line", "share.publicLine", "tokens.line", "tokens.toolsLine", "workspace.membersLine"],
   "can't be undone": ["account.deleteAccountLine", "account.emptySpaceLine", "admin.deleteUnusedFilesLine", "ai.admin.enableLine", "ai.admin.keepDaysLine", "backup.line", "devices.line", "plugins.passwordDropped", "tokens.unattendedLine", "twoFactor.recoveryLine"],
   "an error or a state": ["admin.backupFilesInBucketLine", "button.publicClosedLine", "dbForm.stoppedLine", "guest.allowLine", "plugins.installOffLine", "reminders.notifyAppExpectLine", "reminders.notifyAppHeldLine", "routine.step.webhooksOff", "routine.when.aiTooOftenLine", "share.leftOutLine"],
   "has to be typed or done exactly": ["admin.imageImportHostsLine", "fonts.uploadLine", "mail.fromLine", "mcp.steps.claudeLine", "mcp.steps.cursor", "mcp.steps.token", "print.line", "share.passwordLine", "site.domainLine", "sso.redirectUriLine"],
@@ -138,6 +138,12 @@ describe("the settings", () => {
     const two = lines.filter((key) => plain(key).length > (locale === "en" ? LONGEST.en : LONGEST.other));
     setLocaleResolver(() => "en");
     expect(two).toEqual([]);
+  });
+
+  it("name what their line is about, so that each is understood alone", () => {
+    setLocaleResolver(() => "en");
+    const loose = /^(?:they|their|its?|then|those|these|each also|each works|lost one)\b|\btheirs\b|\buse them\b/i;
+    expect(Object.keys(en).filter((key) => /Line$|\.line$/.test(key) && loose.test(plain(key)))).toEqual([]);
   });
 });
 

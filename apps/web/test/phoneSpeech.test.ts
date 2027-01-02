@@ -725,7 +725,7 @@ describe("what a person sees in the Android app", () => {
     const { voiceStatus } = await page();
     expect(voiceStatus(browser, false, true, true)).toEqual({ ok: true, text: "Voice chat: on, with this device's speech recognition." });
     expect(voiceStatus({ ...service, own: true, problem: "no_key" }, false, true, true).ok).toBe(false);
-    expect(voiceStatus(browser, false, true)).toEqual({ ok: false, text: expect.stringMatching(/HTTPS.*The Android app hears you without it/) });
+    expect(voiceStatus(browser, false, true)).toEqual({ ok: false, text: expect.stringMatching(/HTTPS.*The Android app hears you without HTTPS/) });
     expect(voiceStatus({ ...service, own: true }, false, true).text).toContain("The Android app");
     // Not allowed there: nothing is promised.
     expect(voiceStatus(service, false, true).text).not.toContain("Android");

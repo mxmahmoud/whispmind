@@ -512,12 +512,12 @@
       },
       "type": "boolean",
       "line": {
-        "en": "Each person sees only their own.",
-        "fr": "Chacun ne voit que les siennes.",
-        "de": "Jede Person sieht nur die eigenen.",
-        "es": "Cada persona ve solo las suyas.",
-        "it": "Ognuno vede solo le proprie.",
-        "tr": "Herkes yalnızca kendininkileri görür.",
+        "en": "Each person sees only their own conversations.",
+        "fr": "Chacun ne voit que ses propres conversations.",
+        "de": "Jede Person sieht nur die eigenen Chats.",
+        "es": "Cada persona ve solo sus conversaciones.",
+        "it": "Ognuno vede solo le proprie conversazioni.",
+        "tr": "Herkes yalnızca kendi sohbetlerini görür.",
         "ar": "كل شخص يرى محادثاته فقط."
       },
       "default": true,
@@ -1028,7 +1028,7 @@
         "es": "Vacío: alloy. Una por modelo: nadine, -, -",
         "it": "Vuoto: alloy. Una per modello: nadine, -, -",
         "tr": "Boş: alloy. Her model için bir tane: nadine, -, -",
-        "ar": "فارغ: alloy. صوت لكل نموذج: ‎nadine, -, -"
+        "ar": "فارغ: alloy. صوت لكل نموذج: ‎nadine, -, -‎"
       },
       "help": {
         "en": "The name of a voice of the model that reads aloud; empty: alloy. A single voice counts for all the models that know it. Fish Audio's models take the ID of a voice, 32 characters; without one, each piece is read in another voice.",

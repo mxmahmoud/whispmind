@@ -160,7 +160,7 @@ describe("the models a speech service offers", () => {
     const box = () => page.models("speak")!;
     const choice = () => box().querySelector("select")!;
     expect(choice().querySelectorAll("optgroup").map((g) => [g.getAttribute("label"), ...g.querySelectorAll("option").map((o) => o.textContent)])).toEqual([["Free", "fish:free", "heygen:free"], ["Others", "kokoro"]]);
-    expect(box().querySelector("[role='status']")!.textContent).toBe("The list has the service's models for this use. The free ones share one limit: 20 a minute, and one a day.");
+    expect(box().querySelector("[role='status']")!.textContent).toBe("The list has the service's models for this use. The free ones share a limit: 20 a minute, and a daily one.");
     const add = (name: string) => does(() => propsOf(choice()).onChange({ target: { value: name } }));
     const both = () => [page.value("voiceSpeechModel"), page.value("voiceName")];
     // The voice that is set is the first one's: the next one isn't given it.
@@ -235,7 +235,7 @@ describe("the models a speech service offers", () => {
   it("are no error where a service has no such list, and why it can't be asked is said", async () => {
     const page = await draw();
     await does(() => press(page.models("listen")!.querySelector("button")!));
-    expect(page.models("listen")!.textContent).toContain("No list of models: type the name. Check the address (/v1).");
+    expect(page.models("listen")!.textContent).toContain("No model list: type the name. Addresses often end in /v1.");
     server.models = async () => Promise.reject(new Error("The service refused the key."));
     await does(() => press(page.models("listen")!.querySelector("button")!));
     expect(page.models("listen")!.textContent).toContain("The service refused the key.");
