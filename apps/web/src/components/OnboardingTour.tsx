@@ -22,16 +22,16 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { journalTitle, t, type MessageKey } from "@whispmind/shared";
+import { journalTitle, t, type MessageKey, type ShortcutId } from "@whispmind/shared";
 import { api } from "../lib/api";
 import { onboardingKey, useOnboarding, useTourRequests } from "../lib/onboarding";
 import { useSession } from "../lib/session";
 import { useRefreshPages } from "../lib/queries";
 import { setTabsEnabled, useTabs } from "../lib/tabs";
 import { usePlugins } from "../plugins/registry";
-import { captureShortcutLabel, isMac } from "./QuickCapture";
-import { controlKey } from "../lib/keys";
-import { journalShortcutLabel, today, useDailyNotes } from "./Journal";
+import { hotkeyText, printKeys } from "../lib/hotkeys";
+import { controlKey, isMac } from "../lib/keys";
+import { today, useDailyNotes } from "./Journal";
 import { Button, Rich, useClosing } from "./ui";
 import { PagePropertiesChoice } from "./PagePropertiesChoice";
 import { useNameNewPages } from "../lib/newPage";
@@ -46,7 +46,7 @@ function Key({ children }: { children: ReactNode }) {
   );
 }
 
-const paletteKey = () => (isMac() ? "⌘ K" : `${controlKey()} K`);
+const keysOf = (id: ShortcutId) => [hotkeyText(id)].filter(Boolean);
 
 /* ---------- Illustrations: small drawings of each feature, made of HTML so that they follow the theme ---------- */
 
@@ -155,7 +155,7 @@ function PaletteArt() {
     <div className={`${card} w-72 p-2 text-sm`}>
       <div className="mb-1 flex items-center justify-between border-b border-neutral-200 px-1 pb-2 dark:border-neutral-700">
         <span className="text-neutral-400">{t("tour.art.searchPlaceholder")}</span>
-        <Key>{paletteKey()}</Key>
+        {keysOf("search").map((keys) => <Key key={keys}>{keys}</Key>)}
       </div>
       {[t("page.new"), t("palette.newDatabase"), t("inbox.capture")].map((label, i) => (
         <div key={label} className={`rounded px-2 py-1 ${i === 0 ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}>
@@ -465,8 +465,8 @@ function steps(assistant: boolean, wide: boolean): Step[] {
       title: "tour.palette.title",
       body: "tour.palette.body",
       tips: [
-        { keys: [paletteKey()], text: "tour.palette.tipOpen" },
-        { keys: [captureShortcutLabel()], text: "tour.palette.tipCapture" },
+        { keys: keysOf("search"), text: "tour.palette.tipOpen" },
+        { keys: keysOf("capture"), text: "tour.palette.tipCapture" },
       ],
       art: () => <PaletteArt />,
     },
@@ -499,7 +499,7 @@ function steps(assistant: boolean, wide: boolean): Step[] {
       tint: "from-orange-50 to-amber-100 dark:from-orange-950 dark:to-amber-950",
       title: "tour.journal.title",
       body: "tour.journal.body",
-      tips: [{ keys: [journalShortcutLabel()], text: "tour.journal.tipShortcut" }, { text: "tour.journal.tipCalendar" }],
+      tips: [{ keys: keysOf("journal"), text: "tour.journal.tipShortcut" }, { text: "tour.journal.tipCalendar" }],
       art: () => <JournalArt />,
       action: () => <JournalSwitch />,
     },
@@ -527,7 +527,7 @@ function steps(assistant: boolean, wide: boolean): Step[] {
       tint: "from-lime-50 to-green-100 dark:from-lime-950 dark:to-green-950",
       title: "tour.more.title",
       body: "tour.more.body",
-      tips: [{ text: "tour.more.tipImport" }, { keys: [isMac() ? "⌘ P" : `${controlKey()} P`], text: "tour.more.tipPrint" }, { text: "tour.more.tipApps" }],
+      tips: [{ text: "tour.more.tipImport" }, { keys: [printKeys()].filter(Boolean), text: "tour.more.tipPrint" }, { text: "tour.more.tipApps" }],
       art: () => <MoreArt />,
     },
     {
@@ -653,7 +653,7 @@ function TourDialog({ demoPageId, onClose }: { demoPageId: string | null; onClos
               {step.tips.map((tip) => (
                 <li key={tip.text} className="flex items-start gap-2.5">
                   <span className={`flex shrink-0 flex-wrap gap-1 pt-0.5 ${step.tips!.some((x) => x.keys) ? "w-20" : ""}`}>
-                    {tip.keys ? tip.keys.map((k) => <Key key={k}>{k}</Key>) : <span className="mt-2 ms-1 h-1.5 w-1.5 rounded-full bg-neutral-400" />}
+                    {tip.keys?.length ? tip.keys.map((k) => <Key key={k}>{k}</Key>) : <span className="mt-2 ms-1 h-1.5 w-1.5 rounded-full bg-neutral-400" />}
                   </span>
                   <span className="text-neutral-700 dark:text-neutral-300">
                     <Rich text={t(tip.text)} />

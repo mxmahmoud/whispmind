@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { currencySchema } from "./databases.js";
+import { shortcutsSchema, type Shortcuts } from "./shortcuts.js";
 import { LOCALES, t, type Locale } from "./i18n/index.js";
 import { propertiesDisplaySchema, type PropertiesDisplay } from "./page-properties.js";
 
@@ -158,6 +159,7 @@ export const updateMeInput = z
     nameNewPages: z.boolean().optional(),
     fullWidthPages: z.boolean().optional(),
     defaultCurrency: currencySchema.optional(),
+    shortcuts: shortcutsSchema.optional(),
     applyAiChanges: z.boolean().optional(),
   })
   .strict();
@@ -194,6 +196,8 @@ export interface PublicUser {
   fullWidthPages: boolean;
   /** The currency (ISO 4217) that the columns of amounts they add start with: the euro until they choose another. */
   defaultCurrency: string;
+  /** The keyboard shortcuts of the app that they changed, by what each does; "" for one that was removed (shortcuts.ts). */
+  shortcuts: Shortcuts;
   /** What they ask the assistant to change is changed at once, where nothing speaks against it: off until they turn it on. */
   applyAiChanges: boolean;
   createdAt: string;

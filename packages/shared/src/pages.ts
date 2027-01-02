@@ -419,6 +419,17 @@ export interface Backlink extends PageSummary {
   excerpt: string;
 }
 
+/** What a reference to a block shows, for somebody who can read it: the beginning of its text as it is now, and where it is. */
+export interface BlockPreview {
+  pageId: string;
+  blockId: string;
+  pageTitle: string;
+  pageIcon: string | null;
+  text: string;
+  /** Its kind, as in the editor. */
+  type: string;
+}
+
 /** A page icon can be an emoji, or an image uploaded by someone ("icon:<id>"). */
 export const CUSTOM_ICON_PREFIX = "icon:";
 export const ICON_MAX_BYTES = 1024 * 1024;

@@ -56,6 +56,9 @@ function waysToWrite(word: string, turkish: boolean): string[] {
 export const wordAsked = (word: string, { unfinished, turkish = currentLocale() === "tr" }: { unfinished: boolean; turkish?: boolean }): string[] =>
   waysToWrite(word.normalize("NFC"), turkish).map((way) => `"${way}"${unfinished && !VOWEL_SIGNS.test(way) ? "*" : ""}`);
 
+/** The same for words that have to stand together as they were typed. */
+export const phraseAsked = (words: string[], unfinished: boolean): string => `"${words.join(" ")}"${unfinished && !VOWEL_SIGNS.test(words.at(-1)!) ? "*" : ""}`;
+
 /** A match, before anything is known of its page. */
 export interface Match {
   /** The rowid of the page. */

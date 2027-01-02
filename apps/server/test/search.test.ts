@@ -150,14 +150,44 @@ describe("search", () => {
     });
   });
 
+  it("finds words in quotation marks only where they stand together as typed", async () => {
+    const ws = await boris.personalWorkspace();
+    const cake = await boris.createPage(ws, "Recette");
+    setText(cake, "Une tarte aux pommes du jardin.");
+    const list = await boris.createPage(ws, "Courses");
+    setText(list, "Pommes, farine et une tarte pour dimanche. Un écran 27 pouces.");
+    const ids = async (q: string, c = boris) => (await search(c, q)).map((r: { id: string }) => r.id).sort();
+    expect(await ids("tarte pommes")).toEqual([cake, list].sort());
+    for (const q of ['"tarte aux pommes"', "“tarte aux pommes”", "„tarte aux pommes“", "« tarte aux pommes »", '"TARTE AUX pommes"', 'jardin "tarte aux pommes"', '("tarte aux pommes") jar']) expect(await ids(q), q).toEqual([cake]);
+    expect((await search(boris, '"tarte aux pommes"'))[0].snippet).toContain("\u0001tarte aux pommes\u0002");
+    // Not in another order, nor the beginning of a word, unless the phrase is still being typed.
+    for (const q of ['"pommes tarte"', '"aux pomme"', 'farine "tarte aux pommes"']) expect(await ids(q), q).toEqual([]);
+    expect(await ids('"tarte aux pom')).toEqual([cake]);
+    expect(await ids('tarte "')).toEqual([cake, list].sort());
+    // Behind a word it is a sign like any other.
+    expect(await ids('27" écr')).toEqual([list]);
+    // Nobody finds a page by a phrase that they can't read.
+    expect(await ids('"tarte aux pommes"', alice)).toEqual([]);
+  });
+
   it("turns the input into a safe query", () => {
     expect(ftsQuery("Café  au lait")).toBe('"Café" "au" "lait"*');
     expect(ftsQuery('a" OR b')).toBe('"a" "OR" "b"*');
     expect(ftsQuery("--")).toBeNull();
+    expect(ftsQuery('""')).toBeNull();
+    expect(ftsQuery('27" screen')).toBe('"27" "screen"*');
+    expect(ftsQuery('a "b c" d')).toBe('"a" "b c" "d"*');
+    expect(ftsQuery('a "b c"')).toBe('"a" "b c"');
+    expect(ftsQuery('"b c')).toBe('"b c"*');
+    // No sign of the query language comes through.
+    expect(ftsQuery('"*) OR (')).toBe('"OR"*');
+    expect(ftsQuery('"title: a* NEAR(b)" -c^')).toBe('"title a NEAR b" "c"*');
+    expect(ftsQuery(`"${"w ".repeat(20)}" x`)!.match(/w/g)).toHaveLength(12);
     // Turkish words are looked for with and without the dot, also where the reader's language is another.
     expect(ftsQuery("ışık")).toBe('("işik"* OR "işık"* OR "ışik"* OR "ışık"*)');
     expect(ftsQuery("isik liste", true)).toBe('("isik" OR "isık" OR "ısik" OR "ısık") AND ("liste"* OR "lıste"*)');
     expect(ftsQuery("isik", false)).toBe('"isik"*');
+    expect(ftsQuery('"ışık ve gölge" isik', true)).toBe('("ışık ve gölge") AND ("isik"* OR "isık"* OR "ısik"* OR "ısık"*)');
     expect(ftsQuery("kıyılarımızdaki")!.split(" OR ")).toHaveLength(32);
     // Arabic ones without vowel signs and with those that were typed, with a hamza or none, and with the article.
     expect(ftsQuery("مُدَرِّس")).toBe('("مدرس"* OR "المدرس"* OR "مُدَرِّس")');

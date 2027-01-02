@@ -8,9 +8,12 @@ import { toSummary } from "./pages.js";
 
 const EXCERPT = 160;
 
-/** Whether a node is (or holds) a link to the page: a page link or mention, or a text link to /page/<id>. */
+/** What leads to a page within a text. */
+const LINKS = ["pageLink", "pageMention", "blockMention"];
+
+/** Whether a node is (or holds) a link to the page: a page link or mention, one to a block of it, or a text link to /page/<id>. */
 function linksTo(node: ProseMirrorNode, pageId: string): boolean {
-  if ((node.type === "pageLink" || node.type === "pageMention") && node.attrs?.pageId === pageId) return true;
+  if (LINKS.includes(node.type) && node.attrs?.pageId === pageId) return true;
   if (node.marks?.some((m) => m.type === "link" && typeof m.attrs?.href === "string" && m.attrs.href.includes(`/page/${pageId}`))) return true;
   return (node.content ?? []).some((c) => linksTo(c, pageId));
 }
@@ -19,7 +22,7 @@ function linksTo(node: ProseMirrorNode, pageId: string): boolean {
 function excerpt(node: ProseMirrorNode, pageId: string): string | null {
   for (const child of node.content ?? []) {
     if (!linksTo(child, pageId)) continue;
-    const isTextBlock = (child.content ?? []).some((c) => c.type === "text" || c.type === "pageLink" || c.type === "pageMention");
+    const isTextBlock = (child.content ?? []).some((c) => c.type === "text" || LINKS.includes(c.type));
     if (isTextBlock || !child.content?.length) {
       const text = prosemirrorToText(child).replace(/\s+/g, " ").trim();
       return text.length > EXCERPT ? `${text.slice(0, EXCERPT - 1)}…` : text;

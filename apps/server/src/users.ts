@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { isLocale, t, type Locale, type PublicUser, type UserRole } from "@whispmind/shared";
+import { changedShortcuts, isLocale, resolveShortcuts, t, type Locale, type PublicUser, type UserRole } from "@whispmind/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db, DbLike } from "./db/index.js";
 import { effectiveWorkspaceMembers, users, workspaceMembers, workspaces } from "./db/schema.js";
@@ -39,6 +39,8 @@ export function toPublicUser(u: UserRow): PublicUser {
     nameNewPages: u.nameNewPages,
     fullWidthPages: u.fullWidthPages,
     defaultCurrency: u.defaultCurrency,
+    // In a data folder of the original some may be written as they can't be here.
+    shortcuts: changedShortcuts(resolveShortcuts(u.shortcuts)),
     applyAiChanges: u.applyAiChanges,
     createdAt: u.createdAt.toISOString(),
   };

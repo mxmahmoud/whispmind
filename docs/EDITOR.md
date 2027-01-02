@@ -52,6 +52,7 @@ shown on a light blue background.
 - **Shift+click**: with blocks selected, a click with Shift held on another block (or on its handle ⋮⋮) selects
   everything in between.
 - **Ctrl+A** (⌘A): a first press selects the text of the block, a second one every block of the page.
+- **Marked text**: with text marked across several blocks, a click on the handle of one of them selects them all.
 
 With blocks selected:
 
@@ -65,17 +66,34 @@ With blocks selected:
 | Go back to typing, at the end of the last one | Enter |
 
 Typing a letter does not replace the selected blocks. To move them elsewhere on the page, drag the handle (⋮⋮) of any
-of them: they all follow. A click on that handle opens a menu for all of them: colour, copy, cut, duplicate, move up
-or down, delete. On Mac, use ⌘ instead of Ctrl.
+of them: they all follow. A click on that handle opens a menu for all of them: turn into another kind, colour, copy, cut,
+duplicate, move up or down, delete. Turned into a list, they become one list; what isn't text stays as it is. On Mac, use ⌘
+instead of Ctrl.
 
-### Moving blocks to a subpage
+### Moving blocks to another page
 
-Drag one block, or the selected blocks, by their handle onto a link to another page (a subpage's entry, for one): the
+**Move to…** in the menu of a block, or of the selected blocks, offers the pages of the same space: pick one, or type a part
+of its name and press Enter. The blocks go to the end of that page.
+
+Or drag one block, or the selected blocks, by their handle onto a link to another page (a subpage's entry, for one): the
 link lights up, and on drop the blocks go to the end of that page (before its empty last line) and leave this one,
 without leaving it. They stay faded until that page has them; if it can't take them (no right to edit it, locked, a
 database), they stay where they were and a message says why. If they can't leave this page by then (you opened another
-page meanwhile, for one), a message says they are on both. Items of a list arrive in a list like theirs. Undo (Ctrl+Z)
-brings them back here, and leaves the copy in the other page.
+page, or somebody wrote in them meanwhile), a message says they are on both. Items of a list arrive in a list like theirs.
+Undo (Ctrl+Z) brings them back here, and leaves the copy in the other page.
+
+**Links follow.** A link to a block (*Copy link to block* in its menu) leads to the page the block is in now, also after several
+moves, for whoever may open both pages. Else, and when the block was deleted, the page says that it is gone or that you can't
+open it. A linked database takes its views along, without those with a condition that names a row you can't see.
+
+**A link to a block as a reference.** Pasted on its own, with nothing marked, such a link becomes the beginning of that block's text,
+as it is now, and a press leads there. Who may not read the block sees *Block not found*, on public pages it is *Linked block*, and
+exports never hold its text. Ctrl+Shift+V pastes the link as it is. Tabs and apps from before 6.8.0 don't open a page with such
+a reference, and a desktop app from before doesn't sync its space, until they are updated.
+
+- Comments stay on the page they were written on, and files belong to the page they were added to.
+- Blocks moved before version 6.8.0, or by an older app, aren't followed. Between the desktop app and a server, a link follows
+  only on the side where the block was moved.
 
 ## The trash, and links to what is in it
 
@@ -759,11 +777,18 @@ The graph only shows the pages and rows you can open. The [API](API.md) gives th
 Matching ignores accents and case (also the dot of the Turkish i and the hamza of Arabic letters), and the actions used
 most recently come first. Actions you can't do (editing a read-only page, for example) are not listed.
 
+### Your own keyboard shortcuts
+
+**My account › Keyboard shortcuts** has the keys for the search, the sidebar, today's note (once daily notes are on) and quick
+capture. Press the keys of one, then the new ones: Ctrl, Alt or ⌘ with another key, or an F key. Delete leaves it without any, and
+the arrow beside it brings the usual ones back. Keys that the editor or the browser uses can't be given, nor what AltGr, or Option
+on a Mac, types by itself. They belong to your account, and are not offered on a phone.
+
 The browser's **Back** and **Forward** show a page again at the place where you left it, and so does a tab of the open
 pages, and a row opened beside its page, until the app is reloaded or closed. With a picture, a PDF, the page history, the
 search, the template gallery or an empty quick capture open, Back closes only that, and the page stays. The sidebar unfolds
 down to the page that opens, and the pages you unfold there yourself stay so on this device, also after a reload, until you
-sign out.
+sign out. So do the sections you fold by a click on their name: *Favorites*, each space and *Shared with me*.
 
 ## Search
 
@@ -771,6 +796,9 @@ Search looks in page titles and content, in attached files (PDF, images and scan
 **values of databases**: searching "Dupont" also finds the invoice whose "Customer" cell says Dupont. Such a result
 shows the database and the row ("Invoices › INV-12"), with the matching cells under it ("Customer: Dupont · Status:
 Paid"). Text, number, select, status, person, link, e-mail, phone, file and ID columns are searched.
+
+Every word has to appear, in any order; of the last one the beginning is enough. Words in quotation marks (`"opening hours"`,
+also „…“, “…” and «…») have to stand together in that order, each whole. The search of a mini-site works the same way.
 
 ### Filters
 

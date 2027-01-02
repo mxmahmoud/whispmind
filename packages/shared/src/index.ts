@@ -57,6 +57,7 @@ export * from "./themes.js";
 export * from "./sites.js";
 export * from "./gallery.js";
 export * from "./settings.js";
+export * from "./shortcuts.js";
 export * from "./audit.js";
 export * from "./updates.js";
 export * from "./onboarding.js";

@@ -58,6 +58,7 @@ import { mapBlockRoutes } from "./routes/map-blocks.js";
 import { dashboardLayoutRoutes } from "./routes/dashboard-layout.js";
 import { commentRoutes } from "./routes/comments.js";
 import { syncedBlockRoutes } from "./routes/synced-blocks.js";
+import { blockLinkRoutes } from "./routes/block-links.js";
 import { automationRoutes } from "./routes/automations.js";
 import { createAutomations, type Automations } from "./automations.js";
 import { proposalCheck } from "./ai-proposals.js";
@@ -624,6 +625,7 @@ export async function buildApp(opts: {
   await app.register(libraryRoutes, { prefix: "/api/pages" });
   await app.register(commentRoutes, { prefix: "/api" });
   await app.register(syncedBlockRoutes, { prefix: "/api" });
+  await app.register(blockLinkRoutes, { prefix: "/api" });
   await app.register(automationRoutes, { prefix: "/api" });
   await app.register(aiRoutes, { prefix: "/api/ai" });
   await app.register(aiProposalRoutes, { prefix: "/api/ai" });

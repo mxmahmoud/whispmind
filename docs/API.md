@@ -175,7 +175,9 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 | `GET /api/pages/:id/content` | `{ "id", "title", "markdown", "content" }`. Includes what people are typing right now. `section=<heading>` gives only what stands under one top-level heading, named as for `PUT …/section`, with `from` (the place of its first block in the page) and `revision` (of this section alone). `headings=true` adds `headings`: the `level`, `text` and `offset` in the Markdown of each top-level heading. `trash=true` adds `inTrash`: the ids of the pages that it links to and that are in the trash. |
 | `PUT /api/pages/:id/content` | Replaces the content: `{ "markdown": "…" }` or `{ "content": { "type": "doc", … } }`. The previous content stays in the page's history. As JSON, only the blocks that differ are written; the same content sent back changes nothing, `updatedAt` included. With `"expectedRevision"`, it answers `409 conflict` and writes nothing when the page isn't what it was then. Answers `{ "ok": true, "revision", "hiddenBlocks"? }`: `revision` is that of the content as it is now. For the buttons in it, see [Buttons written with a token](#buttons-written-with-a-token). With `"keep": true`, see [Rewriting without losing blocks](#rewriting-without-losing-blocks). |
 | `PUT /api/pages/:id/section` | Replaces the blocks under one top-level heading, up to the next of the same or a higher level: `{ "heading", "markdown", "expectedRevision"?, "keep"?, "confirmLoss"? }`. Every other block stays. `expectedRevision` is that of the page, or that of this section (`GET …/content?section=`). |
-| `POST /api/pages/:id/content` | Adds at the end of the page, same body. With `"beforeBlankLine": true`, before the empty line kept at the end of the page (and in place of the only line of an empty page). |
+| `GET /api/blocks/:blockId/place?page=:pageId` | Native sessions only: where the block of a link (`/page/:pageId#block-:blockId`) is now: `{ "pageId", "blockId", "syncedId"? }`, `syncedId` for the synced block of that page that holds it. 404 for whatever can't be read, and for what never was. |
+| `GET /api/blocks/:blockId/preview?page=:pageId` | Native sessions only: what a reference to that block shows: `{ "block": { "pageId", "blockId", "pageTitle", "pageIcon", "text", "type" } }`, the first 120 characters of its text. 404 as for `place`. |
+| `POST /api/pages/:id/content` | Adds at the end of the page, same body. With `"beforeBlankLine": true`, before the empty line kept at the end of the page (and in place of the only line of an empty page). With `"movedFrom": "<page id>"`, they count as moved from that page, which you may edit too and take them off yourself: links to its blocks (`blockId`) follow them, and linked databases keep their views. |
 | `GET /api/pages/:id/linked-database-views` | Read authorized linked blocks, local views and content revision without initializing views. |
 | `POST /api/pages/:id/linked-database-views` | Insert a linked database block and initial tab: databaseId, linkId, optional name/type/config/placement. |
 | `POST /api/pages/:id/linked-database-views/tabs` | Add a tab: databaseId, linkId, requestId, name, type, optional config. |
@@ -193,7 +195,7 @@ Pages and database rows have content. It is read and written as **Markdown**, or
 
 Changes show at once to people who have the page open.
 
-Markdown understood: headings (`#` to `###`), paragraphs, **bold**, *italic*, ~~strike~~, `code`, links, bulleted,
+Markdown understood: headings (`#` to `####`, deeper ones as `####`), paragraphs, **bold**, *italic*, ~~strike~~, `code`, links, bulleted,
 numbered and to-do lists (`- [ ]`, `- [x]`, nested by indentation), quotes, code blocks with their language (also in a
 list, indented under the item), tables,
 images (`![alt](https://…)`), dividers (`---`), highlighted blocks (`> 💡 text`, or `> [!note]` as GitHub and Obsidian
@@ -990,6 +992,7 @@ their names. With `?database=<id>` it answers the `views` of that database, its 
 scans) of the token's spaces: `{ "results": [{ "id", "title", "kind", "path", "workspaceId", "databaseId"?, "snippet", "match"?,
 "updatedAt", "updatedBy"?, "file"? }] }`. `databaseId` is the database of a row, `updatedBy` (`id`, `name`) who changed the
 page last. In a `snippet`, the characters U+0001 and U+0002 stand before and after a word that was found.
+Words in double quotes are found only where they stand together in that order.
 A row is found by its cells as well as its title: searching `dupont` finds the invoice whose "Customer" is Dupont, with
 the snippet `Customer: Dupont · Status: Paid` and `"match": "cells"`. Text, number, select, status, person, link,
 e-mail, phone, file and ID columns are searched; computed ones (formulas, rollups) are not.

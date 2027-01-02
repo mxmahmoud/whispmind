@@ -14,6 +14,9 @@ const server = vi.hoisted(() => ({
   role: "member",
   /** Draws the sidebar too. */
   sidebar: false,
+  /** What is below the names of its sections. */
+  spaces: [] as object[],
+  pages: [] as object[],
   branding: {} as { name?: string; customName?: boolean },
   whatsNew: null as Promise<unknown> | null,
   posts: [] as string[],
@@ -29,12 +32,12 @@ vi.mock("../src/lib/api", async (original) => ({
 vi.mock("../src/lib/session", () => ({ useSession: () => ({ user: { id: "u1", name: "Alex", role: server.role }, refresh: () => {} }) }));
 vi.mock("../src/lib/queries", () => ({
   keys: {},
-  useFavorites: () => ({}),
+  useFavorites: () => ({ data: server.pages }),
   useRefreshPages: () => async () => {},
-  useSharedPages: () => ({}),
+  useSharedPages: () => ({ data: server.pages }),
   useUserDirectory: () => ({ data: [] }),
-  useWorkspacePages: () => ({}),
-  useWorkspaces: () => ({ data: [] }),
+  useWorkspacePages: () => ({ data: server.pages }),
+  useWorkspaces: () => ({ data: server.spaces }),
 }));
 vi.mock("../src/lib/reminders", async (original) => ({
   ...(await original<object>()),
@@ -69,7 +72,7 @@ vi.mock("../src/components/appActions", () => ({ useAppActions: () => {} }));
 vi.mock("../src/components/TemplateGallery", () => ({ TemplateGalleryHost: () => null }));
 vi.mock("../src/components/OnboardingTour", () => ({ OnboardingTour: () => null }));
 vi.mock("../src/components/FileImport", () => ({ FileImportDialog: () => null }));
-vi.mock("../src/components/PageTree", () => ({ DRAG_TYPE: "page", FAVORITE_TYPE: "favorite", PageTree: () => null }));
+vi.mock("../src/components/PageTree", () => ({ DRAG_TYPE: "page", FAVORITE_TYPE: "favorite", PageTree: () => <p data-tree /> }));
 vi.mock("../src/components/TabBar", () => ({ TabBar: () => null, useTabsSync: () => {} }));
 vi.mock("../src/components/SpaceMove", () => ({ PendingSpaceMoveDialog: () => null, readDraggedSpace: () => null }));
 vi.mock("../src/components/UpdateNotice", () => ({ useUpdateStatus: () => ({}) }));
@@ -117,6 +120,8 @@ beforeEach(() => {
   setup();
   server.role = "member";
   server.sidebar = false;
+  server.spaces = [];
+  server.pages = [];
   server.branding = {};
   server.whatsNew = Promise.resolve({ version: "9.0.0", releases: [] });
   server.posts.length = 0;
@@ -269,6 +274,31 @@ it("leaves room in the first line of the sidebar for the button that puts it awa
   server.branding = { name: "Lakeside hotel", customName: true };
   await openShell();
   expect(room()).toEqual(["/"]);
+});
+
+it("folds the sections of the sidebar away under their names, each by itself", async () => {
+  const sections = () => doc.body.querySelectorAll("[data-section]");
+  const named = (section: string) => sections().find((b) => b.getAttribute("data-section") === section)!;
+  const below = () => [doc.body.querySelectorAll("[data-favorite]").length, doc.body.querySelectorAll("[data-tree]").length];
+  server.sidebar = true;
+  server.spaces = ["w1", "w2"].map((id) => ({ id, name: id, kind: "shared", role: "editor" }));
+  server.pages = [{ id: "p1", parentId: null, position: 0, title: "Plans", icon: null, kind: "page" }];
+  await openShell();
+  expect(sections().map((b) => b.getAttribute("data-section"))).toEqual(["favorites", "space:w1", "space:w2", "shared"]);
+  expect(below()).toEqual([1, 3]);
+  await does(() => press(named("favorites")));
+  await does(() => press(named("space:w1")));
+  expect(below()).toEqual([0, 2]);
+  expect(sections().map((b) => b.getAttribute("aria-expanded"))).toEqual(["false", "false", "true", "true"]);
+  // The name stays, with the buttons beside it.
+  expect(named("space:w1").textContent).toBe("w1");
+  expect(named("space:w1").parentNode!.querySelectorAll("a").length).toBe(2);
+  await does(() => press(named("shared")));
+  expect(below()).toEqual([0, 1]);
+  await does(() => press(named("space:w1")));
+  await does(() => press(named("favorites")));
+  await does(() => press(named("shared")));
+  expect(below()).toEqual([1, 3]);
 });
 
 describe("the way to the list of servers, in the sidebar", () => {

@@ -5,6 +5,8 @@
 @custom-variant touch (@media (hover: none) and (pointer: coarse));
 /* Inside a compact page (its setting "Compact", see lib/compact.ts). */
 @custom-variant compact (&:where([data-compact] *));
+/* In the sheet that comes from below on a phone (Popover.tsx). */
+@custom-variant in-sheet (&:where(.nt-sheet *));
 /* A wide but low window, as a phone held sideways: nothing may stay in view for good there that a page can do without. */
 @custom-variant low (@media (width >= 48rem) and (height < 500px));
 
@@ -203,6 +205,14 @@ body {
   visibility: hidden;
   animation: none;
 }
+@keyframes nt-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+.nt-sheet {
+  animation: nt-sheet-in var(--nt-dur-slow) var(--nt-ease-out) backwards;
+}
 .nt-pop-up {
   transform-origin: bottom center;
   animation: nt-pop-up var(--nt-dur-base) var(--nt-ease-out) backwards;
@@ -331,6 +341,7 @@ body {
   .nt-backdrop,
   .nt-dialog,
   .nt-pop,
+  .nt-sheet,
   .nt-pop-up,
   .nt-fade,
   .nt-unfold,
@@ -397,6 +408,9 @@ body {
 .whispmind-content h3 {
   @apply mt-4 text-xl font-semibold;
 }
+.whispmind-content h4 {
+  @apply mt-3 text-lg font-semibold;
+}
 /* Row bodies shown by list and gallery views: no page-sized minimum, smaller when only an excerpt. */
 .whispmind-content.row-body {
   @apply min-h-0;
@@ -409,7 +423,8 @@ body {
 }
 .whispmind-content.row-body-excerpt h1,
 .whispmind-content.row-body-excerpt h2,
-.whispmind-content.row-body-excerpt h3 {
+.whispmind-content.row-body-excerpt h3,
+.whispmind-content.row-body-excerpt h4 {
   @apply mt-2 text-sm font-semibold;
 }
 .row-body-clamp {
@@ -1050,6 +1065,9 @@ body.nt-marquee-active .drag-handle {
 .whispmind-content [data-type="details"][data-level="3"] summary {
   @apply text-xl font-semibold;
 }
+.whispmind-content [data-type="details"][data-level="4"] summary {
+  @apply text-lg font-semibold;
+}
 .whispmind-content [data-type="details"][data-level="1"] > button {
   @apply mt-2;
 }
@@ -1058,6 +1076,9 @@ body.nt-marquee-active .drag-handle {
 }
 .whispmind-content [data-type="details"][data-level="3"] > button {
   @apply mt-1;
+}
+.whispmind-content [data-type="details"][data-level="4"] > button {
+  @apply mt-0.5;
 }
 .whispmind-content [data-type="detailsContent"][hidden] {
   display: none;
@@ -1171,6 +1192,9 @@ body.nt-dragging-column * {
 .whispmind-content .nested-block:has(> h3:first-child) {
   @apply mt-4;
 }
+.whispmind-content .nested-block:has(> h4:first-child) {
+  @apply mt-3;
+}
 /* A block that this version of the app doesn't know, or of a plugin that isn't there. What is in it shows below the line that says so. */
 .whispmind-content div.unknown-block {
   @apply my-2 rounded border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700;
@@ -1197,17 +1221,18 @@ body.nt-dragging-column * {
 [data-compact] .whispmind-content h2 {
   @apply mt-3;
 }
-[data-compact] .whispmind-content h3 {
+[data-compact] .whispmind-content h3,
+[data-compact] .whispmind-content h4 {
   @apply mt-2;
 }
 [data-compact] .whispmind-content .nested-block:has(> h1:first-child) {
   @apply mt-4;
 }
-[data-compact] .whispmind-content .nested-block:has(> :is(h2, h3):first-child) {
+[data-compact] .whispmind-content .nested-block:has(> :is(h2, h3, h4):first-child) {
   @apply mt-2;
 }
 /* The headings in an excerpt of a row are as small as its text. */
-[data-compact] .whispmind-content.row-body-excerpt :is(h1, h2, h3) {
+[data-compact] .whispmind-content.row-body-excerpt :is(h1, h2, h3, h4) {
   @apply mt-1;
 }
 [data-compact] .whispmind-content .columns {
@@ -1534,6 +1559,7 @@ body.nt-dragging-over-link .nt-dropcursor {
 .whispmind-content h1.is-empty::before,
 .whispmind-content h2.is-empty::before,
 .whispmind-content h3.is-empty::before,
+.whispmind-content h4.is-empty::before,
 .whispmind-content summary:has(> br.ProseMirror-trailingBreak:only-child)::before {
   content: attr(data-placeholder);
   float: var(--nt-start);
@@ -1827,7 +1853,8 @@ body.nt-dragging-over-link .nt-dropcursor {
   }
   .whispmind-content h1,
   .whispmind-content h2,
-  .whispmind-content h3 {
+  .whispmind-content h3,
+  .whispmind-content h4 {
     break-after: avoid;
   }
   .whispmind-content thead {

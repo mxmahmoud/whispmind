@@ -18,7 +18,8 @@ page beside it.
 - The address keeps the row shown (`?peek=<row id>`): the link can be shared, and the browser's back button closes the
   panel.
 - Back, Forward and a tab show the row in the panel where you left it.
-- On phones, the panel takes the whole screen. Public pages keep opening rows as pages.
+- On phones, a row opens as its page, and an address with `?peek=` leads there too; Back returns to the database. Public
+  pages also open rows as pages.
 
 ## Moving cards on a board
 
@@ -353,6 +354,12 @@ a cell that can be edited opens its editor: Escape closes it and stays on the ce
   gone replaces nothing in another one.
 
 On a phone-sized screen tables show as cards, without these keys.
+
+## Editing a cell on a phone
+
+Choices, people, relations, dates and files open in a sheet that comes up from below, without the keyboard, which a tap on
+the search field brings. A single choice is made with one tap; of several, **Done** closes the sheet. A tap on the page
+behind it and the phone's Back close it too.
 
 ## The choices of a column
 

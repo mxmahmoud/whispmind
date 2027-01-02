@@ -8,6 +8,7 @@ import { failureText, saysGone, useAskAgain } from "../lib/liveDocument";
 import { sendOrQueue } from "../lib/offline";
 import { pageSaved, usePageText } from "../lib/pageText";
 import { inTrash, keys, usePage } from "../lib/queries";
+import { isMobileNow, useIsMobile } from "../lib/mobile";
 import { useRowScrollMemory } from "../lib/scrollMemory";
 import { pageTitle } from "../lib/tree";
 import { usePageFontFamily } from "../lib/fonts";
@@ -37,7 +38,7 @@ export function plainClick(e: { button: number; metaKey: boolean; ctrlKey: boole
 
 /**
  * Opens a database row: beside the page, in a side panel, when the row is a page of the app ("/page/<id>"),
- * otherwise by going to it.
+ * otherwise by going to it. So on a phone too, where the panel would cover the page with less than the row's own has.
  */
 export function useOpenRow() {
   const enabled = useContext(PeekContext);
@@ -45,7 +46,7 @@ export function useOpenRow() {
   const [, setSearch] = useSearchParams();
   return useCallback(
     (href: string) => {
-      const id = enabled ? /^\/page\/([^/?#]+)$/.exec(href)?.[1] : undefined;
+      const id = enabled && !isMobileNow() ? /^\/page\/([^/?#]+)$/.exec(href)?.[1] : undefined;
       if (!id) return navigate(href);
       setSearch((p) => {
         const next = new URLSearchParams(p);
@@ -57,11 +58,29 @@ export function useOpenRow() {
   );
 }
 
-/** The row named in the address, in a panel on the right, over the page. */
+/**
+ * The row named in the address, in a panel on the right, over the page. On a phone, where such an address comes from a
+ * computer, the row's own page opens, and Back leads to the page the address names.
+ */
 export function RowPeek() {
   const [search, setSearch] = useSearchParams();
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const navigate = useNavigate();
+  const phone = useIsMobile();
   const id = search.get(PARAM);
+  // Once for an address: React may run an effect twice.
+  const left = useRef<string | null>(null);
+  useEffect(() => {
+    if (!phone || !id) return void (left.current = null);
+    if (left.current === id) return;
+    left.current = id;
+    const rest = new URLSearchParams(search);
+    rest.delete(PARAM);
+    navigate({ pathname, search: rest.toString(), hash }, { replace: true });
+    // Whatever stands in the address: only what can be an id becomes part of a path.
+    if (/^[\w-]+$/.test(id)) navigate(`/page/${id}`);
+  }, [phone, id, search, pathname, hash, navigate]);
+  if (phone) return null;
   // Keyed by the row: another row opened while one is shown slides in afresh.
   return id ? (
     <PeekPanel

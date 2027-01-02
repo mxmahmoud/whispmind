@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstac
 import { APP_OPENED_HEADER, currentLocale, t, type PublicUser } from "@whispmind/shared";
 import { api, ApiError, isOfflineError, isOnline } from "./api";
 import { askServer, askSession, together } from "./askServer";
+import { setHotkeys } from "./hotkeys";
 import { setLocale } from "./i18n";
 import { appNoticesOff, hasAppNotices } from "./appNotices";
 import { askConfirm, showAlert } from "./confirm";
@@ -188,6 +189,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [nobody]);
   // The signed-in user's language wins over the browser's; set before the app below renders.
   if (me.data && me.data.locale !== currentLocale()) setLocale(me.data.locale);
+  setHotkeys(me.data?.shortcuts);
   // Reset every cached query so nothing from a previous account leaks into the next one.
   const refresh = () => qc.resetQueries();
   const value: SessionState = {

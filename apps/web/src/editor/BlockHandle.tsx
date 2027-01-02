@@ -14,11 +14,13 @@ import {
   ChevronRight,
   Code,
   Copy,
+  CornerUpRight,
   FileX,
   GripVertical,
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
   Lightbulb,
   Link,
   List,
@@ -38,24 +40,24 @@ import {
   Scissors,
   Unlink,
 } from "lucide-react";
-import { OPTION_COLORS, TASK_REPEAT_CHOICES, blockAttachmentId, parseTaskRepeat, t, type MessageKey, type OptionColor } from "@whispmind/shared";
+import { OPTION_COLORS, TASK_REPEAT_CHOICES, blockAttachmentId, parseTaskRepeat, t, type MessageKey, type OptionColor, type PageSummary } from "@whispmind/shared";
 import { Popover } from "../database/Popover";
-import { isMac } from "../components/QuickCapture";
-import { controlKey, shiftKey } from "../lib/keys";
+import { controlKey, isMac, shiftKey } from "../lib/keys";
 import { editedLabel } from "../components/EditedAt";
 import { copyText } from "../lib/browser";
 import { deleteFile } from "../lib/deleteFile";
-import { canTurnInto, columnsAround, currentKind, deleteBlock, duplicateBlock, moveBlock, selectText, setKeepRow, stillThere, turnInto, type Block, type TurnInto } from "./blockActions";
+import { canTurnInto, columnsAround, currentKindOf, deleteBlock, duplicateBlock, moveBlock, selectText, setKeepRow, stillThere, turnInto, turnIntoBlocks, type Block, type TurnInto } from "./blockActions";
 import { canColor, ensureBlockId, lastEdit, setBlockColor, type BlockColor } from "./blockAttrs";
 import { calloutAround, calloutIconBox, pickCalloutIcon } from "./calloutIcon";
 import { setTaskRepeat, taskRepeatLabel } from "./taskRepeat";
 import { TaskRepeatDialog } from "./TaskRepeatDialog";
 import { turnIntoSimpleTable } from "./simpleTable";
 import { canTurnIntoSynced, copySyncedBlock, turnIntoSynced, unsyncBlock } from "./syncedBlock";
-import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, type BlockRange } from "./blockSelection";
+import { blockRange, blocksIn, deleteRange, duplicateRange, extendTo, moveRange, selectBlocks, textSelectionBlocks, type BlockRange } from "./blockSelection";
 import { forInputMethod, showAlert } from "../lib/confirm";
 import { normalize } from "../lib/actions";
 import { nestedHandles } from "./handleTargets";
+import { MoveBlocksDialog } from "./MoveBlocksDialog";
 import { dirFor, inlineKey, inlineSign, isRtl } from "../lib/direction";
 
 /**
@@ -65,12 +67,15 @@ import { dirFor, inlineKey, inlineSign, isRtl } from "../lib/direction";
 export function BlockHandle({
   editor,
   pageId,
+  spacePages,
   onComment,
   personName,
   canDeleteFiles,
 }: {
   editor: Editor;
   pageId: string;
+  /** The pages of its space, for "Move to…". */
+  spacePages: () => PageSummary[];
   onComment?: () => void;
   /** Today's name of someone, from their id (the one kept in the block may be older). */
   personName?: (id: string) => string | undefined;
@@ -87,6 +92,8 @@ export function BlockHandle({
   } | null>(null);
   // The "Custom…" repeat of a to-do, at its position.
   const [repeating, setRepeating] = useState<{ pos: number; repeat: string | null } | null>(null);
+  // The blocks that "Move to…" asks a page for.
+  const [moving, setMoving] = useState<{ from: number; to: number } | null>(null);
   useEffect(() => {
     editor.storage.handleTargets.shown = current;
   }, [editor]);
@@ -130,8 +137,11 @@ export function BlockHandle({
       editor.view.focus();
       return;
     }
+    // Text marked across several blocks, this one among them, selects those.
+    const across = textSelectionBlocks(editor.state.doc, sel);
+    if (across && block.pos >= across.from && block.pos + block.node.nodeSize <= across.to) editor.view.dispatch(editor.state.tr.setSelection(across));
     // One of several selected blocks: the menu acts on all of them.
-    const range = blockRange(sel);
+    const range = blockRange(editor.state.selection);
     const group =
       range && block.pos >= range.from && block.pos + block.node.nodeSize <= range.to && blocksIn(editor.state.doc, range).length > 1 ? range : undefined;
     // Not focused: the menu's search takes the keys (the editor's focus would come back a frame later).
@@ -185,6 +195,7 @@ export function BlockHandle({
           personName={personName}
           canDeleteFiles={canDeleteFiles}
           onCustomRepeat={(pos, repeat) => setRepeating({ pos, repeat })}
+          onMoveTo={setMoving}
           onClose={() => {
             // Several blocks: still selected, the keys (Ctrl+C, Delete…) go on acting on them.
             if (menu.group && !editor.isDestroyed) editor.view.focus();
@@ -192,6 +203,7 @@ export function BlockHandle({
           }}
         />
       )}
+      {moving && <MoveBlocksDialog editor={editor} pageId={pageId} pages={spacePages()} range={moving} onClose={() => setMoving(null)} />}
       {repeating && <TaskRepeatDialog initial={repeating.repeat} onSave={(r) => setTaskRepeat(editor, repeating.pos, r)} onClose={() => setRepeating(null)} />}
     </>
   );
@@ -256,6 +268,9 @@ function markerList(dom: HTMLElement): HTMLElement | null {
   return getComputedStyle(dom).listStyleType === "none" ? null : list;
 }
 
+/** Of blocks indented under another one, that one: the menu changes it alone, and moves, copies and deletes them all. */
+const ownBlock = (b: Block): Block => (b.node.type.name === "nestedBlock" ? { node: b.node.firstChild!, pos: b.pos + 1 } : b);
+
 type Sub = "turn" | "color" | "repeat";
 
 interface Action {
@@ -282,6 +297,7 @@ const KINDS: { kind: TurnInto; label: () => string; icon: ReactNode; keywords: s
   { kind: "h1", label: () => t("command.h1"), icon: <Heading1 size={16} />, keywords: "heading 1 h1 title" },
   { kind: "h2", label: () => t("command.h2"), icon: <Heading2 size={16} />, keywords: "heading 2 h2 title" },
   { kind: "h3", label: () => t("command.h3"), icon: <Heading3 size={16} />, keywords: "heading 3 h3 title" },
+  { kind: "h4", label: () => t("command.h4"), icon: <Heading4 size={16} />, keywords: "heading 4 h4 title" },
   { kind: "bulletList", label: () => t("command.bullets"), icon: <List size={16} />, keywords: "bullet list ul" },
   { kind: "orderedList", label: () => t("command.numbers"), icon: <ListOrdered size={16} />, keywords: "numbered list ordered ol" },
   { kind: "taskList", label: () => t("command.todo"), icon: <CheckSquare size={16} />, keywords: "to-do list todo task checkbox" },
@@ -304,7 +320,7 @@ function Swatch({ color }: { color: BlockColor | null }) {
 
 /**
  * The menu of a block (a click on its dots): turn into, color, icon (callouts), repeat (to-dos), side by side on a phone (columns),
- * copy link, duplicate, move, comment, delete file (file blocks), delete.
+ * copy link, duplicate, move to another page, move, comment, delete file (file blocks), delete.
  */
 function BlockMenu({
   editor,
@@ -316,6 +332,7 @@ function BlockMenu({
   personName,
   canDeleteFiles,
   onCustomRepeat,
+  onMoveTo,
   onClose,
 }: {
   editor: Editor;
@@ -327,6 +344,7 @@ function BlockMenu({
   personName?: (id: string) => string | undefined;
   canDeleteFiles?: boolean;
   onCustomRepeat?: (pos: number, repeat: string | null) => void;
+  onMoveTo: (range: { from: number; to: number }) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -355,24 +373,24 @@ function BlockMenu({
     if (group ? sameGroup(editor, group) : stillThere(editor, block)) fn();
   };
   const open = (which: Sub) => () => (setSub(which), setActive(0), setQuery(""));
-  // Of blocks indented under another one, the menu changes that one; it moves, copies and deletes them all.
-  const own: Block = !group && block.node.type.name === "nestedBlock" ? { node: block.node.firstChild!, pos: block.pos + 1 } : block;
-  const kind = currentKind(own);
+  const own = ownBlock(block);
+  const all = group ? blocksIn(editor.state.doc, group).map(ownBlock) : [own];
+  const turned = all.filter(canTurnInto);
+  const kind = currentKindOf(turned);
   const fileId = group || !canDeleteFiles ? null : blockAttachmentId(block.node);
-  const kinds: Action[] =
-    !group && canTurnInto(own)
-      ? KINDS.map((k) => ({
-          id: `into-${k.kind}`,
-          label: k.label(),
-          icon: k.icon,
-          keywords: k.keywords,
-          checked: kind === k.kind,
-          run: act(() => turnInto(editor, own, k.kind)),
-        }))
-      : [];
+  const kinds: Action[] = turned.length
+    ? KINDS.map((k) => ({
+        id: `into-${k.kind}`,
+        label: k.label(),
+        icon: k.icon,
+        keywords: k.keywords,
+        checked: kind === k.kind,
+        run: act(() => (group ? turnIntoBlocks(editor, all, k.kind) : turnInto(editor, own, k.kind))),
+      }))
+    : [];
   const color = (own.node.attrs.color as BlockColor | null) ?? null;
   // Of several blocks: those that take a color.
-  const colored = group ? blocksIn(editor.state.doc, group).filter((b) => canColor(b.node)) : [own];
+  const colored = group ? all.filter((b) => canColor(b.node)) : [own];
   const colorItem = (c: BlockColor | null, label: string, section?: string): Action => ({
     id: `color-${c ?? "none"}${section === t("block.background") ? "-bg" : ""}`,
     label,
@@ -446,11 +464,20 @@ function BlockMenu({
       editor.view.focus();
       document.execCommand(command);
     });
+  const moveTo: Action = {
+    id: "move-to",
+    label: t("page.moveTo"),
+    icon: <CornerUpRight size={16} />,
+    keywords: "move to page",
+    run: act(() => onMoveTo(group ?? { from: block.pos, to: block.pos + block.node.nodeSize })),
+  };
   const groupActions: Action[] = [
+    ...(kinds.length ? [{ id: "turn", label: t("block.turnInto"), icon: <Repeat2 size={16} />, sub: "turn" as const, run: open("turn") }] : []),
     ...(colors.length ? [{ id: "color", label: t("block.color"), icon: <Palette size={16} />, sub: "color" as const, run: open("color") }] : []),
     { id: "copy", label: t("block.copy"), icon: <ClipboardCopy size={16} />, keys: `${mod}C`, run: clipboard("copy") },
     { id: "cut", label: t("block.cut"), icon: <Scissors size={16} />, keys: `${mod}X`, run: clipboard("cut") },
     { id: "duplicate", label: t("block.duplicate"), icon: <Copy size={16} />, keys: `${mod}D`, run: run((r) => duplicateRange(editor.state, r)) },
+    moveTo,
     { id: "up", label: t("block.moveUp"), icon: <ArrowUp size={16} />, keys: `${mod}${shift}↑`, run: run((r) => moveRange(editor.state, r, -1)) },
     { id: "down", label: t("block.moveDown"), icon: <ArrowDown size={16} />, keys: `${mod}${shift}↓`, run: run((r) => moveRange(editor.state, r, 1)) },
     {
@@ -533,6 +560,7 @@ function BlockMenu({
               ]
             : []),
         { id: "duplicate", label: t("block.duplicate"), icon: <Copy size={16} />, keys: `${mod}D`, run: act(() => duplicateBlock(editor, block)) },
+        moveTo,
         { id: "up", label: t("block.moveUp"), icon: <ArrowUp size={16} />, keys: `${mod}${shift}↑`, run: act(() => moveBlock(editor, block, -1)) },
         { id: "down", label: t("block.moveDown"), icon: <ArrowDown size={16} />, keys: `${mod}${shift}↓`, run: act(() => moveBlock(editor, block, 1)) },
         ...(onComment && block.node.textContent.trim()

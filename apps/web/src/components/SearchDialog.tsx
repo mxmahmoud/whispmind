@@ -23,20 +23,6 @@ import { useSession } from "../lib/session";
 import { currentActions, matchActions, recentActions, runAction, type Action } from "../lib/actions";
 import { dirFor, isRtl } from "../lib/direction";
 
-/** Opens the command palette (search and actions) with Ctrl+K (Cmd+K on a Mac). */
-export function useSearchShortcut(open: () => void) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        open();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-}
-
 /** The snippet with the matched words (between \u0001 and \u0002) highlighted. */
 export function Snippet({ text }: { text: string }) {
   const parts = text.split(/(\u0001[^\u0002]*\u0002)/);
@@ -551,6 +537,7 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
           <span>{t("search.hintChoose")}</span>
           <span>{t("palette.hintRun")}</span>
           <span>{t("palette.hintActions")}</span>
+          <span className="max-sm:hidden">{t("search.hintPhrase")}</span>
           <span className="max-sm:hidden">{t("search.hintClose")}</span>
         </div>
       </div>

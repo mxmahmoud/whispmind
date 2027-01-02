@@ -6,7 +6,7 @@ import { dropPoint } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
-import { dropGroup } from "./blockSelection";
+import { blocksIn, dropGroup } from "./blockSelection";
 
 /*
  * What is dragged, when somebody else changes it before it is dropped. The editor puts down what it took up: the words written there
@@ -85,17 +85,33 @@ export function draggedRange(view: EditorView): { from: number; to: number } | n
   return drag?.elements ? rangeOf(view.state, drag.elements, drag.beside) : undefined;
 }
 
+/** The blocks that begin at these places, by what is known of them in the shared page; null when one of them isn't known there. */
+function heldAt(state: EditorState, starts: number[]): { elements: Elements; beside: Node[] } | null {
+  const { doc } = state;
+  const content = contentOf(state);
+  const elements = content ? starts.map((pos) => elementAt(content, doc, pos)).filter((element) => element !== null) : [];
+  const held = starts.map((pos) => doc.nodeAt(pos)!);
+  const beside = starts.length ? doc.resolve(starts[0]!).parent.children.filter((node) => !held.some((other) => other.eq(node))) : [];
+  return elements.length === starts.length ? { elements, beside } : null;
+}
+
+/**
+ * Says where the blocks between `from` and `to` are in a later state of this editor, null once they are gone. What somebody else writes
+ * comes as a new list or column around them, in which no place can be followed. Undefined where the page isn't shared.
+ */
+export function followBlocks(state: EditorState, { from, to }: { from: number; to: number }): ((now: EditorState) => { from: number; to: number } | null) | undefined {
+  const held = contentOf(state) && heldAt(state, blocksIn(state.doc, { from, to, depth: state.doc.resolve(from).depth }).map(({ pos }) => pos));
+  return held?.elements.length ? (now) => rangeOf(now, held.elements, held.beside) : undefined;
+}
+
 /** What the drag that just began takes with it. `node`: the block or the like, unless it was selected before: then it is the selection. */
 export function dragOf(state: EditorState, node: NodeSelection | undefined): Drag | null {
   const { doc, selection } = state;
   const one = node ?? (selection instanceof NodeSelection ? selection : null);
   const starts = one ? [one.from] : selection instanceof NodeRangeSelection ? selection.ranges.map((range) => range.$from.pos) : null;
   if (!starts) return { doc, elements: null, beside: [] };
-  const content = contentOf(state);
-  const elements = content ? starts.map((pos) => elementAt(content, doc, pos)).filter((element) => element !== null) : [];
-  const dragged = starts.map((pos) => doc.nodeAt(pos)!);
-  const beside = starts.length ? doc.resolve(starts[0]!).parent.children.filter((node) => !dragged.some((other) => other.eq(node))) : [];
-  return elements.length === starts.length ? { doc, elements, beside } : null;
+  const held = heldAt(state, starts);
+  return held && { doc, ...held };
 }
 
 /** Moves what is dragged, as it is now, to a place in the page. Null when nothing moves: it is gone, or dropped onto itself. */

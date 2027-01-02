@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { blob, index, type AnySQLiteColumn, integer, primaryKey, sqliteTable, sqliteView, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, SignInDevice, ToolGroup } from "@whispmind/shared";
+import type { AutomationRunOutcome, ButtonConfig, CoverCredit, CustomTheme, DatabaseFormConfig, PdfHighlightColor, PdfRect, Shortcuts, SignInDevice, ToolGroup } from "@whispmind/shared";
 
 import type { ImportPageProvenance, ImportUnitState, ImportViewState } from "../notion/provenance.js";
 import type { ViewConversionIssue } from "../notion/view-convert.js";
@@ -50,6 +50,8 @@ export const users = sqliteTable(
     fullWidthPages: integer("full_width_pages", { mode: "boolean" }).notNull().default(false),
     // The currency (ISO 4217) that the columns of amounts this person adds start with.
     defaultCurrency: text("default_currency").notNull().default("EUR"),
+    // The keyboard shortcuts this person chose, where they aren't the usual ones (shared/shortcuts.ts).
+    shortcuts: text("shortcuts", { mode: "json" }).$type<Shortcuts>().notNull().default({}),
     // What this person asks the assistant to change is changed at once, where ai-waits.ts allows it; off until they turn it on.
     applyAiChanges: integer("apply_ai_changes", { mode: "boolean" }).notNull().default(false),
     // How the properties of database rows opened as pages show for this person, unless a page chooses for everyone.
@@ -1682,6 +1684,24 @@ export const auditEvents = sqliteTable(
     index("audit_events_actor_idx").on(t.actorId, t.createdAt),
     index("audit_events_action_idx").on(t.action, t.createdAt),
   ],
+);
+
+/**
+ * Where blocks went that were moved to another page, by the page they were in: a link to one names that page (block-links.ts). One row
+ * for a block and a page, also after several moves. Not synced.
+ */
+export const blockMoves = sqliteTable(
+  "block_moves",
+  {
+    fromPageId: text("from_page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    blockId: text("block_id").notNull(),
+    toPageId: text("to_page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.fromPageId, t.blockId] }), index("block_moves_to_idx").on(t.toPageId)],
 );
 
 /**

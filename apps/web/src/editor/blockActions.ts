@@ -2,6 +2,7 @@ import { Extension, type ChainedCommands, type Editor } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { hasAttr } from "./blockAttrs";
+import { selectBlocks } from "./blockSelection";
 
 /** A block of the page, where it starts. */
 export interface Block {
@@ -10,7 +11,7 @@ export interface Block {
 }
 
 /** What a block can be turned into, from the menu of its handle. */
-export const TURN_INTO = ["paragraph", "h1", "h2", "h3", "bulletList", "orderedList", "taskList", "blockquote", "callout", "codeBlock"] as const;
+export const TURN_INTO = ["paragraph", "h1", "h2", "h3", "h4", "bulletList", "orderedList", "taskList", "blockquote", "callout", "codeBlock"] as const;
 export type TurnInto = (typeof TURN_INTO)[number];
 
 /** Still the same block at the same place (the page may have changed under an open menu)? */
@@ -55,6 +56,7 @@ const MAKE: Record<TurnInto, (c: ChainedCommands) => ChainedCommands> = {
   h1: (c) => c.setHeading({ level: 1 }),
   h2: (c) => c.setHeading({ level: 2 }),
   h3: (c) => c.setHeading({ level: 3 }),
+  h4: (c) => c.setHeading({ level: 4 }),
   bulletList: (c) => c.toggleBulletList(),
   orderedList: (c) => c.toggleOrderedList(),
   taskList: (c) => c.toggleTaskList(),
@@ -63,36 +65,84 @@ const MAKE: Record<TurnInto, (c: ChainedCommands) => ChainedCommands> = {
   codeBlock: (c) => c.setCodeBlock(),
 };
 
-export function turnInto(editor: Editor, b: Block, kind: TurnInto) {
-  const { pos, node } = b;
+const LISTS = ["bulletList", "orderedList", "taskList"];
+const WRAPPED = [...LISTS, "blockquote", "callout"];
+
+/** What a block is known by and its color, where it has any, and a place in its first line, which its text keeps. */
+function signsOf(node: Node, pos: number) {
+  const { color, blockId } = node.attrs;
+  let line: Node | null = color || blockId ? node : null;
+  for (; line && !line.isTextblock; pos++) line = line.firstChild;
+  return line ? [{ color, blockId, at: pos + 1 }] : [];
+}
+
+/** The steps that turn one block into `kind`. It and what is within it keep their colors, and links to them keep working. */
+function turnSteps(chain: ChainedCommands, { pos, node }: Block, kind: TurnInto): ChainedCommands {
+  const signs = signsOf(node, pos);
+  node.descendants((inner, offset) => void signs.push(...signsOf(inner, pos + 1 + offset)));
+  let before = 0;
   // The whole text of the block selected, out of its lists and quotes, then made into the new kind.
-  const select = () =>
-    editor
-      .chain()
-      .focus()
-      .command(({ tr }) => {
-        tr.setSelection(TextSelection.between(tr.doc.resolve(pos + 1), tr.doc.resolve(pos + node.nodeSize - 1)));
-        return true;
-      });
-  const plain = select().clearNodes();
-  const made = MAKE[kind](plain);
-  // The caret at the end of the text, not all of it selected: the formatting toolbar would show over it.
-  return made
+  const plain = chain
     .command(({ tr }) => {
-      tr.setSelection(TextSelection.create(tr.doc, tr.selection.to));
-      // The block keeps its color, and links to it keep working.
-      const { color, blockId } = node.attrs;
-      if (color || blockId) {
-        let at = tr.mapping.map(pos, -1);
-        let target = tr.doc.nodeAt(at);
-        // A list: its first item.
-        if (target && ["bulletList", "orderedList", "taskList"].includes(target.type.name) && target.firstChild) {
-          at += 1;
-          target = target.firstChild;
-        }
-        if (target && hasAttr(target, "blockId"))
-          tr.setNodeMarkup(at, undefined, { ...target.attrs, ...(blockId ? { blockId } : {}), ...(color && hasAttr(target, "color") ? { color } : {}) });
+      before = tr.mapping.maps.length;
+      tr.setSelection(TextSelection.between(tr.doc.resolve(pos + 1), tr.doc.resolve(pos + node.nodeSize - 1)));
+      return true;
+    })
+    .clearNodes();
+  return MAKE[kind](plain).command(({ tr }) => {
+    const mapping = tr.mapping.slice(before);
+    for (const { color, blockId, at } of signs) {
+      const $at = tr.doc.resolve(mapping.map(at));
+      // What the line was wrapped in (a quote, a callout, the item of a list), unless another has that; else the line.
+      for (let depth = Math.max(1, $at.depth - (WRAPPED.includes(kind) ? 1 : 0)); depth <= $at.depth; depth++) {
+        const { attrs } = $at.node(depth);
+        if (!hasAttr($at.node(depth), "blockId") || attrs.blockId || attrs.color) continue;
+        tr.setNodeMarkup($at.before(depth), undefined, { ...attrs, ...(blockId ? { blockId } : {}), ...(color && hasAttr($at.node(depth), "color") ? { color } : {}) });
+        break;
       }
+    }
+    return true;
+  });
+}
+
+export function turnInto(editor: Editor, b: Block, kind: TurnInto) {
+  return turnSteps(editor.chain().focus(), b, kind)
+    .command(({ tr }) => {
+      // The caret at the end of the text, not all of it selected: the formatting toolbar would show over it.
+      tr.setSelection(TextSelection.create(tr.doc, tr.selection.to));
+      return true;
+    })
+    .run();
+}
+
+/** What several blocks all are, to tick it in "Turn into"; null when they differ. */
+export function currentKindOf(blocks: Block[]): TurnInto | null {
+  const kinds = new Set(blocks.map(currentKind));
+  return kinds.size === 1 ? [...kinds][0]! : null;
+}
+
+/**
+ * Turns several selected blocks into `kind`, in one step to undo. Those that aren't text stay as they are. What was selected stays so.
+ */
+export function turnIntoBlocks(editor: Editor, blocks: Block[], kind: TurnInto) {
+  const first = blocks[0]!;
+  const last = blocks.at(-1)!;
+  // A list is turned item by item: each becomes a quote or a callout of its own.
+  const each = blocks.filter(canTurnInto).flatMap((b) => {
+    if (!LISTS.includes(b.node.type.name)) return [b];
+    const items: Block[] = [];
+    b.node.forEach((node, offset) => items.push({ node, pos: b.pos + 1 + offset }));
+    return items;
+  });
+  // From the last to the first, so that the places of the others hold.
+  return each
+    .reverse()
+    .reduce((chain, b) => turnSteps(chain, b, kind), editor.chain().focus())
+    .command(({ tr }) => {
+      const $from = tr.doc.resolve(tr.mapping.map(first.node.isLeaf ? first.pos : first.pos + 1, 1));
+      const $to = tr.doc.resolve(tr.mapping.map(last.pos + last.node.nodeSize - (last.node.isLeaf ? 0 : 1), -1));
+      const depth = $from.sharedDepth($to.pos);
+      selectBlocks(tr, $from.depth > depth ? $from.before(depth + 1) : $from.pos, $to.depth > depth ? $to.after(depth + 1) : $to.pos);
       return true;
     })
     .run();

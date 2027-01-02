@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Link,
   NavLink,
@@ -24,6 +24,7 @@ import {
   X,
   ChevronUp,
   ChevronDown,
+  ChevronRight,
   RefreshCw,
   FileUp,
 } from "lucide-react";
@@ -36,8 +37,8 @@ import {
 } from "../lib/reminders";
 import { useAppNotices } from "../lib/appNotices";
 import { useCommentNotifications } from "../comments/queries";
-import { t, type PageSummary, type WorkspaceSummary } from "@whispmind/shared";
-import { controlKey } from "../lib/keys";
+import { t, type PageSummary, type ShortcutId, type WorkspaceSummary } from "@whispmind/shared";
+import { hotkeyText, useHotkey } from "../lib/hotkeys";
 import { workspaceName } from "../lib/labels";
 import { api, isOfflineError } from "../lib/api";
 import {
@@ -54,23 +55,20 @@ import { useUpdateStatus } from "./UpdateNotice";
 import { WhatsNewDialog } from "./WhatsNew";
 import { OnboardingTour } from "./OnboardingTour";
 import { buildTree, pageTitle } from "../lib/tree";
+import { foldSection, useSectionFolded } from "../lib/treeOpen";
 import { DRAG_TYPE, FAVORITE_TYPE, PageTree } from "./PageTree";
 import { TabBar, useTabsSync } from "./TabBar";
 import { PendingSpaceMoveDialog, readDraggedSpace, type PendingSpaceMove } from "./SpaceMove";
 import { Avatar } from "./Avatar";
 import { Button, CancelButton, ErrorText, Field, Modal } from "./ui";
 import { usePlugins } from "../plugins/registry";
-import { SearchDialog, useSearchShortcut } from "./SearchDialog";
+import { SearchDialog } from "./SearchDialog";
 import { useAppActions } from "./appActions";
 import { TemplateGalleryHost } from "./TemplateGallery";
-import {
-  captureShortcutLabel,
-  QuickCaptureDialog,
-  useCaptureShortcut,
-} from "./QuickCapture";
+import { QuickCaptureDialog } from "./QuickCapture";
 import { MobileBar, SidebarLayout } from "./SidebarLayout";
 import { SidebarShortcuts } from "./SidebarShortcuts";
-import { journalShortcutLabel, useDailyNotes, useJournalShortcut, useOpenDailyNote } from "./Journal";
+import { useDailyNotes, useOpenDailyNote } from "./Journal";
 import { PeekProvider, RowPeek } from "./RowPeek";
 import { askForPanel } from "../plugins/hostPages";
 import { PanelHost } from "../plugins/PanelHost";
@@ -106,19 +104,13 @@ export function AppShell() {
   const onPageRoute = useMatch("/page/:id");
   const onHome = useMatch({ path: "/", end: true });
   const onPage = onPageRoute || onHome;
-  useSearchShortcut(useCallback(() => setSearching(true), []));
-  // The search lies over dialogs: left open, it would hide quick capture, which has the keyboard. For a guest nothing
-  // opens, so the search stays.
-  useCaptureShortcut(
-    useCallback(() => {
-      setCapturing(true);
-      if (!guest) setSearching(false);
-    }, [guest]),
-  );
+  useHotkey("search", () => setSearching(true));
+  // The search lies over dialogs: left open, it would hide quick capture, which has the keyboard. A guest has no inbox.
+  useHotkey("capture", guest ? null : () => (setCapturing(true), setSearching(false)));
   const openDailyNote = useOpenDailyNote();
   // Daily notes are off until the person turns them on (My account, the palette or the guided tour).
   const dailyNotes = useDailyNotes().enabled;
-  useJournalShortcut(useCallback(() => void (dailyNotes ? openDailyNote() : undefined), [dailyNotes, openDailyNote]));
+  useHotkey("journal", dailyNotes ? () => void openDailyNote() : null);
   // "Capture" from the installed app's icon menu opens "/?capture". The shortcuts and widgets of the Android app also open
   // "/?search" and "/?panel=assistant". Any website can link there: so nothing is sent by it, and no microphone starts.
   const [params, setParams] = useSearchParams();
@@ -161,6 +153,12 @@ export function AppShell() {
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${isActive ? "bg-neutral-200/70 font-medium dark:bg-neutral-800" : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"}`;
 
+  const keysOf = (id: ShortcutId) =>
+    !touch &&
+    !!hotkeyText(id) && (
+      <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">{hotkeyText(id)}</kbd>
+    );
+
   const branded = branding.customName || branding.logoUrl;
   const sidebar = (
     <>
@@ -191,35 +189,14 @@ export function AppShell() {
         className="mx-2 mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-neutral-600 hover:bg-neutral-200/50 dark:text-neutral-400 dark:hover:bg-neutral-800/60"
       >
         <Search size={16} /> {t("search.button")}
-        {!touch && (
-          <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
-            {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : `${controlKey()} K`}
-          </kbd>
-        )}
+        {keysOf("search")}
       </button>
       <SidebarShortcuts
         guest={guest}
         due={due}
         onCapture={() => setCapturing(true)}
-        captureHint={
-          !touch && (
-            <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
-              {captureShortcutLabel()}
-            </kbd>
-          )
-        }
-        dailyNote={
-          dailyNotes
-            ? {
-                run: () => void openDailyNote(),
-                hint: !touch && (
-                  <kbd className="ms-auto rounded border border-neutral-300 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
-                    {journalShortcutLabel()}
-                  </kbd>
-                ),
-              }
-            : null
-        }
+        captureHint={keysOf("capture")}
+        dailyNote={dailyNotes ? { run: () => void openDailyNote(), hint: keysOf("journal") } : null}
       />
       <nav className="flex-1 space-y-5 px-2 py-2 md:overflow-y-auto">
         <FavoritesSection />
@@ -328,21 +305,33 @@ export function AppShell() {
   );
 }
 
+/** The name of a section of the sidebar, which folds away what is below it, and its buttons. */
 function SectionHeader({
+  section,
   icon,
   label,
   children,
 }: {
+  /** What it is kept under (lib/treeOpen.ts). */
+  section: string;
   icon: React.ReactNode;
   label: string;
   children?: React.ReactNode;
 }) {
+  const folded = useSectionFolded(section);
+  const Chevron = folded ? ChevronRight : ChevronDown;
   return (
-    <div className="group flex items-center justify-between px-2 pb-1">
-      <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-neutral-500">
-        {icon}
+    <div className="group flex items-center justify-between gap-1 pb-1 pe-2">
+      <button
+        onClick={() => foldSection(section, !folded)}
+        aria-expanded={!folded}
+        className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-neutral-500 hover:bg-neutral-200/50 touch:min-h-11 dark:hover:bg-neutral-800/60"
+        data-section={section}
+      >
+        <Chevron size={12} className="shrink-0" />
+        <span className="shrink-0">{icon}</span>
         <span dir={dirFor(label)} className="truncate">{label}</span>
-      </span>
+      </button>
       <span className="flex items-center gap-0.5">{children}</span>
     </div>
   );
@@ -357,6 +346,8 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
   const [dropping, setDropping] = useState(false);
   const [pending, setPending] = useState<PendingSpaceMove | null>(null);
   const [importing, setImporting] = useState(false);
+  const section = `space:${workspace.id}`;
+  const folded = useSectionFolded(section);
 
   async function onDrop(e: React.DragEvent) {
     e.preventDefault();
@@ -378,6 +369,7 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
       body: { workspaceId: workspace.id, parentId: null, title: "" },
     });
     await refresh();
+    foldSection(section, false);
     markNewPage(res.page.id);
     navigate(`/page/${res.page.id}`);
   }
@@ -398,6 +390,7 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
         onDrop={onDrop}
       >
       <SectionHeader
+        section={section}
         icon={
           workspace.kind === "personal" ? (
             <User size={12} />
@@ -438,7 +431,7 @@ function WorkspaceSection({ workspace }: { workspace: WorkspaceSummary }) {
       </div>
       {pending && <PendingSpaceMoveDialog move={pending} onClose={() => setPending(null)} />}
       {importing && createPortal(<FileImportDialog workspaceId={workspace.id} onClose={() => setImporting(false)} />, document.body)}
-      {pages.data && (
+      {pages.data && !folded && (
         <PageTree
           nodes={buildTree(pages.data)}
           all={pages.data}
@@ -457,6 +450,7 @@ function FavoritesSection() {
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
   // Not dragged on touch screens, where a tap that moves a little would start a drag instead of opening the page.
   const touch = useIsTouch();
+  const folded = useSectionFolded("favorites");
   const pages = favorites.data ?? [];
   if (!pages.length) return null;
 
@@ -515,8 +509,8 @@ function FavoritesSection() {
 
   return (
     <div>
-      <SectionHeader icon={<Star size={12} />} label={t("favorites.title")} />
-      {pages.map((page, index) => {
+      <SectionHeader section="favorites" icon={<Star size={12} />} label={t("favorites.title")} />
+      {!folded && pages.map((page, index) => {
         const line =
           drop?.id === page.id
             ? drop.after
@@ -602,16 +596,19 @@ function FavoritesSection() {
 
 function SharedSection() {
   const shared = useSharedPages();
+  const folded = useSectionFolded("shared");
   if (!shared.data?.length) return null;
   return (
     <div>
-      <SectionHeader icon={<Share2 size={12} />} label={t("sidebar.shared")} />
-      <PageTree
-        nodes={buildTree(shared.data)}
-        all={shared.data}
-        workspaceId=""
-        editable={false}
-      />
+      <SectionHeader section="shared" icon={<Share2 size={12} />} label={t("sidebar.shared")} />
+      {!folded && (
+        <PageTree
+          nodes={buildTree(shared.data)}
+          all={shared.data}
+          workspaceId=""
+          editable={false}
+        />
+      )}
     </div>
   );
 }

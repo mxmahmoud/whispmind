@@ -84,6 +84,9 @@ describe("mini-sites", () => {
     expect(found.map((r: { id: string }) => r.id)).toEqual([install]);
     expect(found[0].snippet).toContain("\u0001Docker\u0002");
     expect((await anon.get(`/api/public/${link.token}/search?q=hunter2`)).json().results).toEqual([]);
+    // Words in quotation marks where they stand together.
+    const quoted = async (q: string) => (await anon.get(`/api/public/${link.token}/search?q=${encodeURIComponent(q)}`)).json().results.length;
+    expect([await quoted('"dossier de données"'), await quoted('"données de dossier"')]).toEqual([1, 0]);
     // Unfinished last word, accents left out.
     expect((await anon.get(`/api/public/${link.token}/search?q=donnees%20sauv`)).json().results.map((r: { title: string }) => r.title)).toEqual([
       "Sauvegardes",

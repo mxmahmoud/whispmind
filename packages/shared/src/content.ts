@@ -12,10 +12,11 @@
  *
  * 1: 6.2.5 and older, which say nothing.
  * 2: blocks indented under another one (nestedBlock). The original counts its versions the same way.
+ * 3: a reference to a block in a text (blockMention), by the name and the number it has in the original.
  */
-export const CONTENT_VERSION = 2;
+export const CONTENT_VERSION = 3;
 
-const SINCE: Readonly<Record<string, number>> = { nestedBlock: 2 };
+const SINCE: Readonly<Record<string, number>> = { nestedBlock: 2, blockMention: 3 };
 /** The kinds that not every app knows, for whoever looks for them in stored pages. */
 export const NEWER_KINDS = Object.keys(SINCE);
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
@@ -8,29 +8,11 @@ import { useRefreshPages } from "../lib/queries";
 import { pageTitle } from "../lib/tree";
 import { Popover } from "../database/Popover";
 import { weekStart } from "../database/Calendar";
-import { isMac } from "./QuickCapture";
-import { controlKey } from "../lib/keys";
 import { useSession } from "../lib/session";
 import { showAlert } from "../lib/confirm";
 
 /** Today on this device: the day people see, whatever the server's time zone. */
 export const today = () => dayString(new Date());
-
-export const journalShortcutLabel = () => (isMac() ? "⌃⌥J" : `${controlKey()} Alt J`);
-
-/** Opens today's note with Ctrl+Alt+J (Control+Option+J on a Mac, as ⌘⌥J opens the browser's console there). */
-export function useJournalShortcut(open: () => void) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && e.code === "KeyJ") {
-        e.preventDefault();
-        open();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-}
 
 /** Whether "Today's note" shows for this account (off until turned on), and a way to turn it on or off. */
 export function useDailyNotes() {

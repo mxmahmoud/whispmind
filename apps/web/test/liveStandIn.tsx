@@ -355,12 +355,14 @@ export class FakeEditor {
   static told: boolean[] = [];
   /** Whether the pages opened from now on have nothing in them. */
   static empty = false;
+  /** What stands in it, for what looks up a block there: where each begins. */
+  static blocks: [pos: number, node: object][] = [];
   isEditable: boolean;
   isEmpty = FakeEditor.empty;
   /** It has no view for the app to mark passages in. */
   isDestroyed = true;
   storage = {};
-  state = { doc: { descendants: () => {} } };
+  state = { doc: { descendants: (each: (node: object, pos: number) => void) => FakeEditor.blocks.forEach(([pos, node]) => each(node, pos)) } };
   constructor(
     public document: Y.Doc,
     editable: boolean,
@@ -440,7 +442,7 @@ export function setup() {
   LocalCopy.marks.clear();
   LocalCopy.opened.clear();
   Object.assign(LocalCopy, { blocked: false, delay: 1 });
-  Object.assign(FakeEditor, { shown: null, told: [], empty: false });
+  Object.assign(FakeEditor, { shown: null, told: [], empty: false, blocks: [] });
   reload.mockReset();
   const kept = new Map<string, string>();
   const place = { protocol: "http:", host: "app", href: "http://app/page/p1", reload };
