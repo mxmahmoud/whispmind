@@ -86,9 +86,18 @@ describe("Move to… for blocks", () => {
 
   it("sends the blocks with the page they come from", async () => {
     await open([p("a", { blockId: "A" }), p("b")], 0);
-    await act(async () => press(doc.body.querySelectorAll("button").find((b) => b.textContent.trim() === "Pool")));
+    let focused = 0;
+    const view = editor!.view;
+    Object.defineProperty(editor!, "view", { value: new Proxy(view, { get: (_, key) => (key === "focus" ? () => void focused++ : Reflect.get(view, key)) }) });
+    await act(async () => {
+      press(doc.body.querySelectorAll("button").find((b) => b.textContent.trim() === "Pool"));
+      // As the dialog goes.
+      doc.activeElement = doc.body;
+    });
     await settled();
     expect(closed).toBe(1);
+    // In the page again, where Ctrl+Z takes it back.
+    expect(focused).toBe(1);
     expect(sent).toMatchObject([{ path: "/pages/pool/content", body: { movedFrom: "here", beforeBlankLine: true, content: { content: [{ type: "paragraph", attrs: { blockId: "A" } }] } } }]);
   });
 

@@ -4,6 +4,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { foldText, t, type PageSummary } from "@whispmind/shared";
 import { Modal } from "../components/ui";
 import { dirFor } from "../lib/direction";
+import { focusIsLost } from "../lib/dialogFocus";
 import { forInputMethod } from "../lib/focus";
 import { PageGlyph } from "../lib/icons";
 import { pageTitle } from "../lib/tree";
@@ -48,7 +49,12 @@ export function MoveBlocksDialog({ editor, pageId, pages, range, onClose }: { ed
     const { from, to } = where.current;
     // As they are by now.
     const nodes = blocksToMove(editor.state.doc, from, to);
-    if (nodes && !linksTo(nodes, target)) void moveBlocksTo(editor.view, { target, from, to, nodes }, pageId);
+    const { view } = editor;
+    if (nodes && !linksTo(nodes, target))
+      void moveBlocksTo(view, { target, from, to, nodes }, pageId).then(() => {
+        // The blocks are gone, and the menu with them: in the page again, so that Undo is a press away.
+        if (!view.isDestroyed && focusIsLost()) view.focus();
+      });
   };
 
   return (

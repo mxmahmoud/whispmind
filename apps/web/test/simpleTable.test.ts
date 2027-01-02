@@ -41,7 +41,7 @@ const doc = (...nodes: Node[]) => schema.node("doc", null, nodes);
 
 /** Just enough of an editor: a state that changes. */
 function editorOf(content: Node) {
-  const editor = { isDestroyed: false, schema, state: EditorState.create({ doc: content }), view: { dispatch: (tr: never) => void (editor.state = editor.state.apply(tr)) } };
+  const editor = { isDestroyed: false, schema, state: EditorState.create({ doc: content }), focused: 0, view: { dispatch: (tr: never) => void (editor.state = editor.state.apply(tr)), focus: () => void editor.focused++ } };
   return editor;
 }
 type Fake = ReturnType<typeof editorOf>;
@@ -57,6 +57,8 @@ describe("turning a database block into a simple table", () => {
     const editor = editorOf(doc(line("Before"), node, line("After")));
     await turn(editor, node, 8);
     expect(kinds(editor)).toEqual(["paragraph", "table", "paragraph"]);
+    // In the page, where Ctrl+Z takes it back.
+    expect(editor.focused).toBe(1);
     const table = editor.state.doc.child(1);
     table.check();
     expect(table.toJSON()).toMatchObject({

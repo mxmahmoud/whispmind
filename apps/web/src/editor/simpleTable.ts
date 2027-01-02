@@ -4,6 +4,7 @@ import { t } from "@whispmind/shared";
 import { pickedView } from "../database/hooks";
 import { api } from "../lib/api";
 import { askConfirm, showAlert } from "../lib/confirm";
+import { focusIsLost } from "../lib/dialogFocus";
 
 // A database block that becomes a simple table: the text of its rows, which the server writes, in the place of the block.
 
@@ -52,6 +53,8 @@ export async function turnIntoSimpleTable(editor: Editor, pageId: string, block:
   if (pos === null) return;
   const { doc, tr, schema } = editor.state;
   editor.view.dispatch(tr.replaceWith(pos, pos + doc.nodeAt(pos)!.nodeSize, schema.nodeFromJSON(simpleTableJson(now.cells))).scrollIntoView());
+  // The block had the focus, and is gone: in the page again, so that Undo is a press away.
+  if (focusIsLost()) editor.view.focus();
   if (!own || !now.own) return;
   try {
     await api(`/pages/${databaseId}`, { method: "DELETE" });
