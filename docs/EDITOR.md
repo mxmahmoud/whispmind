@@ -95,8 +95,8 @@ exports never hold its text. Ctrl+Shift+V pastes the link as it is. Tabs and app
 a reference, and a desktop app from before doesn't sync its space, until they are updated.
 
 - Comments stay on the page they were written on, and files belong to the page they were added to.
-- Blocks moved before version 6.8.0, or by an older app, aren't followed. Between the desktop app and a server, a link follows
-  only on the side where the block was moved.
+- Blocks moved before version 6.8.0, or by an older app, aren't followed. Where a block went within its space is synced between
+  the desktop app and a server, once both have 6.8.0.
 
 ## The trash, and links to what is in it
 

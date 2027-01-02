@@ -39,7 +39,8 @@ Whispmind servers (see [Android](#android) and [iPhone and iPad](#iphone-and-ipa
 - <a id="new-versions"></a>**New versions.** The app never updates itself. For *On this computer*, Administration › Security
   has a switch that tells you when a new version is out (off at first; GitHub is asked while it is on). To update,
   download the new version from the [releases](https://github.com/mxmahmoud/whispmind/releases) and install it over the
-  one you have: your servers and what you wrote on this computer stay.
+  one you have: your servers and what you wrote on this computer stay. With spaces that are synced, update the server
+  first, then the app.
 - **Several servers.** Each one is kept with a name; *Whispmind > Switch server…* (Ctrl/Cmd+Shift+O) goes back to the
   list. The last server opens by itself at start.
 - **Like the browser, in its own window.** The interface is the server's own web app: sign-in (password, SSO, 2FA,
@@ -193,7 +194,8 @@ take that to the other side. Only pages with a newer kind of block are held back
   yet. It says "The server refused: sign in again by linking it once more." Linking doesn't help then, updating does.
 - **The server is older than the app.** Everything is synced but the text of such a page, which waits on the computer: the
   page is on the server with its title, its cells, its files and what is below it. *Sync* names the pages (noted in
-  `sync_state`), and sends their texts once the server is updated.
+  `sync_state`), and sends their texts once the server is updated. On a server before 6.8.0, views that were added to a
+  linked database in the app become tabs of the database itself, for everybody.
 
 On a server, a push never adds or changes a button column's steps that notify people, as an API token can't. A pushed
 notify step that the server's column has, unchanged, is kept where the push puts it. One that differs, because it was
