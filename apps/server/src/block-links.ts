@@ -41,15 +41,13 @@ export function withoutBlockIds(nodes: ProseMirrorNode[], ids: ReadonlySet<strin
 
 /** Notes that blocks went from one page to another. One look is enough after several moves, and none leads in a circle. */
 export function noteMoved(db: Db, ids: Iterable<string>, from: string, to: string): void {
+  // All in one go: a page may send thousands, and one after the other each of them would be looked for among all.
+  const moved = sql`(SELECT value FROM json_each(${JSON.stringify([...ids])}))`;
   db.transaction((tx) => {
-    for (const blockId of ids) {
-      tx.delete(blockMoves).where(and(eq(blockMoves.fromPageId, to), eq(blockMoves.blockId, blockId))).run();
-      tx.update(blockMoves).set({ toPageId: to }).where(and(eq(blockMoves.toPageId, from), eq(blockMoves.blockId, blockId))).run();
-      tx.insert(blockMoves)
-        .values({ fromPageId: from, blockId, toPageId: to })
-        .onConflictDoUpdate({ target: [blockMoves.fromPageId, blockMoves.blockId], set: { toPageId: to } })
-        .run();
-    }
+    tx.delete(blockMoves).where(and(eq(blockMoves.fromPageId, to), sql`${blockMoves.blockId} IN ${moved}`)).run();
+    tx.update(blockMoves).set({ toPageId: to }).where(and(eq(blockMoves.toPageId, from), sql`${blockMoves.blockId} IN ${moved}`)).run();
+    tx.run(sql`INSERT INTO block_moves (from_page_id, block_id, to_page_id) SELECT ${from}, value, ${to} FROM ${moved} WHERE true
+      ON CONFLICT (from_page_id, block_id) DO UPDATE SET to_page_id = excluded.to_page_id`);
   });
 }
 

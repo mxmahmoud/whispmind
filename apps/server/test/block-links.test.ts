@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { DatabaseData } from "@whispmind/shared";
 import { noteOutside } from "../src/ai-outside.js";
+import { noteMoved } from "../src/block-links.js";
 import { blockMoves, carriedWords, databaseViews, outsidePages } from "../src/db/schema.js";
 import { readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -225,6 +226,15 @@ describe("blocks sent as moved from another page", () => {
     expect(notes()).toEqual([{ fromPageId: A, blockId: "keys", toPageId: B }]);
     await write(A, p("Nothing"));
     expect(await place(boris, "lamps", A)).toBe(404);
+  });
+
+  it("are noted in one go, however many they are", () => {
+    const ids = Array.from({ length: 10_000 }, (_, i) => `b${i}`);
+    const at = performance.now();
+    for (const [from, to] of [[A, B], [B, C], [C, A], [A, B]] as const) noteMoved(app.db, ids, from, to);
+    expect(performance.now() - at).toBeLessThan(2_000);
+    expect(new Set(notes().map((n) => `${n.fromPageId} ${n.toPageId}`))).toEqual(new Set([`${A} ${B}`, `${C} ${B}`]));
+    expect(notes()).toHaveLength(20_000);
   });
 
   it("don't bring an id a second time that the page has already", async () => {
