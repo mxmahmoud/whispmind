@@ -66,7 +66,7 @@ const UPSTREAM_SEARCH = { tag: "0064_search_nested_blocks", when: 1798112767607,
 const UPSTREAM_CONFIG_HASH = { tag: "0065_public_form_config_hash", when: 1798112767608, sql: "ALTER TABLE `public_forms` ADD `config_hash` text;" };
 // The original's release 6.4.0 adds a personal setting. This fork ships the same file, with the same date, as 0090_full_width_pages.
 const UPSTREAM_FULL_WIDTH = { tag: "0066_full_width_pages", when: 1798406793315, hash: "88bbd1d68c1c7f83d5da0f6e727a28b038f3d2f3857558cbf12584260a34f746" };
-// Another one of its, for the currency of new columns: here the same file, with the same date, is 0100_default_currency.
+// Another one of its, for the currency of new columns: here the same file, with the same date, is 0101_default_currency.
 const UPSTREAM_CURRENCY = { tag: "0069_default_currency", when: 1798800570709, hash: "795e1359e1b1f2ad585d10b1b1a83c7f56429d2eb47eaa3bf22cf4ac8dc788cb" };
 // After it, the original notes which agent wrote a comment, as 0095_comment_agent does here, and which one settled it.
 const UPSTREAM_AGENTS = {
@@ -74,7 +74,7 @@ const UPSTREAM_AGENTS = {
   when: 1798570361720,
   sql: "ALTER TABLE `comment_threads` ADD `resolved_agent` text;--> statement-breakpoint\nALTER TABLE `comments` ADD `agent` text;",
 };
-// Its keyboard shortcuts of a person's own are 0102_user_shortcuts here, the same file with the same date.
+// Its keyboard shortcuts of a person's own are 0100_user_shortcuts here, the same file with the same date.
 const UPSTREAM_SHORTCUTS = { tag: "0068_user_shortcuts", when: 1798799877653, hash: "b6d9deb02835eba225c3d09e9fb397b2d633bc61fa259a06a4882e6c524ed4e8" };
 
 // The other fork of the original (borotj/Nootion) stores the spaces of what a token set up. This fork ships the same file with the same
@@ -474,7 +474,7 @@ it("upgrades a data folder of the original from after its 6.4.0, whose personal 
   fs.copyFileSync(path.join(migrations, `${forkTag("search_nested_blocks")}.sql`), path.join(dir, `${UPSTREAM_SEARCH.tag}.sql`));
   fs.writeFileSync(path.join(dir, `${UPSTREAM_CONFIG_HASH.tag}.sql`), UPSTREAM_CONFIG_HASH.sql);
   fs.copyFileSync(path.join(migrations, `${tag}.sql`), path.join(dir, `${UPSTREAM_FULL_WIDTH.tag}.sql`));
-  expect(UPSTREAM_EQUIVALENTS[forkTag("comment_agent")]).toEqual([UPSTREAM_AGENTS.sql, crlf(UPSTREAM_AGENTS.sql)].map(sha256));
+  for (const name of ["comment_agent", "thread_resolved_agent"]) expect(UPSTREAM_EQUIVALENTS[forkTag(name)]).toEqual([UPSTREAM_AGENTS.sql, crlf(UPSTREAM_AGENTS.sql)].map(sha256));
   fs.writeFileSync(path.join(dir, `${UPSTREAM_AGENTS.tag}.sql`), UPSTREAM_AGENTS.sql);
   fs.copyFileSync(path.join(migrations, `${keys}.sql`), path.join(dir, `${UPSTREAM_SHORTCUTS.tag}.sql`));
   const db = open();
@@ -491,8 +491,8 @@ it("upgrades a data folder of the original from after its 6.4.0, whose personal 
     { id: "off", wide: 0, shortcuts: "{}" },
     { id: "on", wide: 1, shortcuts: '{"search":"Mod+P"}' },
   ]);
-  // The schema of a fresh database, but for the columns that only the original has.
-  db.$client.exec("ALTER TABLE public_forms DROP COLUMN config_hash; ALTER TABLE comment_threads DROP COLUMN resolved_agent");
+  // The schema of a fresh database, but for the column that only the original has.
+  db.$client.exec("ALTER TABLE public_forms DROP COLUMN config_hash");
   expect(structure(db.$client)).toEqual(structure(fresh()));
   expect(db.$client.pragma("foreign_key_check")).toEqual([]);
 });

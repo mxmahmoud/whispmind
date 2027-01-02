@@ -684,8 +684,29 @@
     {
       "idx": 97,
       "version": "6",
+      "when": 1798799877653,
+      "tag": "0100_user_shortcuts",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "6",
+      "when": 1798800570709,
+      "tag": "0101_default_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "6",
+      "when": 1798830000000,
+      "tag": "0102_block_moves",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "6",
       "when": 1798840000000,
-      "tag": "0104_thread_resolved_agent",
+      "tag": "0103_thread_resolved_agent",
       "breakpoints": true
     }
   ]

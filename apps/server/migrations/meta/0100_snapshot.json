@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "36743cc5-3bb2-4e45-af53-9d207894e0f4",
+  "id": "513f4ef3-ad43-4adc-b866-97c0a2ae9c0b",
   "prevId": "061dc6ae-4d54-43da-900b-ea54cb368fa9",
   "tables": {
     "about_me": {
@@ -7605,13 +7605,13 @@
           "autoincrement": false,
           "default": false
         },
-        "default_currency": {
-          "name": "default_currency",
+        "shortcuts": {
+          "name": "shortcuts",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": "'EUR'"
+          "default": "'{}'"
         }
       },
       "indexes": {

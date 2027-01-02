@@ -34,8 +34,12 @@ export const UPSTREAM_EQUIVALENTS: Record<string, string[]> = {
     "a77c8308f559aeb901b0aec076e1178eea0b09090e93e88ae6edbb9b26880a6c",
     "37eaa4cd254c6b002e799983f93fcfd4f9708cf71b36c633a6bbf55053abccfb",
   ],
-  // Upstream 0067_comment_agents, which adds the same column and one more that this fork doesn't have.
+  // Upstream 0067_comment_agents, which adds both columns at once.
   "0095_comment_agent": [
+    "e45108b6c98a8f8a80ff0096cf4c7671bd56b6f89b5e0d993d69d8db9f580ded",
+    "39713577806a65b905e3c4ed0b0d0380f5a05c2aede96265a3a7f1a2b1cf720e",
+  ],
+  "0103_thread_resolved_agent": [
     "e45108b6c98a8f8a80ff0096cf4c7671bd56b6f89b5e0d993d69d8db9f580ded",
     "39713577806a65b905e3c4ed0b0d0380f5a05c2aede96265a3a7f1a2b1cf720e",
   ],

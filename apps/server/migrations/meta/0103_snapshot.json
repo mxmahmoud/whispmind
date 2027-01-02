@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "689eba04-695f-49d1-aa32-951ee3b0a3fc",
-  "prevId": "513f4ef3-ad43-4adc-b866-97c0a2ae9c0b",
+  "id": "1e2f44da-9f4f-441c-b049-900851bd457e",
+  "prevId": "689eba04-695f-49d1-aa32-951ee3b0a3fc",
   "tables": {
     "about_me": {
       "name": "about_me",
@@ -1694,80 +1694,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "block_moves": {
-      "name": "block_moves",
-      "columns": {
-        "from_page_id": {
-          "name": "from_page_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "block_id": {
-          "name": "block_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "to_page_id": {
-          "name": "to_page_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "block_moves_to_idx": {
-          "name": "block_moves_to_idx",
-          "columns": [
-            "to_page_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "block_moves_from_page_id_pages_id_fk": {
-          "name": "block_moves_from_page_id_pages_id_fk",
-          "tableFrom": "block_moves",
-          "tableTo": "pages",
-          "columnsFrom": [
-            "from_page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "block_moves_to_page_id_pages_id_fk": {
-          "name": "block_moves_to_page_id_pages_id_fk",
-          "tableFrom": "block_moves",
-          "tableTo": "pages",
-          "columnsFrom": [
-            "to_page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "block_moves_from_page_id_block_id_pk": {
-          "columns": [
-            "from_page_id",
-            "block_id"
-          ],
-          "name": "block_moves_from_page_id_block_id_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "bulk_receipt_state": {
       "name": "bulk_receipt_state",
       "columns": {
@@ -2262,6 +2188,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "resolved_agent": {
+          "name": "resolved_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -7686,6 +7619,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'{}'"
+        },
+        "default_currency": {
+          "name": "default_currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'EUR'"
         }
       },
       "indexes": {
@@ -7951,6 +7892,80 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "block_moves": {
+      "name": "block_moves",
+      "columns": {
+        "from_page_id": {
+          "name": "from_page_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "block_id": {
+          "name": "block_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_page_id": {
+          "name": "to_page_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "block_moves_to_idx": {
+          "name": "block_moves_to_idx",
+          "columns": [
+            "to_page_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "block_moves_from_page_id_pages_id_fk": {
+          "name": "block_moves_from_page_id_pages_id_fk",
+          "tableFrom": "block_moves",
+          "tableTo": "pages",
+          "columnsFrom": [
+            "from_page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "block_moves_to_page_id_pages_id_fk": {
+          "name": "block_moves_to_page_id_pages_id_fk",
+          "tableFrom": "block_moves",
+          "tableTo": "pages",
+          "columnsFrom": [
+            "to_page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "block_moves_from_page_id_block_id_pk": {
+          "columns": [
+            "from_page_id",
+            "block_id"
+          ],
+          "name": "block_moves_from_page_id_block_id_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     }
