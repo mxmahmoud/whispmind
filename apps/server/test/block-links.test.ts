@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import type { DatabaseData } from "@whispmind/shared";
 import { noteOutside } from "../src/ai-outside.js";
-import { noteMoved } from "../src/block-links.js";
+import { noteMoved, takeMoves } from "../src/block-links.js";
 import { blockMoves, carriedWords, databaseViews, outsidePages } from "../src/db/schema.js";
 import { readContent, writeContent, type ProseMirrorNode } from "../src/collab.js";
 import { Client, inviteUser, makeApp, setupAdmin } from "./helpers.js";
@@ -235,6 +235,13 @@ describe("blocks sent as moved from another page", () => {
     expect(performance.now() - at).toBeLessThan(2_000);
     expect(new Set(notes().map((n) => `${n.fromPageId} ${n.toPageId}`))).toEqual(new Set([`${A} ${B}`, `${C} ${B}`]));
     expect(notes()).toHaveLength(20_000);
+  });
+
+  it("come from another Whispmind up to a thousand for a page, whatever a push names", () => {
+    const at = performance.now();
+    takeMoves(app.db, app.collab, ws, A, Array.from({ length: 50_000 }, (_, i) => ({ blockId: `b${i}`, toPageId: B })));
+    expect(performance.now() - at).toBeLessThan(1_000);
+    expect(notes()).toHaveLength(1000);
   });
 
   it("don't bring an id a second time that the page has already", async () => {

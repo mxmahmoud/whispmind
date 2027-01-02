@@ -84,7 +84,7 @@ export function movesFrom(db: Db, pageIds: string[], workspaceId: string): Map<s
  */
 export function takeMoves(db: Db, collab: Collab, workspaceId: string, from: string, moves: BlockMove[]): void {
   const noted = new Map(db.select().from(blockMoves).where(eq(blockMoves.fromPageId, from)).all().map((m) => [m.blockId, m.toPageId]));
-  const news = moves.filter(({ blockId, toPageId }) => BLOCK_ID.test(blockId) && toPageId !== from && noted.get(blockId) !== toPageId);
+  const news = moves.slice(0, MOVES_SYNCED).filter(({ blockId, toPageId }) => BLOCK_ID.test(blockId) && toPageId !== from && noted.get(blockId) !== toPageId);
   if (!news.length) return;
   const here = new Set(
     db
@@ -100,8 +100,10 @@ export function takeMoves(db: Db, collab: Collab, workspaceId: string, from: str
     if (!held.has(pageId)) held.set(pageId, blockIdsIn(readContent(collab, db, pageId)));
     return held.get(pageId)!.has(blockId);
   };
+  const gone = new Map<string, string[]>();
   for (const { blockId, toPageId } of news)
-    if (here.has(toPageId) && !holds(from, blockId) && (!noted.has(blockId) || holds(toPageId, blockId))) noteMoved(db, [blockId], from, toPageId);
+    if (here.has(toPageId) && !holds(from, blockId) && (!noted.has(blockId) || holds(toPageId, blockId))) gone.set(toPageId, [...(gone.get(toPageId) ?? []), blockId]);
+  for (const [to, ids] of gone) noteMoved(db, ids, from, to);
 }
 
 export interface BlockPlace {
