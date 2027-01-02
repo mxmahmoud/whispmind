@@ -2736,7 +2736,7 @@ export const ar: Catalogue = {
   "error.templateKind": "لا يمكن أن يكون قالبًا إلا صفحة.",
   "error.tableTooLarge": "يتسع الجدول البسيط لعدد أقصاه {max} من الخلايا: أخفِ أعمدة في طريقة العرض هذه أولًا.",
   "error.templateRowsReadOnly": "لا يمكن تطبيق القالب: لا يمكنك تعديل هذا الصف، أو أنه مقفل أو لم يعد موجودًا.",
-  "error.templateRunning": "ما زال قالب يُطبَّق على صفوف أخرى. أعد المحاولة بعد انتهائه.",
+  "error.templateRunning": "ما زال قالب قيد التطبيق. أعد المحاولة بعد انتهائه.",
   "error.titleDelete": "لا يمكن حذف عمود العنوان.",
   "error.titleDuplicate": "لا يمكن إنشاء نسخة من عمود العنوان.",
   "error.titleType": "لا يمكن تغيير نوع عمود العنوان.",

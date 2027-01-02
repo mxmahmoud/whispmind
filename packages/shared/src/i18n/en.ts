@@ -2302,7 +2302,7 @@ export const en = {
   "error.templateKind": "Only pages can be templates.",
   "error.tableTooLarge": "A simple table holds at most {max} cells: hide columns in this view first.",
   "error.templateRowsReadOnly": "The template can't be applied: you can't edit this row, or it is locked or gone.",
-  "error.templateRunning": "A template is still being applied to other rows. Try again once that is done.",
+  "error.templateRunning": "A template is still being applied. Try again once that is done.",
   "error.titleDelete": "The title column can't be deleted.",
   "error.titleDuplicate": "The title column can't be duplicated.",
   "error.titleType": "The title column can't change type.",

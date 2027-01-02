@@ -2339,7 +2339,7 @@ export const it: Catalogue = {
   "error.templateKind": "Solo le pagine possono essere modelli.",
   "error.tableTooLarge": "Una tabella semplice contiene al massimo {max} celle: nascondi prima delle colonne in questa vista.",
   "error.templateRowsReadOnly": "Il modello non può essere applicato: non puoi modificare questa riga, oppure è bloccata o non esiste più.",
-  "error.templateRunning": "Un modello è ancora in fase di applicazione ad altre righe. Riprova quando ha finito.",
+  "error.templateRunning": "Un modello è ancora in fase di applicazione. Riprova quando ha finito.",
   "error.titleDelete": "La colonna del titolo non può essere eliminata.",
   "error.titleDuplicate": "La colonna del titolo non può essere duplicata.",
   "error.titleType": "La colonna del titolo non può cambiare tipo.",

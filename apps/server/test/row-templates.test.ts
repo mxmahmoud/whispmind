@@ -208,6 +208,20 @@ describe("the rows a template is applied to", () => {
     ok(await apply(rows));
     expect(meanwhile).toEqual([429, 429]);
   });
+
+  it("get it once when two people press it at the same time", async () => {
+    await share(alice, db, "editor");
+    await upload(template, "plan.png");
+    await write(template, line("To prepare"));
+    const [row, other] = [await addRow(""), await addRow("")];
+    let hers: Promise<number[]> | undefined;
+    whileCopying(async () => {
+      if (!hers) await (hers = Promise.all([row, other].map(async (id) => (await apply([id], template, alice)).statusCode)));
+    });
+    ok(await apply([row]));
+    expect(await hers).toEqual([429, 200]);
+    for (const id of [row, other]) expect((await lines(id)).filter(Boolean)).toEqual(["To prepare"]);
+  });
 });
 
 describe("the templates that a row names", () => {

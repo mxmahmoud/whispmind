@@ -2408,7 +2408,7 @@ export const tr: Catalogue = {
   "error.templateKind": "Yalnızca sayfalar şablon olabilir.",
   "error.tableTooLarge": "Basit bir tablo en fazla {max} hücre içerebilir: önce bu görünümde sütun gizleyin.",
   "error.templateRowsReadOnly": "Şablon uygulanamıyor: bu satırı düzenleyemiyorsunuz ya da satır kilitli veya artık yok.",
-  "error.templateRunning": "Başka satırlara hâlâ bir şablon uygulanıyor. Bittiğinde tekrar deneyin.",
+  "error.templateRunning": "Hâlâ bir şablon uygulanıyor. Bittiğinde tekrar deneyin.",
   "error.titleDelete": "Başlık sütunu silinemez.",
   "error.titleDuplicate": "Başlık sütunu çoğaltılamaz.",
   "error.titleType": "Başlık sütununun türü değiştirilemez.",

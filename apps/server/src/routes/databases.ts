@@ -1587,7 +1587,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (!applied) throw new HttpError(403, "cannot_apply_template", t("error.templateRowsReadOnly"));
       return { applied, skipped: rowIds.length - applied, ...(ran ? { automationsRan: true as const } : {}) };
     };
-    const answer = await (several ? oneCallAtATime(app, `template:${user.id}`, apply) : apply());
+    // Two people may press it on the same empty row: it would get the content twice.
+    const answer = await oneCallAtATime(app, `template:${several ? user.id : rowIds[0]}`, apply);
     if (!answer) throw new HttpError(429, "template_running", t("error.templateRunning"));
     return answer;
   });
