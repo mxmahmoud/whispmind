@@ -11,10 +11,11 @@ ilk maddesi, bir an önce güncellemek için bir neden. Numara Whispmind'ın ken
 [Nootion'ın notları](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
 kendi sürümünü daha ayrıntılı anlatıyor.
 
-Güncellemeden önce bilinmesi gerekenler: Veri klasörünü yedekleyin. İlk başlatmada dört küçük veritabanı geçişi
-çalışıyor; ardından açık olan tüm sekmelerin yenilenmesi gerekiyor. Bir alanda bir bloğa atıf bulunduğu anda, 6.8.0'dan
-eski masaüstü uygulamaları güncellenene kadar o alanı senkronize etmeyi bırakıyor. Aynı veri klasörüyle 6.7.1'e
-dönebilirsiniz; o zaman yenilikler olmaz ve burada düzeltilen hatalar geri gelir.
+Güncellemeden önce bilinmesi gerekenler: Veri klasörünü yedekleyin; önce sunucuyu, sonra masaüstü uygulamalarını
+güncelleyin. İlk başlatmada dört küçük veritabanı geçişi çalışıyor. Bir alanda bir bloğa atıf bulunduğu anda, 6.8.0'dan
+eski masaüstü uygulamaları güncellenene kadar o alanı senkronize etmeyi bırakıyor; açık kalmış sekmeler de atfın
+bulunduğu sayfada yeniden yüklemenizi istiyor. Aynı veri klasörüyle 6.7.1'e dönebilirsiniz: Hiçbir şey kaybolmaz,
+yenilikler de bir sonraki güncellemeyle geri gelir. O zamana kadar burada düzeltilen hatalar da geri döner.
 
 ### Added
 
@@ -43,7 +44,8 @@ dönebilirsiniz; o zaman yenilikler olmaz ve burada düzeltilen hatalar geri gel
 - Kötü niyetli bir web sayfasına giden bir bağlantı bütün sunucuyu kilitleyebiliyordu; bunun için hazırlanmış bir takvim
   veya dosya da. Bu hata 6.7.1'de de var: bir an önce güncelleyin.
 - Bloklar başka bir sayfaya taşınırken başkalarının o sırada içlerine yazdıkları ve bağlı bir veritabanının görünümleri
-  artık kaybolmuyor.
+  artık kaybolmuyor. Masaüstü uygulamasında bağlı bir veritabanına eklenen görünümler de artık veritabanının kendi
+  sekmelerine dönüşmüyor.
 - Yazıyla yazılmış tarihler, bir sütun tarih sütunu olduğunda ve CSV dosyalarında korunuyor. Tür değişikliğinden önce
   kaç değerin silineceğini görüyorsunuz.
 - Yapay zekâ ajanları: Bir bölüm yeniden yazılınca, başlığının altında girintili bloklar olan bir sonraki bölüm artık

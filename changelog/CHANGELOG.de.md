@@ -11,10 +11,12 @@ unter „Behoben“ ist ein Grund, bald zu aktualisieren. Die Nummer ist Whispmi
 [Nootions Hinweisen](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
 steht mehr über dessen Version.
 
-Was vor dem Update zu wissen ist: Sichere den Datenordner. Beim ersten Start laufen vier kleine Migrationen, und danach
-müssen alle offenen Tabs neu geladen werden. Sobald ein Bereich einen Verweis auf einen Block enthält, synchronisieren
-Desktop-Apps vor 6.8.0 diesen Bereich nicht mehr, bis sie aktualisiert sind. Du kannst mit demselben Datenordner zu
-6.7.1 zurück, dann ohne die neuen Funktionen und mit den Fehlern, die hier behoben sind.
+Was vor dem Update zu wissen ist: Sichere den Datenordner und aktualisiere zuerst den Server, dann die Desktop-Apps.
+Beim ersten Start laufen vier kleine Migrationen. Sobald ein Bereich einen Verweis auf einen Block enthält,
+synchronisieren Desktop-Apps vor 6.8.0 diesen Bereich nicht mehr, bis sie aktualisiert sind, und noch offene Tabs bitten
+dich auf der Seite mit dem Verweis, neu zu laden. Du kannst mit demselben Datenordner zu 6.7.1 zurück: Verloren geht
+nichts, und das Neue ist nach dem nächsten Update wieder da. Bis dahin sind auch die Fehler zurück, die hier behoben
+sind.
 
 ### Added
 
@@ -45,7 +47,8 @@ Desktop-Apps vor 6.8.0 diesen Bereich nicht mehr, bis sie aktualisiert sind. Du 
 - Ein Link zu einer bösartigen Webseite konnte den ganzen Server lahmlegen, ebenso ein Kalender oder eine Datei, die
   eigens dafür gemacht sind. Auch 6.7.1 hat diesen Fehler: Aktualisiere bald.
 - Verschiebst du Blöcke auf eine andere Seite, geht nicht mehr verloren, was andere währenddessen hineinschreiben, und
-  auch nicht die Ansichten einer verknüpften Datenbank.
+  auch nicht die Ansichten einer verknüpften Datenbank. Ansichten, die in der Desktop-App zu einer verknüpften Datenbank
+  dazukommen, werden nicht mehr zu Tabs der Datenbank selbst.
 - Ausgeschriebene Datumsangaben bleiben erhalten, wenn eine Spalte zur Datumsspalte wird, und auch in CSV-Dateien. Vor
   einer Typänderung siehst du, wie viele Werte sie löschen würde.
 - KI-Agenten: Wird ein Abschnitt neu geschrieben, verschwindet der nächste nicht mehr, wenn unter dessen Überschrift

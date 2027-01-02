@@ -21,10 +21,11 @@ update soon. The number is Whispmind's own, for larger new functions.
 [Nootion's notes](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
 say more about its release.
 
-What to know before upgrading: make a backup of the data folder. Four small migrations run at the first start, and
-afterwards all open tabs have to be reloaded. Once a space holds a reference to a block, desktop apps older than 6.8.0
-stop syncing that space until they are updated. You can go back to 6.7.1 on the same data folder, without the new
-functions and with the faults that are mended here.
+What to know before upgrading: make a backup of the data folder, and update the server first, then the desktop apps.
+Four small migrations run at the first start. Once a space holds a reference to a block, desktop apps older than 6.8.0
+stop syncing that space until they are updated, and tabs that are still open ask to be reloaded on the page that holds
+it. You can go back to 6.7.1 on the same data folder: nothing is lost, and what is new is there again after the next
+update. Until then, the faults mended here are back as well.
 
 ### Added
 
@@ -51,6 +52,7 @@ functions and with the faults that are mended here.
 - A link to a hostile web page could hold up the whole server, and so could a calendar or a file made for it. 6.7.1 has
   this fault too: update soon.
 - Moving blocks to another page no longer loses what others write in them meanwhile, nor the views of a linked database.
+  Views added to a linked database in the desktop app no longer become tabs of the database itself.
 - Dates written in words stay when a column becomes a date column, and in CSV files. Before a change of type, you see
   how many values it would erase.
 - AI agents: rewriting a section no longer deletes the next one when blocks are indented under that one's heading.

@@ -12,10 +12,12 @@ grandes nouveautés. Les
 [notes de Nootion](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
 en disent plus sur sa version.
 
-À savoir avant la mise à jour : sauvegardez le dossier de données. Quatre petites migrations s'exécutent au premier
-démarrage, puis il faut recharger tous les onglets ouverts. Dès qu'un espace contient une référence à un bloc, les
-applications de bureau antérieures à la 6.8.0 ne synchronisent plus cet espace tant qu'elles ne sont pas mises à jour.
-Vous pouvez revenir à la 6.7.1 avec le même dossier de données, sans les nouveautés et avec les défauts corrigés ici.
+À savoir avant la mise à jour : sauvegardez le dossier de données, et mettez à jour d'abord le serveur, puis les
+applications de bureau. Quatre petites migrations s'exécutent au premier démarrage. Dès qu'un espace contient une
+référence à un bloc, les applications de bureau antérieures à la 6.8.0 ne synchronisent plus cet espace tant qu'elles ne
+sont pas mises à jour, et les onglets restés ouverts demandent à être rechargés sur la page qui contient la référence.
+Vous pouvez revenir à la 6.7.1 avec le même dossier de données : rien n'est perdu, et vous retrouvez les nouveautés à la
+mise à jour suivante. D'ici là, les défauts corrigés ici reviennent aussi.
 
 ### Added
 
@@ -47,7 +49,8 @@ Vous pouvez revenir à la 6.7.1 avec le même dossier de données, sans les nouv
 - Un lien vers une page web malveillante pouvait bloquer tout le serveur, de même qu'un agenda ou un fichier conçu pour
   cela. La 6.7.1 a aussi ce défaut : mettez à jour sans tarder.
 - Déplacer des blocs vers une autre page ne fait plus perdre ce que d'autres y écrivent au même moment, ni les vues
-  d'une base de données liée.
+  d'une base de données liée. Les vues ajoutées à une base de données liée dans l'application de bureau ne deviennent
+  plus des onglets de la base elle-même.
 - Les dates écrites en toutes lettres restent quand une colonne devient une colonne de dates, et dans les fichiers CSV.
   Avant un changement de type, vous voyez combien de valeurs il effacerait.
 - Agents IA : réécrire une section n'efface plus la suivante quand des blocs sont en retrait sous le titre de celle-ci.

@@ -11,11 +11,12 @@ de «Corregido» es un motivo para actualizar pronto. El número es propio de Wh
 [notas de Nootion](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
 cuentan más sobre su versión.
 
-Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. En el primer arranque se ejecutan
-cuatro pequeñas migraciones, y después hay que recargar todas las pestañas abiertas. En cuanto un espacio contiene una
-referencia a un bloque, las aplicaciones de escritorio anteriores a la 6.8.0 dejan de sincronizar ese espacio hasta que
-se actualicen. Puedes volver a la 6.7.1 con la misma carpeta de datos, sin las novedades y con los fallos que aquí se
-corrigen.
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos y actualiza primero el servidor y
+después las aplicaciones de escritorio. En el primer arranque se ejecutan cuatro pequeñas migraciones. En cuanto un
+espacio contiene una referencia a un bloque, las aplicaciones de escritorio anteriores a la 6.8.0 dejan de sincronizar
+ese espacio hasta que se actualicen, y las pestañas que sigan abiertas piden que las recargues en la página que contiene
+la referencia. Puedes volver a la 6.7.1 con la misma carpeta de datos: no se pierde nada, y recuperas las novedades con
+la siguiente actualización. Hasta entonces vuelven también los fallos que aquí se corrigen.
 
 ### Added
 
@@ -46,7 +47,8 @@ corrigen.
 - Un enlace a una página web maliciosa podía bloquear todo el servidor, igual que un calendario o un archivo hecho a
   propósito. La 6.7.1 también tiene este fallo: actualiza pronto.
 - Al mover bloques a otra página ya no se pierde lo que otros escriben en ellos en ese momento, ni las vistas de una
-  base de datos enlazada.
+  base de datos enlazada. Las vistas que se añaden a una base de datos enlazada en la aplicación de escritorio ya no se
+  convierten en pestañas de la propia base de datos.
 - Las fechas escritas con palabras se conservan cuando una columna pasa a ser de fechas, y también en los archivos CSV.
   Antes de un cambio de tipo ves cuántos valores borraría.
 - Agentes de IA: reescribir una sección ya no borra la siguiente cuando bajo el título de esta hay bloques con sangría.

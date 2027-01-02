@@ -11,10 +11,12 @@ sotto «Corretto» è un motivo per aggiornare presto. Il numero è proprio di W
 [note di Nootion](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
 dicono di più sulla sua versione.
 
-Da sapere prima di aggiornare: fai un backup della cartella dei dati. Al primo avvio vengono eseguite quattro piccole
-migrazioni, e poi vanno ricaricate tutte le schede aperte. Appena uno spazio contiene un riferimento a un blocco, le app
-desktop precedenti alla 6.8.0 smettono di sincronizzare quello spazio finché non vengono aggiornate. Puoi tornare alla
-6.7.1 con la stessa cartella dei dati, senza le novità e con gli errori corretti qui.
+Da sapere prima di aggiornare: fai un backup della cartella dei dati e aggiorna prima il server, poi le app desktop. Al
+primo avvio vengono eseguite quattro piccole migrazioni. Appena uno spazio contiene un riferimento a un blocco, le app
+desktop precedenti alla 6.8.0 smettono di sincronizzare quello spazio finché non vengono aggiornate, e le schede rimaste
+aperte chiedono di essere ricaricate nella pagina che contiene il riferimento. Puoi tornare alla 6.7.1 con la stessa
+cartella dei dati: non si perde nulla, e ritrovi le novità con l'aggiornamento successivo. Fino ad allora tornano anche
+gli errori corretti qui.
 
 ### Added
 
@@ -45,7 +47,8 @@ desktop precedenti alla 6.8.0 smettono di sincronizzare quello spazio finché no
 - Un link a una pagina web malevola poteva bloccare l'intero server, e così anche un calendario o un file creato
   apposta. Anche la 6.7.1 ha questo errore: aggiorna presto.
 - Spostando blocchi in un'altra pagina non si perde più ciò che altri vi scrivono nel frattempo, né le viste di un
-  database collegato.
+  database collegato. Le viste aggiunte a un database collegato nell'app desktop non diventano più schede del database
+  stesso.
 - Le date scritte a parole restano quando una colonna diventa una colonna di date, e anche nei file CSV. Prima di un
   cambio di tipo vedi quanti valori cancellerebbe.
 - Agenti IA: riscrivere una sezione non cancella più quella dopo quando sotto il titolo di quest'ultima ci sono blocchi
