@@ -95,7 +95,7 @@ export function extractMeta(page, base) {
   let image = meta["og:image"] ?? meta["twitter:image"] ?? null;
   try {
     image = image ? new URL(image, base).href : null;
-    if (image && !/^https?:/.test(image)) image = null;
+    if (image && (image.length > 2000 || !/^https?:/.test(image))) image = null;
   } catch {
     image = null;
   }
@@ -104,6 +104,6 @@ export function extractMeta(page, base) {
     title: (title || base.hostname).slice(0, 300),
     description: (meta["og:description"] ?? meta["description"] ?? meta["twitter:description"] ?? "").slice(0, 500),
     image,
-    site: meta["og:site_name"] ?? base.hostname,
+    site: (meta["og:site_name"] ?? base.hostname).slice(0, 200),
   };
 }

@@ -91,6 +91,13 @@ describe("the preview of a link", () => {
     expect(meta("no page at all").title).toBe("example.org");
   });
 
+  it("is short, whatever the page says: the server keeps it for an hour", () => {
+    const long = "y".repeat(200_000);
+    const { image, ...words } = meta(`<title>${long}</title><meta name="description" content="${long}"><meta property="og:site_name" content="${long}"><meta property="og:image" content="/${long}">`);
+    expect(image).toBeNull();
+    expect(JSON.stringify(words).length).toBeLessThan(1_200);
+  });
+
   it("doesn't hold up the server on a page that is made to be read slowly", () => {
     const pages = [`<meta ${"a".repeat(300_000)}>`, "<meta ".repeat(85_000), `${"<title".repeat(85_000)}>`, `<meta content=${" ".repeat(300_000)}>`];
     for (const page of pages) {
