@@ -47,7 +47,7 @@ const TEXTS = {
     close: "Fermer",
     connectedAs: "Connecté en tant que {name}",
     disconnect: "Se déconnecter",
-    notConfigured: "Un administrateur doit le configurer : Administration › Plugins.",
+    notConfigured: "Un administrateur doit le configurer : Administration › Plugins.",
     connectIntro:
       "Connectez votre compte Nextcloud pour choisir vos fichiers. Whispmind ne voit que ce que votre compte peut voir, et vous pouvez vous déconnecter à tout moment.",
     connectLine: "Whispmind ne voit que ce que voit votre compte.",

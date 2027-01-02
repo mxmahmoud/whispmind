@@ -64,7 +64,7 @@ export const TEXTS = {
     title: "Google Agenda",
     intro:
       "Synchronisez une base de données avec l'un de vos agendas Google : les lignes datées deviennent des événements, et les événements créés, déplacés ou supprimés dans Google modifient la base. Dans les deux sens, ou dans un seul.",
-    notConfigured: "Un administrateur doit le configurer : Administration › Plugins.",
+    notConfigured: "Un administrateur doit le configurer : Administration › Plugins.",
     connect: "Se connecter à Google",
     reconnect: "Se reconnecter à Google",
     connectedAs: "Compte Google : {email}",
