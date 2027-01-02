@@ -2723,7 +2723,7 @@ export const it: Catalogue = {
   "home.hint":
     "La tua pagina: digita / per aggiungere widget (pagine recenti, prossimi eventi, righe di un database…) o qualsiasi altra cosa, e trascinali per riordinarli.",
   "home.intro":
-    "Crea una pagina con il <b>+</b> accanto al tuo spazio nella barra laterale. Trascina le pagine per riorganizzarle e condividile con il pulsante <b>Condividi</b>. Premi <b>Ctrl+K</b> per cercare.",
+    "Crea una pagina con il <b>+</b> accanto al tuo spazio nella barra laterale. Trascina le pagine per riorganizzarle e condividile con il pulsante <b>Condividi</b>. Con <b>Cerca</b> le ritrovi.",
   "home.morning": "Buongiorno, {name}",
   "home.title": "Home",
   "home.useAsStart": "Usa come mia pagina iniziale",
@@ -2819,7 +2819,7 @@ export const it: Catalogue = {
   "journal.prevMonth": "Mese precedente",
   "journal.previous": "Nota precedente",
   "journal.setting": "Mostra le note del giorno",
-  "journal.settingHelp": "«Nota del giorno» nella barra laterale e Ctrl+Alt+J: una pagina al giorno, sotto Diario nel tuo spazio personale.",
+  "journal.settingHelp": "«Nota del giorno» nella barra laterale: una pagina al giorno, sotto Diario nel tuo spazio personale.",
   "journal.show": "Mostra le note del giorno",
   "journal.template": "Le nuove note partono da",
   "journal.templateHelp": "Ogni nuova nota del giorno è una copia di questo modello di pagina. Trasforma una pagina in modello dal suo menu per proporla qui.",

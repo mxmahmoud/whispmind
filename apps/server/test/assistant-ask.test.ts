@@ -801,7 +801,7 @@ describe("AI assistant: help about the app itself", () => {
 
   it("has a short help sheet whose sections are found in the app's languages", () => {
     const raw = fs.readFileSync(HELP_FILE, "utf8");
-    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(72 * 1024);
+    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(74 * 1024);
     const sheet = parseHelp(raw);
     expect(sheet.features.length).toBeGreaterThan(500);
     expect(sheet.features.length).toBeLessThanOrEqual(MAX_FEATURES);

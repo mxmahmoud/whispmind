@@ -19,16 +19,17 @@ Titles: Pages et barre latérale | Seiten und Seitenleiste | Páginas y barra la
 Keywords: subpage, sidebar, trash, restore, delete, favorite, favourite, icon, emoji, cover, move, lock, tab, width, subpages, bin, deleted, favorites, locked, tabs, rename | barre latérale, corbeille, restaurer, supprimer, favori, icône, couverture, déplacer, verrouiller, onglet, largeur, sous-page, sous-pages, supprimée, supprimé, favoris, verrouillage, onglets, renommer | Unterseite, Unterseiten, Seitenleiste, Papierkorb, wiederherstellen, löschen, Favorit, Favoriten, Symbol, Titelbild, verschieben, sperren, Tab, Breite, gelöscht, gelöschte, Sperre, gesperrt, Tabs, umbenennen, benenne | subpágina, barra lateral, papelera, restaurar, eliminar, borrar, favorito, icono, portada, mover, bloquear, pestaña, ancho, subpáginas, eliminada, borrada, favoritos, pestañas, renombrar | sottopagina, sottopagine, barra laterale, cestino, ripristinare, eliminare, preferito, preferiti, icona, copertina, spostare, bloccare, scheda, larghezza, eliminata, schede, bloccata, rinominare | alt sayfa, alt sayfalar, kenar çubuğu, çöp kutusu, çöp, geri yükle, geri yüklemek, geri yüklerim, sil, silmek, silerim, silinen, favori, favoriler, simge, kapak, taşı, taşımak, taşırım, kilitle, kilit, sekme, sekmeler, genişlik, yeniden adlandır, adlandırırım | صفحة فرعية, صفحات فرعية, الشريط الجانبي, سلة المهملات, المهملات, استعادة, أستعيد, استرجاع, حذف, أحذف, محذوفة, المفضلة, أيقونة, إيموجي, غلاف, نقل, أنقل, قفل, أقفل, علامة تبويب, تبويب, تبويبات, عرض كامل, إعادة تسمية
 
 - A page is created with the "+" ("New page") beside a space's name in the sidebar, or with "New page" in the command
-  palette (Ctrl+K). The "+" beside a page ("Add a subpage"), or "/page" in its text, makes one inside it. A page is
+  palette. The "+" beside a page ("Add a subpage"), or "/page" in its text, makes one inside it. A page is
   renamed by typing in its title, at its top.
-- Pages form a tree in the sidebar: any page can hold subpages, and pages are dragged in the sidebar to reorder or
-  nest them. "Move to…" in a page's menu moves it, with its subpages, to another space.
+- Pages form a tree in the sidebar: any page can hold subpages, and pages are dragged in the sidebar to reorder or nest
+  them. A click on the name of a space, or on "Favorites", folds what is below it. "Move to…" in a page's menu moves it,
+  with its subpages, to another space.
 - A deleted page goes to the "Trash" at the bottom of the sidebar, where it can be restored, or deleted for good, several
   at once with their boxes. A link to it shows its name struck through, with "Restore"; once restored, all links to it work
   again. "Deleted or not shared with you" says that there is no page here for you.
-- A page has an optional icon and cover image (uploaded, linked, or found in free photo libraries), and a "Full width"
-  option; "Start new pages full width" in My account › Appearance sets it for all you create. Favorites are listed at
-  the top of the sidebar.
+- A page has an optional icon and cover image (uploaded, linked, or found in free photo libraries; for the rows of a
+  database also from a files column, with "Use as cover" in its menu), and a "Full width" option; "Start new pages full
+  width" in My account › Appearance sets it for all you create. Favorites are listed at the top of the sidebar.
 - "Lock" (in the page's menu or the command palette) protects a page or a database against accidental edits.
 - Tabs of open pages, as in a web browser, can be turned on in My account › Appearance.
 
@@ -37,15 +38,20 @@ Keywords: subpage, sidebar, trash, restore, delete, favorite, favourite, icon, e
 Titles: Écrire dans l'éditeur | Schreiben im Editor | Escribir en el editor | Scrivere nell'editor | Düzenleyicide yazmak | الكتابة في المحرر
 Keywords: editor, block, blocks, slash, heading, toggle, callout, table, code, equation, latex, mermaid, diagram, drawing, image, video, audio, file, attachment, colour, color, highlight, synced, print, equations, columns, bold, italic, PDF | éditeur, bloc, blocs, dépliante, encadré, tableau, équation, diagramme, dessin, vidéo, fichier, pièce jointe, couleur, surligner, synchronisé, imprimer, équations, colonnes, gras, italique | Editor, Block, Blöcke, Überschrift, Aufklappliste, Hinweisbox, Tabelle, Gleichung, Diagramm, Zeichnung, Bild, Datei, Anhang, Farbe, hervorheben, synchronisiert, drucken, fett, kursiv | editor, bloque, bloques, encabezado, desplegable, tabla, código, ecuación, diagrama, dibujo, imagen, vídeo, archivo, adjunto, color, resaltar, sincronizado, imprimir, negrita, cursiva | editor, blocco, blocchi, intestazione, scomparsa, tabella, codice, equazione, diagramma, disegno, immagine, allegato, colore, evidenziare, sincronizzato, stampare, grassetto, corsivo | düzenleyici, editör, blok, bloklar, başlık, başlıklar, açılır, bilgi kutusu, tablo, kod, denklem, diyagram, çizim, görsel, fotoğraf, video, ses, dosya, ek, renk, renkler, vurgula, vurgu, senkronize, yazdır, yazdırmak, sütunlar, kalın, italik | محرر, كتلة, كتل, عنوان قسم, قابلة للطي, مربع بارز, جدول, كود, معادلة, معادلات, مخطط, رسم, صورة, صور, فيديو, صوت, ملف, مرفق, مرفقات, لون, ألوان, تمييز, متزامنة, طباعة, أطبع, أعمدة, غامق, مائل
 
-- Type "/" in a page for the list of blocks: headings, lists, to-do lists, tables, toggles, callouts, columns, quotes,
-  code (coloured by its language), equations ("/equation", or $…$ in a line), Mermaid diagrams ("/mermaid"), drawings
-  ("/drawing"), images, files, audio ("/audio"), video ("/video"), databases, linked views, widgets and more.
+- Type "/" in a page for the list of blocks: headings of four sizes, lists, to-do lists, tables, toggles, callouts,
+  columns, quotes, code (coloured by its language), equations ("/equation", or $…$ in a line), Mermaid diagrams
+  ("/mermaid"), drawings ("/drawing"), images, files, audio ("/audio"), video ("/video"), databases, linked views,
+  widgets and more.
 - "@" links to a page or a database row, mentions a person, or writes a date.
 - Selected text can be made bold or italic, linked, coloured and highlighted (Ctrl+Shift+H for yellow).
 - The icon of a callout (highlighted block): a click or a tap on it chooses another emoji, an image or none; so does
   "Icon of the highlighted block" in the block's menu, and in the "/" menu inside the block.
 - Several blocks can be selected at once (a rectangle drawn from the margin, Shift+click, or Ctrl+A twice) to copy,
-  cut, delete, duplicate, colour or move them together.
+  cut, delete, duplicate, colour or move them together, or to make them all a heading, a list or another kind with
+  "Turn into" in the menu of their handle (⋮⋮).
+- "Move to…" in that menu sends a block to the end of another page of the same space. Links to it ("Copy link to block")
+  follow. Pasted into a text, such a link becomes a reference that shows the beginning of the block's text to whoever may
+  read it.
 - Synced blocks show the same blocks in several pages ("Turn into synced block", or "/synced").
 - Images can be resized, aligned, captioned, cropped and opened full screen. PDFs show in the page, with highlights and
   comments on passages.
@@ -132,11 +138,12 @@ Keywords: task, tasks, todo, todos, checkbox, checked, overdue, repeat, repeatin
 Titles: Notes du jour et capture rapide | Tagesnotizen und Schnellnotiz | Notas diarias y captura rápida | Note giornaliere e cattura rapida | Günlük notlar ve hızlı not | ملاحظات اليوم والملاحظة السريعة
 Keywords: journal, daily, diary, capture, quick | journal, quotidien, quotidienne, capture, rapide, note du jour | Tagebuch, Journal, täglich, Schnellnotiz, erfassen, Tagesnotiz, Tagesnotizen, tägliche | diario, diaria, captura, rápida | diario, giornaliero, cattura, rapida | günlük, günlük not, günlük notlar, hızlı not, ajanda, bugünün notu | يوميات, ملاحظة اليوم, ملاحظة سريعة, سريعة, يومية, مذكرات
 
-- Daily notes are off until turned on in My account › Appearance ("Show daily notes"). Then "Today's note" (Ctrl+Alt+J,
-  or ⌃⌥J on a Mac) opens the page of the day under a Journal page in your personal space, with the previous and next
-  notes, a calendar to open any day, and an optional template for new notes.
-- Quick capture (Ctrl+Alt+N, or ⌘⌥N on a Mac, or shared from another app to the installed app) drops a note in your
-  inbox, to be filed later, with an optional reminder.
+- Daily notes are off until turned on in My account › Appearance ("Show daily notes"). Then "Today's note" in the
+  sidebar (or Ctrl+Alt+J, ⌃⌥J on a Mac, unless you chose other keys) opens the page of the day under a Journal page in
+  your personal space, with the previous and next notes, a calendar to open any day, and an optional template for new
+  notes.
+- Quick capture (Ctrl+Alt+N, ⌘⌥N on a Mac, unless you chose other keys; or shared from another app to the installed app)
+  drops a note in your inbox, to be filed later, with an optional reminder.
 
 ## Databases
 
@@ -144,25 +151,27 @@ Titles: Bases de données | Datenbanken | Bases de datos | Database | Veritabanl
 Keywords: database, databases, column, columns, property, properties, row, rows, field, currency, csv, status, default | base de données, bases de données, colonne, colonnes, propriété, ligne, lignes, champ, devise, statut, défaut | Datenbank, Datenbanken, Spalte, Spalten, Eigenschaft, Zeile, Zeilen, Feld, Währung, Standardwert | base de datos, bases de datos, columna, columnas, propiedad, fila, filas, campo, moneda, predeterminado | database, colonna, colonne, proprietà, riga, righe, campo, valuta, predefinito | veritabanı, veritabanları, veritabanına, sütun, sütunlar, özellik, özellikler, satır, satırlar, alan, para birimi, durum, varsayılan | قاعدة بيانات, قواعد بيانات, بيانات, عمود, أعمدة, خاصية, خصائص, صف, صفوف, حقل, عملة, الحالة, افتراضي
 
 - A database is a page of its own, or sits inside a page ("/database"). Each row is also a page, with its properties at
-  the top and any content below; it opens in a side panel or as a full page.
-- Column types: text, number, currency, percent (optionally a progress bar), date, select, multi-select, status (To do
-  / In progress / Done), checkbox, link, e-mail, phone, person, files, ID (numbered rows), created and last edited time
-  and person, formula, relation, rollup and button. Plugins add others (stars, map places).
+  the top and any content below; it opens in a side panel or as a full page, as on a phone.
+- Column types: text, number, currency (in your "Default currency", My account › "Language"), percent (optionally a
+  progress bar), date, select, multi-select, status (To do / In progress / Done), checkbox, link, e-mail, phone, person,
+  files, ID (numbered rows), created and last edited time and person, formula, relation, rollup and button. Plugins add
+  others (stars, map places).
+- A change of a column's type converts what it can, and asks first when values would be lost. Dates in words
+  (18 October 2018) become dates.
 - "Default value" in a column's menu gives new rows a value to start with: a text, a number, a choice, the person who
   adds the row, today or some days later.
-- A table column's menu (a click on its header) also adds a description of what the column is for, wraps long text,
-  inserts a column on the left or right, and duplicates the column, with or without its values.
+- The menu of a table's column (a click on its header) also describes it, wraps long text, inserts columns beside it and
+  duplicates it, with or without its values.
 - "Choices" in the menu of a select, multi-select or status column lists its choices (also called options): type a name
-  and press Enter to add one, then the next; rename, color, move or delete them there. It works in an empty database,
+  and press Enter to add one, then the next; rename, color, move or delete them there, also in an empty database
   and from a click on the property's name on a row's page.
 - Calculations under a column: sum, average, median, min, max, count, percent checked and more.
-- Row templates give new rows content and default values; one can be used for every new row.
 - Sub-items (rows under a parent row) and dependencies ("Blocked by" / "Blocking", drawn on the timeline) are turned on
   in the database's ⋯ menu, under "Organise rows".
-- To change several rows of a table at once (up to 1,000), tick them, press "Edit" and choose a column and a value. A
-  question says how many rows change, and "Undo" above the table brings the old values back.
-- A CSV file can be imported into a database. Before it starts, tick "I wrote this myself" if the words are your own:
-  else the AI assistant's changes wait once it has read them. A database exports as CSV or JSON.
+- To change several rows of a table at once (up to 1,000), tick them, press "Edit" and choose a column and a value.
+  "Undo" above the table brings the old values back.
+- A CSV file can be imported into a database: tick "I wrote this myself" first if the words are your own, else the AI
+  assistant's changes wait once it has read them. A database exports as CSV or JSON.
 
 ## Views, filters and sorting
 
@@ -171,9 +180,14 @@ Keywords: view, views, board, kanban, gallery, calendar, timeline, gantt, filter
 
 - A database can have several views: table, board, list, gallery, calendar and timeline. Each has its own filters (and /
   or, relative dates such as "the next week", "me" for person columns), sorts, groups and visible columns.
+- Drag the tabs of the views to put them in order, or use "Move left" and "Move right" in a tab's menu, where it can
+  also get an icon. Once a view has filters, a press on "Filter" hides the line with them, or shows it again; they still
+  apply.
 - Cards are dragged between board columns, rows between calendar days to change their date, and bars along the
   timeline to move or stretch dates.
 - "/linked view" shows an existing database in any page, with its own filters, sorts and views.
+- "Turn into a simple table" in the menu of a database block makes a plain table of all its rows, with the
+  columns and the order of the view. The page's own database then goes to the trash; one that is only linked stays.
 - The "/calendar" block shows the dated rows of several databases on one calendar, with a private iCal link to follow
   them in a phone or desktop calendar.
 
@@ -321,6 +335,9 @@ Keywords: template, templates, gallery, duplicate | modèle, modèles, galerie, 
 - Using a template copies its page, subpages, databases, views, rows, row templates, routines and files. Copies don't
   change when the template does. The gallery says how many routines come with it, how many were added paused, and how
   many stayed behind: only those you may change are copied.
+- Row templates give the new rows of a database content and default values; one can be used for every new row. Rows that
+  exist get one with "Apply a template", in the menu of a row or for up to 100 ticked rows at once: only empty cells are
+  filled, and the content goes after the row's own.
 - A template can repeat: a new page or row every N days, on some days of the week, or on a day of the month.
 - Templates travel as .whispmind-template.json files ("Export to a file", "Import a file").
 
@@ -359,11 +376,14 @@ Keywords: home, homepage, start page, start, dashboard, dashboards, widget, widg
 Titles: Recherche et palette de commandes | Suche und Befehlspalette | Búsqueda y paleta de comandos | Ricerca e tavolozza dei comandi | Arama ve komut paleti | البحث ولوحة الأوامر
 Keywords: search, searching, palette, shortcut, shortcuts, keyboard, ctrl, graph, find | rechercher, recherche, chercher, palette, raccourci, raccourcis, clavier, graphe, trouver, retrouver | suchen, Suche, Befehlspalette, Tastenkürzel, Tastatur, Graph, finden, finde, durchsuchen | buscar, búsqueda, paleta, atajo, atajos, teclado, grafo, encontrar, encuentro | cercare, ricerca, tavolozza, scorciatoia, scorciatoie, tastiera, grafo, trovare, trovo | ara, aramak, arama, ararım, komut paleti, kısayol, kısayollar, klavye, bağlantı haritası, bul, bulmak | بحث, أبحث, لوحة الأوامر, اختصار, اختصارات, لوحة المفاتيح, شبكة الصفحات, إيجاد
 
-- Ctrl+K (⌘K on a Mac) searches the titles and text of the pages you can read, without minding accents, and also
-  inside attached files (PDFs, images and scans, text files) and database values. Filters: space, type, database,
-  author, edited since; a search can be saved under a name.
+- "Search" in the sidebar, or Ctrl+K (⌘K on a Mac) unless you chose other keys, searches the titles and text of the
+  pages you can read, without minding accents, and also inside attached files (PDFs, images and scans, text files) and
+  database values. Filters: space, type, database, author, edited since; a search can be saved under a name. Words in
+  quotation marks are found only together, in that order.
 - The same box is the command palette: new page, go to…, theme, share, history, move, print and more; ">" lists
   actions only.
+- Your own keys for the search, the sidebar, today's note and quick capture: My account › "Keyboard shortcuts", on a
+  computer. Those of the editor and the browser can't be taken.
 - The page graph shows the pages and the links between them, and the local graph of a page those around it.
 
 ## Page history
@@ -554,7 +574,8 @@ Titles: Téléphone, hors ligne et ordinateur | Handy, offline und Desktop | Tel
 Keywords: phone, mobile, android, iphone, ipad, install, installed, offline, desktop, windows, macos, linux, pwa, smartphone, app store | téléphone, portable, installer, déconnecté, bureau, hors ligne, smartphone, mobile | Handy, Smartphone, mobil, installieren, offline, Desktop, Mobilgerät, ohne Internet | teléfono, móvil, instalar, conexión, escritorio, sin conexión, descargar | telefono, cellulare, installare, offline, desktop, senza connessione, smartphone | telefon, telefonda, telefona, mobil, kur, kurmak, kurarım, yüklemek, çevrimdışı, internetsiz, masaüstü, akıllı telefon | هاتف, جوال, موبايل, تثبيت, أثبت, بلا اتصال, بدون إنترنت, سطح المكتب, أندرويد, آيفون
 
 - Whispmind works on phones and installs as an app from the browser (over HTTPS): the sidebar becomes a drawer, an
-  editing bar sits above the keyboard, and database rows show as cards.
+  editing bar sits above the keyboard, database rows show as cards, and the choices, dates and files of a cell open from
+  below.
 - Offline, pages already opened stay readable and editable; changes sync when the connection comes back.
 - The desktop app (Windows, macOS, Linux) connects to one or more servers, or keeps a space on the computer with no
   server; spaces of a server can be synced to work without a connection.
@@ -584,6 +605,8 @@ Keywords: account, security, profile, password, 2fa, factor, authentication, aut
 Titles: Administration | Administration | Administración | Amministrazione | Yönetim | الإدارة
 Keywords: admin, administrator, administration, user, users, member, members, invitation, disable, activity, log, audit, usage, branding, logo, sso, scim, smtp, settings, invite, admins | administrateur, utilisateur, utilisateurs, membre, membres, désactiver, activité, consommation, logo, paramètres, réglages, inviter, administrateurs | Administrator, Administratorin, Benutzer, Mitglied, Mitglieder, Einladung, deaktivieren, Protokoll, Verbrauch, Einstellungen, Administratoren, Einladungen, Admin | administrador, usuario, usuarios, miembro, miembros, invitación, desactivar, registro, consumo, ajustes, configuración, administradores, invitar | amministratore, utente, utenti, membro, membri, invito, disattivare, registro, consumo, impostazioni, amministratori, invitare | yönetici, yöneticiler, yönetim, kullanıcı, kullanıcılar, üye, üyeler, davet, davetler, devre dışı, işlem geçmişi, kullanım, marka, logo, ayarlar | مدير, مديرون, إدارة, مستخدم, مستخدمون, مستخدمين, عضو, أعضاء, دعوة, دعوات, تعطيل, سجل النشاط, استهلاك, هوية بصرية, شعار, إعدادات
 
+- A setting shows its name and a short line; the ⓘ after the name explains it. What few people need is folded under
+  More, at the end of its section.
 - Administrators invite people by link (valid 7 days), make them administrators or members, disable accounts, and
   manage guests and groups.
 - The activity log lists sign-ins, shares, public links, exports, deletions, roles and settings.

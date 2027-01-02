@@ -2701,7 +2701,7 @@ export const en = {
   "home.hello": "Hello {name}",
   "home.hint": "Your own page: type / to add widgets (recent pages, upcoming events, rows of a database…) or anything else, and drag them to rearrange.",
   "home.intro":
-    "Create a page with the <b>+</b> next to your space in the sidebar. Drag and drop pages to reorganize them, and share them with the <b>Share</b> button. Press <b>Ctrl+K</b> to search.",
+    "Create a page with the <b>+</b> next to your space in the sidebar. Drag and drop pages to reorganize them, and share them with the <b>Share</b> button. <b>Search</b> finds them.",
   "home.morning": "Good morning, {name}",
   "home.title": "Home",
   "home.useAsStart": "Use as my start page",
@@ -2797,7 +2797,7 @@ export const en = {
   "journal.prevMonth": "Previous month",
   "journal.previous": "Previous note",
   "journal.setting": "Show daily notes",
-  "journal.settingHelp": '"Today\'s note" in the sidebar and Ctrl+Alt+J: one page per day, under Journal in your personal space.',
+  "journal.settingHelp": '"Today\'s note" in the sidebar: one page per day, under Journal in your personal space.',
   "journal.show": "Show daily notes",
   "journal.template": "New notes start from",
   "journal.templateHelp": "Each new daily note is a copy of this page template. Mark a page as a template from its menu to offer it here.",

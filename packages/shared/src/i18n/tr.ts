@@ -2788,7 +2788,7 @@ export const tr: Catalogue = {
   "home.hint":
     "Bu sayfa size ait: widget (son sayfalar, yaklaşan etkinlikler, bir veritabanının satırları…) veya başka bir şey eklemek için / yazın, yerlerini değiştirmek için sürükleyin.",
   "home.intro":
-    "Kenar çubuğunda alanınızın yanındaki <b>+</b> ile sayfa oluşturun. Sayfaları sürükleyip bırakarak düzenleyin, <b>Paylaş</b> düğmesiyle paylaşın. Arama için <b>Ctrl+K</b> tuşlarına basın.",
+    "Kenar çubuğunda alanınızın yanındaki <b>+</b> ile sayfa oluşturun. Sayfaları sürükleyip bırakarak düzenleyin, <b>Paylaş</b> düğmesiyle paylaşın. <b>Ara</b> ile onları bulursunuz.",
   "home.morning": "Günaydın, {name}",
   "home.title": "Ana sayfa",
   "home.useAsStart": "Başlangıç sayfam yap",
@@ -2884,7 +2884,7 @@ export const tr: Catalogue = {
   "journal.prevMonth": "Önceki ay",
   "journal.previous": "Önceki not",
   "journal.setting": "Günlük notları göster",
-  "journal.settingHelp": "Kenar çubuğunda “Bugünün notu” ve Ctrl+Alt+J: kişisel alanınızda Günlük altında her gün için bir sayfa.",
+  "journal.settingHelp": "Kenar çubuğunda “Bugünün notu”: kişisel alanınızda Günlük altında her gün için bir sayfa.",
   "journal.show": "Günlük notları göster",
   "journal.template": "Yeni notların şablonu",
   "journal.templateHelp": "Her yeni günlük not bu sayfa şablonunun bir kopyasıdır. Bir sayfanın burada çıkması için menüsünden onu şablon olarak işaretleyin.",

@@ -2748,7 +2748,7 @@ export const es: Catalogue = {
   "home.hint":
     "Tu propia página: escribe / para añadir widgets (páginas recientes, próximos eventos, filas de una base de datos…) o cualquier otra cosa, y arrástralos para reorganizarlos.",
   "home.intro":
-    "Crea una página con el <b>+</b> junto a tu espacio en la barra lateral. Arrastra y suelta páginas para reorganizarlas y compártelas con el botón <b>Compartir</b>. Pulsa <b>Ctrl+K</b> para buscar.",
+    "Crea una página con el <b>+</b> junto a tu espacio en la barra lateral. Arrastra y suelta páginas para reorganizarlas y compártelas con el botón <b>Compartir</b>. Con <b>Buscar</b> las encuentras.",
   "home.morning": "Buenos días, {name}",
   "home.title": "Inicio",
   "home.useAsStart": "Usar como mi página de inicio",
@@ -2844,7 +2844,7 @@ export const es: Catalogue = {
   "journal.prevMonth": "Mes anterior",
   "journal.previous": "Nota anterior",
   "journal.setting": "Mostrar las notas del día",
-  "journal.settingHelp": "«Nota del día» en la barra lateral y Ctrl+Alt+J: una página por día, bajo Diario en tu espacio personal.",
+  "journal.settingHelp": "«Nota del día» en la barra lateral: una página por día, bajo Diario en tu espacio personal.",
   "journal.show": "Mostrar las notas del día",
   "journal.template": "Plantilla de las notas nuevas",
   "journal.templateHelp":

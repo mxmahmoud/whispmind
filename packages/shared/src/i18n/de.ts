@@ -2784,7 +2784,7 @@ export const de: Catalogue = {
   "home.hint":
     "Deine eigene Seite: Tippe /, um Widgets (zuletzt geöffnete Seiten, anstehende Termine, Zeilen einer Datenbank…) oder etwas anderes hinzuzufügen, und ordne alles durch Ziehen an.",
   "home.intro":
-    "Erstelle eine Seite mit dem <b>+</b> neben deinem Bereich in der Seitenleiste. Ordne Seiten durch Ziehen neu und teile sie mit <b>Teilen</b>. Zum Suchen drücke <b>Strg+K</b>.",
+    "Erstelle eine Seite mit dem <b>+</b> neben deinem Bereich in der Seitenleiste. Ordne Seiten durch Ziehen neu und teile sie mit <b>Teilen</b>. Mit <b>Suchen</b> findest du sie wieder.",
   "home.morning": "Guten Morgen, {name}",
   "home.title": "Start",
   "home.useAsStart": "Als meine Startseite verwenden",
@@ -2880,7 +2880,7 @@ export const de: Catalogue = {
   "journal.prevMonth": "Vorheriger Monat",
   "journal.previous": "Vorherige Notiz",
   "journal.setting": "Tagesnotizen anzeigen",
-  "journal.settingHelp": "„Tagesnotiz“ in der Seitenleiste und mit Strg+Alt+J: eine Seite pro Tag, unter „Tagebuch“ in deinem privaten Bereich.",
+  "journal.settingHelp": "„Tagesnotiz“ in der Seitenleiste: eine Seite pro Tag, unter „Tagebuch“ in deinem privaten Bereich.",
   "journal.show": "Tagesnotizen anzeigen",
   "journal.template": "Vorlage für neue Notizen",
   "journal.templateHelp": "Jede neue Tagesnotiz ist eine Kopie dieser Vorlage. Damit eine Seite hier erscheint, mach sie über ihr Menü zur Vorlage.",
