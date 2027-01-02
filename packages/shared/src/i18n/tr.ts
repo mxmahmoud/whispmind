@@ -1350,6 +1350,7 @@ export const tr: Catalogue = {
   "block.search": "İşlem ara…",
   "block.simpleTable": "Basit tabloya dönüştür",
   "block.simpleTableKeep": "“{title}” basit bir tabloya dönüştürülsün mü? Bu sayfayı açabilen herkes satırları okuyabilir. Veritabanı kalır.",
+  "block.simpleTableOthers": "Bu sayfayı açabilen herkes, tablonun başka veritabanlarından gösterdiklerini de okuyabilir.",
   "block.simpleTableOwn": "“{title}” basit bir tabloya dönüştürülsün mü? Veritabanı, görünümleri ve satırlarının sayfalarıyla birlikte çöp kutusuna gider.",
   "block.simpleTableStays": "Tablo hazır, ancak “{title}” çöp kutusuna taşınamadı: {error}",
   "block.selected": { one: "{count} blok seçildi", other: "{count} blok seçildi" },

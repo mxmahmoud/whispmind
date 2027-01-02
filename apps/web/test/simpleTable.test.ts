@@ -13,7 +13,7 @@ vi.hoisted(() => {
   g.localStorage = { getItem: (key: string) => (key.startsWith("whispmind-view-db1") ? `picked:${key.slice("whispmind-view-".length)}` : null), setItem: () => {}, removeItem: () => {} };
 });
 const { server } = vi.hoisted(() => ({
-  server: { own: true, calls: [] as unknown[][], questions: [] as [string, unknown][], alerts: [] as string[], answer: (): boolean => true, refuses: "", changed: [] as string[][] },
+  server: { own: true, others: false, calls: [] as unknown[][], questions: [] as [string, unknown][], alerts: [] as string[], answer: (): boolean => true, refuses: "", changed: [] as string[][] },
 }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
@@ -22,7 +22,7 @@ vi.mock("../src/lib/api", async (original) => ({
     const method = init.method ?? "GET";
     server.calls.push(method === "GET" ? [method, url.pathname, Object.fromEntries(url.searchParams)] : [method, url.pathname, ...(init.body ? [init.body] : [])]);
     if (method === server.refuses) throw new Error("Refused.");
-    return { title: "Rooms", own: server.own, cells: [["Name", "Note"], ["Attic", "Quiet\nUnder the roof"], ["Hall", ""], ...(method === "POST" ? server.changed : [])] };
+    return { title: "Rooms", own: server.own, others: server.others, cells: [["Name", "Note"], ["Attic", "Quiet\nUnder the roof"], ["Hall", ""], ...(method === "POST" ? server.changed : [])] };
   },
 }));
 vi.mock("../src/lib/confirm", async (original) => ({
@@ -49,7 +49,7 @@ const kinds = (editor: Fake) => editor.state.doc.content.content.map((node) => n
 const turn = (editor: Fake, node: Node, pos = 0) => turnIntoSimpleTable(editor as unknown as Editor, "p1", { node, pos });
 const methods = () => server.calls.map(([method, path]) => `${String(method)} ${String(path)}`);
 
-beforeEach(() => void Object.assign(server, { own: true, calls: [], questions: [], alerts: [], answer: () => true, refuses: "", changed: [] }));
+beforeEach(() => void Object.assign(server, { own: true, others: false, calls: [], questions: [], alerts: [], answer: () => true, refuses: "", changed: [] }));
 
 describe("turning a database block into a simple table", () => {
   it("puts a table in its place, and the database that was the page's own in the trash", async () => {
@@ -122,6 +122,13 @@ describe("turning a database block into a simple table", () => {
     await turn(editor, node);
     expect(editor.state.doc.child(0).textContent).toBe("NameNoteAtticQuietUnder the roofHallNew");
     expect(methods()).toEqual(["GET /databases/db1/simple-table", "POST /databases/db1/simple-table"]);
+  });
+
+  it("says before it that what comes from other databases is for everyone then", async () => {
+    Object.assign(server, { others: true, answer: () => false });
+    const node = block();
+    await turn(editorOf(doc(node)), node);
+    expect(server.questions).toEqual([[`${t("block.simpleTableOwn", { title: "Rooms" })} ${t("block.simpleTableOthers")}`, { danger: true }]]);
   });
 
   it("says so when the table is there and the database couldn't be thrown away", async () => {

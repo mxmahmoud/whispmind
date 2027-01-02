@@ -179,7 +179,8 @@ stand as in the view you see, without the hidden ones, and in its order; every r
 hides. At most 5,000 cells, and a million characters.
 
 You are asked first. The page's own database goes to the trash, where it can be restored, when you may delete it. A
-database that the page only links to stays as it is, and everyone who can open the page can then read the rows in it.
+database that the page only links to stays as it is, and everyone who can open the page can then read the rows in it, as
+well as what they show of other databases, such as the titles of linked rows.
 
 ## Searching a view
 

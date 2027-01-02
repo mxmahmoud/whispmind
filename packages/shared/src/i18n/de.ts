@@ -1341,6 +1341,7 @@ export const de: Catalogue = {
   "block.simpleTable": "In einfache Tabelle umwandeln",
   "block.simpleTableKeep":
     "„{title}“ in eine einfache Tabelle umwandeln? Alle, die diese Seite öffnen können, können dann die Zeilen lesen. Die Datenbank bleibt.",
+  "block.simpleTableOthers": "Alle, die diese Seite öffnen können, können dann auch lesen, was die Tabelle aus anderen Datenbanken zeigt.",
   "block.simpleTableOwn":
     "„{title}“ in eine einfache Tabelle umwandeln? Die Datenbank kommt in den Papierkorb, mit ihren Ansichten und den Seiten ihrer Zeilen.",
   "block.simpleTableStays": "Die Tabelle ist da, aber „{title}“ konnte nicht in den Papierkorb verschoben werden: {error}",

@@ -1925,7 +1925,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   const simpleTableInput = z.object({ page: z.string().min(1).max(64), block: z.string().max(100).optional(), view: z.string().max(64).optional(), tz: z.string().max(64).optional() }).strict();
   /**
    * Its rows as text, for the app to put in the place of the block: for whoever may read the database and write in the page, which has to
-   * have that block. `own`: the database is this page's, and goes to the trash with it.
+   * have that block. `own`: the database is this page's, and goes to the trash with it. `others`: it shows something of other databases, which
+   * not everybody who can open the page may be able to read.
    */
   const tableFor = (userId: string, databaseId: string, asked: unknown) => {
     const { page, block, view, tz } = parseBody(simpleTableInput, asked);
@@ -1934,8 +1935,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     assertUnlocked(host);
     if (!showsDatabase(app.collab, db, host.id, database.id, block || null)) throw notFound();
     const views = listViews(db, database.id, block ? { pageId: host.id, blockId: block } : null);
-    const { cells, columns } = simpleTable(db, userId, database.id, views, view || null, tz && isTimeZone(tz) ? tz : serverTimeZone());
-    return { host, columns, table: { title: database.title, cells, own: !block && database.parentId === host.id && role === "full" } };
+    const { cells, others } = simpleTable(db, userId, database.id, views, view || null, tz && isTimeZone(tz) ? tz : serverTimeZone());
+    return { host, others, table: { title: database.title, cells, own: !block && database.parentId === host.id && role === "full", others: others.length > 0 } };
   };
 
   // For the question before it.
@@ -1949,8 +1950,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   // is noted in the page before it has them.
   app.post<{ Params: { id: string } }>("/:id/simple-table", async (req) => {
     const user = requireUser(req);
-    const { host, columns, table } = tableFor(user.id, req.params.id, req.body);
-    noteWordsOfRows(db, user.id, req.params.id, columns, host.id);
+    const { host, others, table } = tableFor(user.id, req.params.id, req.body);
+    noteWordsOfRows(db, user.id, req.params.id, others, host.id);
     return table;
   });
 

@@ -12,6 +12,8 @@ interface Shown {
   cells: string[][];
   /** The database is this page's own and goes with the block. */
   own: boolean;
+  /** It shows something of other databases. */
+  others: boolean;
 }
 
 /** The table that holds these lines, the first of them as its header. */
@@ -39,9 +41,10 @@ export async function turnIntoSimpleTable(editor: Editor, pageId: string, block:
   const link = linked && linkId ? linkId : undefined;
   const path = `/databases/${databaseId}/simple-table`;
   const asked = { page: pageId, ...(link ? { block: link } : {}), view: pickedView(databaseId, link) ?? "", tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
-  const { title, own } = await api<Shown>(`${path}?${new URLSearchParams(asked)}`);
+  const { title, own, others } = await api<Shown>(`${path}?${new URLSearchParams(asked)}`);
   const name = title.trim() || t("common.untitled");
-  if (!(await askConfirm(t(own ? "block.simpleTableOwn" : "block.simpleTableKeep", { title: name }), { danger: own }))) return;
+  const question = own ? [t("block.simpleTableOwn", { title: name }), ...(others ? [t("block.simpleTableOthers")] : [])].join(" ") : t("block.simpleTableKeep", { title: name });
+  if (!(await askConfirm(question, { danger: own }))) return;
   if (editor.isDestroyed || findDatabaseBlock(editor.state.doc, block) === null) return;
   // Read once more: somebody may have changed a row while the question was open.
   const now = await api<Shown>(path, { method: "POST", body: asked });

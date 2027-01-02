@@ -25,9 +25,10 @@ export function showsDatabase(collab: Collab, db: Db, pageId: string, databaseId
 
 /**
  * The rows of a database as the lines of a simple table, the names of its columns first, each cell as the app writes it. As in the view: its
- * columns, in their order, and its sort. All rows are there, also those that a filter hides, as nobody would miss them otherwise.
+ * columns, in their order, and its sort. All rows are there, also those that a filter hides, as nobody would miss them otherwise. `others`:
+ * the databases that it shows something of besides, in the titles of linked rows say.
  */
-export function simpleTable(db: Db, userId: string, databaseId: string, views: DatabaseViewInfo[], viewId: string | null, tz: string): { cells: string[][]; columns: string[] } {
+export function simpleTable(db: Db, userId: string, databaseId: string, views: DatabaseViewInfo[], viewId: string | null, tz: string): { cells: string[][]; others: string[] } {
   const properties = listProperties(db, databaseId);
   const view = initialDatabaseView(views, viewId);
   const columns = orderedColumns(properties, view?.config.columns)
@@ -37,22 +38,22 @@ export function simpleTable(db: Db, userId: string, databaseId: string, views: D
   // Counted first: what the cells of a large database show is not worked out for nothing.
   const live = and(rowOf(databaseId), eq(pages.kind, "row"), eq(pages.template, false), isNull(pages.deletedAt));
   if ((db.select({ n: count() }).from(pages).where(live).get()!.n + 1) * columns.length > SIMPLE_TABLE_CELLS) throw tooLarge();
-  const { rows, ...names } = matchingRows(db, { databaseId, properties, view: undefined, conditions: { sorts: view?.config.sorts ?? [] }, reader: { id: userId, canRead: canReadAs(db, userId) } });
+  const canRead = canReadAs(db, userId);
+  const { rows, ...names } = matchingRows(db, { databaseId, properties, view: undefined, conditions: { sorts: view?.config.sorts ?? [] }, reader: { id: userId, canRead } });
   const text = { properties, ...names };
   const cells = [columns.map((p) => p.name), ...rows.map((row) => columns.map((p) => (p.type === "title" ? row.title : textOf(p, row.values[p.id] ?? null, text, tz))))];
   if (cells.reduce((sum, line) => line.reduce((n, cell) => n + cell.length, sum), 0) > SIMPLE_TABLE_CHARACTERS) throw tooLarge();
-  return { cells, columns: columns.map((p) => p.id) };
+  return { cells, others: [...databasesBehind(db, databaseId, { ids: columns.map((p) => p.id) }, canRead)].filter((id) => id !== databaseId && canRead(id)) };
 }
 
 /**
- * Notes in a page whose words the rows of a database are that come into it as plain text: nothing tells there any more that they were rows,
- * and an assistant would take them for the person's own. With those of the databases that `columns` lead to, whose titles and values they show.
+ * Notes in a page whose words the rows of a database are that come into it as plain text, with what they show of `others`: nothing tells
+ * there any more that they were rows, and an assistant would take them for the person's own.
  */
-export function noteWordsOfRows(db: Db, userId: string, databaseId: string, columns: string[], pageId: string) {
+export function noteWordsOfRows(db: Db, userId: string, databaseId: string, others: string[], pageId: string) {
   const places = placesOf(db, userId);
   const given = nothingGiven();
-  const readable = canReadAs(db, userId);
-  for (const id of [databaseId, ...databasesBehind(db, databaseId, { ids: columns }, readable)]) if (readable(id)) giveDatabase(db, places, given, id);
+  for (const id of [databaseId, ...others]) giveDatabase(db, places, given, id);
   if (given.outside) noteOutside(db, [pageId], places.page(databaseId).strangers ? "form" : "copy");
   given.others.delete(NO_SPACE);
   noteWords(db, userId, pageId, { outside: false, others: given.others });

@@ -1324,6 +1324,7 @@ export const es: Catalogue = {
   "block.simpleTable": "Convertir en tabla simple",
   "block.simpleTableKeep":
     "¿Convertir «{title}» en una tabla simple? Todas las personas que puedan abrir esta página podrán leer las filas. La base de datos se conserva.",
+  "block.simpleTableOthers": "Todas las personas que puedan abrir esta página podrán leer también lo que la tabla muestra de otras bases de datos.",
   "block.simpleTableOwn": "¿Convertir «{title}» en una tabla simple? La base de datos va a la papelera, con sus vistas y las páginas de sus filas.",
   "block.simpleTableStays": "La tabla está lista, pero «{title}» no se pudo mover a la papelera: {error}",
   "block.selected": { one: "{count} bloque seleccionado", other: "{count} bloques seleccionados" },

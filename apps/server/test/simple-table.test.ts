@@ -64,6 +64,7 @@ describe("the rows of a database as a simple table", () => {
     expect(ok(await table()).json()).toEqual({
       title: "Rooms",
       own: true,
+      others: false,
       cells: [
         [title, "Note", "Kind", "Price", "From", "Free", "Twice"],
         ["Hall", "", "", "€20.00", "", "", "40"],
@@ -81,7 +82,13 @@ describe("the rows of a database as a simple table", () => {
     await addProp("Name", "rollup", { relationPropertyId: link.id, targetPropertyId: other.properties.find((p) => p.type === "title")!.id, rollupFunction: "show_original" });
     const who = await addProp("Who", "person");
     await addRow("Attic", { [link.id]: [guest], [who.id]: [await boris.id()] });
-    expect(ok(await table()).json().cells[1]).toEqual(["Attic", "A guest", "A guest", "Boris"]);
+    const shown = ok(await table()).json();
+    expect(shown.cells[1]).toEqual(["Attic", "A guest", "A guest", "Boris"]);
+    // Not everybody who reads the page may read that database: the question says so. Nor is anything shown of it to who can't.
+    expect(shown.others).toBe(true);
+    await share(host, "editor");
+    const hers = ok(await table({}, alice)).json();
+    expect([hers.cells[1], hers.others]).toEqual([["Attic", "", "", "Boris"], false]);
   });
 
   it("go by the view of a linked block, whose database stays", async () => {
@@ -91,7 +98,7 @@ describe("the rows of a database as a simple table", () => {
     const note = await addProp("Note", "text");
     const view = ok(await boris.post(`/api/databases/${db.id}/views`, { name: "Names", type: "table", owner: { pageId: other, blockId: "lv1" } })).json().view.id;
     ok(await boris.patch(`/api/databases/${db.id}/views/${view}`, { configPatch: { columns: [{ propertyId: note.id, hidden: true }] } }));
-    expect(ok(await table({ page: other, block: "lv1", view })).json()).toEqual({ title: "Rooms", own: false, cells: [[title], ["Attic"]] });
+    expect(ok(await table({ page: other, block: "lv1", view })).json()).toEqual({ title: "Rooms", own: false, others: false, cells: [[title], ["Attic"]] });
     // That page has no block of the database itself, nor another linked one.
     for (const query of [{ page: other }, { page: other, block: "lv2" }, { block: "lv1" }]) expect((await table(query)).statusCode).toBe(404);
   });

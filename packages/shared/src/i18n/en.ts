@@ -1272,6 +1272,7 @@ export const en = {
   "block.search": "Search actions…",
   "block.simpleTable": "Turn into a simple table",
   "block.simpleTableKeep": "Turn “{title}” into a simple table? Everyone who can open this page can then read the rows. The database stays.",
+  "block.simpleTableOthers": "Everyone who can open this page can then also read what the table shows of other databases.",
   "block.simpleTableOwn": "Turn “{title}” into a simple table? The database goes to the trash, with its views and the pages of its rows.",
   "block.simpleTableStays": "The table is there, but “{title}” couldn't be moved to the trash: {error}",
   "block.selected": { one: "{count} block selected", other: "{count} blocks selected" },
