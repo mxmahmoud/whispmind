@@ -353,8 +353,10 @@ export class FakeEditor {
   static shown: FakeEditor | null = null;
   /** Every time it was told to take input or not. */
   static told: boolean[] = [];
+  /** Whether the pages opened from now on have nothing in them. */
+  static empty = false;
   isEditable: boolean;
-  isEmpty = false;
+  isEmpty = FakeEditor.empty;
   /** It has no view for the app to mark passages in. */
   isDestroyed = true;
   storage = {};
@@ -438,7 +440,7 @@ export function setup() {
   LocalCopy.marks.clear();
   LocalCopy.opened.clear();
   Object.assign(LocalCopy, { blocked: false, delay: 1 });
-  Object.assign(FakeEditor, { shown: null, told: [] });
+  Object.assign(FakeEditor, { shown: null, told: [], empty: false });
   reload.mockReset();
   const kept = new Map<string, string>();
   const place = { protocol: "http:", host: "app", href: "http://app/page/p1", reload };

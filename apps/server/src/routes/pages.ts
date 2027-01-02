@@ -52,6 +52,7 @@ import {
 } from "../permissions.js";
 import { breadcrumbFor, getPageMeta, inTree, letGoOfOtherSpaces, pageMeta, listDescendants, nextPosition, placeAmongSiblings, siblingsAt, sortPages, toDetail, toSummary, type PageMeta } from "../pages.js";
 import { COVER_IMAGE_TYPES, READ_AGAIN_HEADER, t } from "@whispmind/shared";
+import { rowPageCover } from "../databases.js";
 import { homePageOf, recordVisit } from "../home.js";
 import { assertBlankPage, copyTree, copyTreeCounted } from "../templates.js";
 import { oneCallAtATime } from "../image-import.js";
@@ -457,7 +458,7 @@ export const pageRoutes: FastifyPluginAsync = async (app) => {
     const journal = db.select({ id: users.journalPageId }).from(users).where(eq(users.id, user.id)).get()?.id === page.id;
     return {
       page: {
-        ...toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal),
+        ...toDetail(page, role, breadcrumb, homePageOf(db, user.id) === page.id, journal, rowPageCover(db, page)),
         ...(isPublic(db, chain) ? { public: true } : {}),
         ...(req.query.backlinks === "true" ? { backlinks: listBacklinks(db, user.id, page.id) } : {}),
         ...(req.query.comments === "true" ? { openComments: openThreads(db, page.id) } : {}),

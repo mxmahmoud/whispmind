@@ -48,6 +48,8 @@ export const users = sqliteTable(
     nameNewPages: integer("name_new_pages", { mode: "boolean" }).notNull().default(true),
     // The pages, databases and rows this person creates start full width; off until they turn it on.
     fullWidthPages: integer("full_width_pages", { mode: "boolean" }).notNull().default(false),
+    // The currency (ISO 4217) that the columns of amounts this person adds start with.
+    defaultCurrency: text("default_currency").notNull().default("EUR"),
     // What this person asks the assistant to change is changed at once, where ai-waits.ts allows it; off until they turn it on.
     applyAiChanges: integer("apply_ai_changes", { mode: "boolean" }).notNull().default(false),
     // How the properties of database rows opened as pages show for this person, unless a page chooses for everyone.

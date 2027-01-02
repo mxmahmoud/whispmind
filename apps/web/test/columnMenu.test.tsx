@@ -99,6 +99,7 @@ async function table({ config = {}, over = {} }: { config?: ViewConfig; over?: o
     people: {},
     related: {},
     rollupTargets: {},
+    templates: [],
     ...over,
   } as unknown as DatabaseData;
   const view = data.views[0] as DatabaseViewInfo;

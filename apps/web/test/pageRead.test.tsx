@@ -52,7 +52,7 @@ const SIGN_IN = "The sign-in page";
 const READ = "/pages/p1";
 const DETAILS = "/pages/p1?visit=false";
 
-let kind: "page" | "database";
+let kind: "page" | "database" | "row";
 /** What the server says of the page while it is in the trash. */
 let trashed: InTrash | null;
 beforeEach(() => {
@@ -67,7 +67,7 @@ beforeEach(() => {
     const answer = await others(other ? url.replace("p2", "p1") : url, init);
     if (!answer.ok || !/^\/api\/pages\/p\d/.test(url)) return answer;
     const { page } = (await answer.json()) as { page: object };
-    return new Response(JSON.stringify({ page: { ...page, ...(other && { id: "p2", title: "Another" }), kind, breadcrumb: [] } }), { headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ page: { ...page, ...(other && { id: "p2", title: "Another" }), kind, ...(kind === "row" && { parentId: "db1" }), breadcrumb: [] } }), { headers: { "content-type": "application/json" } });
   });
 });
 afterEach(teardown);
@@ -92,6 +92,19 @@ const pauses = (first: number) => {
   const at = server.times.slice(first).filter((_, i) => [READ, DETAILS].includes(server.requests[first + i]!));
   return at.slice(1).map((time, i) => Math.round((time - at[i]!) / 100) / 10);
 };
+
+describe("a row on its own page with nothing in it", () => {
+  it("offers the templates of its database, and not those of pages", async () => {
+    kind = "row";
+    FakeEditor.empty = true;
+    await draw(<Shown />);
+    act(() => void queries.setQueryData(["database-row", "p1"], { templates: [{ id: "t2", title: "Suite", icon: "S" }] }));
+    await pass(1);
+    expect(find("[data-row-template-picker]")!.querySelectorAll("button").map((button) => button.textContent)).toEqual(["SSuite"]);
+    expect(find("[data-template-picker]")).toBeNull();
+    expect(server.requests).not.toContain("/pages/templates");
+  });
+});
 
 describe("an open page that can't be read again", () => {
   it("stays, with its editor, and comes up to date once the server answers", async () => {

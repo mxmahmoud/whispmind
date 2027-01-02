@@ -30,8 +30,6 @@ export const OPTION_CLASSES: Record<OptionColor, string> = {
 
 export const colorLabel = (color: OptionColor) => t(`color.${color}` as MessageKey);
 
-export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "JPY", "TRY", "SAR", "AED"];
-
 /** The marks that numbers are written with in the person's language; `group` is null where the thousands have a space. */
 function numberMarks(): { group: "." | "," | null; decimal: string } {
   const parts = numberFormat().formatToParts(-1234567.5);

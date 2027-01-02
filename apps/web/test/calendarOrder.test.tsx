@@ -15,6 +15,8 @@ vi.hoisted(() => {
 
 import { CalendarGrid, placeRow, type CalendarEntry } from "../src/database/Calendar";
 
+// A Wednesday: the calendar shows this week only, and on its last day what goes on past midnight would have no second day.
+vi.useFakeTimers({ now: new Date(2027, 0, 6, 12), toFake: ["Date"] });
 const today = localDay(new Date());
 const due = { id: "due", databaseId: "db", name: "Due", type: "date", config: {}, position: 0 } as DatabaseProperty;
 

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, EditRowsInput, PropertyConfig, PropertyType, RelatedRow, RowsEdited, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
+import type { CellValue, DatabaseData, DatabaseProperty, DatabaseRow, DatabaseSummary, EditRowsInput, PageRole, PropertyConfig, PropertyType, RelatedRow, RowsEdited, RowTemplate, SelectOption, ViewConfig, ViewType, DatabaseViewInfo, ViewOwner } from "@whispmind/shared";
 import { hasRelationIdentityFilters, initialDatabaseView, localDay, mergeViewConfig, t } from "@whispmind/shared";
 import { api, ApiError, apiIfChanged, getConnectivityGeneration, isOnline, useOnline } from "../lib/api";
 import { keptFor, sendOrQueue, useOfflineQueue, withQueuedChanges } from "../lib/offline";
 import { isPageLeft, onPageLeft } from "../lib/pageLeft";
-import { useLastErrors } from "../lib/queries";
+import { keys, useLastErrors } from "../lib/queries";
 import { showAlert } from "../lib/confirm";
 import { optionIds, startOrderSave, withOption, withOptionEdit, withOptionOrder, withOptionsChange, type OptionsChange } from "./optionOrder";
 
@@ -75,6 +75,12 @@ function withCells(d: Pick<DatabaseData, "properties">, row: DatabaseRow, values
  */
 export const staleAfterCell = (queryKey: readonly unknown[], id: string, others: boolean) => queryKey[0] === "database" && (queryKey[1] !== id || others);
 
+/** Reads again what shows the cover of a row (or of any), which a column may give: its page, and "Recently visited". */
+function readCoversAgain(qc: QueryClient, rowId?: string) {
+  void qc.invalidateQueries({ queryKey: rowId ? keys.page(rowId) : ["page"] });
+  void qc.invalidateQueries({ queryKey: ["recent"] });
+}
+
 /** What the browser holds rows in: a database, or one row opened as a page. */
 type RowsHeld = Pick<DatabaseData, "properties" | "related" | "people">;
 /** The same with each of its rows changed. */
@@ -107,6 +113,29 @@ export function withCellsUnderWay<D extends RowsHeld>(qc: QueryClient, id: strin
   if (!cells.size) return read;
   return changeRows(read, (row) => (cells.has(row.id) ? withCells(read, row, cells.get(row.id)!) : row));
 }
+
+/** A row read on its own, as its page shows it. */
+export interface RowData {
+  properties: DatabaseProperty[];
+  row: DatabaseRow;
+  /** The reader's role on the row (which may be shared on its own). */
+  role: PageRole;
+  /** Whether the reader may change the database's columns: an editor of the database, which is not locked. */
+  propertiesEditable?: boolean;
+  /** The templates of the database, the one for new rows first (see RowTemplatePicker). */
+  templates?: RowTemplate[];
+  people: Record<string, string>;
+  related: Record<string, RelatedRow>;
+  rollupTargets: Record<string, DatabaseProperty | null>;
+}
+
+export const changeRow = (d: RowData, change: (row: DatabaseRow) => DatabaseRow): RowData => ({ ...d, row: change(d.row) });
+
+/** Reads that row, for its properties and for what else a page needs of it. */
+export const rowQuery = (qc: QueryClient, databaseId: string, rowId: string) => ({
+  queryKey: ["database-row", rowId] as const,
+  queryFn: async () => withCellsUnderWay(qc, databaseId, await api<RowData>(`/databases/${databaseId}/rows/${rowId}`), changeRow),
+});
 
 /** The last save of each cell that has not come back from the server yet, by the cell, wherever on the page it was made. */
 const lastSaves = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
@@ -184,6 +213,8 @@ export function useCellSave<D extends RowsHeld>(id: string, key: QueryKey, chang
       const prop = qc.getQueryData<D>(key)?.properties.find((p) => p.id === save.propId);
       // In this database, a relation to itself (sub-items, dependencies) changes the other side, moving a date can move the
       // rows waiting on it, and automations may have changed any row (a payment marked paid adds the next one).
+      // The image of that column is the cover of the row's page.
+      if (prop?.config.cover) readCoversAgain(qc, row.id);
       const others = automationsRan || (prop?.type === "relation" && prop.config.databaseId === id) || prop?.type === "date";
       const cells = cellsUnderWay(qc, id).get(row.id) ?? {};
       // It doesn't replace a newer state of the row: of a later save that was answered first, or read meanwhile. There
@@ -486,7 +517,11 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
       if (addOption && option) patch((d) => ({ ...d, properties: withOption(d.properties, propId, option, addOption.id) }));
     },
     // Type changes convert values on the server: reload everything.
-    onSettled: (_, __, change) => (columnsSettled(qc, id, change) ? refreshColumns() : undefined),
+    onSettled: (_, __, change) => {
+      // What gives the rows their covers is among a column's settings.
+      if (change.config || change.type) readCoversAgain(qc);
+      return columnsSettled(qc, id, change) ? refreshColumns() : undefined;
+    },
     onError: (err, { propId, addOption }, context) => {
       // An order that was not saved goes back at once: when the server can't be reached, reading it again fails too.
       const before = context?.orderSave?.failed();
@@ -539,6 +574,37 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     },
   });
 
+  const viewsInOrder = (d: DatabaseData, ids: string[]) => ids.flatMap((viewId) => d.views.filter((v) => v.id === viewId));
+  /** The views in a new order, by their ids: all those of the database, or of the linked block. */
+  const reorderViews = useMutation({
+    mutationKey: ["database-view-order", id],
+    // Two presses on "Move right" are sent one after the other: the second order is the one meant.
+    scope: { id: `view-order-${id}` },
+    mutationFn: async (ids: string[]) => {
+      const send = (order: string[]) => api(`/databases/${id}/views/order`, { method: "PUT", body: { ids: order } });
+      try {
+        await send(ids);
+      } catch (err) {
+        if (!(err instanceof ApiError && err.code === "incomplete_order")) throw err;
+        // Somebody added or deleted a view meanwhile: the others take this order all the same, and a new one comes last.
+        const there = (await api<{ database: DatabaseData }>(`/databases/${id}${linkedQuery(id, owner, undefined)}`)).database.views.map((v) => v.id);
+        await send([...ids.filter((viewId) => there.includes(viewId)), ...there.filter((viewId) => !ids.includes(viewId))]);
+      }
+    },
+    onMutate: async (ids) => {
+      await qc.cancelQueries({ queryKey: key, exact: true });
+      const before = qc.getQueryData<DatabaseData>(key)?.views.map((v) => v.id);
+      patch((d) => ({ ...d, views: viewsInOrder(d, ids) }));
+      return { before };
+    },
+    onError: (err, ids, context) => {
+      // Back at once: when the server can't be reached, reading them again fails too.
+      patch((d) => (context?.before && d.views.map((v) => v.id).join() === ids.join() ? { ...d, views: viewsInOrder(d, context.before) } : d));
+      void showAlert(err instanceof Error ? err.message : String(err));
+    },
+    onSettled: () => (qc.isMutating({ mutationKey: ["database-view-order", id] }) === 1 ? refresh() : undefined),
+  });
+
   const createView = useMutation({
     mutationFn: (body: { name: string; type: ViewType; duplicateOf?: string }) => api<{ view: DatabaseViewInfo }>(`/databases/${id}/views`, { method: "POST", body: owner ? { ...body, owner } : body }),
     onSuccess: ({ view }) => {
@@ -562,11 +628,12 @@ export function useDatabaseActions(id: string, owner?: ViewOwner | null) {
     onError: (err) => void showAlert(err instanceof Error ? err.message : String(err)),
   });
 
-  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, editRows, addProperty, duplicateProperty, updateProperty, deleteProperty, updateView, createView, deleteView, refresh };
+  return { added, setStructure, updateCell, addRow, insertRow, duplicateRow, moveRow, setRowIcon, deleteRows, editRows, addProperty, duplicateProperty, updateProperty, deleteProperty, updateView, createView, reorderViews, deleteView, refresh };
 }
 
 const VIEW_KEY = "whispmind-view-";
-const pickedView = (databaseId: string, linkId?: string) => {
+/** The view last chosen for a database, or for one of its linked blocks, in this browser. */
+export const pickedView = (databaseId: string, linkId?: string) => {
   try {
     return localStorage.getItem(VIEW_KEY + databaseId + (linkId ? `-${linkId}` : ""));
   } catch {

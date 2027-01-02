@@ -1086,7 +1086,7 @@ export function ColumnValues({ compact, ...props }: ColumnValuesProps & { compac
       {editable.map((p) => (
         <div key={p.id} className="flex items-start gap-2">
           <span className="flex w-28 shrink-0 items-center gap-1 truncate pt-1.5 text-xs text-neutral-600 sm:w-36 dark:text-neutral-400">
-            <PropertyIcon type={p.type} size={12} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
+            <PropertyIcon type={p.type} currency={p.config.currency} size={12} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
           </span>
           <div className="min-w-0 flex-1">
             <ValueInput {...props} property={p} />
@@ -1136,7 +1136,7 @@ function ValueLines({ properties, values, onChange, fileQuestions }: ColumnValue
         <div key={p.id} data-value-line={p.id}>
           <span className={LABEL}>
             <span className="flex items-center gap-1">
-              <PropertyIcon type={p.type} size={12} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
+              <PropertyIcon type={p.type} currency={p.config.currency} size={12} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
             </span>
           </span>
           <div className="flex items-start gap-1">
@@ -1165,7 +1165,7 @@ function ValueLines({ properties, values, onChange, fileQuestions }: ColumnValue
             <div role="group" aria-label={t("routine.step.addValue")} className="mt-2 flex max-h-54 flex-wrap gap-1 overflow-y-auto md:max-h-50" data-add-value>
               {others.map((p) => (
                 <button key={p.id} type="button" className={CHOICE} onClick={() => choose(p.id)} data-add-value-of={p.id}>
-                  <PropertyIcon type={p.type} size={14} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
+                  <PropertyIcon type={p.type} currency={p.config.currency} size={14} /> <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
                 </button>
               ))}
             </div>

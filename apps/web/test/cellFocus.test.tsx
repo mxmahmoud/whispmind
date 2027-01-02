@@ -269,7 +269,7 @@ function Table({ actions }: { actions?: ReturnType<typeof useDatabaseActions> })
     setOrder(optionOrder);
   };
   const columns = order.length ? properties.map((p, i) => (i === KIND ? { ...p, config: { options: order.map((id) => OPTIONS.find((o) => o.id === id)!) } } : p)) : properties;
-  const data = { id: "db1", title: "Ideas", role: "editor", locked: false, properties: columns, views: [], rows, people: { u1: "Alex" }, related: {}, rollupTargets: {} } as unknown as DatabaseData;
+  const data = { id: "db1", title: "Ideas", role: "editor", locked: false, properties: columns, views: [], rows, people: { u1: "Alex" }, related: {}, rollupTargets: {}, templates: [] } as unknown as DatabaseData;
   return (
     <RowFormatProvider rows={rows} view={undefined} ctx={data}>
       <TableView data={data} actions={actions ?? ({ updateCell: { mutate }, updateProperty: { mutate: reorder } } as never)} view={undefined} ctx={data} rows={rows} rowHref={(r) => `/page/${r.id}`} />

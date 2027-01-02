@@ -1,8 +1,9 @@
 # Databases
 
 This guide covers what goes beyond the basics of databases: opening rows in a side panel, moving cards on a board,
-moving, describing, wrapping and copying columns in a table, routines, searching a view, public forms that add rows,
-sub-items and dependencies, hiding the properties of a row's page, default values, and CSV files.
+moving, describing, wrapping and copying columns in a table, templates for rows that are there, the tabs and filters of a
+view, routines, searching a view, public forms that add rows, sub-items and dependencies, hiding the properties of a
+row's page, default values, and CSV files.
 
 ## Opening a row in a side panel
 
@@ -83,15 +84,41 @@ soon as the line is there. The line stays until you close it, change several row
 
 This takes a connection to the server, and up to 1,000 rows at a time.
 
+## A template for rows that are there
+
+**Templates** in the bar above a database makes what new rows start with. Rows that exist, those of an import say, can get a
+template too:
+
+- An empty row offers the templates under its properties, the one for new rows first.
+- **Apply a template** is in the menu of a row, and beside **Edit** when rows are ticked, on a phone too: up to 100 rows
+  at once. Before it goes to several rows, you are asked.
+
+The row keeps what it has. Only empty cells are filled, the title, the icon and the cover stay where there is one, and the
+content of the template goes after that of the row, whose history has it as it was. Each row gets
+its own copy of the files and subpages. Left alone are values that must stay unique, and the columns of sub-items and
+dependencies. Rows that are locked, or that you can't edit, stay as they are, and a message says how many did. Automations
+run as for cells filled by hand.
+
 ## What the menu of a column offers
 
-A click on a column's header opens its menu. Beside its name, type and settings:
+A click on a column's header opens its menu. Beside its name and settings:
 
+- **Type**: the values are converted where they can be. When some can't, the question before it says how many would be
+  erased for good. A column of texts that becomes one of dates keeps dates written in words too, such as "18 October
+  2018", "October 18, 2018 3:00 PM" or "18 octobre 2018 → 20 octobre 2018", in the seven languages of the app, with the
+  time if they have one. The year must be there. `03/04/2026` is the 3rd of April, unless another date of the column, such
+  as `03/15/2026`, shows that the month comes first.
 - **Description**: a few words on what the column is for, 1,000 characters at most. The header then shows an ⓘ. The
   text comes up when the mouse rests on the name or the keyboard's focus is on it, and at a tap for those who can't open
   the menu; it is at the top of the menu, and beside the name on a row's page too. The AI assistant is given it with the
   column's name. It is a note among those who work with the database: public pages leave it out. It stays when the column
   gets another type.
+- **Use as cover**, in a column of files: the first image in the cell of each row is the cover of that row, on its page,
+  on gallery cards, in "Recently visited" and on public pages. It changes with the cell. A row without an image there
+  shows the cover set by hand, which is never overwritten and comes back when you untick the box. One column of a
+  database can do that. A gallery that shows another column of files on its cards goes on showing that one.
+- **Currency**, in a column of amounts: its sign stands before the name of the column. New columns start with the one chosen
+  in **My account › Language › Default currency**, the euro at first; columns that are there keep theirs.
 - **Wrap long text**: long values go on over several lines instead of being cut at the column's edge. Each view has its
   own choice, and a phone, where a table shows as cards, follows it. It is offered for columns that can hold a long
   value, and the names of the options in a multi-select column wrap too; the title always wraps.
@@ -117,7 +144,8 @@ On a phone, and in the views without a header, the same settings are under *Prop
 
 An app of version 6.2.5 or earlier on a computer shows all of this, but can't change the settings of a column with a
 description, nor the columns of a view in which somebody made one narrower than 60 pixels, and it forgets which columns
-wrap. Update it too.
+wrap. One of version 6.7.1 or earlier shows the covers set by hand, and can't change the settings of the column that gives
+the covers. Update it too.
 
 ## Routines, and the tools on a phone
 
@@ -130,6 +158,29 @@ properties, templates, routines, the form) is in the list that **More** opens, a
 On a touch screen, a menu that is a list to pick from (**Filter**, the choices of a select cell, the rows of a relation,
 the menu of a row, of a view or of a property) opens without the keyboard, so that the list stays in sight: tap its
 field to search or to rename. Opened with a key, a mouse or a trackpad, the field is ready to type into.
+
+## The tabs and filters of a view
+
+With a mouse or a pen, drag the tab of a view to another place; a blue line shows where it will stand, and Escape leaves
+it where it was. A click on the open tab brings its menu: **Move left** and **Move right** do the same, on a phone and with
+the keyboard too. The button before the name gives the tab an icon, an emoji or an image of your own; **Remove icon** there
+brings back that of the layout. This is for everybody who sees the view. The views of a linked database block have an order
+and icons of their own.
+
+**Filter** opens the list of columns while a view has no filters. Once it has some, a press hides the line with them, or
+shows it again. They apply all the same, and the button stays blue with their number. What is hidden is remembered on the
+device, for each view. Another filter is added with **+ Filter** in that line.
+
+## A database that becomes a simple table
+
+When a page needs no more than the text of a few rows, the menu of a database block (its ⋮⋮) has **Turn into a simple
+table**. The names of the columns become the first line, and each row a line with the text its cells show. The columns
+stand as in the view you see, without the hidden ones, and in its order; every row is there, also those that a filter
+hides. At most 5,000 cells, and a million characters.
+
+You are asked first. The page's own database goes to the trash, where it can be restored, when you may delete it. A
+database that the page only links to stays as it is, and everyone who can open the page can then read the rows in it, as
+well as what they show of other databases, such as the titles of linked rows.
 
 ## Searching a view
 
@@ -255,7 +306,7 @@ A row opened as a page lists its properties above its content. To keep pages cle
   "N properties" line, or hides them. The guided tour offers the same choice.
 - **For one page, for everyone**: its ⋯ menu › *Properties* overrides each reader's choice (or goes back to it).
 - A row's public page follows the page's choice. A property set to *Always hide* is not published there, nor is its
-  value, and a page that hides its properties publishes none of them. This only covers the row's own page: when the
+  value, nor the cover it gives, and a page that hides its properties publishes none of them. This only covers the row's own page: when the
   database itself is published (by its own link, or by the link of a page above it that includes its subpages), its
   rows are published with all their values, hidden properties included, whatever its views show. To keep a value
   private, keep it out of published databases.
@@ -412,8 +463,10 @@ CSV file.
   written it, in a [public form](#public-forms) say, and it would run when the file is opened. An import takes that sign
   away again. Numbers and phone numbers stay as they are. So it is in the CSV files of an exported page or space, too.
 - **In:** the first line names the columns. Columns and choices that aren't there are made. An amount may be written as
-  `1.234,56`, and a day as `2026-12-31`, `31/12/2026`, `31.12.2026` or `31.12.26`. What a column can't take is left out:
-  a day that doesn't exist, say, or a person that isn't among those you know. At most 5,000 rows at once.
+  `1.234,56`, and a day as `2026-12-31`, `31/12/2026`, `31.12.2026`, `31.12.26` or in words,
+  [as above](#what-the-menu-of-a-column-offers). A new column of dates with times keeps them; one that is there, only if
+  it includes the time. What a column can't take is left out: a day that doesn't exist, say, or a person that isn't among
+  those you know. At most 5,000 rows at once.
 
 [AI agents](MCP.md#csv-files) can do both, try an import first, and pass over the lines that a bank writes above the
 headers.

@@ -14,7 +14,7 @@ import { dirFor } from "../lib/direction";
 const item = "flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-neutral-100 dark:hover:bg-neutral-800";
 const icon = "rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200";
 
-const templateName = (tpl: RowTemplate) => tpl.title.trim() || t("template.untitled");
+export const templateName = (tpl: RowTemplate) => tpl.title.trim() || t("template.untitled");
 
 /** Row templates of a database: start a row from one, choose the default, edit or delete them, make a new one. */
 export function TemplatesMenu({ data, anchor, onClose, onAdded }: { data: DatabaseData; anchor: HTMLElement; onClose: () => void; onAdded?: (rowId: string) => void }) {

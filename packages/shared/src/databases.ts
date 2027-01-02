@@ -220,12 +220,21 @@ export type ColumnDefault = z.infer<typeof columnDefaultSchema>;
 /** The longest description of a column, in characters. */
 export const PROPERTY_DESCRIPTION_MAX = 1000;
 
+/** The currencies offered for a column of amounts and as the one of a person (ISO 4217). A column keeps any other it was given. */
+export const CURRENCIES = [
+  ...["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "NZD", "JPY", "CNY", "HKD", "SGD", "KRW", "INR", "BRL", "MXN", "ZAR"],
+  ...["SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "TRY", "ILS", "SAR", "AED"],
+] as const;
+export const currencySchema = z.string().regex(/^[A-Z]{3}$/);
+
 export const propertyConfigSchema = z
   .object({
     /** select / multi_select / status */
     options: z.array(selectOptionSchema).max(OPTIONS_MAX).optional(),
     /** currency: ISO 4217 code */
-    currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+    currency: currencySchema.optional(),
+    /** file: the first image in a row's cell is the row's cover, before the one set by hand. One column of a database at most. */
+    cover: z.boolean().optional(),
     /** number / currency / percent */
     decimals: z.number().int().min(0).max(8).optional(),
     /** date */
@@ -289,6 +298,9 @@ export interface DatabaseProperty {
   /** Names the column had before, the last first: only with GET /api/databases/:id, and only when there are any. */
   formerNames?: string[];
 }
+
+/** The file column that gives the rows their covers (see PropertyConfig.cover): the first one, as a sync may bring two. */
+export const coverPropertyOf = (properties: DatabaseProperty[]): DatabaseProperty | null => properties.find((p) => p.type === "file" && p.config.cover === true) ?? null;
 
 export interface DateValue {
   start: string;
@@ -427,6 +439,8 @@ export const COLUMN_WIDTH_MIN = 80;
 export const COLUMN_WIDTH_MAX = 1200;
 
 export interface ViewConfig {
+  /** The icon of the view's tab, an emoji or an uploaded one (see customIconId); without it, that of its layout. */
+  icon?: string | null;
   /** Column order and display settings. Properties missing from the list are shown at the end. */
   columns?: ViewColumn[];
   /** Calculation shown under each column, by property id. */
@@ -545,6 +559,7 @@ export type RowBodyPreview = { content: { type: "doc"; content?: unknown[] }; tr
 
 export const viewConfigSchema = z
   .object({
+    icon: z.string().max(64).nullable().optional(),
     columns: z
       .array(z.object({
         propertyId: z.string().min(1),
@@ -730,7 +745,17 @@ export const updatePropertyInput = z.object({
   updateOption: optionChangeSchema.optional(),
   deleteOption: selectOptionSchema.shape.id.optional(),
   position: z.number().int().min(0).optional(),
+  /** Changes nothing, and says how many cells the change would empty or convert (see PropertyTried). */
+  dryRun: z.boolean().optional(),
 });
+
+/** What a change of a column would do, tried with `dryRun`: the rows looked at, and how many of their cells would be emptied or converted. */
+export interface PropertyTried {
+  dryRun: true;
+  rows: number;
+  cleared: number;
+  converted: number;
+}
 
 /** A copy of a column: its name, and whether it comes with the column's values. */
 export const duplicatePropertyInput = z.object({
@@ -824,6 +849,25 @@ export const editRowsInput = z.union([
 ]);
 
 export type EditRowsInput = z.input<typeof editRowsInput>;
+
+/** Rows that one call gives a template, at most: each of them gets its own copy of all files and subpages of it. */
+export const TEMPLATE_ROWS_MAX = 100;
+
+/** A row template for rows that are there: what it holds goes after what they hold, and into their empty cells. */
+export const applyRowTemplateInput = z
+  .object({
+    templateId: z.string().min(1).max(64),
+    rowIds: z.array(z.string().min(1).max(64)).min(1).max(TEMPLATE_ROWS_MAX).refine(rowsOnce),
+  })
+  .strict();
+
+/** How many rows got the template, and how many were left as they are: locked, gone, or not the person's to change. */
+export interface RowTemplateApplied {
+  applied: number;
+  skipped: number;
+  /** Automations ran for the change: any row may hold something else. */
+  automationsRan?: true;
+}
 
 /** What changing a column in several rows did. */
 export interface RowsEdited {

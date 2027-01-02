@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftToLine, ArrowRightToLine, BellRing, Check, Copy, CopyPlus, EyeOff, Info, Trash2, WrapText, X } from "lucide-react";
 import {
   calcLabel,
+  CURRENCIES,
   type CalcFunction,
   t,
   COMPUTED_TYPES,
@@ -14,6 +15,7 @@ import {
   calcFunctionsFor,
   type DatabaseProperty,
   type PropertyConfig,
+  type PropertyTried,
   type PropertyType,
   PROPERTY_DESCRIPTION_MAX,
   PROPERTY_VISIBILITIES,
@@ -31,16 +33,18 @@ import {
   type CellValue,
   type ColumnDefault,
 } from "@whispmind/shared";
+import { CheckSetting } from "../components/HelpSign";
 import { AddRuleButtons, FilterGroupRows, IdentityOperatorsContext, newFilter, type SaveTree } from "./Filters";
-import { CURRENCIES, typeLabel } from "./format";
-import { dbKey, readDatabaseSnapshot, useDatabase } from "./hooks";
+import { typeLabel } from "./format";
+import { columnProblem, dbKey, readDatabaseSnapshot, useDatabase } from "./hooks";
 import { pageTitle } from "../lib/tree";
 import { readButtonConfig } from "../buttons/buttonConfig";
 import { ButtonEditor, mayEditButton } from "../buttons/ButtonEditor";
 import { FormulaText } from "../buttons/FormulaText";
 import { formulaProblem } from "../buttons/values";
 import { OptionsEditor } from "./OptionsEditor";
-import { askConfirm } from "../lib/confirm";
+import { api } from "../lib/api";
+import { askConfirm, showAlert } from "../lib/confirm";
 import { forInputMethod, isUntouched, noteText } from "../lib/focus";
 import { menuField } from "../lib/mobile";
 import { visibilityLabel } from "./propertyVisibility";
@@ -51,6 +55,21 @@ import { isRtl } from "../lib/direction";
 
 /** The types whose values can be too long for their column, and go on over several lines when it wraps. The title always does. */
 const WRAPPING: readonly PropertyType[] = ["text", "url", "email", "phone", "multi_select", "person", "created_by", "last_edited_by", "relation", "rollup", "formula", "file"];
+
+/** Asks before a column takes another type: with how many of its values would be lost by it, which the server finds out by trying. */
+async function confirmType(databaseId: string, prop: DatabaseProperty, type: PropertyType): Promise<boolean> {
+  const named = { name: prop.name, type: typeLabel(type) };
+  let tried: PropertyTried;
+  try {
+    tried = await api<PropertyTried>(`/databases/${databaseId}/properties/${prop.id}`, { method: "PATCH", body: { type, dryRun: true } });
+  } catch (err) {
+    // What can't be tried isn't asked either: the answer would be a guess.
+    void showAlert(columnProblem(err));
+    return false;
+  }
+  if (!tried.cleared) return askConfirm(t("property.confirmType", named));
+  return askConfirm(t("property.confirmTypeClears", { ...named, count: tried.cleared, total: tried.cleared + tried.converted }), { danger: true });
+}
 
 /** Settings of a column: name, what it is for, type, type options, wrap, insert beside, copy, hide, delete. */
 export function PropertyMenu({
@@ -154,7 +173,7 @@ export function PropertyMenu({
           disabled={prop.type === "title" || STRUCTURAL_TYPES.includes(prop.type)}
           onChange={(e) => {
             const next = e.target.value as PropertyType;
-            void askConfirm(t("property.confirmType", { name: prop.name, type: typeLabel(next) })).then((ok) => ok && onChangeType(next));
+            void confirmType(databaseId, prop, next).then((ok) => ok && onChangeType(next));
           }}
         >
           {(prop.type === "title" || STRUCTURAL_TYPES.includes(prop.type) ? [prop.type] : CREATABLE_TYPES.filter((t) => !STRUCTURAL_TYPES.includes(t))).map((t) => (
@@ -195,7 +214,8 @@ export function PropertyMenu({
         <label className="block">
           <span className="mb-0.5 block text-xs text-neutral-500">{t("property.currency")}</span>
           <select className={field} value={prop.config.currency ?? "EUR"} onChange={(e) => onChangeConfig({ ...prop.config, currency: e.target.value })}>
-            {CURRENCIES.map((c) => (
+            {/* Another one, which an app or a script gave it, is named too: the first of the list would look chosen. */}
+            {[...new Set<string>([...CURRENCIES, prop.config.currency ?? "EUR"])].map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
@@ -258,6 +278,7 @@ export function PropertyMenu({
           {t("property.includeTime")}
         </label>
       )}
+      {prop.type === "file" && <CheckSetting plain className="px-1" label={t("property.useAsCover")} checked={!!prop.config.cover} onChange={(e) => onChangeConfig({ ...prop.config, cover: e.target.checked || undefined })} data-use-as-cover />}
       {hasOptions(prop.type) && <OptionsEditor databaseId={databaseId} prop={prop} onChange={onChangeOption} onDelete={onDeleteOption} onReorder={onReorderOptions} onAdd={onAddOption} />}
       {DEFAULT_VALUE_TYPES.includes(prop.type) && <DefaultValue prop={prop} onChange={onChangeConfig} field={field} />}
       {/* Guests can't set up steps that tell people. */}
@@ -297,15 +318,15 @@ export function PropertyMenu({
             <WrapText size={14} /> {t("property.wrap")} {wrapped && <Check size={14} className="ms-auto text-blue-600 dark:text-blue-400" />}
           </button>
         )}
-        {/* "left" is before, "right" after it: the texts and icons name the side that is on the screen. The title is always the first column. */}
+        {/* "left" is before, "right" after it: the texts name the side that is on the screen, and the icons turn with the line (index.css). The title is always the first column. */}
         {onInsert && prop.type !== "title" && (
           <button onClick={() => onInsert("left")} className={entry} data-insert-column="left">
-            {isRtl() ? <ArrowRightToLine size={14} /> : <ArrowLeftToLine size={14} />} {isRtl() ? t("property.insertRight") : t("property.insertLeft")}
+            <ArrowLeftToLine size={14} /> {isRtl() ? t("property.insertRight") : t("property.insertLeft")}
           </button>
         )}
         {onInsert && (
           <button onClick={() => onInsert("right")} className={entry} data-insert-column="right">
-            {isRtl() ? <ArrowLeftToLine size={14} /> : <ArrowRightToLine size={14} />} {isRtl() ? t("property.insertLeft") : t("property.insertRight")}
+            <ArrowRightToLine size={14} /> {isRtl() ? t("property.insertLeft") : t("property.insertRight")}
           </button>
         )}
         {onDuplicate && prop.type !== "title" && (
@@ -630,6 +651,7 @@ function FormulaEditor({
 }) {
   const [expression, setExpression] = useState(prop.config.expression ?? "");
   const problem = useMemo(() => formulaProblem(expression, properties), [expression, properties]);
+  const currency = useSession().user?.defaultCurrency ?? "EUR";
   const dirty = expression !== (prop.config.expression ?? "");
   const save = () => onChange({ ...prop.config, expression });
 
@@ -661,7 +683,7 @@ function FormulaEditor({
           value={prop.config.formulaFormat ?? "number"}
           onChange={(e) => {
             const formulaFormat = e.target.value as (typeof FORMATS)[number];
-            onChange({ ...prop.config, formulaFormat, ...(formulaFormat === "currency" && !prop.config.currency ? { currency: "EUR", decimals: 2 } : {}) });
+            onChange({ ...prop.config, formulaFormat, ...(formulaFormat === "currency" && !prop.config.currency ? { currency, decimals: 2 } : {}) });
           }}
         >
           {FORMATS.map((f) => (

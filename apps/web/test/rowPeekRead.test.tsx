@@ -51,7 +51,7 @@ beforeEach(() => {
     const answer = await others(url, init);
     if (!answer.ok || !url.startsWith("/api/pages/p1")) return answer;
     const { page } = (await answer.json()) as { page: object };
-    return new Response(JSON.stringify({ page: { ...page, kind: "row", breadcrumb: [] } }), { headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ page: { ...page, kind: "row", parentId: "db1", breadcrumb: [] } }), { headers: { "content-type": "application/json" } });
   });
 });
 afterEach(teardown);
@@ -78,6 +78,37 @@ const pauses = () => {
   const at = server.times.filter((_, i) => [READ, DETAILS].includes(server.requests[i]!));
   return at.slice(1).map((time, i) => Math.round((time - at[i]!) / 100) / 10);
 };
+
+describe("a row at the side with nothing in it", () => {
+  const picker = () => find("[data-row-template-picker]");
+  const names = () => picker()?.querySelectorAll("button").map((button) => button.textContent);
+  /** What its properties brought along. */
+  const withTemplates = async () => {
+    act(() => void queries.setQueryData(["database-row", "p1"], { templates: [{ id: "t2", title: "Suite", icon: "S" }, { id: "t1", title: "", icon: null }] }));
+    await pass(1);
+  };
+
+  it("offers the templates of its database, in the order the server gives them", async () => {
+    FakeEditor.empty = true;
+    await openRow();
+    expect(picker()).toBeNull();
+    await withTemplates();
+    expect(names()).toEqual(["SSuite", "📄Untitled template"]);
+  });
+
+  it.each([
+    ["something is in it", () => void (FakeEditor.empty = false)],
+    ["the person may only read it", () => void (server.role = "viewer")],
+    ["it is locked", () => void (server.locked = true)],
+  ])("offers none when %s", async (_, so) => {
+    FakeEditor.empty = true;
+    so();
+    await openRow();
+    await withTemplates();
+    expect(find("[data-editor-shown]")).not.toBeNull();
+    expect(picker()).toBeNull();
+  });
+});
 
 describe("a row that can't be read when it is opened at the side", () => {
   it("says so, and comes by itself once the server answers", async () => {

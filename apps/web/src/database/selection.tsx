@@ -209,7 +209,7 @@ function EditPanel({
                   onClick={() => setPicked(p.id)}
                   className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-inset touch:min-h-11 dark:hover:bg-neutral-800"
                 >
-                  <PropertyIcon type={p.type} size={14} />
+                  <PropertyIcon type={p.type} currency={p.config.currency} size={14} />
                   <span className="truncate" title={p.name}>
                     {p.name}
                   </span>
@@ -281,7 +281,7 @@ function ValueForm({
         >
           <ChevronLeft size={16} />
         </button>
-        <PropertyIcon type={prop.type} size={14} />
+        <PropertyIcon type={prop.type} currency={prop.config.currency} size={14} />
         <span className="truncate font-medium" title={prop.name}>
           {prop.name}
         </span>

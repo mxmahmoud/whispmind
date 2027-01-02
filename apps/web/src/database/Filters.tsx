@@ -283,7 +283,7 @@ function SimpleFilterChip({
   return (
     <>
       <button ref={setEl} disabled={!editable} aria-expanded={open} onClick={() => (open ? onClose() : onOpen())} className={chipClass(active)}>
-        <PropertyIcon type={prop.type} />
+        <PropertyIcon type={prop.type} currency={prop.config.currency} />
         <span className="flex min-w-0">
           <span dir={dirFor(prop.name)} className="max-w-40 truncate font-medium">{prop.name}</span>
           {summary && <span className="max-w-56 truncate whitespace-pre">{t("common.labelled", { label: "", value: summary })}</span>}
@@ -428,7 +428,7 @@ export function AddFilterMenu({
             className={`${menuItem} ${i === active ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
           >
             <span className="text-neutral-500">
-              <PropertyIcon type={p.type} />
+              <PropertyIcon type={p.type} currency={p.config.currency} />
             </span>
             <span dir={dirFor(p.name)} className="truncate">{p.name}</span>
           </button>

@@ -77,6 +77,7 @@ const databaseOf = (config: ViewConfig, over: object = {}, rows: DatabaseRow[] =
     people: {},
     related: {},
     rollupTargets: {},
+    templates: [],
     ...over,
   }) as unknown as DatabaseData;
 

@@ -183,10 +183,10 @@ export function trackColumnDrag({ widths, from, fixed, x: x0, pointerId, sign = 
   };
 }
 
-type Listens = NonNullable<ColumnDragOptions["target"]>;
+export type Listens = NonNullable<ColumnDragOptions["target"]>;
 
 /** The click that comes with the release of a moved column doesn't open a menu. */
-function swallowClick(target: Listens) {
+export function swallowClick(target: Listens) {
   const swallow = (e: Event) => {
     e.stopPropagation();
     e.preventDefault();
@@ -200,7 +200,7 @@ function swallowClick(target: Listens) {
  * The same for a release still to come. A new press before it means that it happened outside the window: the click of
  * that press is meant.
  */
-function swallowRelease(target: Listens, pointerId: number) {
+export function swallowRelease(target: Listens, pointerId: number) {
   const done = () => {
     target.removeEventListener("pointerup", release);
     target.removeEventListener("pointercancel", cancelled);

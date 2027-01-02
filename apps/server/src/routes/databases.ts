@@ -45,6 +45,7 @@ import {
   viewSortSchema,
   hasOptions,
   isSingleOption,
+  isTimeZone,
   normalizeOptions,
   optionsInOrder,
   OPTIONS_MAX,
@@ -69,11 +70,14 @@ import {
   dayIn,
   ROWS_AT_ONCE_MAX,
   sameCell,
+  type PropertyTried,
+  applyRowTemplateInput,
+  type RowTemplateApplied,
   type RowsEdited,
 } from "@whispmind/shared";
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { attachments, databaseProperties, databaseViews, pages } from "../db/schema.js";
-import { HttpError, notFound, parseBody, requireUser } from "../http.js";
+import { HttpError, isDryRun, notFound, parseBody, requireUser } from "../http.js";
 import { CAN_CREATE_ROOT_PAGES, getPageRole, pageReader, requirePageRole, requireWorkspaceRole } from "../permissions.js";
 import { getPageMeta, letGoOfOtherSpaces, listDescendants, nextPosition, rowOf } from "../pages.js";
 import { copyTree, copyTreeCounted, keepsNotifySteps, tellMentioned, templateOutsiders, withoutNotifySteps } from "../templates.js";
@@ -100,6 +104,7 @@ import {
   enrichRows,
   listProperties,
   listRowPages,
+  listTrashedRowPages,
   getRowPage,
   fileEntries,
   findView,
@@ -111,6 +116,8 @@ import {
   validateValues,
   unknownColumn,
   canReadAs,
+  applyColumnCovers,
+  onlyCoverColumn,
   databaseVersion,
   validateIdentityConfig,
   listViews,
@@ -129,18 +136,19 @@ import { noteOwnImport, saysOwn } from "./own-words.js";
 import { checkNotifyColumns, checkNotifySteps } from "../buttons.js";
 import { isOtherSide, relationTargetRole, typeChangeRefusal } from "../column-rules.js";
 import { assertUnlocked } from "../locks.js";
-import { afterRoleLinks, editRows, formerCell, givenCell, writeCells, type NextCell } from "../row-cells.js";
+import { afterRoleLinks, cellsToFill, editRows, formerCell, givenCell, writeCells, type NextCell } from "../row-cells.js";
 import { checkRoleLinks, roleTwin, setStructure, structureColumnsToGo } from "../subitems.js";
 import { recordActivity } from "../api-tokens.js";
 import { aggregateRows, cursorStart, encodeCursor, projectColumns } from "../query-extras.js";
 import { badCalculation, calculate, findProperty, matchingRows, offeredCalcs } from "../query-rows.js";
-import { assertConfirmed, assertRemovable, assertStructureRemovable, removalGuard } from "../property-guard.js";
+import { assertConfirmed, assertRemovable, assertStructureRemovable, isHeld, removalGuard } from "../property-guard.js";
 import { applyConversion, dryRunConversion, findOption, formerNames, mergeOptions, renameStepReferences, restoreSnapshot } from "../property-conversion.js";
 import { assertNotConstrained, assertUnique, assertUniqueAfterImport, findRowsByKey, listUniqueConstraints, setUniqueConstraints } from "../unique-constraints.js";
 import { receiptContract } from "../bulk-lifecycle.js";
 import { knownUserIds, peopleInReach, personFinder } from "../users.js";
 import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, revision, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
 import { sendDatabaseExport, sendDatabaseRows } from "../database-transfer.js";
+import { noteWordsOfRows, showsDatabase, simpleTable } from "../simple-table.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
 import { getInstanceSettings } from "../settings.js";
 import { callerSignal, isInternal, writeCheck } from "../internal.js";
@@ -322,8 +330,18 @@ function rowDay(hint: string | undefined, now = new Date()): string {
   return dayIn(now, serverTimeZone());
 }
 
-/** Takes back what an import wrote that was only to be tried. */
+/** Takes back what was written only to be tried. */
 class OnlyTried extends Error {}
+
+/** Runs a change, or with `dry` only tries it: every check and every write is done as for real, and then taken back. */
+function triedOr<T>(dry: boolean, change: () => T): T | null {
+  try {
+    return change();
+  } catch (err) {
+    if (dry && err instanceof OnlyTried) return null;
+    throw err;
+  }
+}
 
 /** The largest change of several rows: to go back, it names what a thousand cells held, and long texts may be among it. */
 const ROWS_EDIT_BYTES = 32 * 1024 * 1024;
@@ -455,6 +473,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, databaseId);
     // Read on its own: listRowPages leaves out row templates, which are edited like rows.
     const row = toRow(db.select().from(pages).where(eq(pages.id, rowId)).get()!, properties);
+    applyColumnCovers(db, properties, [row]);
     const { related, rollupTargets } = enrichRows(db, properties, [row], canReadAs(db, userId));
     // Names of the people in its cells: someone just added would otherwise show without a name until a reload.
     return { row, related, people: collectPeople(db, properties, [row], rollupTargets) };
@@ -767,6 +786,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (measures) return { total: rows.length, ...totals };
     const start = cursorStart(input.cursor, rows);
     const slice = rows.slice(start, start + input.limit);
+    applyColumnCovers(db, properties, slice);
     const next = start + input.limit < rows.length ? encodeCursor(slice[slice.length - 1]!.id, start + input.limit) : null;
     const responseRows = input.includeRowRevision || input.includeFileProperties ? slice.map(row => {
       const visible = atLeast(getPageRole(db, user.id, row.id), "viewer");
@@ -794,7 +814,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       checkNotifyColumns(listProperties(db, req.params.id), input.config.button.steps);
       checkButtons(db, user.id, [input.config.button], { databaseId: req.params.id });
     }
-    const config: PropertyConfig = withDescription({ ...defaultConfig(input.type), ...input.config }, input.config.description ?? "");
+    const config: PropertyConfig = withDescription({ ...defaultConfig(input.type, user.defaultCurrency), ...input.config }, input.config.description ?? "");
     delete config.twinPropertyId;
     // Sub-items and dependencies are turned on with PUT /:id/structure.
     delete config.role;
@@ -814,6 +834,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     } else {
       delete config.plugin;
     }
+    if (input.type !== "file" || !config.cover) delete config.cover;
     settleDefault(db, req.params.id, { name: input.name, type: input.type }, config);
     if (input.type === "rollup") checkRollupConfig(db, listProperties(db, req.params.id), config);
     if (input.type === "formula" && config.expression?.trim()) checkFormula(listProperties(db, req.params.id), null, config.expression);
@@ -835,6 +856,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           position: nextPos(req.params.id),
         })
         .run();
+      if (config.cover) onlyCoverColumn(tx, req.params.id, id);
       if (twin) {
         tx.insert(databaseProperties)
           .values({
@@ -906,6 +928,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (input.config && input.config.description === undefined && prop.config.description) input.config = { ...input.config, description: prop.config.description };
     // So is a plugin column's type.
     if (input.config && prop.type === "plugin") input.config = { ...input.config, plugin: prop.config.plugin };
+    // Only a column of files gives covers.
+    if (input.config && ((input.type ?? prop.type) !== "file" || !input.config.cover)) delete input.config.cover;
     if (input.config && prop.type === "rollup") checkRollupConfig(db, properties, input.config, prop);
     if (input.config?.expression?.trim() && prop.type === "formula" && input.config.expression !== prop.config.expression) {
       checkFormula(properties, prop.id, input.config.expression);
@@ -919,9 +943,20 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const removed = new Set((prop.config.options ?? []).map((o) => o.id).filter((id) => !kept.has(id)));
       if (removed.size) assertRemovable(db, user.id, req.params.id, prop, guard, removed);
     }
+    const tried = { cleared: 0, converted: 0 };
+    let rowCount = 0;
     // With `addOption`: the option to use, the new one or the one that was there already.
-    const option = db.transaction((tx): SelectOption | undefined => {
+    const option = triedOr(!!input.dryRun, () => db.transaction((tx): SelectOption | undefined => {
       const rows = listRowPages(tx, req.params.id);
+      rowCount = rows.length;
+      /** Puts a value into the cell of a row, or takes it out. What is only tried is counted: to write and take back every row takes long. */
+      const put = (r: (typeof rows)[number], value: CellValue) => {
+        const before = r.props?.[prop.id];
+        if (isHeld(before) && !sameCell(before, value)) tried[isHeld(value) ? "converted" : "cleared"]++;
+        if (input.dryRun) return;
+        const { [prop.id]: _before, ...others } = (r.props ?? {}) as Record<string, CellValue>;
+        tx.update(pages).set({ props: value === null ? others : { ...others, [prop.id]: value } }).where(eq(pages.id, r.id)).run();
+      };
       const set: Partial<typeof databaseProperties.$inferInsert> = {};
       if (input.name && input.name !== prop.name) {
         set.name = input.name;
@@ -941,7 +976,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         const current = rows.map((r) => toRow(r, properties).values[prop.id]);
         const target = input.type as PropertyType;
         const { values, config } = convertColumn(current, prop, target, {
-          ...defaultConfig(target),
+          ...defaultConfig(target, user.defaultCurrency),
           // A column hidden on the pages of rows, and so on public ones, stays hidden whatever it becomes.
           ...(prop.config.pageVisibility ? { pageVisibility: prop.config.pageVisibility } : {}),
           ...(prop.config.description ? { description: prop.config.description } : {}),
@@ -953,12 +988,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         if (fit !== null) config.default = fit;
         else if (noDefault(asked) || isDeepStrictEqual(asked, prop.config.default)) delete config.default;
         else throw new HttpError(400, "bad_default", t("error.badDefault", { name: prop.name }));
-        rows.forEach((r, i) => {
-          const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
-          if (values[i] === null || ["created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id"].includes(target)) delete props[prop.id];
-          else props[prop.id] = values[i];
-          tx.update(pages).set({ props }).where(eq(pages.id, r.id)).run();
-        });
+        const computed = ["created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id"].includes(target);
+        rows.forEach((r, i) => put(r, computed ? null : (values[i] ?? null)));
         set.type = target;
         set.config = config;
       } else if (input.config) {
@@ -969,14 +1000,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         if (hasOptions(prop.type) && input.config.options) {
           const kept = new Set(input.config.options.map((o) => o.id));
           for (const r of rows) {
-            const props = { ...(r.props ?? {}) } as Record<string, CellValue>;
-            const v = props[prop.id];
+            const v = r.props?.[prop.id] as CellValue | undefined;
             if (v == null) continue;
             const next = isSingleOption(prop.type) ? (kept.has(v as string) ? v : null) : Array.isArray(v) ? (v as string[]).filter((x) => kept.has(x)) : null;
             if (JSON.stringify(next) === JSON.stringify(v)) continue;
-            if (next === null || (Array.isArray(next) && next.length === 0)) delete props[prop.id];
-            else props[prop.id] = next;
-            tx.update(pages).set({ props }).where(eq(pages.id, r.id)).run();
+            put(r, isHeld(next) ? next : null);
           }
         }
       }
@@ -1003,8 +1031,11 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       const description = input.description ?? input.config?.description;
       if (description !== undefined) set.config = withDescription(set.config ?? prop.config, description);
       if (Object.keys(set).length) tx.update(databaseProperties).set(set).where(eq(databaseProperties.id, prop.id)).run();
+      if (set.config?.cover) onlyCoverColumn(tx, req.params.id, prop.id);
+      if (input.dryRun) throw new OnlyTried();
       return added?.option;
-    });
+    }));
+    if (input.dryRun) return { dryRun: true, rows: rowCount, ...tried } satisfies PropertyTried;
     if (input.type === "unique_id") assignUniqueIds(db, req.params.id);
     return {
       property: listProperties(db, req.params.id).find((p) => p.id === prop.id),
@@ -1032,7 +1063,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       if (!prop.config.databaseId) throw notFound();
       requireDatabase(db, user.id, prop.config.databaseId, relationTargetRole(false));
     }
-    const { twinPropertyId: _twin, role: _role, shiftDependents: _shift, ...own } = prop.config;
+    const { twinPropertyId: _twin, role: _role, shiftDependents: _shift, cover: _cover, ...own } = prop.config;
     // Steps that notify people are set up by members in the app: a copy is no way around that.
     const settings: PropertyConfig = keepsNotifySteps(db, user.id) ? own : withoutNotifySteps(own);
     const config = prop.type === "relation" ? { ...settings, twinPropertyId: null } : settings;
@@ -1052,8 +1083,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** The ids of all of these, once each and in a new order: refused when one is missing, as its place would be anybody's guess. */
-  const newOrder = (body: unknown, there: readonly { id: string }[]) => {
-    const { ids } = parseBody(z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(1000) }).strict(), body);
+  const orderedIds = z.array(z.string().min(1).max(64)).min(1).max(1000);
+  const newOrder = (ids: string[], there: readonly { id: string }[]) => {
     const known = new Set(there.map((one) => one.id));
     if (ids.length !== known.size || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
       throw new HttpError(400, "incomplete_order", `Name each of the ${known.size} exactly once.`);
@@ -1067,7 +1098,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const user = requireUser(req);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const properties = listProperties(db, req.params.id);
-    const ids = newOrder(req.body, properties);
+    const ids = newOrder(parseBody(z.object({ ids: orderedIds }).strict(), req.body).ids, properties);
     const now = new Map(properties.map((p) => [p.id, p.position]));
     db.transaction((tx) => {
       for (const [position, id] of ids.entries()) if (now.get(id) !== position) tx.update(databaseProperties).set({ position }).where(eq(databaseProperties.id, id)).run();
@@ -1075,12 +1106,17 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  // The same for the views of the database itself; those of a linked database block belong to its page.
+  // The same for the views of the database itself, or for those of one linked database block, which belong to its page: any that is still
+  // there tells which. `viewIds` is the name that the original project gave them.
+  const viewOrder = z.union([z.object({ ids: orderedIds }).strict(), z.object({ viewIds: orderedIds }).strict()]);
   app.put<{ Params: { id: string } }>("/:id/views/order", async (req) => {
     const user = requireUser(req);
-    requireViewEditor(db, user.id, req.params.id, null);
-    const views = listViews(db, req.params.id);
-    const ids = newOrder(req.body, views);
+    const input = parseBody(viewOrder, req.body);
+    const named = "ids" in input ? input.ids : input.viewIds;
+    const owner = ownerOf(db.select().from(databaseViews).where(and(inArray(databaseViews.id, named), eq(databaseViews.databaseId, req.params.id))).get());
+    requireViewEditor(db, user.id, req.params.id, owner);
+    const views = listViews(db, req.params.id, owner);
+    const ids = newOrder(named, views);
     const now = new Map(views.map((v) => [v.id, v.position]));
     db.transaction((tx) => {
       for (const [position, id] of ids.entries()) if (now.get(id) !== position) tx.update(databaseViews).set({ position }).where(eq(databaseViews.id, id)).run();
@@ -1088,7 +1124,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
-  app.delete<{ Params: { id: string; propId: string } }>("/:id/properties/:propId", async (req) => {
+  // `?dryRun=true` deletes nothing, and says how many rows would lose a value.
+  app.delete<{ Params: { id: string; propId: string }; Querystring: { dryRun?: string } }>("/:id/properties/:propId", async (req) => {
     const user = requireUser(req);
     requireDatabase(db, user.id, req.params.id, "editor", { structure: true });
     const properties = listProperties(db, req.params.id);
@@ -1102,6 +1139,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     if (guard) {
       if (pair || prop.config.role) throw new HttpError(400, "structure_property", "Turn sub-items or dependencies off in the database structure instead (set_database_structure).");
       assertRemovable(db, user.id, req.params.id, prop, guard);
+    }
+    if (isDryRun(req.query.dryRun)) {
+      // Those in the trash too: put back, a row would be without its value.
+      const rows = [...listRowPages(db, req.params.id), ...listTrashedRowPages(db, req.params.id)];
+      const held = rows.filter((r) => [prop, pair].some((p) => p && isHeld(r.props?.[p.id])));
+      return { dryRun: true, rows: rows.length, cleared: held.length, ...(pair ? { alsoDeletes: { id: pair.id, name: pair.name } } : {}) };
     }
     db.transaction((tx) => {
       for (const r of listRowPages(tx, req.params.id)) {
@@ -1493,6 +1536,66 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
+  // A template of the database for rows that are there, one after the other: only what is empty in a row is filled, and its content goes
+  // after that of the row. Rows that the person can't change are left as they are, without a word on why: nobody learns of a row here.
+  app.post<{ Params: { id: string } }>("/:id/rows/apply-template", async (req): Promise<RowTemplateApplied> => {
+    const user = requireUser(req);
+    const { templateId, rowIds } = parseBody(applyRowTemplateInput, req.body);
+    const { page: database } = requireDatabase(db, user.id, req.params.id, "viewer");
+    const template = listRowTemplates(db, database.id).find((tpl) => tpl.id === templateId);
+    if (!template || !atLeast(getPageRole(db, user.id, template.id), "viewer")) throw notFound();
+    const properties = listProperties(db, database.id);
+    const title = properties.find((p) => p.type === "title")!;
+    const several = rowIds.length > 1;
+
+    /** Null for a row that is left as it is; the cells it held and holds, when they changed. */
+    const fill = async (rowId: string): Promise<{ changed: { before: Record<string, unknown>; after: Record<string, unknown> } | null } | null> => {
+      if (!getRowPage(db, database.id, rowId) || getPageMeta(db, rowId)?.locked || !atLeast(getPageRole(db, user.id, rowId), "editor")) return null;
+      let copy: NonNullable<Awaited<ReturnType<typeof copyTreeCounted>>["filled"]>;
+      try {
+        // Nobody who is mentioned in it is told a hundred times: see the rows of a script below.
+        const target = { workspaceId: database.workspaceId, parentId: database.id, position: 0, userId: user.id, keepsButtons: true, tellsLater: several };
+        copy = (await copyTreeCounted(db, app.collab, app.config.dataDir, template.id, target, { pageId: rowId, add: true })).filled!;
+      } catch (err) {
+        // Locked or gone while the files were copied: nothing was written.
+        if (err instanceof HttpError && (err.statusCode === 404 || err.statusCode === 423)) return null;
+        throw err;
+      }
+      const before = rowSnapshot(db, database.id, rowId);
+      const filled = db.transaction((tx) => {
+        const cells = cellsToFill(tx, database.id, properties, rowId, copy.cells);
+        dropLinksElsewhere(user.id, properties, cells);
+        if (!Object.keys(cells).length) return false;
+        writeCells(tx, database.id, properties, rowId, cells, writer(req), { own: new Set(rowIds) });
+        return true;
+      });
+      if (!fromAutomation(req)) noteOrigin(db, database.id, rowId, changeOrigin(req));
+      const after = rowSnapshot(db, database.id, rowId);
+      return { changed: before && after && (filled || copy.titled) ? { before: copy.titled ? { ...before, [title.id]: "" } : before, after } : null };
+    };
+    const apply = async () => {
+      const changes: { rowId: string; before: Record<string, unknown>; after: Record<string, unknown> }[] = [];
+      let applied = 0;
+      let ran = false;
+      try {
+        for (const rowId of rowIds) {
+          const done = await fill(rowId);
+          if (done) applied++;
+          if (done?.changed) changes.push({ rowId, ...done.changed });
+        }
+      } finally {
+        // Also for the rows that were done before one failed.
+        if (!fromAutomation(req)) ran = await app.automations.rowsChanged(changes.map((change) => ({ databaseId: database.id, ...change, ...changeOrigin(req) })));
+      }
+      if (!applied) throw new HttpError(403, "cannot_apply_template", t("error.templateRowsReadOnly"));
+      return { applied, skipped: rowIds.length - applied, ...(ran ? { automationsRan: true as const } : {}) };
+    };
+    // Two people may press it on the same empty row: it would get the content twice.
+    const answer = await oneCallAtATime(app, `template:${several ? user.id : rowIds[0]}`, apply);
+    if (!answer) throw new HttpError(429, "template_running", t("error.templateRunning"));
+    return answer;
+  });
+
   app.get<{ Params: { id: string; rowId: string }; Querystring: { includeFileProperties?: string; includeRowRevision?: string } }>("/:id/rows/:rowId", async (req) => {
     const user = requireUser(req);
     // Reading a row only needs access to the row (it may have been shared on its own).
@@ -1500,16 +1603,22 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, req.params.id);
     const row = db.select().from(pages).where(eq(pages.id, req.params.rowId)).get()!;
     const data = toRow(row, properties);
+    applyColumnCovers(db, properties, [data]);
     const { related, rollupTargets } = enrichRows(db, properties, [data], canReadAs(db, user.id));
     // Whether the reader may change the columns too (an editor of the database, which is not locked): the role above
     // may come from a share of the row alone.
     const database = getPageMeta(db, req.params.id);
-    const propertiesEditable = !!database && !database.locked && atLeast(getPageRole(db, user.id, req.params.id), "editor");
+    const databaseRole = getPageRole(db, user.id, req.params.id);
+    const propertiesEditable = !!database && !database.locked && atLeast(databaseRole, "editor");
+    // What an empty row can be filled from, the one for new rows first.
+    const templates = !row.template && atLeast(databaseRole, "viewer") ? listRowTemplates(db, req.params.id) : [];
+    const first = templates.find((tpl) => tpl.id === database?.defaultTemplateId);
     return {
       properties,
       row: data,
       role,
       propertiesEditable,
+      templates: first ? [first, ...templates.filter((tpl) => tpl !== first)] : templates,
       ...(req.query.includeFileProperties === "true" ? { fileProperties: readFileProperties(db, properties, data) } : {}),
       ...(req.query.includeRowRevision === "true" && !row.template ? { revision: rowRevision(db, req.params.id, data.id, properties) } : {}),
       people: collectPeople(db, properties, [data], rollupTargets),
@@ -1815,6 +1924,41 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
+  // --- A database block that becomes a simple table ---
+
+  const simpleTableInput = z.object({ page: z.string().min(1).max(64), block: z.string().max(100).optional(), view: z.string().max(64).optional(), tz: z.string().max(64).optional() }).strict();
+  /**
+   * Its rows as text, for the app to put in the place of the block: for whoever may read the database and write in the page, which has to
+   * have that block. `own`: the database is this page's, and goes to the trash with it. `others`: it shows something of other databases, which
+   * not everybody who can open the page may be able to read.
+   */
+  const tableFor = (userId: string, databaseId: string, asked: unknown) => {
+    const { page, block, view, tz } = parseBody(simpleTableInput, asked);
+    const { page: database, role } = requireDatabase(db, userId, databaseId, "viewer");
+    const { page: host } = requirePageRole(db, userId, page, "editor");
+    assertUnlocked(host);
+    if (!showsDatabase(app.collab, db, host.id, database.id, block || null)) throw notFound();
+    const views = listViews(db, database.id, block ? { pageId: host.id, blockId: block } : null);
+    const { cells, others } = simpleTable(db, userId, database.id, views, view || null, tz && isTimeZone(tz) ? tz : serverTimeZone());
+    return { host, others, table: { title: database.title, cells, own: !block && database.parentId === host.id && role === "full", others: others.length > 0 } };
+  };
+
+  // For the question before it.
+  app.get<{ Params: { id: string } }>("/:id/simple-table", async (req, reply) => {
+    const { table } = tableFor(requireUser(req).id, req.params.id, req.query);
+    reply.header("cache-control", "private, no-store");
+    return table;
+  });
+
+  // Once the person has said yes: the rows as they are now, as somebody may have changed them while the question stood. Whose words they are
+  // is noted in the page before it has them.
+  app.post<{ Params: { id: string } }>("/:id/simple-table", async (req) => {
+    const user = requireUser(req);
+    const { host, others, table } = tableFor(user.id, req.params.id, req.body);
+    noteWordsOfRows(db, user.id, req.params.id, others, host.id);
+    return table;
+  });
+
   // --- Export / import ---
 
   app.get<{ Params: { id: string }; Querystring: { viewId?: string; format?: string; sep?: string } }>("/:id/export", async (req, reply) => {
@@ -1926,11 +2070,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
       // Written and taken back: so it is known whether a value would be there twice.
       if (dryRun) throw new OnlyTried();
     });
-    try {
-      write();
-    } catch (err) {
-      if (!(err instanceof OnlyTried)) throw err;
-    }
+    triedOr(dryRun, write);
     if (!dryRun) {
       assignUniqueIds(db, database.id);
       if (own) noteOwnImport(req, { type: "page", id: database.id, label: database.title });

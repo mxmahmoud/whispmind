@@ -27,7 +27,7 @@ import { configureFileStore, fileStore } from "./files.js";
 import { DEFAULT_TRUST_PROXY, type Config } from "./config.js";
 import type { Db } from "./db/index.js";
 import { findSessionUser, LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./auth/sessions.js";
-import { HttpError, notFound, routedPath, unauthorized, withoutWords } from "./http.js";
+import { HttpError, isDryRun, notFound, routedPath, unauthorized, withoutWords } from "./http.js";
 import { guestForbidden, guestPluginForbidden, guestRefused, guestsAllowed, isGuest } from "./guests.js";
 import { withRequestLocale } from "./i18n.js";
 import { RELEASES_URL, t } from "@whispmind/shared";
@@ -490,8 +490,13 @@ export async function buildApp(opts: {
       } catch { /* ordinary native response */ }
     }
     const action = agentAction(req.method, req.routeOptions.url);
-    // An import that was only tried changed nothing. By route: on any other one, the word would keep a change out of the list.
-    const isTried = (req.query as { dryRun?: string } | undefined)?.dryRun === "true" && (req.routeOptions.url === "/api/databases/import" || req.routeOptions.url === "/api/databases/:id/import");
+    // What was only tried changed nothing. By route: on any other one, the word would keep a change out of the list.
+    const route = req.routeOptions.url;
+    const dryRun = (req.query as { dryRun?: string } | undefined)?.dryRun;
+    const isTried =
+      route === "/api/databases/:id/properties/:propId"
+        ? req.method === "PATCH" ? (req.body as { dryRun?: boolean } | null)?.dryRun === true : isDryRun(dryRun)
+        : dryRun === "true" && (route === "/api/databases/import" || route === "/api/databases/:id/import");
     if (!action || isTried) return payload;
     const params = req.params as { id?: string; rowId?: string; pageId?: string };
     // The page changed, or the one made (named in the answer).

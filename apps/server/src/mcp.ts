@@ -1129,7 +1129,7 @@ function buildServer(
     if (asJson && (asked.offset !== undefined || asked.maxChars !== undefined)) throw new ApiError("offset and maxChars count characters of Markdown. With format json, take one heading, or the whole page.");
     const pid = encodeURIComponent(pageId);
     const { page } = await call<{
-      page: PageFlags & PagePlace & { id: string; kind: string; title: string; backlinks: Backlink[]; openComments: number; breadcrumb: { title: string }[]; updatedAt: string; icon?: string | null; cover?: string | null; coverPosition?: number; font?: string | null; propertiesDisplay?: string | null };
+      page: PageFlags & PagePlace & { id: string; kind: string; title: string; backlinks: Backlink[]; openComments: number; breadcrumb: { title: string }[]; updatedAt: string; icon?: string | null; cover?: string | null; coverPosition?: number; coverProperty?: { name: string } | null; font?: string | null; propertiesDisplay?: string | null };
     }>("GET", `/pages/${pid}?backlinks=true&comments=true`);
     if (page.kind === "database") return { database: page.id, title: page.title };
     const part = (query: string) => call<{ markdown: string; content: ProseMirrorNode; from?: number; revision?: string; headings?: PageHeading[]; inTrash?: string[] }>("GET", `/pages/${pid}/content?trash=true${query}`);
@@ -1159,6 +1159,8 @@ function buildServer(
       // A row's own choice of how its properties are listed; null follows each reader's.
       ...(page.kind === "row" ? { propertiesDisplay: page.propertiesDisplay ?? null } : {}),
       ...(page.cover ? { cover: page.cover, coverPosition: page.coverPosition } : {}),
+      // The first image in that column of the row, and not the page's own cover.
+      ...(page.coverProperty ? { coverFrom: page.coverProperty.name } : {}),
       ...(page.font ? { font: page.font } : {}),
       ...flags(page),
       ...(schedule ? { schedule: scheduleAnswer(schedule) } : {}),
