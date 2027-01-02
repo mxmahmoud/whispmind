@@ -4860,7 +4860,7 @@ export const ar: Catalogue = {
   "routine.what.message": "إرسال رسالة",
   "routine.what.messageHelp": "أنت تكتب النص. بلا ذكاء اصطناعي.",
   "routine.what.onlySteps": "لا يمكن تغيير هذه الخطوات إلا بوصفها خطوات ثابتة.",
-  "routine.what.onlyTodayNow": "لا تعمل هنا إلا القيمتان «اليوم» و«الآن»",
+  "routine.what.onlyTodayNow": "لا تعمل هنا إلا القيمتان «اليوم» و«الآن».",
   "routine.what.steps": "تحديد خطوات ثابتة",
   "routine.what.stepsHelp": "الخطوات نفسها تمامًا في كل مرة.",
   "routine.what.task": "وصف مهمة بالكلمات",

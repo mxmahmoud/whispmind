@@ -3940,7 +3940,7 @@ export const en = {
   "routine.what.message": "Send a message",
   "routine.what.messageHelp": "You write the text. No AI.",
   "routine.what.onlySteps": "These steps can only be changed as fixed steps.",
-  "routine.what.onlyTodayNow": "Only the values Today and Now work here",
+  "routine.what.onlyTodayNow": "Only the values Today and Now work here.",
   "routine.what.steps": "Set fixed steps",
   "routine.what.stepsHelp": "The same exact steps every time.",
   "routine.what.task": "Describe a task in words",

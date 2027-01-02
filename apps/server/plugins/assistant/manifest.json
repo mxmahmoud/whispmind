@@ -798,7 +798,7 @@
       },
       "type": "text",
       "sectionLine": {
-        "en": "Speech and answers read aloud go there and use up requests.",
+        "en": "What's said or read aloud goes to this service, as requests.",
         "fr": "Ce qui est dit ou lu à voix haute va à ce service et compte comme demandes.",
         "de": "Gesprochenes und Vorgelesenes geht an diesen Dienst und zählt als Anfragen.",
         "es": "Lo que se dice o se lee en voz alta va a este servicio y cuenta como solicitud.",

@@ -3989,7 +3989,7 @@ export const it: Catalogue = {
   "routine.what.message": "Invia un messaggio",
   "routine.what.messageHelp": "Il testo lo scrivi tu. Senza IA.",
   "routine.what.onlySteps": "Si modificano solo come passaggi fissi.",
-  "routine.what.onlyTodayNow": "Qui funzionano solo i valori Oggi e Adesso",
+  "routine.what.onlyTodayNow": "Qui funzionano solo i valori Oggi e Adesso.",
   "routine.what.steps": "Imposta passaggi fissi",
   "routine.what.stepsHelp": "Ogni volta esattamente gli stessi passaggi.",
   "routine.what.task": "Descrivi un'attività a parole",

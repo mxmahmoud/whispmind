@@ -54,7 +54,7 @@ describe("setting up a CalDAV sync", () => {
     expect(with_).toMatch(/<i data-about="CalDAV calendar">.*read again every 15 minutes.*<\/i>/);
     expect(without).not.toContain("read again every 15 minutes");
     // What one has to know is in sight in both.
-    for (const html of [with_, without]) expect(html).toContain("Whoever has it can read the calendar.");
+    for (const html of [with_, without]) expect(html).toContain("Whoever has this address can read the calendar.");
   });
 
   it.each(["caldav", "google_calendar"])("says before it starts that deleting goes both ways too (%s)", async (plugin) => {

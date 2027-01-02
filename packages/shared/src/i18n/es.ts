@@ -4011,7 +4011,7 @@ export const es: Catalogue = {
   "routine.what.message": "Enviar un mensaje",
   "routine.what.messageHelp": "El texto lo escribes tú. Sin IA.",
   "routine.what.onlySteps": "Solo se pueden cambiar como pasos fijos.",
-  "routine.what.onlyTodayNow": "Aquí solo funcionan los valores Hoy y Ahora",
+  "routine.what.onlyTodayNow": "Aquí solo funcionan los valores Hoy y Ahora.",
   "routine.what.steps": "Definir pasos fijos",
   "routine.what.stepsHelp": "Exactamente los mismos pasos cada vez.",
   "routine.what.task": "Describir una tarea con palabras",

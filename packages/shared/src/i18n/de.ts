@@ -4073,7 +4073,7 @@ export const de: Catalogue = {
   "routine.what.message": "Eine Nachricht senden",
   "routine.what.messageHelp": "Den Text schreibst du. Ohne KI.",
   "routine.what.onlySteps": "Diese Schritte lassen sich nur als feste Schritte ändern.",
-  "routine.what.onlyTodayNow": "Hier funktionieren nur die Werte „Heute“ und „Jetzt“",
+  "routine.what.onlyTodayNow": "Hier funktionieren nur die Werte „Heute“ und „Jetzt“.",
   "routine.what.steps": "Feste Schritte festlegen",
   "routine.what.stepsHelp": "Jedes Mal genau dieselben Schritte.",
   "routine.what.task": "Eine Aufgabe in Worten beschreiben",

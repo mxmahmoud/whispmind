@@ -4070,7 +4070,7 @@ export const tr: Catalogue = {
   "routine.what.message": "Mesaj gönder",
   "routine.what.messageHelp": "Metni siz yazarsınız. Yapay zekâ kullanılmaz.",
   "routine.what.onlySteps": "Bu adımlar yalnızca sabit adımlar olarak değiştirilebilir.",
-  "routine.what.onlyTodayNow": "Burada yalnızca Bugün ve Şimdi değerleri kullanılabilir",
+  "routine.what.onlyTodayNow": "Burada yalnızca Bugün ve Şimdi değerleri kullanılabilir.",
   "routine.what.steps": "Sabit adımlar belirle",
   "routine.what.stepsHelp": "Her seferinde tam olarak aynı adımlar.",
   "routine.what.task": "Bir işi sözle tarif et",

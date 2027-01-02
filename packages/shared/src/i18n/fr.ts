@@ -4026,7 +4026,7 @@ export const fr: Messages = {
   "routine.what.message": "Envoyer un message",
   "routine.what.messageHelp": "Vous écrivez le texte. Sans IA.",
   "routine.what.onlySteps": "Ces étapes ne peuvent être modifiées que comme étapes fixes.",
-  "routine.what.onlyTodayNow": "Seules les valeurs Aujourd'hui et Maintenant fonctionnent ici",
+  "routine.what.onlyTodayNow": "Seules les valeurs Aujourd'hui et Maintenant fonctionnent ici.",
   "routine.what.steps": "Définir des étapes fixes",
   "routine.what.stepsHelp": "Exactement les mêmes étapes à chaque fois.",
   "routine.what.task": "Décrire une tâche en quelques mots",

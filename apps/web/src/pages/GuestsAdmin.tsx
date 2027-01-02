@@ -61,7 +61,7 @@ export function GuestsAdmin() {
         <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 text-sm dark:divide-neutral-800 dark:border-neutral-800">
           {guests.data.map((g) => (
             <li key={g.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-3" data-guest={g.email}>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-56">
                 <div className="font-medium">
                   {g.name}
                   {g.disabled && <span className="ms-2 text-xs font-normal text-neutral-500">{t("guest.disabled")}</span>}
