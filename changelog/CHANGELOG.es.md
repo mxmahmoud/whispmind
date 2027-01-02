@@ -3,6 +3,54 @@
 Traducción de las notas de versión de [CHANGELOG.md](../CHANGELOG.md), mostrada en la ventana «Novedades de Whispmind»
 tras una actualización. Una versión que falta aquí se muestra en inglés.
 
+## [6.8.0] - 2027-01-02
+
+Whispmind 6.8.0 incluye la mayor parte de la versión 6.5.0 de Nootion y de lo que vino después, escrita de nuevo; las
+pestañas de vista que muestran otra base de datos aún no están. Los ajustes tienen mucho menos texto. La primera entrada
+de «Corregido» es un motivo para actualizar pronto. El número es propio de Whispmind, para novedades más grandes. Las
+[notas de Nootion](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
+cuentan más sobre su versión.
+
+Qué saber antes de actualizar: haz una copia de seguridad de la carpeta de datos. En el primer arranque se ejecutan
+cuatro pequeñas migraciones, y después hay que recargar todas las pestañas abiertas. En cuanto un espacio contiene una
+referencia a un bloque, las aplicaciones de escritorio anteriores a la 6.8.0 dejan de sincronizar ese espacio hasta que
+se actualicen. Puedes volver a la 6.7.1 con la misma carpeta de datos, sin las novedades y con los fallos que aquí se
+corrigen.
+
+### Added
+
+- Bloques: **Mover a…**, en su menú, los lleva a otra página, y sus enlaces los siguen. Pegado en un texto, un enlace
+  así se convierte en una referencia que muestra el texto del bloque.
+- Editor: un cuarto nivel de título, **Convertir en** para varios bloques a la vez y **Convertir en tabla simple** para
+  una base de datos.
+- Bases de datos: **Aplicar una plantilla** da una plantilla a filas que ya existen, hasta 100 a la vez, y solo rellena
+  las celdas vacías. Una columna de archivos puede dar a cada fila su portada.
+- Bases de datos: ordena las pestañas de las vistas, dales un icono propio y oculta los filtros con un clic en
+  **Filtrar**. Hay 27 monedas, y eliges la tuya predeterminada en **Mi cuenta › Idioma**.
+- Busca palabras exactas entre comillas y elige tus propios atajos en **Mi cuenta › Atajos de teclado**.
+
+### Changed
+
+- Los ajustes y los plugins muestran un nombre y como máximo una línea corta; lo demás está detrás del **ⓘ** o en
+  **Más**. Lo que sale del servidor, cuesta o no se puede deshacer sigue a la vista (docs/PLUGINS.md,
+  [#123](https://github.com/mxmahmoud/whispmind/issues/123)).
+- En el móvil, las opciones, las fechas y los archivos se abren desde abajo, y las filas como páginas. Las secciones de
+  la barra lateral se pliegan.
+- Los diagramas tienen un aspecto nuevo (Mermaid 13). Desaparecen el estilo dibujado a mano y casi todo el HTML en las
+  etiquetas.
+- Los agentes de IA colocan una fila nueva en su sitio en un solo paso, y un hilo de comentarios que ha resuelto uno de
+  ellos lo indica.
+
+### Fixed
+
+- Un enlace a una página web maliciosa podía bloquear todo el servidor, igual que un calendario o un archivo hecho a
+  propósito. La 6.7.1 también tiene este fallo: actualiza pronto.
+- Al mover bloques a otra página ya no se pierde lo que otros escriben en ellos en ese momento, ni las vistas de una
+  base de datos enlazada.
+- Las fechas escritas con palabras se conservan cuando una columna pasa a ser de fechas, y también en los archivos CSV.
+  Antes de un cambio de tipo ves cuántos valores borraría.
+- Agentes de IA: reescribir una sección ya no borra la siguiente cuando bajo el título de esta hay bloques con sangría.
+
 ## [6.7.1] - 2027-01-02
 
 Antes de actualizar, haz como siempre una copia de seguridad de la carpeta de datos; después, recarga todas las pestañas

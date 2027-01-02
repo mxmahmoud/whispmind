@@ -3,6 +3,52 @@
 [CHANGELOG.md](../CHANGELOG.md) dosyasındaki sürüm notlarının çevirisi; güncellemeden sonra “Whispmind'daki yenilikler”
 penceresinde gösterilir. Bu dosyada bulunmayan bir sürüm İngilizce gösterilir.
 
+## [6.8.0] - 2027-01-02
+
+Whispmind 6.8.0, Nootion'ın 6.5.0 sürümünün ve ondan sonra gelenlerin büyük bölümünü yeniden yazılmış olarak içeriyor;
+başka bir veritabanını gösteren görünüm sekmeleri henüz yok. Ayarlarda çok daha az metin var. “Düzeltilen” başlığının
+ilk maddesi, bir an önce güncellemek için bir neden. Numara Whispmind'ın kendisine ait, daha büyük yenilikler için.
+[Nootion'ın notları](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
+kendi sürümünü daha ayrıntılı anlatıyor.
+
+Güncellemeden önce bilinmesi gerekenler: Veri klasörünü yedekleyin. İlk başlatmada dört küçük veritabanı geçişi
+çalışıyor; ardından açık olan tüm sekmelerin yenilenmesi gerekiyor. Bir alanda bir bloğa atıf bulunduğu anda, 6.8.0'dan
+eski masaüstü uygulamaları güncellenene kadar o alanı senkronize etmeyi bırakıyor. Aynı veri klasörüyle 6.7.1'e
+dönebilirsiniz; o zaman yenilikler olmaz ve burada düzeltilen hatalar geri gelir.
+
+### Added
+
+- Bloklar: Menülerindeki **Şuraya taşı…** onları başka bir sayfaya götürüyor, bağlantıları da onları izliyor. Metne
+  yapıştırılan böyle bir bağlantı, bloğun metnini gösteren bir atıf oluyor.
+- Düzenleyici: dördüncü bir başlık düzeyi, birkaç blok için aynı anda **Şuna dönüştür** ve bir veritabanı için **Basit
+  tabloya dönüştür**.
+- Veritabanları: **Şablon uygula**, var olan satırlara (aynı anda en fazla 100) bir şablon uyguluyor ve yalnızca boş
+  hücreleri dolduruyor. Bir dosya sütunu her satıra kapağını verebiliyor.
+- Veritabanları: Görünüm sekmelerini sıralayın, onlara kendi simgelerini verin ve **Filtrele** düğmesine basarak
+  filtreleri gizleyin. 27 para birimi var; varsayılanı **Hesabım › Dil** altında seçiyorsunuz.
+- Tırnak içinde tam ifadeyi arayın ve **Hesabım › Klavye kısayolları** altında kendi kısayollarınızı seçin.
+
+### Changed
+
+- Ayarlar ve eklentiler bir ad ve en fazla bir kısa satır gösteriyor; gerisi **ⓘ** simgesinin arkasında veya **Daha
+  fazla** altında. Sunucudan çıkan, ücretli olan veya geri alınamayan şeyler görünür kalıyor (docs/PLUGINS.md,
+  [#123](https://github.com/mxmahmoud/whispmind/issues/123)).
+- Telefonda seçenekler, tarihler ve dosyalar alttan, satırlar sayfa olarak açılıyor. Kenar çubuğunun bölümleri
+  katlanabiliyor.
+- Diyagramların görünümü yenilendi (Mermaid 13). Elle çizilmiş stil ve etiketlerdeki HTML'nin çoğu artık yok.
+- Yapay zekâ ajanları yeni bir satırı tek adımda yerine koyuyor; birinin çözdüğü yorum dizisinde de bu artık yazıyor.
+
+### Fixed
+
+- Kötü niyetli bir web sayfasına giden bir bağlantı bütün sunucuyu kilitleyebiliyordu; bunun için hazırlanmış bir takvim
+  veya dosya da. Bu hata 6.7.1'de de var: bir an önce güncelleyin.
+- Bloklar başka bir sayfaya taşınırken başkalarının o sırada içlerine yazdıkları ve bağlı bir veritabanının görünümleri
+  artık kaybolmuyor.
+- Yazıyla yazılmış tarihler, bir sütun tarih sütunu olduğunda ve CSV dosyalarında korunuyor. Tür değişikliğinden önce
+  kaç değerin silineceğini görüyorsunuz.
+- Yapay zekâ ajanları: Bir bölüm yeniden yazılınca, başlığının altında girintili bloklar olan bir sonraki bölüm artık
+  silinmiyor.
+
 ## [6.7.1] - 2027-01-02
 
 Güncellemeden önce her zamanki gibi veri klasörünü yedekleyin, sonra da açık olan tüm sekmeleri yenileyin.

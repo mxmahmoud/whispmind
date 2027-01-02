@@ -3,6 +3,54 @@
 Übersetzung der Versionshinweise aus [CHANGELOG.md](../CHANGELOG.md), angezeigt im Fenster „Neu in Whispmind“ nach
 einem Update. Eine Version, die hier fehlt, wird auf Englisch angezeigt.
 
+## [6.8.0] - 2027-01-02
+
+Whispmind 6.8.0 enthält das meiste aus Nootions Version 6.5.0 und aus dem, was danach kam, neu geschrieben; Tabs mit
+Ansichten einer anderen Datenbank sind noch nicht dabei. In den Einstellungen steht viel weniger Text. Der erste Eintrag
+unter „Behoben“ ist ein Grund, bald zu aktualisieren. Die Nummer ist Whispminds eigene, für größere neue Funktionen. In
+[Nootions Hinweisen](https://github.com/btronquo/Nootion/blob/6428fa7afa28561627e6922c6a541e66449b1ab8/CHANGELOG.md#650---2027-01-01)
+steht mehr über dessen Version.
+
+Was vor dem Update zu wissen ist: Sichere den Datenordner. Beim ersten Start laufen vier kleine Migrationen, und danach
+müssen alle offenen Tabs neu geladen werden. Sobald ein Bereich einen Verweis auf einen Block enthält, synchronisieren
+Desktop-Apps vor 6.8.0 diesen Bereich nicht mehr, bis sie aktualisiert sind. Du kannst mit demselben Datenordner zu
+6.7.1 zurück, dann ohne die neuen Funktionen und mit den Fehlern, die hier behoben sind.
+
+### Added
+
+- Blöcke: **Verschieben nach…** in ihrem Menü bringt sie auf eine andere Seite, und Links zu ihnen gehen mit. In einen
+  Text eingefügt, wird so ein Link zu einem Verweis, der den Text des Blocks zeigt.
+- Editor: eine vierte Überschrift, **Umwandeln in** für mehrere Blöcke auf einmal und **In einfache Tabelle umwandeln**
+  für eine Datenbank.
+- Datenbanken: **Vorlage anwenden** gibt vorhandenen Zeilen eine Vorlage, bis zu 100 auf einmal, und füllt nur leere
+  Zellen. Eine Dateispalte kann jeder Zeile ihr Titelbild geben.
+- Datenbanken: Ordne die Tabs der Ansichten, gib ihnen eigene Symbole und blende die Filter mit einem Klick auf
+  **Filter** aus. Es gibt 27 Währungen, und deine Standardwährung wählst du unter **Mein Konto › Sprache**.
+- Suche in Anführungszeichen nach dem genauen Wortlaut, und wähle unter **Mein Konto › Tastenkürzel** deine eigenen.
+
+### Changed
+
+- Einstellungen und Plugins zeigen einen Namen und höchstens eine kurze Zeile; der Rest steht hinter dem **ⓘ** oder
+  unter **Mehr**. Was den Server verlässt, kostet oder endgültig ist, bleibt sichtbar (docs/PLUGINS.md,
+  [#123](https://github.com/mxmahmoud/whispmind/issues/123)).
+- Auf dem Handy öffnen sich Auswahl, Datum und Dateien von unten und Zeilen als Seite. Die Abschnitte der Seitenleiste
+  lassen sich einklappen.
+- Diagramme sehen neu aus (Mermaid 13). Den handgezeichneten Stil und das meiste HTML in Beschriftungen gibt es nicht
+  mehr.
+- KI-Agenten setzen eine neue Zeile in einem Schritt an ihren Platz, und an einem Kommentar, den einer von ihnen
+  erledigt hat, steht das jetzt dabei.
+
+### Fixed
+
+- Ein Link zu einer bösartigen Webseite konnte den ganzen Server lahmlegen, ebenso ein Kalender oder eine Datei, die
+  eigens dafür gemacht sind. Auch 6.7.1 hat diesen Fehler: Aktualisiere bald.
+- Verschiebst du Blöcke auf eine andere Seite, geht nicht mehr verloren, was andere währenddessen hineinschreiben, und
+  auch nicht die Ansichten einer verknüpften Datenbank.
+- Ausgeschriebene Datumsangaben bleiben erhalten, wenn eine Spalte zur Datumsspalte wird, und auch in CSV-Dateien. Vor
+  einer Typänderung siehst du, wie viele Werte sie löschen würde.
+- KI-Agenten: Wird ein Abschnitt neu geschrieben, verschwindet der nächste nicht mehr, wenn unter dessen Überschrift
+  eingerückte Blöcke stehen.
+
 ## [6.7.1] - 2027-01-02
 
 Sichere vor dem Update wie immer den Datenordner, und lade danach alle offenen Tabs neu.
