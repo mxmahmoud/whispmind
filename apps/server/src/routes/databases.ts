@@ -343,6 +343,10 @@ function triedOr<T>(dry: boolean, change: () => T): T | null {
   }
 }
 
+/** What one call copies of a template into several rows at most, all together: each of them gets the pages below it and its files. */
+export const TEMPLATE_COPIES = { pages: 1000, bytes: 1024 * 1024 * 1024 };
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 /** The largest change of several rows: to go back, it names what a thousand cells held, and long texts may be among it. */
 const ROWS_EDIT_BYTES = 32 * 1024 * 1024;
 
@@ -1547,6 +1551,12 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     const properties = listProperties(db, database.id);
     const title = properties.find((p) => p.type === "title")!;
     const several = rowIds.length > 1;
+    if (several) {
+      const ids = [template.id, ...listDescendants(db, template.id, { keptRows: true }).map((p) => p.id)];
+      const bytes = db.select({ sum: sql<number>`total(${attachments.size})` }).from(attachments).where(sql`${attachments.pageId} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`).get()!.sum;
+      // A single one always may, as a new row does.
+      if (ids.length * rowIds.length > TEMPLATE_COPIES.pages || bytes * rowIds.length > TEMPLATE_COPIES.bytes) throw new HttpError(400, "template_too_large", t("error.templateTooLarge"));
+    }
 
     /** Null for a row that is left as it is; the cells it held and holds, when they changed. */
     const fill = async (rowId: string): Promise<{ changed: { before: Record<string, unknown>; after: Record<string, unknown> } | null } | null> => {
@@ -1582,6 +1592,8 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
           const done = await fill(rowId);
           if (done) applied++;
           if (done?.changed) changes.push({ rowId, ...done.changed });
+          // The others get their turn in between: a hundred copies take seconds.
+          await nextTurn();
         }
       } finally {
         // Also for the rows that were done before one failed.

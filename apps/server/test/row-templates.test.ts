@@ -209,6 +209,32 @@ describe("the rows a template is applied to", () => {
     expect(meanwhile).toEqual([429, 429]);
   });
 
+  it("are fewer where the template has many pages or large files, which each of them gets", async () => {
+    const answer = async (rowIds: string[]) => (await apply(rowIds)).json().error as string | undefined;
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
+    for (let i = 0; i < 9; i++) await boris.createPage(space, `Below ${i}`, template);
+    expect(await answer(many(100))).toBe("cannot_apply_template");
+    await boris.createPage(space, "One more", template);
+    expect([await answer(many(91)), await answer(many(90))]).toEqual(["template_too_large", "cannot_apply_template"]);
+    const { id } = await upload(template, "plan.png");
+    app.db.update(attachments).set({ size: 600 * 1024 * 1024 }).where(eq(attachments.id, id)).run();
+    expect(await answer(many(2))).toBe("template_too_large");
+    expect(await answer([await addRow("")])).toBeUndefined();
+  });
+
+  it("let other requests have their turn in between", async () => {
+    await write(template, line("To prepare"));
+    const rows: string[] = [];
+    for (let i = 0; i < 40; i++) rows.push(await addRow(""));
+    let turns = 0;
+    let running = true;
+    const turn = () => void (running && (turns++, setImmediate(turn)));
+    turn();
+    ok(await apply(rows));
+    running = false;
+    expect(turns).toBeGreaterThanOrEqual(rows.length);
+  });
+
   it("get it once when two people press it at the same time", async () => {
     await share(alice, db, "editor");
     await upload(template, "plan.png");

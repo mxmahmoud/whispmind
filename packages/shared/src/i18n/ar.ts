@@ -2743,6 +2743,7 @@ export const ar: Catalogue = {
   "error.tableTooLarge": "هذا أكثر مما يتسع له جدول بسيط: أخفِ أعمدة في طريقة العرض هذه أولًا.",
   "error.templateRowsReadOnly": "لا يمكن تطبيق القالب: لا يمكنك تعديل هذا الصف، أو أنه مقفل أو لم يعد موجودًا.",
   "error.templateRunning": "ما زال قالب قيد التطبيق. أعد المحاولة بعد انتهائه.",
+  "error.templateTooLarge": "هذا القالب كبير. اختر صفوفًا أقل.",
   "error.titleDelete": "لا يمكن حذف عمود العنوان.",
   "error.titleDuplicate": "لا يمكن إنشاء نسخة من عمود العنوان.",
   "error.titleType": "لا يمكن تغيير نوع عمود العنوان.",

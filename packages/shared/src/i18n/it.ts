@@ -2349,6 +2349,7 @@ export const it: Catalogue = {
   "error.tableTooLarge": "È troppo per una tabella semplice: nascondi prima delle colonne in questa vista.",
   "error.templateRowsReadOnly": "Il modello non può essere applicato: non puoi modificare questa riga, oppure è bloccata o non esiste più.",
   "error.templateRunning": "Un modello è ancora in fase di applicazione. Riprova quando ha finito.",
+  "error.templateTooLarge": "Questo modello è grande. Scegli meno righe.",
   "error.titleDelete": "La colonna del titolo non può essere eliminata.",
   "error.titleDuplicate": "La colonna del titolo non può essere duplicata.",
   "error.titleType": "La colonna del titolo non può cambiare tipo.",

@@ -2410,6 +2410,7 @@ export const de: Catalogue = {
   "error.tableTooLarge": "Das ist zu viel für eine einfache Tabelle: Blende erst Spalten in dieser Ansicht aus.",
   "error.templateRowsReadOnly": "Die Vorlage lässt sich nicht anwenden: Du kannst diese Zeile nicht bearbeiten, oder sie ist gesperrt oder nicht mehr da.",
   "error.templateRunning": "Eine Vorlage wird gerade noch angewendet. Versuch es danach noch einmal.",
+  "error.templateTooLarge": "Diese Vorlage ist groß. Wähle weniger Zeilen aus.",
   "error.titleDelete": "Die Titelspalte kann nicht gelöscht werden.",
   "error.titleDuplicate": "Die Titelspalte kann nicht dupliziert werden.",
   "error.titleType": "Der Typ der Titelspalte kann nicht geändert werden.",

@@ -2375,6 +2375,7 @@ export const es: Catalogue = {
   "error.tableTooLarge": "Es demasiado para una tabla simple: oculta antes columnas en esta vista.",
   "error.templateRowsReadOnly": "No se puede aplicar la plantilla: no puedes editar esta fila, o está bloqueada o ya no existe.",
   "error.templateRunning": "Todavía se está aplicando una plantilla. Inténtalo de nuevo cuando termine.",
+  "error.templateTooLarge": "Esta plantilla es grande. Elige menos filas.",
   "error.titleDelete": "La columna de título no se puede eliminar.",
   "error.titleDuplicate": "La columna de título no se puede duplicar.",
   "error.titleType": "La columna de título no puede cambiar de tipo.",

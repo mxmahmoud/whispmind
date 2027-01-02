@@ -2382,6 +2382,7 @@ export const fr: Messages = {
   "error.tableTooLarge": "C'est trop pour un tableau simple : masquez d'abord des colonnes dans cette vue.",
   "error.templateRowsReadOnly": "Le modèle ne peut pas être appliqué : vous ne pouvez pas modifier cette ligne, ou elle est verrouillée ou n'existe plus.",
   "error.templateRunning": "Un modèle est encore en cours d'application. Réessayez ensuite.",
+  "error.templateTooLarge": "Ce modèle est volumineux. Choisissez moins de lignes.",
   "error.titleDelete": "La colonne titre ne peut pas être supprimée.",
   "error.titleDuplicate": "La colonne titre ne peut pas être dupliquée.",
   "error.titleType": "La colonne titre ne peut pas changer de type.",
