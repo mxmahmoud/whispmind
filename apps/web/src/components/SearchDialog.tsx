@@ -534,10 +534,10 @@ export function SearchDialog({ onClose, initial }: { onClose: () => void; initia
           )}
         </ul>
         <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-neutral-200 px-4 py-2 text-xs text-neutral-500 dark:border-neutral-800">
-          <span>{t("search.hintChoose")}</span>
-          <span>{t("palette.hintRun")}</span>
+          <span className="max-sm:hidden">{t("search.hintChoose")}</span>
+          <span className="max-sm:hidden">{t("palette.hintRun")}</span>
           <span>{t("palette.hintActions")}</span>
-          <span className="max-sm:hidden">{t("search.hintPhrase")}</span>
+          <span>{t("search.hintPhrase")}</span>
           <span className="max-sm:hidden">{t("search.hintClose")}</span>
         </div>
       </div>
