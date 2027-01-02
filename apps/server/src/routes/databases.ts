@@ -128,8 +128,7 @@ import { decode } from "../ai-web.js";
 import { fileStore } from "../files.js";
 import { fromHeaders, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, parseCsv, planImport } from "../import.js";
 import { t } from "@whispmind/shared";
-import { noteOrigin, noteOutside, noteRowsIn } from "../ai-outside.js";
-import { carryWords } from "../ai-words.js";
+import { noteOrigin, noteOutside } from "../ai-outside.js";
 import { cellsChanged, expectedCells } from "../ai-undo.js";
 import { fromAutomation, removedRows, rowSnapshot, serverTimeZone } from "../automations.js";
 import { changeOrigin } from "../origin.js";
@@ -149,7 +148,7 @@ import { receiptContract } from "../bulk-lifecycle.js";
 import { knownUserIds, peopleInReach, personFinder } from "../users.js";
 import { bulkIcon, bulkOperation, bulkValues, itemLimitError, issuanceRequest, operationId as operationIdentity, normalizeOperationId, revision, type BulkOperation, type BulkResult } from "../bulk-row-contract.js";
 import { sendDatabaseExport, sendDatabaseRows } from "../database-transfer.js";
-import { showsDatabase, simpleTable } from "../simple-table.js";
+import { noteWordsOfRows, showsDatabase, simpleTable } from "../simple-table.js";
 import { imageImportInput, importCaller, importImages, oneCallAtATime, pageCoversInput, setPageCovers } from "../image-import.js";
 import { getInstanceSettings } from "../settings.js";
 import { callerSignal, isInternal, writeCheck } from "../internal.js";
@@ -948,6 +947,7 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
     let rowCount = 0;
     // With `addOption`: the option to use, the new one or the one that was there already.
     const option = triedOr(!!input.dryRun, () => db.transaction((tx): SelectOption | undefined => {
+      const rows = listRowPages(tx, req.params.id);
       rowCount = rows.length;
       /** Puts a value into the cell of a row, or takes it out. What is only tried is counted: to write and take back every row takes long. */
       const put = (r: (typeof rows)[number], value: CellValue) => {
@@ -957,7 +957,6 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
         const { [prop.id]: _before, ...others } = (r.props ?? {}) as Record<string, CellValue>;
         tx.update(pages).set({ props: value === null ? others : { ...others, [prop.id]: value } }).where(eq(pages.id, r.id)).run();
       };
-      const rows = listRowPages(tx, req.params.id);
       const set: Partial<typeof databaseProperties.$inferInsert> = {};
       if (input.name && input.name !== prop.name) {
         set.name = input.name;
@@ -1923,35 +1922,36 @@ export const databaseRoutes: FastifyPluginAsync = async (app) => {
 
   // --- A database block that becomes a simple table ---
 
-  /** Who may ask for it: whoever may read the database and write in the page, which has to have that block. */
-  const tableFor = (userId: string, databaseId: string, pageId: string, block: string | null) => {
+  const simpleTableInput = z.object({ page: z.string().min(1).max(64), block: z.string().max(100).optional(), view: z.string().max(64).optional(), tz: z.string().max(64).optional() }).strict();
+  /**
+   * Its rows as text, for the app to put in the place of the block: for whoever may read the database and write in the page, which has to
+   * have that block. `own`: the database is this page's, and goes to the trash with it.
+   */
+  const tableFor = (userId: string, databaseId: string, asked: unknown) => {
+    const { page, block, view, tz } = parseBody(simpleTableInput, asked);
     const { page: database, role } = requireDatabase(db, userId, databaseId, "viewer");
-    const { page: host } = requirePageRole(db, userId, pageId, "editor");
+    const { page: host } = requirePageRole(db, userId, page, "editor");
     assertUnlocked(host);
-    if (!showsDatabase(app.collab, db, host.id, database.id, block)) throw notFound();
-    return { database, role, host };
+    if (!showsDatabase(app.collab, db, host.id, database.id, block || null)) throw notFound();
+    const views = listViews(db, database.id, block ? { pageId: host.id, blockId: block } : null);
+    const { cells, columns } = simpleTable(db, userId, database.id, views, view || null, tz && isTimeZone(tz) ? tz : serverTimeZone());
+    return { host, columns, table: { title: database.title, cells, own: !block && database.parentId === host.id && role === "full" } };
   };
 
-  // Its rows as text, for the app to put in the place of the block. `own`: the database is this page's, and goes to the trash with it.
-  app.get<{ Params: { id: string }; Querystring: { page?: string; block?: string; view?: string; tz?: string } }>("/:id/simple-table", async (req, reply) => {
-    const user = requireUser(req);
-    const { page = "", block, view, tz } = req.query;
-    const { database, role, host } = tableFor(user.id, req.params.id, page, block || null);
+  // For the question before it.
+  app.get<{ Params: { id: string } }>("/:id/simple-table", async (req, reply) => {
+    const { table } = tableFor(requireUser(req).id, req.params.id, req.query);
     reply.header("cache-control", "private, no-store");
-    const views = listViews(db, database.id, block ? { pageId: host.id, blockId: block } : null);
-    const cells = simpleTable(db, user.id, database.id, views, view || null, tz && isTimeZone(tz) ? tz : serverTimeZone());
-    return { title: database.title, cells, own: !block && database.parentId === host.id && role === "full" };
+    return table;
   });
 
-  // Once the person has said yes, and before the page has the text: whose words the rows were is noted in the page, as an assistant would
-  // take them for the person's own there.
+  // Once the person has said yes: the rows as they are now, as somebody may have changed them while the question stood. Whose words they are
+  // is noted in the page before it has them.
   app.post<{ Params: { id: string } }>("/:id/simple-table", async (req) => {
     const user = requireUser(req);
-    const input = parseBody(z.object({ pageId: z.string().min(1).max(64), block: z.string().min(1).max(100).optional() }).strict(), req.body);
-    const { database, host } = tableFor(user.id, req.params.id, input.pageId, input.block ?? null);
-    carryWords(db, user.id, [[database.id, host.id]]);
-    noteRowsIn(db, database.id, host.id);
-    return { ok: true };
+    const { host, columns, table } = tableFor(user.id, req.params.id, req.body);
+    noteWordsOfRows(db, user.id, req.params.id, columns, host.id);
+    return table;
   });
 
   // --- Export / import ---

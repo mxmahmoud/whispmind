@@ -2406,7 +2406,7 @@ export const tr: Catalogue = {
   "error.soleOwner": "Başkalarının kullandığı alanların tek sahibi sizsiniz ({names}): önce onlardan birini sahip yapın veya onları çıkarın.",
   "error.structuralType": "İlişkiler ve ilişki özetleri dönüştürülemez: yeni bir sütun oluşturun.",
   "error.templateKind": "Yalnızca sayfalar şablon olabilir.",
-  "error.tableTooLarge": "Basit bir tablo en fazla {max} hücre içerebilir: önce bu görünümde sütun gizleyin.",
+  "error.tableTooLarge": "Basit bir tablo için bu çok fazla: önce bu görünümde sütun gizleyin.",
   "error.templateRowsReadOnly": "Şablon uygulanamıyor: bu satırı düzenleyemiyorsunuz ya da satır kilitli veya artık yok.",
   "error.templateRunning": "Hâlâ bir şablon uygulanıyor. Bittiğinde tekrar deneyin.",
   "error.titleDelete": "Başlık sütunu silinemez.",

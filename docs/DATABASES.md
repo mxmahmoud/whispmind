@@ -176,7 +176,7 @@ device, for each view. Another filter is added with **+ Filter** in that line.
 When a page needs no more than the text of a few rows, the menu of a database block (its ⋮⋮) has **Turn into a simple
 table**. The names of the columns become the first line, and each row a line with the text its cells show. The columns
 stand as in the view you see, without the hidden ones, and in its order; every row is there, also those that a filter
-hides. At most 5,000 cells.
+hides. At most 5,000 cells, and a million characters.
 
 You are asked first. The page's own database goes to the trash, where it can be restored, when you may delete it. A
 database that the page only links to stays as it is, and everyone who can open the page can then read the rows in it.

@@ -2337,7 +2337,7 @@ export const it: Catalogue = {
   "error.soleOwner": "Sei l'unico proprietario di spazi usati da altre persone ({names}): prima rendi proprietaria una di loro, o rimuovile.",
   "error.structuralType": "Relazioni e rollup non possono essere convertiti: crea una nuova colonna.",
   "error.templateKind": "Solo le pagine possono essere modelli.",
-  "error.tableTooLarge": "Una tabella semplice contiene al massimo {max} celle: nascondi prima delle colonne in questa vista.",
+  "error.tableTooLarge": "È troppo per una tabella semplice: nascondi prima delle colonne in questa vista.",
   "error.templateRowsReadOnly": "Il modello non può essere applicato: non puoi modificare questa riga, oppure è bloccata o non esiste più.",
   "error.templateRunning": "Un modello è ancora in fase di applicazione. Riprova quando ha finito.",
   "error.titleDelete": "La colonna del titolo non può essere eliminata.",

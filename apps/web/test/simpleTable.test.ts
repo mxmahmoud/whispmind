@@ -13,7 +13,7 @@ vi.hoisted(() => {
   g.localStorage = { getItem: (key: string) => (key.startsWith("whispmind-view-db1") ? `picked:${key.slice("whispmind-view-".length)}` : null), setItem: () => {}, removeItem: () => {} };
 });
 const { server } = vi.hoisted(() => ({
-  server: { own: true, calls: [] as unknown[][], questions: [] as [string, unknown][], alerts: [] as string[], answer: (): boolean => true, refuses: "" },
+  server: { own: true, calls: [] as unknown[][], questions: [] as [string, unknown][], alerts: [] as string[], answer: (): boolean => true, refuses: "", changed: [] as string[][] },
 }));
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<object>()),
@@ -22,7 +22,7 @@ vi.mock("../src/lib/api", async (original) => ({
     const method = init.method ?? "GET";
     server.calls.push(method === "GET" ? [method, url.pathname, Object.fromEntries(url.searchParams)] : [method, url.pathname, ...(init.body ? [init.body] : [])]);
     if (method === server.refuses) throw new Error("Refused.");
-    return { title: "Rooms", own: server.own, cells: [["Name", "Note"], ["Attic", "Quiet\nUnder the roof"], ["Hall", ""]] };
+    return { title: "Rooms", own: server.own, cells: [["Name", "Note"], ["Attic", "Quiet\nUnder the roof"], ["Hall", ""], ...(method === "POST" ? server.changed : [])] };
   },
 }));
 vi.mock("../src/lib/confirm", async (original) => ({
@@ -49,7 +49,7 @@ const kinds = (editor: Fake) => editor.state.doc.content.content.map((node) => n
 const turn = (editor: Fake, node: Node, pos = 0) => turnIntoSimpleTable(editor as unknown as Editor, "p1", { node, pos });
 const methods = () => server.calls.map(([method, path]) => `${String(method)} ${String(path)}`);
 
-beforeEach(() => void Object.assign(server, { own: true, calls: [], questions: [], alerts: [], answer: () => true, refuses: "" }));
+beforeEach(() => void Object.assign(server, { own: true, calls: [], questions: [], alerts: [], answer: () => true, refuses: "", changed: [] }));
 
 describe("turning a database block into a simple table", () => {
   it("puts a table in its place, and the database that was the page's own in the trash", async () => {
@@ -69,7 +69,7 @@ describe("turning a database block into a simple table", () => {
     expect(server.questions).toEqual([[t("block.simpleTableOwn", { title: "Rooms" }), { danger: true }]]);
     expect(server.calls).toEqual([
       ["GET", "/databases/db1/simple-table", { page: "p1", view: "picked:db1", tz: expect.any(String) }],
-      ["POST", "/databases/db1/simple-table", { pageId: "p1" }],
+      ["POST", "/databases/db1/simple-table", { page: "p1", view: "picked:db1", tz: expect.any(String) }],
       ["DELETE", "/pages/db1"],
     ]);
   });
@@ -83,7 +83,7 @@ describe("turning a database block into a simple table", () => {
     expect(server.questions).toEqual([[t("block.simpleTableKeep", { title: "Rooms" }), { danger: false }]]);
     expect(server.calls).toEqual([
       ["GET", "/databases/db1/simple-table", { page: "p1", block: "lv1", view: "picked:db1-lv1", tz: expect.any(String) }],
-      ["POST", "/databases/db1/simple-table", { pageId: "p1", block: "lv1" }],
+      ["POST", "/databases/db1/simple-table", { page: "p1", block: "lv1", view: "picked:db1-lv1", tz: expect.any(String) }],
     ]);
   });
 
@@ -112,6 +112,16 @@ describe("turning a database block into a simple table", () => {
     const others = doc(block({ pageId: "db2" }), block({ linked: true, linkId: "lv1" }), node, line("x"), node);
     expect([0, 3, 5, 6].map((pos) => findDatabaseBlock(others, { node, pos }))).toEqual([2, 2, 6, 6]);
     expect(findDatabaseBlock(doc(line("x")), { node, pos: 0 })).toBeNull();
+  });
+
+  it("has the rows as they are at the answer, and keeps a database that isn't the person's to throw away by then", async () => {
+    const node = block();
+    const editor = editorOf(doc(node));
+    server.changed = [["New", ""]];
+    server.answer = () => ((server.own = false), true);
+    await turn(editor, node);
+    expect(editor.state.doc.child(0).textContent).toBe("NameNoteAtticQuietUnder the roofHallNew");
+    expect(methods()).toEqual(["GET /databases/db1/simple-table", "POST /databases/db1/simple-table"]);
   });
 
   it("says so when the table is there and the database couldn't be thrown away", async () => {

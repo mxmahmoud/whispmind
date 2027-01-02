@@ -26,7 +26,7 @@ const write = async (page: string, ...content: ProseMirrorNode[]) => ok(await bo
 const addProp = async (name: string, type: string, config: object = {}): Promise<DatabaseProperty> => ok(await boris.post(`/api/databases/${db.id}/properties`, { name, type, config })).json().property;
 const addRow = async (name: string, values: object = {}): Promise<string> => ok(await boris.post(`/api/databases/${db.id}/rows`, { title: name, values })).json().row.id;
 const table = (query: object = {}, c: Client = boris) => c.get(`/api/databases/${db.id}/simple-table?${new URLSearchParams({ page: host, tz: "Europe/Berlin", ...query })}`);
-const take = (body: object = {}, c: Client = boris) => c.post(`/api/databases/${db.id}/simple-table`, { pageId: host, ...body });
+const take = (body: object = {}, c: Client = boris) => c.post(`/api/databases/${db.id}/simple-table`, { page: host, tz: "Europe/Berlin", ...body });
 const share = async (page: string, role: string) => ok(await boris.put(`/api/pages/${page}/shares`, { userId: await alice.id(), role }));
 
 beforeEach(async () => {
@@ -96,12 +96,25 @@ describe("the rows of a database as a simple table", () => {
     for (const query of [{ page: other }, { page: other, block: "lv2" }, { block: "lv1" }]) expect((await table(query)).statusCode).toBe(404);
   });
 
-  it("are refused when they are too many, with the number in words", async () => {
-    const columns = Array.from({ length: 4 }, (_, i) => `C${i}`);
-    for (const name of columns) await addProp(name, "text");
-    ok(await boris.post(`/api/databases/${db.id}/import`, { csv: [title, ...Array.from({ length: 1000 }, (_, i) => `R${i}`)].join("\n"), own: true }));
-    const refused = await table();
-    expect([refused.statusCode, refused.json().error, refused.json().message]).toEqual([400, "table_too_large", expect.stringContaining("5,000")]);
+  it("are read again once the answer is yes, as somebody may have changed them meanwhile", async () => {
+    const row = await addRow("Attic");
+    const asked = ok(await table()).json();
+    expect(asked.cells).toEqual([[title], ["Attic"]]);
+    ok(await boris.patch(`/api/databases/${db.id}/rows/${row}`, { title: "Loft" }));
+    await addRow("Hall");
+    expect(ok(await take()).json()).toEqual({ ...asked, cells: [[title], ["Loft"], ["Hall"]] });
+  });
+
+  it("are refused when they are too many, or hold too much text to be sent in one piece", async () => {
+    const refused = async () => [await table(), await take()].map((res) => `${res.statusCode} ${res.json().error}`);
+    const note = await addProp("C0", "text");
+    for (let i = 0; i < 60; i++) await addRow(`R${i}`, { [note.id]: "x".repeat(18_000) });
+    expect(await refused()).toEqual(Array(2).fill("400 table_too_large"));
+    ok(await boris.patch(`/api/databases/${db.id}/views/${db.views[0]!.id}`, { configPatch: { columns: [{ propertyId: note.id, hidden: true }] } }));
+    expect(ok(await table()).json().cells).toHaveLength(61);
+    for (const name of ["C1", "C2", "C3", "C4"]) await addProp(name, "text");
+    ok(await boris.post(`/api/databases/${db.id}/import`, { csv: [title, ...Array.from({ length: 1000 }, (_, i) => `S${i}`)].join("\n"), own: true }));
+    expect(await refused()).toEqual(Array(2).fill("400 table_too_large"));
   });
 });
 
@@ -126,7 +139,7 @@ describe("who may turn a database into a simple table", () => {
   it("isn't an app or agent with a token", async () => {
     const { token } = ok(await boris.post("/api/tokens", { name: "Script", workspaceIds: [space], readOnly: false, expiresInDays: null })).json();
     const headers = { authorization: `Bearer ${token}` };
-    for (const [method, payload] of [["GET"], ["POST", { pageId: host }]] as const) expect((await app.inject({ method, url: `/api/databases/${db.id}/simple-table?page=${host}`, headers, ...(payload ? { payload } : {}) })).statusCode).toBe(403);
+    for (const [method, payload] of [["GET"], ["POST", { page: host }]] as const) expect((await app.inject({ method, url: `/api/databases/${db.id}/simple-table?page=${host}`, headers, ...(payload ? { payload } : {}) })).statusCode).toBe(403);
   });
 });
 
@@ -149,6 +162,32 @@ describe("the words that come into the page", () => {
     await elsewhere();
     ok(await take({ block: "lv1" }));
     expect(way()).toBe("form");
+  });
+
+  it("and so do those of others who may write in one of its rows alone", async () => {
+    await elsewhere();
+    const row = await addRow("Attic");
+    const carried = () => app.db.select({ page: carriedWords.pageId, space: carriedWords.workspaceId }).from(carriedWords).all();
+    ok(await take({ block: "lv1" }));
+    expect(carried()).toEqual([]);
+    await share(row, "editor");
+    ok(await take({ block: "lv1" }));
+    expect([way(), carried()]).toEqual([null, [{ page: host, space }]]);
+  });
+
+  it("and those of the databases its columns lead to, whose titles it shows", async () => {
+    const guests = ok(await boris.post("/api/databases", { workspaceId: space, parentId: null, title: "Guests" })).json().database as DatabaseData;
+    ok(await boris.put(`/api/databases/${guests.id}/form`, { config: { questions: [{ propertyId: guests.properties[0]!.id }] } }));
+    const guest = ok(await boris.post(`/api/databases/${guests.id}/rows`, { title: "A guest" })).json().row.id;
+    const link = await addProp("Guest", "relation", { databaseId: guests.id });
+    await addRow("Attic", { [link.id]: [guest] });
+    const columns = (hidden: boolean) => boris.patch(`/api/databases/${db.id}/views/${db.views[0]!.id}`, { configPatch: { columns: [{ propertyId: link.id, hidden }] } });
+    ok(await columns(true));
+    ok(await take());
+    expect(way()).toBeNull();
+    ok(await columns(false));
+    ok(await take());
+    expect(way()).toBe("copy");
   });
 
   it("and as from outside where the database, or one of its rows, is", async () => {

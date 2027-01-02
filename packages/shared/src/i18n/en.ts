@@ -2300,7 +2300,7 @@ export const en = {
   "error.soleOwner": "You are the only owner of spaces other people use ({names}): make one of them owner, or remove them, first.",
   "error.structuralType": "Relations and rollups can't be converted: create a new column.",
   "error.templateKind": "Only pages can be templates.",
-  "error.tableTooLarge": "A simple table holds at most {max} cells: hide columns in this view first.",
+  "error.tableTooLarge": "This is too much for a simple table: hide columns in this view first.",
   "error.templateRowsReadOnly": "The template can't be applied: you can't edit this row, or it is locked or gone.",
   "error.templateRunning": "A template is still being applied. Try again once that is done.",
   "error.titleDelete": "The title column can't be deleted.",

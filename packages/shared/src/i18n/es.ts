@@ -2362,7 +2362,7 @@ export const es: Catalogue = {
   "error.soleOwner": "Eres el único propietario de espacios que usan otras personas ({names}): haz propietaria a una de ellas o quítalas antes.",
   "error.structuralType": "Las relaciones y los resúmenes no se pueden convertir: crea una columna nueva.",
   "error.templateKind": "Solo las páginas pueden ser plantillas.",
-  "error.tableTooLarge": "Una tabla simple admite como máximo {max} celdas: oculta antes columnas en esta vista.",
+  "error.tableTooLarge": "Es demasiado para una tabla simple: oculta antes columnas en esta vista.",
   "error.templateRowsReadOnly": "No se puede aplicar la plantilla: no puedes editar esta fila, o está bloqueada o ya no existe.",
   "error.templateRunning": "Todavía se está aplicando una plantilla. Inténtalo de nuevo cuando termine.",
   "error.titleDelete": "La columna de título no se puede eliminar.",

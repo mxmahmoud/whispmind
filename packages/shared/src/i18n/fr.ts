@@ -2377,7 +2377,7 @@ export const fr: Messages = {
     "Vous êtes le seul propriétaire d'espaces utilisés par d'autres personnes ({names}) : nommez l'une d'elles propriétaire, ou retirez-les, avant.",
   "error.structuralType": "Les relations et agrégations ne se convertissent pas : créez une nouvelle colonne.",
   "error.templateKind": "Seules les pages peuvent servir de modèle.",
-  "error.tableTooLarge": "Un tableau simple contient au plus {max} cellules : masquez d'abord des colonnes dans cette vue.",
+  "error.tableTooLarge": "C'est trop pour un tableau simple : masquez d'abord des colonnes dans cette vue.",
   "error.templateRowsReadOnly": "Le modèle ne peut pas être appliqué : vous ne pouvez pas modifier cette ligne, ou elle est verrouillée ou n'existe plus.",
   "error.templateRunning": "Un modèle est encore en cours d'application. Réessayez ensuite.",
   "error.titleDelete": "La colonne titre ne peut pas être supprimée.",

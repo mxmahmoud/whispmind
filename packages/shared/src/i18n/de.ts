@@ -2406,7 +2406,7 @@ export const de: Catalogue = {
     "Du bist der einzige Eigentümer von Bereichen, die andere nutzen ({names}). Mach dort zuerst jemand anderen zum Eigentümer oder entferne die anderen Mitglieder.",
   "error.structuralType": "Verknüpfungen und Rollups können nicht umgewandelt werden: Erstelle eine neue Spalte.",
   "error.templateKind": "Nur Seiten können Vorlagen sein.",
-  "error.tableTooLarge": "Eine einfache Tabelle fasst höchstens {max} Zellen: Blende erst Spalten in dieser Ansicht aus.",
+  "error.tableTooLarge": "Das ist zu viel für eine einfache Tabelle: Blende erst Spalten in dieser Ansicht aus.",
   "error.templateRowsReadOnly": "Die Vorlage lässt sich nicht anwenden: Du kannst diese Zeile nicht bearbeiten, oder sie ist gesperrt oder nicht mehr da.",
   "error.templateRunning": "Eine Vorlage wird gerade noch angewendet. Versuch es danach noch einmal.",
   "error.titleDelete": "Die Titelspalte kann nicht gelöscht werden.",

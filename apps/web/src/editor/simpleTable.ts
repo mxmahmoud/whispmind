@@ -38,17 +38,18 @@ export async function turnIntoSimpleTable(editor: Editor, pageId: string, block:
   const { pageId: databaseId, linked, linkId } = block.node.attrs as { pageId: string; linked?: boolean; linkId?: string | null };
   const link = linked && linkId ? linkId : undefined;
   const path = `/databases/${databaseId}/simple-table`;
-  const query = new URLSearchParams({ page: pageId, ...(link ? { block: link } : {}), view: pickedView(databaseId, link) ?? "", tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-  const { title, cells, own } = await api<Shown>(`${path}?${query}`);
+  const asked = { page: pageId, ...(link ? { block: link } : {}), view: pickedView(databaseId, link) ?? "", tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  const { title, own } = await api<Shown>(`${path}?${new URLSearchParams(asked)}`);
   const name = title.trim() || t("common.untitled");
   if (!(await askConfirm(t(own ? "block.simpleTableOwn" : "block.simpleTableKeep", { title: name }), { danger: own }))) return;
   if (editor.isDestroyed || findDatabaseBlock(editor.state.doc, block) === null) return;
-  await api(path, { method: "POST", body: { pageId, ...(link ? { block: link } : {}) } });
+  // Read once more: somebody may have changed a row while the question was open.
+  const now = await api<Shown>(path, { method: "POST", body: asked });
   const pos = editor.isDestroyed ? null : findDatabaseBlock(editor.state.doc, block);
   if (pos === null) return;
   const { doc, tr, schema } = editor.state;
-  editor.view.dispatch(tr.replaceWith(pos, pos + doc.nodeAt(pos)!.nodeSize, schema.nodeFromJSON(simpleTableJson(cells))).scrollIntoView());
-  if (!own) return;
+  editor.view.dispatch(tr.replaceWith(pos, pos + doc.nodeAt(pos)!.nodeSize, schema.nodeFromJSON(simpleTableJson(now.cells))).scrollIntoView());
+  if (!own || !now.own) return;
   try {
     await api(`/pages/${databaseId}`, { method: "DELETE" });
   } catch (err) {
